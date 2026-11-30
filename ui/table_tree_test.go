@@ -3,16 +3,274 @@ package nui_test
 import (
 	"bytes"
 	"cmp"
+	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"math"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
+
+func TestTreeLazyCompletionAfterCollapseBeforeFrame(t *testing.T) {
+	var state nui.TreeState
+	state.SetNodes([]nui.TreeNode{{ID: "root", Label: "Root", Lazy: true}})
+	state.Outline.Open.Add("root")
+	var ticket nui.TreeTicket
+	tt := ui.NewTester(func(c *ui.Context) {
+		nui.Tree(c, nui.App(c, nui.AppConfig{}), &state, nui.TreeOptions{OnLoad: func(_ string, next nui.TreeTicket) { ticket = next }})
+	}, 400, 350)
+	state.Outline.Open.Remove("root")
+	if state.CompleteLoad(ticket, []nui.TreeNode{{ID: "stale", Label: "Stale"}}, nil) {
+		t.Fatal("collapsed request accepted before the next build")
+	}
+	tt.Frame()
+	state.Outline.Open.Add("root")
+	tt.Frame()
+	if !state.CompleteLoad(ticket, []nui.TreeNode{{ID: "fresh", Label: "Fresh"}}, nil) {
+		t.Fatal("new expansion request was not tracked")
+	}
+	tt.Frame()
+	if !tt.HasText("Fresh") || tt.HasText("Stale") {
+		t.Fatal("lazy load visibility")
+	}
+}
+
+func TestTableVirtualizationAndTreeLazy(t *testing.T) {
+	for _, count := range []int{100, 10000, 100000} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			var state nui.TableState[string]
+			rows := make([]string, count)
+			for i := range rows {
+				rows[i] = fmt.Sprintf("Row %06d", i)
+			}
+			state.SetRows(rows, func(v string) string { return v })
+			cols := []nui.TableColumn[string]{{ID: "name", Title: "Name", Width: 300, Value: func(v string) string { return v }, Compare: strings.Compare}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.AppConfig{})
+				nui.Table(c, th, &state, cols, nui.TableOptions{Label: "Records", Height: 320}).Width(400)
+			}, 500, 400)
+			if state.CellBuilds > 32 {
+				t.Fatalf("built %d for %d rows", state.CellBuilds, count)
+			}
+			t.Logf("rows=%d cells=%d", count, state.CellBuilds)
+			click(t, tt, "Row 000000")
+			click(t, tt, "Name")
+			click(t, tt, "Name")
+			if !state.Sort.Descending || state.Row(0) != rows[count-1] || !state.Selection.Has(rows[0]) {
+				t.Fatal("sort/identity")
+			}
+			state.SetRows(rows[1:], func(v string) string { return v })
+			tt.Frame()
+			if state.Selection.Has(rows[0]) {
+				t.Fatal("removed selection")
+			}
+		})
+	}
+	var tree nui.TreeState
+	tree.SetNodes([]nui.TreeNode{{ID: "root", Label: "Root", Lazy: true}})
+	requests := 0
+	var ticket nui.TreeTicket
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.Tree(c, th, &tree, nui.TreeOptions{Label: "Files", OnLoad: func(id string, v nui.TreeTicket) { requests++; ticket = v }})
+	}, 420, 300)
+	click(t, tt, "Root")
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if requests != 1 {
+		t.Fatalf("lazy requests %d", requests)
+	}
+	old := ticket
+	tt.Key(0, ui.KeyLeft)
+	tt.Frame()
+	if tree.CompleteLoad(old, nil, nil) {
+		t.Fatal("collapsed request accepted")
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if !tree.CompleteLoad(ticket, nil, errors.New("offline")) {
+		t.Fatal("load failure")
+	}
+	tt.Frame()
+	click(t, tt, "Retry Root")
+	tt.Frame()
+	if requests != 3 {
+		t.Fatalf("retry %d", requests)
+	}
+	if !tree.CompleteLoad(ticket, []nui.TreeNode{{ID: "child", Label: "Child"}}, nil) {
+		t.Fatal("loaded data")
+	}
+	tt.Frame()
+	if !tt.HasText("Child") {
+		t.Fatal("lazy child missing")
+	}
+}
+
+func TestTableInsertionResizeAndScrollIdentity(t *testing.T) {
+	var state nui.TableState[string]
+	rows := make([]string, 200)
+	for i := range rows {
+		rows[i] = fmt.Sprintf("Record %03d", i)
+	}
+	state.SetRows(rows, func(s string) string { return s })
+	cols := []nui.TableColumn[string]{{ID: "name", Title: "Name", Width: 250, MinWidth: 150, MaxWidth: 400, Value: func(s string) string { return s }, Compare: strings.Compare}, {ID: "id", Title: "ID", Width: 150, Value: func(s string) string { return s }}}
+	manual, loading := false, false
+	sortChanges, selectionChanges := 0, 0
+	activated := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.Table(c, th, &state, cols, nui.TableOptions{Label: "Table", Caption: "Records caption", Height: 300, ManualSorting: manual, Loading: loading, BuildLoading: func(c *ui.Context, _ nui.Theme) { ui.Text(c, "Fetching rows") }, OnSortChange: func([]ui.SortOrder) { sortChanges++ }, OnChange: func() { selectionChanges++ }, OnActivate: func(id string) { activated = id }}).Width(420)
+	}, 500, 400)
+	click(t, tt, "Record 000")
+	tt.Key(0, ui.KeyEnter)
+	if selectionChanges != 1 || activated != "Record 000" {
+		t.Fatalf("table events: selection=%d activate=%q", selectionChanges, activated)
+	}
+	state.SetRows(append([]string{"Inserted"}, rows...), func(s string) string { return s })
+	tt.Frame()
+	if !state.Selection.Has("Record 000") {
+		t.Fatal("insertion lost selection")
+	}
+	r := bounds(t, tt, "Name")
+	table := bounds(t, tt, "Table")
+	x, y := table.X+247, r.Y+r.H/2
+	tt.Press(x, y)
+	tt.Move(x+30, y)
+	tt.Release(x+30, y)
+	if state.List.Columns.Widths["name"] <= 250 {
+		t.Fatalf("column resize: header=%+v table=%+v widths=%+v", r, table, state.List.Columns.Widths)
+	}
+	tt.Scroll(300, 200, 0, 3000)
+	tt.Frame()
+	if !state.Selection.Has("Record 000") {
+		t.Fatal("scroll changed business selection")
+	}
+	if selectionChanges != 2 || sortChanges != 0 {
+		t.Fatal("the resize did not emit exactly one combined event, or external rows/scrolling emitted one")
+	}
+	state.SetRows([]string{"c", "b", "a"}, func(s string) string { return s })
+	cols[0].Compare = func(a, b string) int {
+		if a < b {
+			return math.MinInt
+		}
+		if a > b {
+			return 1
+		}
+		return 0
+	}
+	state.Sort = ui.SortOrder{Column: "name", Descending: true}
+	tt.Frame()
+	if state.Row(0) != "c" {
+		t.Fatal("descending comparator overflow")
+	}
+	state.SetRows([]string{"b", "a", "c"}, func(s string) string { return s })
+	state.Sort = ui.SortOrder{Column: "name"}
+	tt.Frame()
+	state.Sort = ui.SortOrder{}
+	tt.Frame()
+	if state.Row(0) != "b" || state.Row(1) != "a" {
+		t.Fatal("clearing sort lost input order")
+	}
+	state.SetRows([]string{"b2", "a2", "b1", "a1"}, func(s string) string { return s })
+	reverse := false
+	cols[0].Compare = func(a, b string) int {
+		if reverse {
+			return strings.Compare(b[:1], a[:1])
+		}
+		return strings.Compare(a[:1], b[:1])
+	}
+	cols[1].Compare = strings.Compare
+	orders := []ui.SortOrder{{Column: "name"}, {Column: "id"}}
+	state.List.SortBy = &orders
+	tt.Frame()
+	if state.Row(0) != "a1" || state.Row(1) != "a2" || state.Row(2) != "b1" {
+		t.Fatal("secondary sort ignored")
+	}
+	orders = orders[:1]
+	tt.Frame()
+	if state.Row(0) != "a2" || state.Row(1) != "a1" {
+		t.Fatal("equal keys retained a previous sort instead of input order")
+	}
+	reverse = true
+	state.InvalidateSort()
+	tt.Frame()
+	if state.Row(0) != "b2" {
+		t.Fatal("explicit comparator invalidation ignored")
+	}
+	orders = []ui.SortOrder{{Column: "id"}}
+	tt.Frame()
+	cols = cols[:1]
+	tt.Frame()
+	if len(orders) != 0 || state.Sort.Column != "" || state.Row(0) != "b2" {
+		t.Fatal("removed sort column remained active")
+	}
+	if sortChanges != 0 || selectionChanges != 2 {
+		t.Fatal("controlled sort changes emitted notifications")
+	}
+	manual = true
+	state.List.SortBy = nil
+	state.Sort = ui.SortOrder{Column: "name", Descending: true}
+	cols[0].Compare, cols[0].Sortable = nil, nui.Set(true)
+	state.SetRows([]string{"b", "a", "c"}, func(s string) string { return s })
+	tt.Frame()
+	click(t, tt, "Name")
+	if state.Sort.Descending || state.Row(0) != "b" || sortChanges != 1 {
+		t.Fatalf("manual sort: sort=%+v first=%s events=%d", state.Sort, state.Row(0), sortChanges)
+	}
+	cols[0].Sortable = nui.Set(false)
+	tt.Frame()
+	click(t, tt, "Name")
+	if state.Sort.Column != "" || sortChanges != 1 {
+		t.Fatal("disabled column still sorted")
+	}
+	state.SetRows(nil, func(s string) string { return s })
+	tt.Frame()
+	header, empty := bounds(t, tt, "Name"), bounds(t, tt, "No data")
+	if empty.Y < header.Y+header.H {
+		t.Fatal("empty content precedes the header")
+	}
+	loading = true
+	tt.Frame()
+	if !tt.HasText("Fetching rows") || tt.HasText("No data") {
+		t.Fatal("loading slot did not replace empty content")
+	}
+}
+
+func TestTreeVisibleRowWork(t *testing.T) {
+	for _, count := range []int{100, 10000, 100000} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			nodes := make([]nui.TreeNode, count)
+			for i := range nodes {
+				nodes[i] = nui.TreeNode{ID: fmt.Sprint(i), Label: fmt.Sprintf("File %06d", i)}
+			}
+			var state nui.TreeState
+			state.SetNodes(nodes)
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.AppConfig{})
+				nui.Tree(c, th, &state, nui.TreeOptions{Label: "Files", Height: 300})
+			}, 400, 400)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnd)
+			tt.Key(0, ui.KeySpace)
+			tt.Frame()
+			if state.RowBuilds > 24 {
+				t.Fatalf("built %d rows", state.RowBuilds)
+			}
+			if !state.Selection.Has(fmt.Sprint(count - 1)) {
+				t.Fatal("tree end navigation")
+			}
+			t.Logf("nodes=%d rows=%d", count, state.RowBuilds)
+		})
+	}
+}
 
 type tableFile struct {
 	ID, Name, Modified string
@@ -724,13 +982,6 @@ func TestTableEndReachedShortFirstPage(t *testing.T) {
 	h.expectCalls("short first page", 0)
 }
 
-type tableSnapshotRow struct {
-	id    string
-	value int
-}
-
-func tableSnapshotKey(row tableSnapshotRow) string { return row.id }
-
 func TestTableSnapshotsUpdateValuesAndRestoreInputOrder(t *testing.T) {
 	rows := []tableSnapshotRow{{"a", 2}, {"b", 1}, {"c", 3}}
 	var state nui.TableState[tableSnapshotRow]
@@ -873,48 +1124,6 @@ func TestTableGrowingSnapshotsAmortizeStorage(t *testing.T) {
 	}
 }
 
-func BenchmarkTableSetRows(b *testing.B) {
-	for _, count := range []int{5000, 50000, 100000} {
-		for _, mode := range []string{"Stable", "Reorder", "Churn", "Grow", "FormatIDs"} {
-			b.Run(fmt.Sprintf("Rows%d/%s", count, mode), func(b *testing.B) {
-				rows := make([]tableSnapshotRow, count)
-				for i := range rows {
-					rows[i] = tableSnapshotRow{strconv.Itoa(i), i}
-				}
-				key := tableSnapshotKey
-				if mode == "FormatIDs" {
-					key = func(row tableSnapshotRow) string { return strconv.Itoa(row.value) }
-				}
-				var state nui.TableState[tableSnapshotRow]
-				state.SetRows(rows, key)
-				next := count
-				b.ReportAllocs()
-				for b.Loop() {
-					switch mode {
-					case "Stable":
-						rows[0].value++
-					case "Reorder":
-						rows[0], rows[count-1] = rows[count-1], rows[0]
-					case "Churn":
-						copy(rows, rows[100:])
-						for i := count - 100; i < count; i++ {
-							rows[i] = tableSnapshotRow{strconv.Itoa(next), next}
-							next++
-						}
-					case "Grow":
-						rows = append(rows, tableSnapshotRow{strconv.Itoa(next), next})
-						next++
-					}
-					state.SetRows(rows, key)
-				}
-				if state.Len() != len(rows) || state.Row(0) != rows[0] || state.Row(len(rows)-1) != rows[len(rows)-1] {
-					b.Fatal("latest snapshot was not applied")
-				}
-			})
-		}
-	}
-}
-
 func TestBorrowedNumericTableCallbacksAndFocus(t *testing.T) {
 	type row struct {
 		id   uint64
@@ -1018,5 +1227,660 @@ func TestTableBuildCellUsesDisplayedIndexAndExistingContainer(t *testing.T) {
 	tester.Frame()
 	if !tester.HasText("0:a:false") || !tester.HasText("1:b:true") {
 		t.Fatal("custom cell did not follow restored input order")
+	}
+}
+
+func treeTester(s *nui.TreeState, o *nui.TreeOptions) *ui.Tester {
+	return ui.NewTester(func(c *ui.Context) {
+		nui.Tree(c, nui.App(c, nui.AppConfig{}), s, *o).Width(360)
+	}, 400, 400)
+}
+
+func treeChosen(t *testing.T, s *nui.TreeState, want ...string) {
+	t.Helper()
+	got := slices.Sorted(s.Selection.All())
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("selection %v, want %v", got, want)
+	}
+}
+
+func TestTreeSelectionAndExpansionEvents(t *testing.T) {
+	var s nui.TreeState
+	s.SetNodes([]nui.TreeNode{{ID: "root", Label: "Root", Children: []nui.TreeNode{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}}})
+	selects, toggles, changes, expansions := 0, 0, 0, 0
+	var expanded []string
+	o := nui.TreeOptions{Label: "Files", OnSelect: func(e *nui.TreeEvent) { selects++ }, OnToggle: func(e *nui.TreeEvent) { toggles++ }, OnChange: func() { changes++ }, OnExpandedChange: func(ids []string) { expansions++; expanded = ids }}
+	tt := treeTester(&s, &o)
+	click(t, tt, "Root")
+	if !tt.HasText("Alpha") || !s.Outline.Open.Has("root") {
+		t.Fatal("row click did not expand")
+	}
+	treeChosen(t, &s, "root")
+	tt.Key(0, ui.KeyDown)
+	if s.Active != "a" {
+		t.Fatalf("highlight %q", s.Active)
+	}
+	treeChosen(t, &s, "root")
+	tt.Key(0, ui.KeySpace)
+	treeChosen(t, &s, "a")
+	tt.Key(0, ui.KeySpace)
+	treeChosen(t, &s)
+	if selects != 3 || toggles != 1 || changes != 3 {
+		t.Fatalf("callbacks select=%d toggle=%d change=%d", selects, toggles, changes)
+	}
+	o.SelectionBehavior = nui.SelectionReplace
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyEnter)
+	if selects != 5 || changes != 4 {
+		t.Fatal("unchanged activation should emit select once, without change")
+	}
+	tt.Key(0, ui.KeyLeft)
+	if s.Active != "root" {
+		t.Fatal("left must highlight parent without selecting")
+	}
+	tt.Key(0, ui.KeyLeft)
+	if tt.HasText("Alpha") {
+		t.Fatal("left must collapse parent")
+	}
+	treeChosen(t, &s, "a")
+	if expansions != 2 || len(expanded) != 0 {
+		t.Fatalf("expansion notification: %d %v", expansions, expanded)
+	}
+	s.SetExpanded("root", true)
+	tt.Frame()
+	if expansions != 2 {
+		t.Fatal("external expansion emitted a user event")
+	}
+}
+
+func TestTreePreventDefaultAndNodeHandlers(t *testing.T) {
+	var s nui.TreeState
+	nodeSelects, globalSelects := 0, 0
+	s.SetNodes([]nui.TreeNode{{ID: "p", Label: "Parent", Children: []nui.TreeNode{{ID: "c", Label: "Child"}}, OnSelect: func(e *nui.TreeEvent) { nodeSelects++; e.PreventDefault() }}})
+	o := nui.TreeOptions{OnSelect: func(*nui.TreeEvent) { globalSelects++ }, OnToggle: func(e *nui.TreeEvent) { e.PreventDefault() }}
+	tt := treeTester(&s, &o)
+	click(t, tt, "Parent")
+	if nodeSelects != 1 || globalSelects != 0 || s.Outline.Open.Len() != 0 || s.Selection.Len() != 0 {
+		t.Fatal("event prevention / node precedence")
+	}
+	o.OnToggle = nil
+	tt.Frame()
+	click(t, tt, "Parent")
+	if !tt.HasText("Child") || s.Selection.Len() != 0 {
+		t.Fatal("preventing selection must not prevent toggle")
+	}
+	click(t, tt, "Child")
+	treeChosen(t, &s, "c")
+	// Replacing the indexed model during selection must not let the old click
+	// toggle a new node that happens to reuse the same business ID.
+	s.SetExpanded("p", false)
+	s.SetNodes([]nui.TreeNode{{ID: "p", Label: "Original", Children: []nui.TreeNode{{ID: "old", Label: "Old child"}}}})
+	o.OnSelect = func(*nui.TreeEvent) {
+		s.SetNodes([]nui.TreeNode{{ID: "p", Label: "Replacement", Children: []nui.TreeNode{{ID: "new", Label: "New child"}}}})
+	}
+	tt.Frame()
+	click(t, tt, "Original")
+	if s.Outline.Open.Has("p") {
+		t.Fatal("old selection action expanded a replacement node")
+	}
+}
+
+func TestTreeMultipleRangeDisabledAndLoop(t *testing.T) {
+	var s nui.TreeState
+	s.SetNodes([]nui.TreeNode{{ID: "a", Label: "Alpha"}, {ID: "x", Label: "Disabled", Disabled: true}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Charlie"}})
+	o := nui.TreeOptions{Label: "Files", Multiple: true, Loop: true}
+	changes := 0
+	o.OnChange = func() { changes++ }
+	tt := treeTester(&s, &o)
+	click(t, tt, "Alpha")
+	click(t, tt, "Beta")
+	treeChosen(t, &s, "a", "b")
+	click(t, tt, "Disabled")
+	treeChosen(t, &s, "a", "b")
+	o.SelectionBehavior = nui.SelectionReplace
+	tt.Frame()
+	click(t, tt, "Alpha")
+	if err := tt.ClickWith(ui.Shift, "Charlie"); err != nil {
+		t.Fatal(err)
+	}
+	treeChosen(t, &s, "a", "b", "c")
+	before := changes
+	if err := tt.ClickWith(ui.Shift, "Charlie"); err != nil {
+		t.Fatal(err)
+	}
+	if changes != before {
+		t.Fatal("unchanged range emitted change")
+	}
+	if err := tt.ClickWith(ui.Ctrl, "Beta"); err != nil {
+		t.Fatal(err)
+	}
+	treeChosen(t, &s, "a", "c")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyUp)
+	if s.Active != "c" {
+		t.Fatalf("loop %q", s.Active)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	if s.Active != "b" {
+		t.Fatal("disabled row not skipped")
+	}
+	tt.Type("char")
+	if s.Active != "c" {
+		t.Fatalf("typeahead %q", s.Active)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	treeChosen(t, &s, "a", "b", "c")
+	o.Disabled = true
+	tt.Frame()
+	click(t, tt, "Alpha")
+	tt.Key(0, ui.KeySpace)
+	treeChosen(t, &s, "a", "b", "c")
+	// Repeated characters cycle; extending a prefix keeps the current match.
+	o.Disabled, o.Multiple = false, false
+	s.SetNodes([]nui.TreeNode{{ID: "a", Label: "Alpha"}, {ID: "b1", Label: "Bran"}, {ID: "b2", Label: "Bravo"}})
+	tt.Frame()
+	click(t, tt, "Alpha")
+	tt.Advance(2 * time.Second)
+	tt.Type("b")
+	tt.Type("b")
+	if s.Active != "b2" {
+		t.Fatal("repeated typeahead character did not cycle")
+	}
+	tt.Advance(2 * time.Second)
+	tt.Type("b")
+	tt.Type("r")
+	if s.Active != "b1" {
+		t.Fatal("extended prefix skipped its current match")
+	}
+}
+
+func TestTreePropagationAndIndeterminate(t *testing.T) {
+	var s nui.TreeState
+	s.SetNodes([]nui.TreeNode{{ID: "p", Label: "Parent", DefaultExpanded: true, Children: []nui.TreeNode{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "x", Label: "Disabled", Disabled: true}}}})
+	partial := false
+	changes := 0
+	o := nui.TreeOptions{Multiple: true, PropagateSelect: true, BubbleSelect: true, ExpandOnClick: nui.Set(false), OnChange: func() { changes++ }, Build: func(c *ui.Context, t nui.Theme, item nui.TreeItemState) {
+		ui.Text(c, item.Label)
+		if item.ID == "p" {
+			partial = item.Indeterminate
+		}
+	}}
+	tt := treeTester(&s, &o)
+	click(t, tt, "Alpha")
+	treeChosen(t, &s, "a")
+	if !partial {
+		t.Fatal("partial parent missing")
+	}
+	click(t, tt, "Beta")
+	treeChosen(t, &s, "p", "a", "b")
+	if partial {
+		t.Fatal("fully selected parent is partial")
+	}
+	click(t, tt, "Parent")
+	treeChosen(t, &s)
+	click(t, tt, "Parent")
+	treeChosen(t, &s, "p", "a", "b")
+	if changes != 4 {
+		t.Fatalf("cascade changes %d", changes)
+	}
+	// Application-controlled edits also refresh mixed state.
+	s.Selection.Remove("a")
+	tt.Frame()
+	if !partial {
+		t.Fatal("external selection did not update mixed state")
+	}
+	o.PropagateSelect, o.BubbleSelect = false, false
+	tt.Frame()
+	if partial {
+		t.Fatal("partial state exposed when both linkage modes are disabled")
+	}
+	o.BubbleSelect = true
+	s.Selection.Clear()
+	s.Selection.Add("p")
+	tt.Frame()
+	if partial {
+		t.Fatal("bubble-only parent with no selected descendants is partial")
+	}
+	o.BubbleSelect, o.PropagateSelect = false, true
+	tt.Frame()
+	if !partial {
+		t.Fatal("propagate-only selected parent lost partial state")
+	}
+	o.Multiple = false
+	tt.Frame()
+	if partial {
+		t.Fatal("single selection exposed a linked partial state")
+	}
+}
+
+func TestTreeStableIdentityAndDefaults(t *testing.T) {
+	var s nui.TreeState
+	nodes := []nui.TreeNode{{ID: "p", Label: "Parent", DefaultExpanded: true, Children: []nui.TreeNode{{ID: "a", Label: "Same"}, {ID: "b", Label: "Same"}}}}
+	s.SetNodes(nodes)
+	o := nui.TreeOptions{Label: "Files"}
+	tt := treeTester(&s, &o)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeySpace)
+	treeChosen(t, &s, "b")
+	nodes[0].Children[1].Label = "Renamed"
+	nodes[0].Children = slices.Insert(nodes[0].Children, 0, nui.TreeNode{ID: "z", Label: "Inserted"})
+	s.SetNodes(nodes)
+	tt.Frame()
+	if s.Active != "b" || !tt.Focused("Files") {
+		t.Fatal("reordering lost focus identity")
+	}
+	treeChosen(t, &s, "b")
+	s.SetExpanded("p", false)
+	tt.Frame()
+	if s.Active != "p" || tt.HasText("Renamed") {
+		t.Fatal("collapse did not restore parent highlight")
+	}
+	s.SetNodes(nodes)
+	tt.Frame()
+	if s.Outline.Open.Has("p") {
+		t.Fatal("defaultExpanded reapplied to an existing ID")
+	}
+	s.SetNodes([]nui.TreeNode{{ID: "new", Label: "New"}})
+	tt.Frame()
+	treeChosen(t, &s)
+	if s.Active != "new" {
+		t.Fatal("removed active row not reconciled")
+	}
+}
+
+func TestTreeLazyAncestorCollapseRetryAndDispose(t *testing.T) {
+	var s nui.TreeState
+	s.SetNodes([]nui.TreeNode{{ID: "p", Label: "Parent", DefaultExpanded: true, Children: []nui.TreeNode{{ID: "lazy", Label: "Lazy", Lazy: true, DefaultExpanded: true}}}})
+	var ticket nui.TreeTicket
+	loads := 0
+	o := nui.TreeOptions{OnLoad: func(_ string, v nui.TreeTicket) { ticket = v; loads++ }}
+	tt := treeTester(&s, &o)
+	old := ticket
+	s.SetExpanded("p", false)
+	s.SetExpanded("p", true)
+	tt.Frame()
+	if loads != 2 || s.CompleteLoad(old, nil, nil) {
+		t.Fatal("ancestor close/reopen accepted stale ticket")
+	}
+	if !s.CompleteLoad(ticket, nil, errors.New("offline")) {
+		t.Fatal("load error rejected")
+	}
+	tt.Frame()
+	click(t, tt, "Retry Lazy")
+	if loads != 3 || s.Error("lazy") != "" {
+		t.Fatalf("retry loads=%d error=%s", loads, s.Error("lazy"))
+	}
+	s.Close()
+	if s.CompleteLoad(ticket, nil, nil) {
+		t.Fatal("disposed ticket accepted")
+	}
+	tt.Frame()
+	if !s.CompleteLoad(ticket, []nui.TreeNode{{ID: "leaf", Label: "Loaded"}}, nil) {
+		t.Fatal("fresh request rejected")
+	}
+	tt.Frame()
+	if !tt.HasText("Loaded") {
+		t.Fatal("loaded rows not indexed")
+	}
+	leading := 0
+	o.Style = func(slot nui.Slot, _ ui.Element) {
+		if slot == nui.Leading {
+			leading++
+		}
+	}
+	s.SetNodes([]nui.TreeNode{{ID: "empty", Label: "Empty branch", Lazy: true, DefaultExpanded: true}})
+	tt.Frame()
+	if leading == 0 {
+		t.Fatal("unresolved branch lost its folder icon")
+	}
+	if !s.CompleteLoad(ticket, nil, nil) {
+		t.Fatal("empty result rejected")
+	}
+	leading = 0
+	tt.Frame()
+	if leading != 0 || !s.Outline.Open.Has("empty") {
+		t.Fatal("empty branch icons or expansion state")
+	}
+}
+
+func TestTreeRTLHiddenRowsAndInheritedDisabled(t *testing.T) {
+	var s nui.TreeState
+	s.SetNodes([]nui.TreeNode{
+		{ID: "p", Label: "Parent", Children: []nui.TreeNode{{ID: "d", Label: "Disabled child", Disabled: true}}},
+		{ID: "q", Label: "Other", Children: []nui.TreeNode{{ID: "c", Label: "Child"}}},
+	})
+	disabled := false
+	accent := ui.RGB(126, 34, 206)
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme := nui.App(c, nui.AppConfig{})
+		theme.InvertedBackground, theme.HighContrast = accent, true
+		ui.Column(c).Direction(ui.RightToLeft).Disabled(disabled).Children(func() {
+			nui.FormField(c, theme, nui.FormFieldOptions{Label: "Files"}, func(ft nui.Theme) {
+				nui.Tree(c, ft, &s, nui.TreeOptions{Color: nui.Neutral, ExpandOnClick: nui.Set(false)}).Width(360)
+			})
+		})
+	}, 400, 400)
+	click(t, tt, "Parent")
+	if s.Outline.Open.Has("p") {
+		t.Fatal("ExpandOnClick false ignored")
+	}
+	tt.Key(0, ui.KeyLeft)
+	if !s.Outline.Open.Has("p") {
+		t.Fatal("RTL expand")
+	}
+	tt.Key(0, ui.KeyLeft)
+	if s.Active != "p" {
+		t.Fatal("entering disabled children escaped to a different branch")
+	}
+	if !tt.Focused("Files") {
+		t.Fatal("tree did not inherit its field name")
+	}
+	tt.Advance(200 * time.Millisecond) // the colour transition
+	r := bounds(t, tt, "Parent")
+	if countWhere(tt.Image(), r, func(v color.RGBA) bool { return v == rgba(accent) }) == 0 {
+		t.Fatalf("neutral tree focus missing in %v", r)
+	}
+	// Same-size external changes must invalidate the visible index too.
+	s.Outline.Open.Remove("p")
+	s.Outline.Open.Add("q")
+	tt.Frame()
+	if tt.HasText("Disabled child") || !tt.HasText("Child") {
+		t.Fatal("external expansion not reflected")
+	}
+	disabled = true
+	tt.Frame()
+	click(t, tt, "Other")
+	tt.Key(0, ui.KeySpace)
+	treeChosen(t, &s, "p")
+}
+
+func TestTreeVirtualHighlightSurvivesUnmount(t *testing.T) {
+	var s nui.TreeState
+	s.SetNodes([]nui.TreeNode{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}})
+	show := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme := nui.App(c, nui.AppConfig{})
+		if show {
+			nui.Tree(c.Key("files"), theme, &s, nui.TreeOptions{Label: "Files"}).Width(360)
+		}
+	}, 400, 400)
+	click(t, tt, "Beta")
+	show = false
+	tt.Frame()
+	tt.Frame()
+	show = true
+	tt.Frame()
+	tt.Frame()
+	treeChosen(t, &s, "b")
+	if s.Active != "b" {
+		t.Fatal("unmount lost highlight")
+	}
+}
+
+func TestTreeSelectAllOverlappingBranchesAndDisabledBoundary(t *testing.T) {
+	var s nui.TreeState
+	s.SetNodes([]nui.TreeNode{{ID: "root", Label: "Root", DefaultExpanded: true, Children: []nui.TreeNode{
+		{ID: "branch", Label: "Branch", DefaultExpanded: true, Children: []nui.TreeNode{{ID: "leaf", Label: "Leaf"}}},
+		{ID: "disabled", Label: "Disabled", Disabled: true, DefaultExpanded: true, Children: []nui.TreeNode{{ID: "enabled", Label: "Enabled child"}}},
+	}}})
+	changes := 0
+	o := nui.TreeOptions{Multiple: true, PropagateSelect: true, OnChange: func() { changes++ }}
+	tt := treeTester(&s, &o)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	treeChosen(t, &s, "root", "branch", "leaf", "enabled")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	if changes != 1 {
+		t.Fatalf("select all callbacks %d", changes)
+	}
+}
+
+func TestTreeNestedGuidesAndModeSwitch(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("rtl=%v/dark=%v", rtl, dark), func(t *testing.T) {
+				var s nui.TreeState
+				s.SetNodes([]nui.TreeNode{
+					{ID: "root", Label: "Root", DefaultExpanded: true, Children: []nui.TreeNode{
+						{ID: "branch", Label: "Branch", DefaultExpanded: true, Children: []nui.TreeNode{{ID: "deep", Label: "Deep file"}}},
+						{ID: "sibling", Label: "Sibling"},
+					}},
+					{ID: "tail", Label: "Tail"},
+				})
+				marker := ui.RGB(255, 0, 255)
+				o := nui.TreeOptions{Label: "Files", UI: nui.Styles{nui.Indicator: {BorderColor: nui.Set(marker)}}, Build: func(c *ui.Context, _ nui.Theme, item nui.TreeItemState) {
+					ui.Text(c, "Text: "+item.Label).SingleLine().Grow(1).MinWidth(0)
+				}}
+				theme := nui.Light()
+				if dark {
+					theme = nui.Dark()
+				}
+				theme.TextScale = 1.5
+				tt := ui.NewTester(func(c *ui.Context) {
+					th := nui.App(c, nui.AppConfig{Mode: nui.LightMode, Light: theme})
+					direction := ui.LeftToRight
+					if rtl {
+						direction = ui.RightToLeft
+					}
+					ui.Column(c).Direction(direction).Children(func() { nui.Tree(c.Key("files"), th, &s, o).Width(360) })
+				}, 400, 400)
+				click(t, tt, "Deep file")
+				tt.Move(390, 390)
+				deep := bounds(t, tt, "Text: Deep file")
+				columns := treeGuideColumns(tt.Image(), int(deep.Y+deep.H/2), marker)
+				if len(columns) != 2 {
+					t.Fatalf("nested leaf guide columns %v", columns)
+				}
+				sibling := bounds(t, tt, "Text: Sibling")
+				if got := treeGuideColumns(tt.Image(), int(sibling.Y+sibling.H/2), marker); len(got) != 1 {
+					t.Fatalf("sibling guides %v", got)
+				}
+				tail := bounds(t, tt, "Text: Tail")
+				if got := treeGuideColumns(tt.Image(), int(tail.Y+tail.H/2), marker); len(got) != 0 {
+					t.Fatalf("guide leaked into next root: %v", got)
+				}
+				if !rtl && float32(columns[1]) >= deep.X || rtl && float32(columns[0]) <= deep.X+deep.W {
+					t.Fatal("guides not on logical start side")
+				}
+				tt.ClickAt(float32(columns[0]), deep.Y+deep.H/2)
+				treeChosen(t, &s, "deep") // Nested ancestor gutters are outside the row's hit area.
+				o.Nested = nui.Set(false)
+				tt.Frame()
+				tt.Advance(200 * time.Millisecond) // the colour transition
+				flat := bounds(t, tt, "Text: Deep file")
+				if deep != flat {
+					t.Fatalf("content moved on mode switch: nested=%v flat=%v", deep, flat)
+				}
+				if got := treeGuideColumns(tt.Image(), int(flat.Y+flat.H/2), marker); len(got) != 0 {
+					t.Fatal("flat mode retained guides")
+				}
+				if got := tt.Image().RGBAAt(columns[0], int(flat.Y+flat.H/2)); got != rgba(theme.Elevated) {
+					t.Fatalf("flat selection does not cover gutter: %v", got)
+				}
+				if !tt.Focused("Files") || s.Active != "deep" || s.Outline.Open.Len() != 2 {
+					t.Fatal("mode switch lost tree state or focus")
+				}
+				treeChosen(t, &s, "deep")
+				tt.ClickAt(float32(columns[0]), flat.Y+flat.H/2)
+				treeChosen(t, &s) // Flat rows include the same gutter in their hit area.
+				o.Nested = nui.Set(true)
+				o.UI[nui.Indicator] = nui.PartStyle{BorderColor: nui.Set(marker), BorderWidth: nui.Set(float32(0))}
+				tt.Frame()
+				if got := treeGuideColumns(tt.Image(), int(deep.Y+deep.H/2), marker); len(got) != 0 {
+					t.Fatal("explicit zero guide width ignored")
+				}
+			})
+		}
+	}
+}
+
+func treeGuideColumns(im *image.RGBA, y int, marker ui.Color) []int {
+	var columns []int
+	for x := im.Bounds().Min.X; x < im.Bounds().Max.X; x++ {
+		if im.RGBAAt(x, y) == rgba(marker) {
+			columns = append(columns, x)
+		}
+	}
+	return columns
+}
+
+func TestTreeNestedGuidesWithOffscreenAncestors(t *testing.T) {
+	children := make([]nui.TreeNode, 10000)
+	for i := range children {
+		children[i] = nui.TreeNode{ID: fmt.Sprint(i), Label: fmt.Sprintf("File %d", i)}
+	}
+	var s nui.TreeState
+	s.SetNodes([]nui.TreeNode{{ID: "root", Label: "Root", DefaultExpanded: true, Children: children}})
+	marker := ui.RGB(255, 0, 255)
+	o := nui.TreeOptions{Label: "Files", Height: 200, UI: nui.Styles{nui.Indicator: {BorderColor: nui.Set(marker)}}}
+	tt := treeTester(&s, &o)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeySpace)
+	tt.Move(390, 390)
+	r := bounds(t, tt, "File 9999")
+	if got := treeGuideColumns(tt.Image(), int(r.Y+r.H/2), marker); len(got) != 1 {
+		t.Fatalf("offscreen ancestor guide: %v", got)
+	}
+	if s.RowBuilds > 24 {
+		t.Fatalf("nested built %d rows", s.RowBuilds)
+	}
+	first, last := s.Outline.List.Visible()
+	o.Nested = nui.Set(false)
+	tt.Frame()
+	nextFirst, nextLast := s.Outline.List.Visible()
+	if first != nextFirst || last != nextLast || bounds(t, tt, "File 9999").Y != r.Y {
+		t.Fatal("mode switch lost scroll position")
+	}
+	treeChosen(t, &s, "9999")
+	if !tt.Focused("Files") {
+		t.Fatal("mode switch lost focus")
+	}
+}
+
+func TestTreeAdjacentSelectionSurfaceGap(t *testing.T) {
+	for _, nested := range []bool{false, true} {
+		for _, dark := range []bool{false, true} {
+			for _, size := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL} {
+				t.Run(fmt.Sprintf("nested=%v/dark=%v/size=%d", nested, dark, size), func(t *testing.T) {
+					var s nui.TreeState
+					s.SetNodes([]nui.TreeNode{{ID: "root", Label: "Root", DefaultExpanded: true, Children: []nui.TreeNode{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Charlie"}}}})
+					s.Selection.Add("a")
+					s.Selection.Add("b")
+					theme := nui.Light()
+					if dark {
+						theme = nui.Dark()
+					}
+					marker := ui.RGB(255, 0, 255)
+					changes := 0
+					tt := ui.NewTester(func(c *ui.Context) {
+						th := nui.App(c, nui.AppConfig{Mode: nui.LightMode, Light: theme})
+						nui.Tree(c, th, &s, nui.TreeOptions{Label: "Files", Size: size, Multiple: true, Nested: nui.Set(nested), OnChange: func() { changes++ }, UI: nui.Styles{nui.Indicator: {BorderColor: nui.Set(marker)}}}).Width(360)
+					}, 400, 400)
+					a, b := bounds(t, tt, "Alpha"), bounds(t, tt, "Beta")
+					wantHeight := []float32{24, 28, 32, 36, 40}[int(size-nui.XS)]
+					if a.H != wantHeight || b.Y != a.Y+a.H {
+						t.Fatalf("gap changed row layout: a=%v b=%v", a, b)
+					}
+					x, y := int(a.X+a.W-24), int(b.Y)
+					for _, offset := range []int{-1, 0} {
+						if got := tt.Image().RGBAAt(x, y+offset); got != rgba(theme.Background) {
+							t.Fatalf("adjacent surfaces touch at offset %d: %v", offset, got)
+						}
+					}
+					for _, offset := range []int{-2, 1} {
+						if got := tt.Image().RGBAAt(x, y+offset); got != rgba(theme.Elevated) {
+							t.Fatalf("selection missing at offset %d: %v", offset, got)
+						}
+					}
+					if nested {
+						for _, offset := range []int{-1, 0} {
+							if got := treeGuideColumns(tt.Image(), y+offset, marker); len(got) != 1 {
+								t.Fatalf("surface gap interrupted guide: %v", got)
+							}
+						}
+					}
+					// The visually empty bottom pixel still belongs to Alpha.
+					tt.ClickAt(float32(x), b.Y-.5)
+					treeChosen(t, &s, "b")
+					if changes != 1 {
+						t.Fatalf("gap click notified %d times", changes)
+					}
+					charlie := bounds(t, tt, "Charlie")
+					tt.Move(float32(x), charlie.Y+charlie.H/2)
+					tt.Advance(200 * time.Millisecond) // the colour transition
+					if got := tt.Image().RGBAAt(x, int(charlie.Y)); got != rgba(theme.Background) {
+						t.Fatalf("hover filled top inset: %v", got)
+					}
+					if got := tt.Image().RGBAAt(x, int(charlie.Y)+1); got == rgba(theme.Background) {
+						t.Fatal("hover surface missing")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestTreeSummaryModesWithCustomParts(t *testing.T) {
+	for _, part := range []string{"content", "leading", "trailing"} {
+		for _, multiple := range []bool{false, true} {
+			t.Run(fmt.Sprintf("Part=%s/UnlinkedMultiple=%v", part, multiple), func(t *testing.T) {
+				var state nui.TreeState
+				state.SetNodes([]nui.TreeNode{{ID: "root", Label: "Root", Children: []nui.TreeNode{
+					{ID: "a", Label: "A"}, {ID: "b", Label: "B"},
+					{ID: "disabled", Disabled: true, Children: []nui.TreeNode{{ID: "hidden", Label: "Hidden"}}},
+				}}})
+				state.Selection.Add("a")
+				partial, changes := false, 0
+				build := func(c *ui.Context, _ nui.Theme, item nui.TreeItemState) {
+					if item.ID == "root" {
+						partial = item.Indeterminate
+					}
+					ui.Text(c.Key("custom"), item.Label)
+				}
+				o := nui.TreeOptions{Multiple: true, BubbleSelect: true, OnChange: func() { changes++ }}
+				switch part {
+				case "content":
+					o.Build = build
+				case "leading":
+					o.BuildLeading = build
+				case "trailing":
+					o.BuildTrailing = build
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					nui.Tree(c.Key("tree"), nui.App(c, nui.AppConfig{DisableAnimations: true}), &state, o).Width(300)
+				}, 500, 400)
+				if !partial {
+					t.Fatal("linked root should be mixed")
+				}
+				o.Multiple, o.BubbleSelect = multiple, false
+				tt.Frame()
+				if partial {
+					t.Fatal("unlinked custom part observed a stale mixed state")
+				}
+				state.Selection.Clear()
+				state.Selection.Add("b")
+				state.SetNodes([]nui.TreeNode{{ID: "root", Label: "Changed", Children: []nui.TreeNode{
+					{ID: "b", Label: "B"}, {ID: "disabled", Disabled: true, Children: []nui.TreeNode{{ID: "hidden", Label: "Hidden"}}},
+				}}})
+				tt.Frame()
+				o.Multiple, o.BubbleSelect = true, true
+				tt.Frame()
+				if partial || changes != 0 {
+					t.Fatalf("re-entry ignored current data/disabled descendants: mixed=%v changes=%d", partial, changes)
+				}
+				state.Selection.Clear()
+				state.Selection.Add("root")
+				o.BubbleSelect, o.PropagateSelect = false, true
+				tt.Frame()
+				if !partial || changes != 0 {
+					t.Fatal("propagation did not recompute its own summary")
+				}
+			})
+		}
 	}
 }

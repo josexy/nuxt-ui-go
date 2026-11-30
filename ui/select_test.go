@@ -1,6 +1,8 @@
 package nui_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"image/color"
 	"math"
@@ -13,6 +15,1440 @@ import (
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
+
+func TestSelectMenuFilterAndCreatePolicy(t *testing.T) {
+	var values []string
+	s := nui.SelectMenuState{Open: true, Query: "team"}
+	fields := []string(nil)
+	always := false
+	created := ""
+	items := []nui.ListboxItem{{ID: "alpha", Label: "Alpha", Description: "team", Group: "team"}}
+	listSelection := chosenSelection(values)
+	s.SetItems(items)
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.SelectMenu(c, th, listSelection, &s, nui.SelectMenuOptions{Label: "Pick", FilterFields: fields, CreateWhenAlways: always, CreateAtTop: true, OnCreate: func(v string) { created = v }})
+	}, 500, 400)
+	if _, found := tt.Find("Alpha"); found {
+		t.Fatal("default filter unexpectedly searched group or description")
+	}
+	fields = []string{"description"}
+	tt.Frame()
+	bounds(t, tt, "Alpha")
+	if _, found := tt.Find("Create “team”"); found {
+		t.Fatal("default creation must be hidden when results exist")
+	}
+	always = true
+	tt.Frame()
+	create := bounds(t, tt, "Create “team”")
+	if create.W == 0 || create.Y >= bounds(t, tt, "Alpha").Y {
+		t.Fatal("create-at-top missing or below results")
+	}
+	click(t, tt, "Create “team”")
+	if created != "team" || !s.Open || s.Query != "team" {
+		t.Fatalf("create changed search/selection: %q %+v", created, s)
+	}
+	s.Query = "alpha"
+	fields = []string{"value"}
+	tt.Frame()
+	if tt.HasText("Create “alpha”") {
+		t.Fatal("always creation duplicated an existing value")
+	}
+}
+
+func TestSelectLongListAndDuplicateLabels(t *testing.T) {
+	options := make([]nui.Option[int], 120)
+	for i := range options {
+		options[i] = nui.Option[int]{Value: i, Label: fmt.Sprintf("Plan %03d", i)}
+	}
+	selected := 0
+	selectState := submittedSelect(options)
+	tt := ui.NewTester(func(c *ui.Context) {
+		s := nui.Window(c, nui.Light())
+		ui.Column(c).Padding(20).Children(func() {
+			nui.Select(c.Key("select"), s, &selected, selectState, nui.SelectOptions{Label: "Plan"}).Width(220)
+		})
+	}, 480, 420)
+	click(t, tt, "Plan")
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if selected != 119 {
+		t.Fatalf("End/Enter selected %d", selected)
+	}
+	if !tt.Focused("Plan") {
+		t.Fatal("select did not retain trigger focus")
+	}
+	options = []nui.Option[int]{{Value: 1, Label: "Same", Description: "One"}, {Value: 2, Label: "Same", Description: "Two"}}
+	selectState.SetOptions(options)
+	selected = 1
+	tt.Frame()
+	click(t, tt, "Plan")
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if selected != 2 {
+		t.Fatalf("duplicate labels lost identity: %d", selected)
+	}
+}
+
+func TestSearchUsesStableIDsAndFilters(t *testing.T) {
+	state := nui.SearchState{}
+	options := []nui.Option[string]{{Value: "a", Label: "Team", Description: "Asia"}, {Value: "b", Label: "Team", Description: "Europe"}, {Value: "c", Label: "Personal"}}
+	state.SetOptions(options)
+	tt := ui.NewTester(func(c *ui.Context) {
+		s := nui.Window(c, nui.Light())
+		ui.Column(c).Padding(16).Children(func() { nui.SearchSelect(c.Key("search"), s, &state, "Search").Width(280) })
+	}, 440, 350)
+	click(t, tt, "Search")
+	tt.Type("Europe")
+	tt.Key(0, ui.KeyEnter)
+	if state.Selected != "b" || state.Query != "Team" {
+		t.Fatalf("chosen %#v", state)
+	}
+	// Clear then pick the other duplicate. Identity must not be the label.
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Asia")
+	tt.Key(0, ui.KeyEnter)
+	if state.Selected != "a" {
+		t.Fatalf("chosen duplicate %q", state.Selected)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("no results")
+	if tt.HasText("Europe") || tt.HasText("Asia") {
+		t.Fatal("old options remain after filtering")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if state.Selected != "a" {
+		t.Fatal("uncommitted query changed selection")
+	}
+}
+
+func TestListboxSubmittedEdits(t *testing.T) {
+	items := []nui.ListboxItem{{ID: "a", Label: "Alpha", Group: "First"}, {ID: "b", Label: "Beta", Group: "Second"}}
+	selected := []string{"b"}
+	var state nui.ListboxState
+	shown := true
+	listSelection := chosenSelection(selected)
+	state.SetItems(items)
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		if shown {
+			nui.Listbox(c.Key("choices"), th, listSelection, &state, nui.ListboxOptions{Label: "Choices"}).Width(320)
+		}
+	}, 400, 300)
+	if state.Active != "b" {
+		t.Fatal("initial highlight did not follow the selected item")
+	}
+	click(t, tt, "Alpha")
+	items[0].Label, items[0].Group, items[0].Disabled = "Renamed", "New group", true
+	state.SetItems(items)
+	listSelection.Set([]string{"b"})
+
+	tt.Frame()
+	if tt.HasText("Alpha") || tt.HasText("First") || !tt.HasText("Renamed") || !tt.HasText("New group") || state.Active != "b" {
+		t.Fatalf("stale item cache: active=%q texts=%v", state.Active, tt.Texts())
+	}
+	click(t, tt, "Beta")
+	if listSelection.Len() != 0 {
+		t.Fatal("external selection was not reflected in the next activation")
+	}
+	shown = false
+	tt.Frame()
+	tt.Frame()
+	items[0], items[1] = items[1], items[0]
+	state.SetItems(items)
+	shown = true
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(listSelection.Values(), []string{"b"}) {
+		t.Fatalf("reordered/remounted IDs: %v", listSelection.Values())
+	}
+	items = items[:1]
+	state.SetItems(items)
+	tt.Frame()
+	if tt.HasText("Renamed") {
+		t.Fatal("removed item remained cached")
+	}
+}
+
+func TestListboxLargeHorizontalViewport(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprint(rtl), func(t *testing.T) {
+			items := make([]nui.ListboxItem, 10000)
+			for i := range items {
+				items[i] = nui.ListboxItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Choice %05d", i), Group: fmt.Sprintf("Group %d", i/100)}
+			}
+			// Business IDs must not collide with virtualization spacers.
+			items[0].ID, items[1].ID = "before", "after"
+			var state nui.ListboxState
+			var selected []string
+			builds := 0
+			listSelection := chosenSelection(selected)
+			state.SetItems(items)
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds = 0
+				nui.Listbox(c, nui.App(c, nui.AppConfig{}), listSelection, &state, nui.ListboxOptions{
+					Label: "Choices", Orientation: nui.Set(nui.Horizontal), ItemWidth: 120,
+					Style: func(slot nui.Slot, _ ui.Element) {
+						if slot == nui.Item {
+							builds++
+						}
+					},
+				}).Width(400)
+			}, 500, 200)
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnd)
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+			if builds > 10 || !slices.Equal(listSelection.Values(), []string{"9999"}) {
+				t.Fatalf("horizontal virtualization: builds=%d selected=%v", builds, listSelection.Values())
+			}
+			r := bounds(t, tt, "Choice 09999")
+			if r.X < 0 || r.X+r.W > 501 {
+				t.Fatalf("keyboard target outside viewport: %+v", r)
+			}
+			parityScreenshot(t, tt, fmt.Sprintf("virtual-horizontal-rtl-%v", rtl))
+			tt.Key(0, ui.KeyHome)
+			tt.Frame()
+			list := bounds(t, tt, "Choices")
+			delta := float32(2400)
+			if rtl {
+				delta = -delta
+			}
+			tt.Scroll(list.X+list.W/2, list.Y+list.H/2, delta, 0)
+			tt.Frame()
+			if builds > 10 || tt.HasText("Choice 00000") {
+				t.Fatalf("wheel did not replace the visible rows: builds=%d texts=%v", builds, tt.Texts())
+			}
+			items = items[:3]
+			state.SetItems(items)
+			tt.Frame()
+			if !tt.HasText("Choice 00000") {
+				t.Fatal("shrinking the data left the viewport empty")
+			}
+		})
+	}
+}
+
+func TestHorizontalListboxResizeAtEnd(t *testing.T) {
+	items := make([]nui.ListboxItem, 100)
+	for i := range items {
+		items[i] = nui.ListboxItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Item %02d", i)}
+	}
+	var state nui.ListboxState
+	var selected []string
+	width := float32(240)
+	listSelection := chosenSelection(selected)
+	state.SetItems(items)
+	tt := ui.NewTester(func(c *ui.Context) {
+		nui.Listbox(c, nui.App(c, nui.AppConfig{}), listSelection, &state, nui.ListboxOptions{Label: "Choices", Orientation: nui.Set(nui.Horizontal), ItemWidth: 120}).Width(width)
+	}, 1200, 200)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	width = 1080
+	tt.Frame()
+	if !tt.HasText("Item 91") || !tt.HasText("Item 99") {
+		t.Fatalf("resized end viewport has gaps: %v", tt.Texts())
+	}
+}
+
+func TestSelectAndInputMenuVirtualizedNavigation(t *testing.T) {
+	for _, kind := range []string{"select", "input"} {
+		t.Run(kind, func(t *testing.T) {
+			options := make([]nui.Option[string], 10000)
+			builds, changes := 0, 0
+			for i := range options {
+				label := fmt.Sprintf("Option %05d", i)
+				options[i] = nui.Option[string]{Value: fmt.Sprint(i), Label: label, Build: func(c *ui.Context, _ nui.Theme) {
+					builds++
+					ui.Text(c, label)
+				}}
+			}
+			options[9998].Disabled = true
+			selected := "0"
+			var search nui.SearchState
+			selectState := submittedSelect(options)
+			search.SetOptions(options)
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds = 0
+				th := nui.App(c, nui.AppConfig{})
+				if kind == "select" {
+					nui.Select(c, th, &selected, selectState, nui.SelectOptions{Label: "Choices", OnChange: func() { changes++ }}).Width(320)
+				} else {
+					nui.InputMenu(c, th, &search, nui.InputMenuOptions{Label: "Choices", OnSelect: func(string) { changes++ }}).Width(320)
+				}
+			}, 450, 400)
+			tt.Key(0, ui.KeyTab)
+			if kind == "select" {
+				tt.Key(0, ui.KeyDown)
+				tt.Key(0, ui.KeyEnd)
+			} else {
+				tt.Key(0, ui.KeyUp)
+			}
+			tt.Frame()
+			if builds > 24 || !tt.HasText("Option 09999") {
+				t.Fatalf("end navigation: builds=%d texts=%v", builds, tt.Texts())
+			}
+			r := bounds(t, tt, "Option 09999")
+			if r.W < 100 || r.H < 10 || r.Y < 0 || r.Y+r.H > 400 {
+				t.Fatalf("virtualized option is not visibly laid out: %+v", r)
+			}
+			parityScreenshot(t, tt, "virtual-"+kind+"-end")
+			tt.Key(0, ui.KeyUp)
+			tt.Key(0, ui.KeyEnter)
+			got := selected
+			if kind == "input" {
+				got = search.Selected
+			}
+			if got != "9997" || changes != 1 || !tt.Focused("Choices") {
+				t.Fatalf("virtualized choice: got=%q changes=%d focus=%v", got, changes, tt.Focused("Choices"))
+			}
+		})
+	}
+}
+
+func TestQueryCancellationAndListbox(t *testing.T) {
+	var query nui.QueryState[nui.ListboxItem]
+	ctx, old := query.Start(context.Background(), "a")
+	_, newer := query.Start(context.Background(), "ab")
+	if ctx.Err() == nil {
+		t.Fatal("old work not cancelled")
+	}
+	if query.Complete(old, nil, nil) {
+		t.Fatal("stale results")
+	}
+	if !query.Complete(newer, nil, errors.New("offline")) || query.Error != "offline" {
+		t.Fatal("error state")
+	}
+	items := []nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Blocked", Disabled: true}, {ID: "c", Label: "Charlie"}}
+	var s nui.ListboxState
+	selected := []string{}
+	listSelection := chosenSelection(selected)
+	s.SetItems(items)
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.Listbox(c, th, listSelection, &s, nui.ListboxOptions{Label: "Options", Multiple: true})
+	}, 400, 300)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Contains(listSelection.Values(), "c") {
+		t.Fatalf("disabled skip %v active=%s", listSelection.Values(), s.Active)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeySpace)
+	if listSelection.Len() != 2 {
+		t.Fatal("multiple selection")
+	}
+	items = items[1:]
+	s.SetItems(items)
+	tt.Frame()
+	if s.Active == "a" {
+		t.Fatal("removed active identity")
+	}
+}
+
+func TestLargeListboxKeyboardVirtualization(t *testing.T) {
+	for _, count := range []int{100, 10000, 100000} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			items := make([]nui.ListboxItem, count)
+			for i := range items {
+				items[i] = nui.ListboxItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Choice %06d", i)}
+			}
+			var state nui.ListboxState
+			var selected []string
+			calls := 0
+			listSelection := chosenSelection(selected)
+			state.SetItems(items)
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.AppConfig{})
+				calls = 0
+				nui.Listbox(c, th, listSelection, &state, nui.ListboxOptions{Label: "Large choices", Style: func(slot nui.Slot, e ui.Element) {
+					if slot == nui.Item {
+						calls++
+					}
+				}})
+			}, 400, 300)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnd)
+			tt.Key(0, ui.KeyEnter)
+			if !slices.Equal(listSelection.Values(), []string{fmt.Sprint(count - 1)}) {
+				t.Fatalf("offscreen selected %v", listSelection.Values())
+			}
+			if calls > 15 {
+				t.Fatalf("built %d rows", calls)
+			}
+			t.Logf("options=%d rows=%d", count, calls)
+		})
+	}
+}
+
+func TestSelectStableHighlightDisabledAndEmptyValue(t *testing.T) {
+	value := nui.Optional[string]{}
+	options := []nui.Option[nui.Optional[string]]{{Value: nui.Optional[string]{}, Label: "None"}, {Value: nui.Set("a"), Label: "Same", Description: "Asia"}, {Value: nui.Set("b"), Label: "Blocked", Disabled: true}, {Value: nui.Set("c"), Label: "Same", Description: "Europe"}}
+	selectState := submittedSelect(options)
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Padding(12).Children(func() { nui.Select(c, theme, &value, selectState, nui.SelectOptions{Label: "Region"}).Width(250) })
+	}, 400, 340)
+	click(t, tt, "Region")
+	tt.Key(0, ui.KeyDown)
+	options[1], options[3] = options[3], options[1]
+	selectState.SetOptions(options)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if value != nui.Set("a") {
+		t.Fatalf("reorder retargeted highlight %v", value)
+	}
+	click(t, tt, "Region")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if value.Set {
+		t.Fatal("empty optional value")
+	}
+	click(t, tt, "Region")
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if value != nui.Set("a") {
+		t.Fatal("disabled keyboard filtering")
+	}
+	options = nil
+	selectState.SetOptions(options)
+	tt.Frame()
+	click(t, tt, "Region")
+	if !tt.HasText("No data") {
+		t.Fatal("empty select hidden")
+	}
+	tt.Key(0, ui.KeyEscape)
+}
+
+func TestInputMenuEmptyDisabledCustomAndReorder(t *testing.T) {
+	state := nui.SearchState{}
+	selected, submitted, cleared := 0, 0, 0
+	options := []nui.Option[string]{{Value: "a", Label: "Same", Description: "Asia"}, {Value: "b", Label: "Same", Description: "Europe"}, {Value: "x", Label: "Blocked", Disabled: true}}
+	state.SetOptions(options)
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Padding(12).Children(func() {
+			nui.InputMenu(c, theme, &state, nui.InputMenuOptions{Label: "Owner", Clearable: true, OnClear: func() { cleared++ }, OnSubmit: func(string) { submitted++ }, AllowCustom: true, FilterFields: []string{"label", "description"}, OnSelect: func(string) { selected++ }}).Width(260)
+		})
+	}, 400, 350)
+	click(t, tt, "Owner")
+	tt.Type("Europe")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	if state.Selected != "b" || state.Query != "Same" || selected != 1 || submitted != 0 {
+		t.Fatalf("selection %+v callbacks %d/%d", state, selected, submitted)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("missing")
+	if !tt.HasText("No matching data") {
+		t.Fatal("empty popup missing")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if state.Selected != "b" || selected != 1 || submitted != 1 {
+		t.Fatal("custom query changed chosen ID or repeated callbacks")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Blocked")
+	if tt.HasText("No matching data") || !tt.HasText("Blocked") {
+		t.Fatal("disabled result was incorrectly reported as empty")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if state.Selected != "b" {
+		t.Fatal("disabled option selected")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Same")
+	options[0], options[1] = options[1], options[0]
+	state.SetOptions(options)
+	tt.Frame()
+	if tt.HasText("Europe") {
+		t.Fatal("changed data should dismiss index-based popup")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if state.Selected != "b" {
+		t.Fatalf("reopen identity %v", state)
+	}
+	click(t, tt, "Clear Owner")
+	tt.Frame()
+	if state.Query != "" || state.Selected != "" || cleared != 1 {
+		t.Fatalf("clear query and identity: %+v, callbacks=%d", state, cleared)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("menu did not settle")
+	}
+}
+
+func TestSelectionPopupDisabledWhileOpen(t *testing.T) {
+	for _, kind := range []string{"select", "input-menu", "select-menu"} {
+		t.Run(kind, func(t *testing.T) {
+			disabled := false
+			value := "go"
+			values := []string{"go"}
+			search := nui.SearchState{}
+			state := nui.SelectMenuState{}
+			changes := 0
+			selectState := submittedSelect([]nui.Option[string]{{Value: "go", Label: "Go"}, {Value: "vue", Label: "Vue"}})
+			listSelection := chosenSelection(values)
+			state.SetItems([]nui.ListboxItem{{ID: "go", Label: "Go"}, {ID: "vue", Label: "Vue"}})
+			search.SetOptions([]nui.Option[string]{{Value: "go", Label: "Go"}, {Value: "vue", Label: "Vue"}})
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.AppConfig{})
+				ui.Column(c).Padding(24).Children(func() {
+					switch kind {
+					case "select":
+						nui.Select(c, th, &value, selectState, nui.SelectOptions{Label: "Choice", Disabled: disabled, OnChange: func() { changes++ }})
+					case "input-menu":
+						nui.InputMenu(c, th, &search, nui.InputMenuOptions{Label: "Choice", Disabled: disabled, OnSelect: func(string) { changes++ }})
+					case "select-menu":
+						nui.SelectMenu(c, th, listSelection, &state, nui.SelectMenuOptions{Label: "Choice", Disabled: disabled, OnChange: func() { changes++ }, Clearable: true})
+					}
+				})
+			}, 420, 420)
+			click(t, tt, "Choice")
+			if kind == "input-menu" {
+				tt.Key(0, ui.KeyDown)
+			}
+			if !tt.HasText("Vue") {
+				t.Fatal("popup did not open")
+			}
+			disabled = true
+			tt.Frame()
+			if _, ok := tt.Find("Vue"); ok {
+				click(t, tt, "Vue")
+			}
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyEnter)
+			if changes != 0 || value != "go" || search.Selected != "" || !slices.Equal(listSelection.Values(), []string{"go"}) {
+				t.Fatalf("disabled popup remained interactive: changes=%d select=%s input=%s menu=%v", changes, value, search.Selected, listSelection.Values())
+			}
+		})
+	}
+}
+
+func TestSelectHoverVariants(t *testing.T) {
+	for _, variant := range []nui.Variant{nui.Outline, nui.Subtle} {
+		t.Run(fmt.Sprint(variant), func(t *testing.T) {
+			value := "go"
+			disabled := false
+			selectState := submittedSelect([]nui.Option[string]{{Value: "go", Label: "Go"}})
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.AppConfig{})
+				ui.Column(c).Padding(24).Children(func() {
+					nui.Select(c, th, &value, selectState, nui.SelectOptions{Label: "Choice", Variant: variant, Disabled: disabled}).Width(300)
+				})
+			}, 400, 160)
+			r := bounds(t, tt, "Choice")
+			background := func() color.RGBA { return tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) }
+			idle := background()
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.Advance(200 * time.Millisecond) // the colour transition
+			if background() == idle {
+				t.Fatal("select should highlight its background on hover")
+			}
+			disabled = true
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			hoverDisabled := background()
+			tt.Move(390, 150)
+			tt.Advance(200 * time.Millisecond)
+			if background() != hoverDisabled {
+				t.Fatal("disabled select should ignore hover")
+			}
+		})
+	}
+}
+
+func TestSelectOpenPopupInheritsDisabledAncestor(t *testing.T) {
+	value := "go"
+	disabled := false
+	changes := 0
+	selectState := submittedSelect([]nui.Option[string]{{Value: "go", Label: "Go"}, {Value: "vue", Label: "Vue"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Padding(24).Disabled(disabled).Children(func() {
+			nui.Select(c, th, &value, selectState, nui.SelectOptions{Label: "Choice", OnChange: func() { changes++ }})
+		})
+	}, 420, 240)
+	click(t, tt, "Choice")
+	disabled = true
+	tt.Frame()
+	click(t, tt, "Vue")
+	if value != "go" || changes != 0 {
+		t.Fatal("an open select escaped its disabled ancestor")
+	}
+	disabled = false
+	tt.Frame()
+	click(t, tt, "Vue")
+	tt.Frame()
+	if value != "vue" || changes != 1 {
+		t.Fatalf("re-enabled select did not recover: value=%q changes=%d", value, changes)
+	}
+}
+
+func TestOptionRowsFollowSizeAndHighlight(t *testing.T) {
+	for _, tc := range []struct {
+		size      nui.Size
+		row, line float32
+	}{{nui.XS, 24, 16}, {nui.MD, 32, 20}, {nui.XL, 40, 24}} {
+		value := "c"
+		selectState := submittedSelect([]nui.Option[string]{{Value: "a", Label: "Alpha", Description: "First letter"}, {Value: "b", Label: "Beta"}, {Value: "c", Label: "Gamma"}})
+		tt := ui.NewTester(func(c *ui.Context) {
+			th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
+			ui.Column(c).Padding(20).Children(func() {
+
+				nui.Select(c, th, &value, selectState, nui.SelectOptions{Label: "Letter", Size: tc.size, Popup: nui.PopoverOptions{Label: "Letter options"}}).Width(240)
+			})
+		}, 400, 400)
+		click(t, tt, "Letter")
+		tt.Advance(time.Second)
+		// Beta and the description appear only in the popup; Gamma is also the trigger's value.
+		beta, description := bounds(t, tt, "Beta"), bounds(t, tt, "First letter")
+		if beta.H != tc.row || description.H != tc.line {
+			t.Fatalf("size %v: row %v, description line %v; want %v and the row's own %v", tc.size, beta.H, description.H, tc.row, tc.line)
+		}
+		th := nui.Light()
+		im := tt.Image()
+		// The selected row, after Beta, is highlighted with elevated/50 and checked in the text color.
+		gamma := ui.Rect{X: beta.X, Y: beta.Y + beta.H, W: beta.W, H: beta.H}
+		got, want := im.RGBAAt(int(gamma.X)+2, int(gamma.Y+gamma.H/2)), rgba(th.Elevated.Mix(th.Background, .5))
+		if d := int(got.B) - int(want.B); d < -1 || d > 1 || got == rgba(th.Elevated) {
+			t.Fatalf("size %v: highlighted row surface %v, want elevated/50 %v", tc.size, got, want)
+		}
+		if n := countColor(im, bounds(t, tt, "Letter options"), rgba(th.Primary)); n != 0 {
+			t.Fatalf("size %v: the selected check uses the primary color (%d pixels)", tc.size, n)
+		}
+	}
+}
+
+func TestListboxRowsRadiusAndEmptyState(t *testing.T) {
+	var selected []string
+	var s, empty nui.ListboxState
+	var menu nui.SelectMenuState
+	listSelection := chosenSelection(selected)
+	s.SetItems([]nui.ListboxItem{{ID: "a", Label: "Alpha"}})
+	empty.SetItems(nil)
+	menu.SetItems([]nui.ListboxItem{{ID: "x", Label: "Xray"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Padding(20).Gap(12).Children(func() {
+			nui.Listbox(c, th, listSelection, &s, nui.ListboxOptions{Label: "Letters", Height: 120}).Width(240)
+			nui.Listbox(c, th, listSelection, &empty, nui.ListboxOptions{Label: "Nothing", EmptyText: "Nothing here", Height: 120}).Width(240)
+			nui.SelectMenu(c, th, listSelection, &menu, nui.SelectMenuOptions{Label: "Small menu", Size: nui.XS}).Width(240)
+		})
+	}, 400, 600)
+	if h := bounds(t, tt, "Alpha").H; h != 32 {
+		t.Fatalf("listbox row is %v DIPs tall, want Nuxt's 32", h)
+	}
+	text, root := bounds(t, tt, "Nothing here"), bounds(t, tt, "Nothing")
+	if d := (text.X + text.W/2) - (root.X + root.W/2); d < -1 || d > 1 {
+		t.Fatalf("empty state %v is not centered in %v", text, root)
+	}
+	click(t, tt, "Small menu")
+	tt.Advance(time.Second)
+	if h := bounds(t, tt, "Xray").H; h != 24 {
+		t.Fatalf("an XS SelectMenu lists %v DIP rows, want 24", h)
+	}
+}
+
+func TestSelectMultipleDrawsOneIcon(t *testing.T) {
+	var value []string
+	selectState := submittedSelect([]nui.Option[string]{{Value: "a", Label: "Alpha", Description: "First", Icon: lucide.Star()}})
+	selectedState := chosenSelection(value)
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Padding(20).Children(func() {
+			nui.SelectMultiple(c, th, selectedState, selectState, nui.SelectOptions{Label: "Letters"}).Width(240)
+		})
+	}, 400, 300)
+	click(t, tt, "Letters")
+	tt.Advance(time.Second)
+	// Padding 6, one 20 DIP icon and a 6 DIP gap precede the texts.
+	if offset := bounds(t, tt, "First").X - bounds(t, tt, "Alpha").X; offset != 32 {
+		t.Fatalf("option text starts %v DIPs into its row, want 32 after a single icon", offset)
+	}
+}
+
+// Selected rows show only their trailing check: MyGo's Selected paints the
+// accent color, which the option recipe must replace when the row is not
+// highlighted, as in Nuxt, where only highlighted rows have a surface.
+func TestSelectedOptionRowsHaveNoAccentSurface(t *testing.T) {
+	members := []nui.ListboxItem{{ID: "lin", Label: "Lin Chen", Group: "Design"}, {ID: "ada", Label: "Ada Lovelace", Group: "Engineering"}, {ID: "grace", Label: "Grace Hopper", Group: "Engineering"}, {ID: "guest", Label: "Guest account", Group: "External", Disabled: true}}
+	th := nui.Light()
+	// surface samples a row just inside its start edge, away from text and the check.
+	surface := func(tt *ui.Tester, label string) color.RGBA {
+		r := bounds(t, tt, label)
+		return tt.Image().RGBAAt(int(r.X)+2, int(r.Y+r.H/2))
+	}
+	accent := func(c color.RGBA) bool { return near(c, rgba(th.Primary), 24) }
+
+	t.Run("listbox", func(t *testing.T) {
+		var chosen []string
+		var s nui.ListboxState
+		listSelection := chosenSelection(chosen)
+		s.SetItems(members)
+		tt := ui.NewTester(func(c *ui.Context) {
+			th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
+			ui.Column(c).Padding(20).Children(func() {
+				nui.Listbox(c, th, listSelection, &s, nui.ListboxOptions{Label: "Members list", Multiple: true, Height: 230}).Width(300)
+			})
+		}, 400, 320)
+		click(t, tt, "Lin Chen")
+		click(t, tt, "Grace Hopper")
+		ada := bounds(t, tt, "Ada Lovelace")
+		tt.Move(ada.X+ada.W/2, ada.Y+ada.H/2)
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond) // the colour transition
+		parityScreenshot(t, tt, "listbox-selected-rows")
+		if !slices.Equal(listSelection.Values(), []string{"lin", "grace"}) {
+			t.Fatalf("chosen %v", listSelection.Values())
+		}
+		for _, label := range []string{"Lin Chen", "Grace Hopper"} {
+			if c := surface(tt, label); accent(c) {
+				t.Errorf("selected, unhighlighted %s row is filled with the accent color: %v", label, c)
+			}
+		}
+		if c := surface(tt, "Ada Lovelace"); c == white || accent(c) {
+			t.Errorf("the hovered row lost its elevated/50 highlight: %v", c)
+		}
+	})
+
+	t.Run("select", func(t *testing.T) {
+		value := "a"
+		selectState := submittedSelect([]nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}})
+		tt := ui.NewTester(func(c *ui.Context) {
+			th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
+			ui.Column(c).Padding(20).Children(func() {
+				nui.Select(c, th, &value, selectState, nui.SelectOptions{Label: "Letter"}).Width(240)
+			})
+		}, 400, 300)
+		click(t, tt, "Letter")
+		tt.Advance(time.Second)
+		beta := bounds(t, tt, "Beta")
+		tt.Move(beta.X+beta.W/2, beta.Y+beta.H/2)
+		tt.Frame()
+		// The trigger also shows "Alpha"; the popup row is the second match.
+		alpha := ui.Rect{X: beta.X, Y: beta.Y - beta.H, W: beta.W, H: beta.H}
+		if c := tt.Image().RGBAAt(int(alpha.X)+2, int(alpha.Y+alpha.H/2)); accent(c) {
+			t.Errorf("the selected Select option is filled with the accent color once unhighlighted: %v", c)
+		}
+	})
+
+	t.Run("input-menu", func(t *testing.T) {
+		state := nui.SearchState{}
+		state.SelectedValues.Set([]string{"a", "b"})
+		state.SetOptions([]nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}, {Value: "c", Label: "Gamma"}})
+		tt := ui.NewTester(func(c *ui.Context) {
+			th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
+			ui.Column(c).Padding(20).Children(func() {
+				nui.InputMenu(c, th, &state, nui.InputMenuOptions{Label: "Letters", Multiple: true}).Width(300)
+			})
+		}, 400, 400)
+		click(t, tt, "Show options")
+		tt.Advance(time.Second)
+		gamma := bounds(t, tt, "Gamma")
+		tt.Move(gamma.X+gamma.W/2, gamma.Y+gamma.H/2)
+		tt.Frame()
+		// Chips repeat the selected labels; the popup rows sit above Gamma.
+		for i, label := range []string{"Alpha", "Beta"} {
+			y := gamma.Y - float32(2-i)*gamma.H + gamma.H/2
+			if c := tt.Image().RGBAAt(int(gamma.X)+2, int(y)); accent(c) {
+				t.Errorf("selected %s option is filled with the accent color: %v", label, c)
+			}
+		}
+	})
+}
+
+func TestSelectMenuFlatPopup(t *testing.T) {
+	var values []string
+	var s nui.SelectMenuState
+	created := ""
+	listSelection := chosenSelection(values)
+	s.SetItems([]nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
+		ui.Column(c).Padding(20).Children(func() {
+			nui.SelectMenu(c, th, listSelection, &s, nui.SelectMenuOptions{Label: "Letters", Clearable: true, OnCreate: func(v string) { created = v }, Popup: nui.PopoverOptions{Label: "Letters popup"}}).Width(260)
+		})
+	}, 400, 400)
+	th := nui.Light()
+	// No selection: the placeholder is dimmed, without the value's dark text.
+	dark := func(c color.RGBA) bool { return c.R < 120 && c.G < 120 && c.B < 120 }
+	if countWhere(tt.Image(), bounds(t, tt, "Choose options"), dark) != 0 {
+		t.Fatal("the placeholder is not dimmed")
+	}
+	click(t, tt, "Letters")
+	tt.Advance(time.Second)
+	panel, alpha := bounds(t, tt, "Letters popup"), bounds(t, tt, "Alpha")
+	// The search field is a 32 DIP None field on a 1 DIP divider; the
+	// unbordered list insets its two 32 DIP rows by 4: 33 + 4 + 64 + 4.
+	if panel.H != 33+72 || alpha.Y != panel.Y+33+4 || alpha.X != panel.X+4 {
+		t.Fatalf("popup %v with first row %v; want a flat 105 DIP popup", panel, alpha)
+	}
+	im := tt.Image()
+	if c := im.RGBAAt(int(panel.X+panel.W/2), int(panel.Y)+32); c != rgba(th.Border) {
+		t.Fatalf("no divider under the search field: %v", c)
+	}
+	// An unmatched query offers creation as a list row the arrow keys reach.
+	tt.Type("Gamma")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if created != "Gamma" || listSelection.Len() != 0 {
+		t.Fatalf("create row: created %q, values %v", created, listSelection.Values())
+	}
+	listSelection.Set([]string{"a"})
+
+	s.Open = false
+	tt.Frame()
+	click(t, tt, "Clear selection")
+	if listSelection.Len() != 0 || s.Open {
+		t.Fatalf("trigger clear: values %v, open %v", listSelection.Values(), s.Open)
+	}
+}
+
+func TestInputMenuToggleAndTagChips(t *testing.T) {
+	state := nui.SearchState{}
+	state.SelectedValues.Set([]string{"b"})
+	state.SetOptions([]nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Padding(20).Children(func() {
+			nui.InputMenu(c, th, &state, nui.InputMenuOptions{Label: "Letters", Multiple: true}).Width(300)
+		})
+	}, 400, 400)
+	click(t, tt, "Show options")
+	if !tt.HasText("Alpha") || !tt.Focused("Letters") {
+		t.Fatalf("the chevron did not open the list: %v", tt.Texts())
+	}
+	click(t, tt, "Show options")
+	if _, open := tt.Find("Alpha"); open {
+		t.Fatal("the chevron did not close the list")
+	}
+	// MD chips: a 12/16 line with py-0.5; only the x removes.
+	beta := bounds(t, tt, "Beta")
+	if beta.H != 16 {
+		t.Fatalf("chip text line %v, want 16", beta.H)
+	}
+	tt.ClickAt(beta.X+2, beta.Y+beta.H/2)
+	if state.SelectedValues.Len() != 1 {
+		t.Fatal("clicking the chip's text removed it")
+	}
+	click(t, tt, "Remove Beta")
+	if state.SelectedValues.Len() != 0 {
+		t.Fatal("the chip's x did not remove it")
+	}
+}
+
+func TestInputMenuMultipleTagsPrecedeEditor(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(map[ui.Direction]string{ui.LeftToRight: "ltr", ui.RightToLeft: "rtl"}[direction], func(t *testing.T) {
+			state := nui.SearchState{}
+			state.SelectedValues.Set([]string{"rust", "ts", "go"})
+			width := float32(440)
+			changes := 0
+			state.SetOptions([]nui.Option[string]{{Value: "rust", Label: "Rust"}, {Value: "ts", Label: "TypeScript"}, {Value: "go", Label: "Go"}})
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
+				ui.Column(c).Padding(20).Children(func() {
+					nui.InputMenu(c, th, &state, nui.InputMenuOptions{
+						Label: "Languages", Placeholder: "Type something...", Multiple: true,
+						OnValuesChange: func() { changes++ },
+						Style:          func(root, editor, leading, trailing ui.Element) { root.Label("Language field") },
+					}).Width(width)
+				})
+			}, 500, 300)
+			tt.SetDirection(direction)
+			arrow := bounds(t, tt, "Show options")
+			viewport := bounds(t, tt, "Languages selected options")
+			if viewport.H <= 0 || viewport.H > 96 {
+				t.Fatalf("selected-tag viewport escaped its bound: %v", viewport)
+			}
+			previousBottom := viewport.Y
+			for _, label := range []string{"Rust", "TypeScript", "Go"} {
+				next := bounds(t, tt, label)
+				if next.H <= 0 || next.Y < previousBottom || next.Y+next.H > viewport.Y+viewport.H {
+					t.Fatalf("%s is not a visible ordered tag: %v in %v", label, next, viewport)
+				}
+				previousBottom = next.Y + next.H
+			}
+			if editor := bounds(t, tt, "Languages"); editor.Y < viewport.Y+viewport.H || editor.H <= 0 {
+				t.Fatalf("draft editor overlaps the selected-tag viewport: %v, %v", editor, viewport)
+			}
+			click(t, tt, "Languages")
+			tt.Type("draft")
+			width = 200
+			tt.Frame()
+			outer := bounds(t, tt, "Language field")
+			editor := bounds(t, tt, "Languages")
+			arrow = bounds(t, tt, "Show options")
+			if editor.Y <= bounds(t, tt, "Rust").Y || editor.W < 20 || editor.H <= 0 {
+				t.Fatalf("narrow field did not retain a separate usable editor: %v", editor)
+			}
+			for _, label := range []string{"Rust", "TypeScript", "Go", "Languages", "Show options"} {
+				r := bounds(t, tt, label)
+				if r.X < outer.X || r.X+r.W > outer.X+outer.W || r.Y < outer.Y || r.Y+r.H > outer.Y+outer.H {
+					t.Fatalf("%s escaped the field: %v outside %v", label, r, outer)
+				}
+			}
+			if direction == ui.LeftToRight && editor.X+editor.W > arrow.X || direction == ui.RightToLeft && arrow.X+arrow.W > editor.X {
+				t.Fatalf("arrow is not at the trailing edge: editor %v, arrow %v", editor, arrow)
+			}
+			if state.Query != "draft" || !tt.Focused("Languages") {
+				t.Fatalf("resizing discarded the draft or focus: %+v", state)
+			}
+			click(t, tt, "Remove TypeScript")
+			if !slices.Equal(state.SelectedValues.Values(), []string{"rust", "go"}) || changes != 1 || !tt.Focused("Languages") {
+				t.Fatalf("tag removal lost focus or emitted incorrect selection: %+v, changes %d", state, changes)
+			}
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Key(0, ui.KeyBackspace)
+			tt.Key(0, ui.KeyBackspace)
+			if !slices.Equal(state.SelectedValues.Values(), []string{"rust"}) || changes != 2 {
+				t.Fatalf("empty editor Backspace did not remove the last tag once: %+v, changes %d", state, changes)
+			}
+		})
+	}
+}
+
+func TestParityReselectCallbacks(t *testing.T) {
+	selected := []string{"a"}
+	var state nui.SelectMenuState
+	changes, activations, queries := 0, 0, 0
+	listSelection := chosenSelection(selected)
+	state.SetItems([]nui.ListboxItem{{ID: "a", Label: "Alpha"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.SelectMenu(c, th, listSelection, &state, nui.SelectMenuOptions{Label: "Menu", OnChange: func() { changes++ }, OnSelect: func(string) { activations++ }, OnQuery: func(string) { queries++ }})
+	}, 500, 300)
+	click(t, tt, "Menu")
+	tt.Type("Al")
+	queries = 0
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	if state.Open || state.Query != "" || changes != 0 || activations != 1 || queries != 1 {
+		t.Fatalf("open=%v query=%q callbacks=%d/%d/%d", state.Open, state.Query, changes, activations, queries)
+	}
+}
+
+func TestParitySelectMultipleSlotMapping(t *testing.T) {
+	single := ""
+	var multiple []string
+	instance := false
+	options := []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}
+	var root ui.Handle
+	selectState1 := submittedSelect(options)
+	selectState2 := submittedSelect(options)
+	selectedState := chosenSelection(multiple)
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{}).WithComponent(nui.ComponentSelect, nui.ComponentTheme{Size: nui.XL, UI: nui.Styles{nui.Root: {PaddingY: nui.Set(float32(12))}}}).WithComponent(nui.ComponentSelectMenu, nui.ComponentTheme{Size: nui.XS})
+		ui.Column(c).Gap(16).Children(func() {
+			d := nui.Decoration{}
+			if instance {
+				d.UI = nui.Styles{nui.Root: {PaddingY: nui.Set(float32(15))}}
+			}
+			nui.Select(c, th, &single, selectState1, nui.SelectOptions{Label: "Single", Decoration: d})
+			d.Style = func(slot nui.Slot, e ui.Element) {
+				if slot == nui.Root {
+					e.Bind(&root)
+				}
+			}
+			nui.SelectMultiple(c, th, selectedState, selectState2, nui.SelectOptions{Label: "Multiple", Decoration: d})
+			nui.Button(c, th, "Focus trigger", nui.ButtonOptions{}).OnClick(func() { root.Focus(c) })
+		})
+	}, 500, 500)
+	previous := float32(32)
+	for range 2 {
+		tt.Frame()
+		a, b := bounds(t, tt, "Single"), bounds(t, tt, "Multiple")
+		if a.H != b.H || b.H <= previous {
+			t.Fatalf("ComponentSelect size and root padding: single=%v multiple=%v previous=%v", a.H, b.H, previous)
+		}
+		previous = b.H
+		instance = true
+	}
+	click(t, tt, "Focus trigger")
+	if !tt.Focused("Multiple") {
+		t.Fatal("Style(Root) did not address the focusable trigger")
+	}
+	tt.Key(0, ui.KeyDown)
+	if !tt.HasText("Alpha") || !tt.HasText("Beta") {
+		t.Fatal("trigger height constrained option panel")
+	}
+}
+
+// Regressions against the pinned Nuxt UI / Reka UI behavior.
+func TestParityInputMenuEscapeReset(t *testing.T) {
+	var s nui.SearchState
+	s.SetOptions([]nui.Option[string]{{Value: "a", Label: "Alpha"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.InputMenu(c, th, &s, nui.InputMenuOptions{Label: "Search"}).Width(300)
+	}, 500, 400)
+	click(t, tt, "Search")
+	tt.Type("Al")
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if s.Query != "" {
+		t.Fatalf("Escape left Query=%q, focus=%v; expected reset", s.Query, tt.Focused("Search"))
+	}
+}
+
+func TestParityInputMenuDeselectionIndicator(t *testing.T) {
+	var s nui.SearchState
+	s.SetOptions([]nui.Option[string]{{Value: "b", Label: "Beta"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.InputMenu(c, th, &s, nui.InputMenuOptions{Label: "Search", Multiple: true}).Width(300)
+	}, 500, 400)
+	click(t, tt, "Search")
+	tt.Key(0, ui.KeyDown)
+	click(t, tt, "Beta")
+	click(t, tt, "Remove Beta")
+	click(t, tt, "Search")
+	tt.Key(0, ui.KeyDown)
+	tt.Move(490, 390)
+	tt.Advance(time.Second)
+	if s.SelectedValues.Len() != 0 {
+		t.Fatal(s.SelectedValues.Values())
+	}
+	r := bounds(t, tt, "Beta")
+	green := func() int {
+		n := 0
+		im := tt.Image()
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				rr, g, b, _ := im.At(x, y).RGBA()
+				if g > rr+12000 && g > b+4000 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	before := green()
+	parityScreenshot(t, tt, "inputmenu-deselected")
+	s.Selected = ""
+	tt.Frame()
+	after := green()
+	parityScreenshot(t, tt, "inputmenu-deselected-cleared")
+	if before != after {
+		t.Fatalf("empty SelectedValues still had checkmark: green pixels=%d; clearing stale Selected removes it (%d)", before, after)
+	}
+}
+
+func TestParityInputMenuCreateAlwaysExactMatch(t *testing.T) {
+	var s nui.SearchState
+	s.SetOptions([]nui.Option[string]{{Value: "Alpha", Label: "Alpha"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.InputMenu(c, th, &s, nui.InputMenuOptions{Label: "Search", CreateWhenAlways: true, OnCreate: func(string) {}}).Width(300)
+	}, 500, 400)
+	click(t, tt, "Search")
+	tt.Type("Alpha")
+	if tt.HasText("Create") {
+		t.Fatalf("exact existing value still offers creation: %v", tt.Texts())
+	}
+}
+
+func TestParitySelectMenuReselectCloses(t *testing.T) {
+	s := nui.SelectMenuState{}
+	selected := []string{"a"}
+	listSelection := chosenSelection(selected)
+	s.SetItems([]nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.SelectMenu(c, th, listSelection, &s, nui.SelectMenuOptions{Label: "Choose"}).Width(300)
+	}, 500, 500)
+	click(t, tt, "Choose")
+	tt.Type("Al")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if s.Open || s.Query != "" {
+		t.Fatalf("reselect: Open=%v Query=%q selected=%v", s.Open, s.Query, listSelection.Values())
+	}
+}
+
+func TestParityListboxSingleToggle(t *testing.T) {
+	var s nui.ListboxState
+	selected := []string{"a"}
+	listSelection := chosenSelection(selected)
+	s.SetItems([]nui.ListboxItem{{ID: "a", Label: "Alpha"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.Listbox(c, th, listSelection, &s, nui.ListboxOptions{Label: "Choices", SelectionBehavior: nui.SelectionToggle})
+	}, 500, 300)
+	click(t, tt, "Alpha")
+	if listSelection.Len() != 0 {
+		t.Fatalf("toggle on selected single item retained %v", listSelection.Values())
+	}
+}
+
+func TestParityInputMenuCreateKeepsSearch(t *testing.T) {
+	var s nui.SearchState
+	created := ""
+	s.SetOptions([]nui.Option[string]{{Value: "a", Label: "Alpha"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.InputMenu(c, th, &s, nui.InputMenuOptions{Label: "Search", OnCreate: func(v string) { created = v }}).Width(300)
+	}, 500, 300)
+	click(t, tt, "Search")
+	tt.Type("new")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if created != "new" || s.Query != "new" || !tt.HasText("Create") {
+		t.Fatalf("created=%q query=%q texts=%v; upstream create prevents selection/close", created, s.Query, tt.Texts())
+	}
+}
+
+func TestSelectMenuResetAndOpeningKeys(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		var state nui.SelectMenuState
+		var selected []string
+		var queries []string
+		var openings []bool
+		disabled, search := false, true
+		listSelection := chosenSelection(selected)
+		state.SetItems([]nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}})
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme := nui.App(c, nui.AppConfig{})
+			ui.Column(c).Padding(20).Children(func() {
+				nui.SelectMenu(c, theme, listSelection, &state, nui.SelectMenuOptions{
+					Label: "Choose", Disabled: disabled, SearchInput: nui.Set(search),
+					ResetSearchTermOnBlur: nui.Set(!keep), ResetSearchTermOnSelect: nui.Set(!keep), OnQuery: func(q string) { queries = append(queries, q) },
+					OnOpenChange: func(open bool) { openings = append(openings, open) },
+				}).Width(300)
+				nui.Button(c, theme, "Outside", nui.ButtonOptions{}).Absolute().Top(440).Left(350)
+			})
+		}, 500, 500)
+		click(t, tt, "Choose")
+		if len(openings) != 1 || !openings[0] {
+			t.Fatalf("opening notifications: %v", openings)
+		}
+		tt.Type("Alpha")
+		click(t, tt, "Alpha")
+		tt.Advance(500 * time.Millisecond)
+		if state.Open || listSelection.Len() != 1 || listSelection.Values()[0] != "a" {
+			t.Fatal("selection did not close")
+		}
+		if len(openings) != 2 || openings[1] {
+			t.Fatalf("selection close notifications: %v", openings)
+		}
+		if (state.Query != "") != keep {
+			t.Fatalf("keep=%v query=%q", keep, state.Query)
+		}
+		click(t, tt, "Choose")
+		if tt.HasText("Beta") == keep {
+			t.Fatal("reopen filtering does not reflect reset option")
+		}
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type("Beta")
+		beforeClose := len(openings)
+		tt.Key(0, ui.KeyEscape)
+		tt.Advance(500 * time.Millisecond)
+		if len(openings) != beforeClose+1 || openings[len(openings)-1] {
+			t.Fatalf("Escape notifications: %v", openings)
+		}
+		if !tt.Focused("Choose") {
+			t.Fatal("focus did not return")
+		}
+		if (state.Query != "") != keep {
+			t.Fatal("Escape did not apply reset option")
+		}
+		for _, key := range []ui.Key{ui.KeyUp, ui.KeyDown} {
+			tt.Key(0, key)
+			if !state.Open {
+				t.Fatalf("%v did not open", key)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(500 * time.Millisecond)
+		}
+		search = false
+		tt.Frame()
+		tt.Key(0, ui.KeyUp)
+		if tt.HasText("Search Choose") || !tt.HasText("Beta") {
+			t.Fatal("hidden search still filters/appears")
+		}
+		tt.Key(0, ui.KeyEnd)
+		tt.Key(0, ui.KeyEnter)
+		if listSelection.Len() != 1 || listSelection.Values()[0] != "b" {
+			t.Fatalf("searchless keyboard selection: %v", listSelection.Values())
+		}
+		tt.Advance(500 * time.Millisecond)
+		click(t, tt, "Choose")
+		search = true
+		tt.Frame()
+		click(t, tt, "Search Choose")
+		tt.Type("Alpha")
+		click(t, tt, "Outside")
+		tt.Advance(500 * time.Millisecond)
+		if state.Open || ((state.Query != "") != keep) || !tt.Focused("Outside") {
+			t.Fatalf("outside dismissal: open=%v query=%q keep=%v focused=%v", state.Open, state.Query, keep, tt.Focused("Outside"))
+		}
+		disabled = true
+		tt.Frame()
+		tt.Key(0, ui.KeyUp)
+		if state.Open {
+			t.Fatal("disabled trigger opened")
+		}
+		before := len(queries)
+		tt.Frame()
+		tt.Frame()
+		if len(queries) != before {
+			t.Fatal("reset callback repeated on rebuild")
+		}
+	}
+}
+
+func TestPropsInputMenuFilteringCreationAndMultiple(t *testing.T) {
+	var state nui.SearchState
+	changes, created := 0, ""
+	external, multiple := true, true
+	opts := []nui.Option[string]{{Value: "a", Label: "Alpha", Description: "One"}, {Value: "b", Label: "Beta", Description: "Two"}}
+	state.SetOptions(opts)
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Padding(20).Children(func() {
+			nui.InputMenu(c, th, &state, nui.InputMenuOptions{Label: "Search", Multiple: multiple, ExternalFilter: external, FilterFields: []string{"description"}, OnValuesChange: func() { changes++ }, OnCreate: func(s string) { created = s }})
+			nui.Button(c, th, "Outside", nui.ButtonOptions{})
+		})
+	}, 500, 450)
+	click(t, tt, "Search")
+	tt.Type("remote")
+	if !tt.HasText("Beta") {
+		t.Fatal("external filter still filtered locally")
+	}
+	click(t, tt, "Beta")
+	if !slices.Equal(state.SelectedValues.Values(), []string{"b"}) || state.Query != "" || changes != 1 {
+		t.Fatalf("multiple select: %+v changes=%d", state, changes)
+	}
+	click(t, tt, "Search")
+	tt.Key(0, ui.KeyBackspace)
+	if state.SelectedValues.Len() != 0 || changes != 2 {
+		t.Fatal("empty draft Backspace removal")
+	}
+	external, multiple = false, false
+	tt.Frame()
+	click(t, tt, "Search")
+	tt.Type("Two")
+	if !tt.HasText("Beta") || tt.HasText("Alpha") {
+		t.Fatal("filterFields description")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("New item")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if created != "New item" {
+		t.Fatalf("create keyboard result %q", created)
+	}
+	tt.Frame()
+	if state.Query != "New item" {
+		t.Fatal("create must retain query until caller changes it")
+	}
+}
+
+func TestPropsTypedMultipleSelectIdentity(t *testing.T) {
+	selected := []int{}
+	options := []nui.Option[int]{{Value: 0, Label: "Zero"}, {Value: 1, Label: "One"}, {Value: 2, Label: "Disabled", Disabled: true}}
+	changes := 0
+	selectState := submittedSelect(options)
+	selectedState := chosenSelection(selected)
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.SelectMultiple(c, th, selectedState, selectState, nui.SelectOptions{Label: "Numbers", OnChange: func() { changes++ }}).Width(300)
+	}, 500, 450)
+	click(t, tt, "Numbers")
+	click(t, tt, "Zero")
+	click(t, tt, "One")
+	if !slices.Equal(selectedState.Values(), []int{0, 1}) || changes != 2 {
+		t.Fatalf("typed multiple %v calls=%d", selectedState.Values(), changes)
+	}
+	options = options[1:]
+	selectState.SetOptions(options)
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if !tt.HasText("Zero, One") {
+		t.Fatal("missing selected label after options update")
+	}
+	click(t, tt, "Numbers")
+	click(t, tt, "One")
+	if !slices.Equal(selectedState.Values(), []int{0}) {
+		t.Fatal("selection lost stable typed identity")
+	}
+}
+
+func TestPropsHorizontalListboxAndLoop(t *testing.T) {
+	var state nui.ListboxState
+	selected := []string{}
+	listSelection := chosenSelection(selected)
+	state.SetItems([]nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "x", Label: "Disabled", Disabled: true}, {ID: "b", Label: "Beta"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.Listbox(c, th, listSelection, &state, nui.ListboxOptions{Label: "Choices", Multiple: true, Orientation: nui.Set(nui.Horizontal), ItemWidth: 120, Loop: true, HighlightOnHover: nui.Set(false), SelectionBehavior: nui.SelectionReplace}).Width(400)
+	}, 500, 200)
+	click(t, tt, "Alpha")
+	tt.Key(0, ui.KeyRight)
+	if state.Active != "b" || !slices.Equal(listSelection.Values(), []string{"a"}) {
+		t.Fatalf("horizontal navigation %s %v", state.Active, listSelection.Values())
+	}
+	tt.Key(0, ui.KeyRight)
+	if state.Active != "a" {
+		t.Fatal("loop")
+	}
+	r := bounds(t, tt, "Beta")
+	tt.Move(r.X+5, r.Y+5)
+	if state.Active != "a" {
+		t.Fatal("highlightOnHover=false")
+	}
+	tt.Key(ui.Shift, ui.KeyEnd)
+	if !slices.Equal(listSelection.Values(), []string{"a", "b"}) {
+		t.Fatalf("replace range must skip disabled: %v", listSelection.Values())
+	}
+	tt.Key(0, ui.KeySpace)
+	if !slices.Equal(listSelection.Values(), []string{"b"}) {
+		t.Fatal("replace activation")
+	}
+}
+
+func TestListboxFilterAndItemOptions(t *testing.T) {
+	var state nui.ListboxState
+	selected := []string{"tea"}
+	changes, queries, selections, attempts, highlights := 0, 0, 0, 0, 0
+	prevent, filter, loading, disabled := true, true, false, false
+	items := []nui.ListboxItem{
+		{ID: "heading", Label: "Drinks", Kind: nui.ListboxLabel},
+		{ID: "prefix", Label: "Cafeteria"},
+		{ID: "contains", Label: "A café"},
+		{ID: "exact", Label: "Café", Options: &nui.ListboxItemOptions{OnSelect: func(e *nui.ListboxEvent) {
+			attempts++
+			if prevent {
+				e.PreventDefault()
+			}
+		}}},
+		{ID: "separator", Kind: nui.ListboxSeparator},
+		{ID: "tea", Label: "Tea"},
+	}
+	listSelection := chosenSelection(selected)
+	state.SetItems(items)
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Disabled(disabled).Children(func() {
+			nui.Listbox(c, th, listSelection, &state, nui.ListboxOptions{
+				Label: "Choices", Filter: filter, Loading: loading, Color: nui.Neutral, Highlight: true,
+				OnChange: func() { changes++ }, OnSelect: func(string) { selections++ },
+				OnSearchTermChange: func(string) { queries++ },
+				OnHighlight:        func(string) { highlights++ },
+			}).Width(340)
+		})
+	}, 400, 300)
+	if state.Active != "tea" {
+		t.Fatal("selected item was not initially highlighted")
+	}
+	click(t, tt, "Search Choices")
+	tt.Type("cafe")
+	if state.Query != "cafe" || state.Active != "exact" || queries != 1 || tt.HasText("Tea") {
+		t.Fatalf("filter or relevance mismatch: query=%q active=%q queries=%d", state.Query, state.Active, queries)
+	}
+	if highlights != 1 {
+		t.Fatalf("query highlight notified %d times, want once", highlights)
+	}
+	tt.Key(0, ui.KeyDown)
+	if state.Active != "prefix" || !tt.Focused("Search Choices") {
+		t.Fatal("filter navigation did not retain editor focus or relevance order")
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(listSelection.Values(), []string{"tea"}) || changes != 0 || selections != 0 || attempts != 1 {
+		t.Fatalf("prevented activation: values=%v changes=%d selections=%d attempts=%d", listSelection.Values(), changes, selections, attempts)
+	}
+	prevent = false
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(listSelection.Values(), []string{"exact"}) || changes != 1 || selections != 1 || attempts != 2 {
+		t.Fatalf("filter Enter: values=%v changes=%d selections=%d attempts=%d", listSelection.Values(), changes, selections, attempts)
+	}
+	loading = true
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if tt.HasText("Cafeteria") || changes != 1 || attempts != 2 {
+		t.Fatal("loading list still exposed or activated its rows")
+	}
+	loading = false
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	filter = false
+	tt.Frame()
+	if !tt.Focused("Choices") {
+		t.Fatal("hiding the filter did not restore list focus")
+	}
+	tt.Key(0, ui.KeyHome)
+	if state.Active != "prefix" {
+		t.Fatal("keyboard navigation did not skip the structural heading")
+	}
+	disabled = true
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if changes != 1 || selections != 1 {
+		t.Fatal("ancestor-disabled list changed selection")
+	}
+}
+
+func TestPropsInputMenuOpenAndResetPolicies(t *testing.T) {
+	var state nui.SearchState
+	openOnFocus := false
+	reset := false
+	mode := nui.InputMenuCombobox
+	state.SetOptions([]nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Padding(20).Children(func() {
+			nui.InputMenu(c, th, &state, nui.InputMenuOptions{Label: "Query", Mode: mode, OpenOnClick: nui.Set(false), OpenOnFocus: nui.Set(openOnFocus), ResetSearchTermOnBlur: nui.Set(reset), ResetSearchTermOnSelect: nui.Set(reset)})
+			nui.Button(c, th, "Outside", nui.ButtonOptions{}).Absolute().Top(400).Left(350)
+		})
+	}, 500, 470)
+	click(t, tt, "Query")
+	if tt.HasText("Alpha") {
+		t.Fatal("openOnClick=false")
+	}
+	tt.Type("Al")
+	click(t, tt, "Alpha")
+	if state.Query != "Al" || state.Selected != "a" {
+		t.Fatalf("resetSelect=false: %+v", state)
+	}
+	click(t, tt, "Outside")
+	if state.Query != "Al" {
+		t.Fatal("resetBlur=false")
+	}
+	openOnFocus = true
+	tt.Frame()
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Query") || !tt.HasText("Beta") {
+		t.Fatal("keyboard openOnFocus")
+	}
+	mode = nui.InputMenuAutocomplete
+	reset = true
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Free text")
+	click(t, tt, "Outside")
+	if state.Query != "Free text" {
+		t.Fatal("autocomplete discarded free text")
+	}
+}
 
 func TestSelectNeutralFocusUsesInvertedBackground(t *testing.T) {
 	for _, multiple := range []bool{false, true} {

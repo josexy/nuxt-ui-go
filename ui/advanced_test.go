@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/png"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,17 +18,6 @@ import (
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-func awaitCommandResults(t *testing.T, tt *ui.Tester, ready func() bool) {
-	t.Helper()
-	until := time.Now().Add(2 * time.Second)
-	for !ready() && time.Now().Before(until) {
-		time.Sleep(time.Millisecond)
-		tt.Frame()
-	}
-	if !ready() {
-		t.Fatal("worker did not publish")
-	}
-}
 func TestCommandSearchAndCancellation(t *testing.T) {
 	metadata := []nui.CommandAction{{ID: "description", Label: "Create", Description: "空白发票", Kbds: []string{"Ctrl", "N"}}, {ID: "suffix", Label: "Workspace", Suffix: "Local"}}
 	metadataIndex := nui.NewCommandIndex(metadata)
@@ -89,6 +80,7 @@ func TestCommandSearchAndCancellation(t *testing.T) {
 	}
 	tt.Frame()
 }
+
 func TestNestedCommandsAndShortcut(t *testing.T) {
 	var s nui.CommandPaletteState
 	var returnFocus ui.Handle
@@ -276,6 +268,7 @@ func TestHorizontalNavigationKeyboard(t *testing.T) {
 		t.Fatal("removing the focused navigation item lost focus")
 	}
 }
+
 func TestUploadsValidationDropAndTasks(t *testing.T) {
 	for _, accept := range [][]string{{"*"}, {"*/*"}, {" , "}, {".tar.gz"}, {".png, .TAR.GZ"}, {"application/*"}} {
 		if err := (nui.UploadRules{Accept: accept}).Validate(nui.UploadFile{Name: "ARCHIVE.TAR.GZ", MIME: "application/gzip; charset=binary", Size: 1}); err != nil {
@@ -392,6 +385,7 @@ func TestUploadsValidationDropAndTasks(t *testing.T) {
 		t.Fatal("generated identity collides with supplied metadata")
 	}
 }
+
 func TestUploadDisposeIgnoresLatePicker(t *testing.T) {
 	for _, mode := range []string{"dispose", "disabled", "parent"} {
 		t.Run(mode, func(t *testing.T) {
@@ -428,6 +422,7 @@ func TestUploadDisposeIgnoresLatePicker(t *testing.T) {
 		})
 	}
 }
+
 func TestChartScaleGapsAndKeyboard(t *testing.T) {
 	var s nui.ChartState
 	if err := s.SetData([]float64{0, 1, 2, 3, 4}, []nui.ChartSeries{{ID: "a", Label: "Builds", Values: []float64{1, 2, math.NaN(), -1, 3}}, {ID: "b", Label: "Reviews", Values: []float64{3, 2, 1, 2, 1}}}); err != nil {
@@ -477,6 +472,7 @@ func TestChartScaleGapsAndKeyboard(t *testing.T) {
 		t.Fatal("empty")
 	}
 }
+
 func TestChartWorkload(t *testing.T) {
 	for _, n := range []int{100, 10000, 100000} {
 		var s nui.ChartState
@@ -505,6 +501,7 @@ func TestChartWorkload(t *testing.T) {
 		}
 	}
 }
+
 func TestDrawerDragAndKeyboard(t *testing.T) {
 	s := nui.DrawerState{Open: true}
 	closed := 0
@@ -569,6 +566,7 @@ func TestDrawerDragAndKeyboard(t *testing.T) {
 		t.Fatal("escape")
 	}
 }
+
 func TestCarouselMotionAndRemoval(t *testing.T) {
 	var s nui.CarouselState
 	active, show := true, true
@@ -675,6 +673,7 @@ func TestCarouselMotionAndRemoval(t *testing.T) {
 		t.Fatal("unmounted carousel running")
 	}
 }
+
 func TestMarqueeStops(t *testing.T) {
 	var s nui.MarqueeState
 	active, show := true, true
@@ -735,6 +734,7 @@ func TestMarqueeStops(t *testing.T) {
 		t.Fatal("unmounted")
 	}
 }
+
 func TestNavigationSplitterAndLayouts(t *testing.T) {
 	active := "one"
 	var nav nui.NavigationState
@@ -931,57 +931,6 @@ func TestNavigationSplitterAndLayouts(t *testing.T) {
 		}
 	})
 }
-func BenchmarkCommandSearch100k(b *testing.B) {
-	actions := make([]nui.CommandAction, 100000)
-	for i := range actions {
-		actions[i] = nui.CommandAction{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace %06d", i)}
-	}
-	index := nui.NewCommandIndex(actions)
-	b.ResetTimer()
-	for b.Loop() {
-		index.Search(context.Background(), "ws123", "", 200)
-	}
-}
-func BenchmarkChartPrepare100k(b *testing.B) {
-	x, y := make([]float64, 100000), make([]float64, 100000)
-	for i := range x {
-		x[i] = float64(i)
-		y[i] = math.Sin(float64(i) / 25)
-	}
-	var s nui.ChartState
-	_ = s.SetData(x, []nui.ChartSeries{{ID: "a", Values: y}})
-	b.ResetTimer()
-	for b.Loop() {
-		s.Prepare(640)
-		s.Prepare(641)
-	}
-}
-
-func BenchmarkChartFrame(b *testing.B) {
-	for _, count := range []int{100, 10000, 100000} {
-		b.Run(fmt.Sprint(count), func(b *testing.B) {
-			x, y := make([]float64, count), make([]float64, count)
-			for i := range x {
-				x[i], y[i] = float64(i), math.Sin(float64(i)/25)
-			}
-			var s nui.ChartState
-			if err := s.SetData(x, []nui.ChartSeries{{ID: "a", Label: "Signal", Values: y}}); err != nil {
-				b.Fatal(err)
-			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				th := nui.App(c, nui.AppConfig{})
-				nui.Chart(c, th, &s, nui.ChartOptions{Label: "Signal", Height: 240}).Width(640)
-			}, 700, 350)
-			tt.Move(690, 340)
-			tt.Frame()
-			b.ReportAllocs()
-			b.ResetTimer()
-			for b.Loop() {
-				tt.Frame()
-			}
-		})
-	}
-}
 
 func TestSplitterPointerHighlightClearsAfterDrag(t *testing.T) {
 	theme := nui.Light()
@@ -1022,4 +971,832 @@ func TestSplitterPointerHighlightClearsAfterDrag(t *testing.T) {
 	tt.ClickAt(x+100, y)
 	tt.Key(0, ui.KeyTab)
 	checkHighlight("keyboard focus with pointer outside", true)
+}
+
+func TestFileUploadFieldDisablingCancelsPending(t *testing.T) {
+	var state nui.FileUploadState
+	defer state.Dispose()
+	disabled := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.FormField(c, th, nui.FormFieldOptions{Label: "Files", Disabled: disabled}, func(th nui.Theme) {
+			nui.FileUpload(c, th, &state, nui.FileUploadOptions{ChooseLabel: "Choose", Choose: func(ctx context.Context) ([]nui.UploadFile, error) { <-ctx.Done(); return nil, ctx.Err() }})
+		})
+	}, 500, 350)
+	click(t, tt, "Choose")
+	if state.Pending() {
+		t.Fatal("inherited disabled allowed file picker")
+	}
+	disabled = false
+	tt.Frame()
+	click(t, tt, "Choose")
+	if !state.Pending() {
+		t.Fatal("enabled picker did not start")
+	}
+	disabled = true
+	tt.Frame()
+	if state.Pending() {
+		t.Fatal("disabled form left file picker task active")
+	}
+}
+
+func TestFileUploadAreaIsTheButton(t *testing.T) {
+	var s nui.FileUploadState
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Padding(20).Children(func() {
+			nui.Button(c, th, "Before", nui.ButtonOptions{})
+			nui.FileUpload(c, th, &s, nui.FileUploadOptions{Label: "Attachments", Choose: func(context.Context) ([]nui.UploadFile, error) { calls++; return nil, nil }}).Width(300)
+		})
+	}, 400, 400)
+	t.Cleanup(s.Dispose)
+	if tt.HasText("Choose files") {
+		t.Fatal("the interactive area still shows a Choose button")
+	}
+	click(t, tt, "Before")
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Attachments") {
+		t.Fatal("the area is not focusable")
+	}
+	tt.Key(0, ui.KeyEnter)
+	awaitCommandResults(t, tt, func() bool { return !s.Pending() })
+	tt.Key(0, ui.KeySpace)
+	awaitCommandResults(t, tt, func() bool { return !s.Pending() })
+	if calls != 2 {
+		t.Fatalf("Enter and Space opened the picker %d times, want 2", calls)
+	}
+}
+
+func TestMarqueeDefaults(t *testing.T) {
+	var s nui.MarqueeState
+	builds := 0
+	repeat := nui.Optional[int]{}
+	parts := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
+		builds, parts = 0, 0
+		nui.Marquee(c, th, &s, nui.MarqueeOptions{Label: "News", Repeat: repeat, Style: func(slot nui.Slot, e ui.Element) {
+			if slot == nui.Body {
+				parts++
+				e.Background(ui.RGB(230, 240, 250))
+			}
+		}}, func() {
+			builds++
+			ui.Text(c, "Short").TextColor(ui.RGB(0, 0, 0))
+		}).Width(400)
+	}, 500, 100)
+	tt.Frame() // Geometry is committed after the first frame.
+	tt.Advance(time.Second)
+	tt.Frame() // Offset is the phase as of the last build.
+	if s.Offset == 0 {
+		t.Fatal("short content does not scroll")
+	}
+	if builds != 4 {
+		t.Fatalf("content built %d times, want four copies", builds)
+	}
+	// The edges fade into the background: the first pixel is the background.
+	if c := tt.Image().RGBAAt(1, 22); c != white {
+		t.Fatalf("edge pixel %v, want the faded background", c)
+	}
+	region, _ := tt.Find("News")
+	content, _ := tt.Find("Short")
+	if dy := content.Y + content.H/2 - region.Y - region.H/2; dy < -.1 || dy > .1 {
+		t.Fatalf("marquee content is not centered across its motion axis: region=%v content=%v", region, content)
+	}
+	s.Paused = true
+	for _, copies := range []int{1, 2, 6, 0, 4} {
+		repeat = nui.Set(copies)
+		s.Offset = -1000
+		tt.Frame()
+		if builds != copies || parts != copies {
+			t.Fatalf("Repeat=%d: content=%d, styled parts=%d", copies, builds, parts)
+		}
+		if s.Offset < 0 || s.Offset >= 464 {
+			t.Fatalf("phase outside the content period: %g", s.Offset)
+		}
+		if copies == 0 && (s.Offset != 0 || tt.HasText("Short")) {
+			t.Fatal("Repeat=0 retained content or phase")
+		}
+	}
+}
+
+func TestCarouselPositionIsAccessibleNotVisible(t *testing.T) {
+	var s nui.CarouselState
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.Carousel(c, th, &s, []nui.CarouselItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nui.CarouselOptions{Label: "Slides"}).Width(300)
+	}, 400, 300)
+	if tt.HasText("1 / 2") {
+		t.Fatal("the visible counter is still shown")
+	}
+	if !tt.HasText("Slides") {
+		t.Fatal("the carousel lost its name")
+	}
+}
+
+func TestCommandPaletteShowsDescriptions(t *testing.T) {
+	var s nui.CommandPaletteState
+	s.SetIndex(nui.NewCommandIndex([]nui.CommandAction{{ID: "new", Label: "New file", Description: "Create an empty document"}}))
+	s.Open = true
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.CommandPalette(c, th, &s, nui.CommandPaletteOptions{})
+	}, 700, 500)
+	awaitCommandResults(t, tt, func() bool { return tt.HasText("New file") })
+	if !tt.HasText("Create an empty document") {
+		t.Fatalf("command description missing: %v", tt.Texts())
+	}
+	// Find returns the labeled row, which must grow to hold both lines.
+	row, description := bounds(t, tt, "New file"), bounds(t, tt, "Create an empty document")
+	if description.Y < row.Y+row.H/2 || description.Y+description.H > row.Y+row.H {
+		t.Fatalf("description %v is not the lower line of row %v", description, row)
+	}
+}
+
+func TestLayoutChromeRecipes(t *testing.T) {
+	editor, leading, activeLink, narrowColumns := false, false, false, false
+	draft, footerLabel := "", "Intro"
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
+		ui.Column(c).Children(func() {
+			header := nui.HeaderOptions{Title: "Workspace"}
+			footer := nui.FooterOptions{Text: "Ready"}
+			if editor {
+				header.Actions = func(c *ui.Context, t nui.Theme) {
+					nui.Input(c.Key("draft"), t, &draft, nui.InputOptions{Label: "Header draft"}).Width(180)
+				}
+				footer.Actions = func(c *ui.Context, t nui.Theme) { nui.Button(c, t, "Footer sample action", nui.ButtonOptions{}) }
+				footer.UI = nui.Styles{nui.Actions: {PaddingX: nui.Set(float32(10))}}
+				footer.Style = func(slot nui.Slot, e ui.Element) {
+					if slot == nui.Actions {
+						e.Label("Footer actions")
+					}
+				}
+			}
+			if leading {
+				header.Leading = func(c *ui.Context, t nui.Theme) { ui.Text(c, "Mark") }
+			}
+			nui.HeaderLayout(c.Key("header"), th, header)
+			nui.FooterLayout(c.Key("footer"), th, footer)
+			columns := []nui.FooterColumn{{ID: "docs", Title: "Docs", Items: []nui.NavigationItem{{ID: "a", Label: footerLabel, Active: activeLink}, {ID: "b", Label: "Guide"}}}}
+			if narrowColumns {
+				columns = append(columns, nui.FooterColumn{ID: "more", Title: "More", Items: []nui.NavigationItem{{ID: "extra", Label: "Extra"}}})
+			}
+			footerHost := ui.Column(c.Key("footer-host")).FillWidth().MinWidth(0)
+			var columnStyles nui.Styles
+			if narrowColumns {
+				footerHost.Width(120)
+				columnStyles = nui.Styles{nui.Body: {PaddingX: nui.Set(float32(12))}}
+			}
+			footerHost.Children(func() {
+				nui.FooterColumns(c.Key("columns"), th, columns, nui.FooterColumnsOptions{UI: columnStyles})
+			})
+		})
+	}, 600, 400)
+	title, ready := bounds(t, tt, "Workspace"), bounds(t, tt, "Ready")
+	if title.H != 28 {
+		t.Fatalf("header title line %v, want the 20/28 title", title.H)
+	}
+	// The 64 DIP header with its bottom border, and no border above the footer.
+	if c := tt.Image().RGBAAt(300, 63); c != rgba(nui.Light().Border) {
+		t.Fatalf("header is not 64 DIPs with a bottom border: %v", c)
+	}
+	if ready.Y < 64 || countColor(tt.Image(), ui.Rect{X: 0, Y: 64, W: 600, H: ready.Y - 64}, rgba(nui.Light().Border)) != 0 {
+		t.Fatal("the footer still has a top border")
+	}
+	docs, intro, guide := bounds(t, tt, "Docs"), bounds(t, tt, "Intro"), bounds(t, tt, "Guide")
+	if intro.Y-(docs.Y+docs.H) != 24 || guide.Y-(intro.Y+intro.H) != 16 || intro.X != docs.X {
+		t.Fatalf("footer columns: title %v, links %v %v; want gaps 24 and 16, aligned", docs, intro, guide)
+	}
+	editor = true
+	tt.Frame()
+	click(t, tt, "Header draft")
+	tt.Type("persistent")
+	leading = true
+	tt.Frame()
+	if !tt.Focused("Header draft") || draft != "persistent" {
+		t.Fatal("header leading content changed the action editor identity")
+	}
+	actions, action := bounds(t, tt, "Footer actions"), bounds(t, tt, "Footer sample action")
+	if action.X-actions.X != 10 || actions.W-action.W != 20 {
+		t.Fatalf("footer Actions padding did not reach its container: %v / %v", actions, action)
+	}
+	editor, leading, activeLink, narrowColumns = false, false, true, true
+	footerLabel = "较长的组件使用说明与完整导航链接"
+	tt.SetSize(120, 400)
+	link := bounds(t, tt, footerLabel)
+	if link.X < 0 || link.X+link.W > 120.1 {
+		t.Fatalf("footer column overflowed a narrow view: %v", link)
+	}
+	if bounds(t, tt, "More").Y <= bounds(t, tt, "Docs").Y {
+		t.Fatal("footer columns ignored their minimum width when wrapping")
+	}
+	if countColor(tt.Image(), link, rgba(nui.Light().Primary)) == 0 {
+		t.Fatal("active footer link did not use the primary color")
+	}
+}
+
+func TestFileUploadDashedZoneAndSizes(t *testing.T) {
+	var s nui.FileUploadState
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
+		ui.Column(c).Padding(20).Children(func() {
+			nui.FileUpload(c, th, &s, nui.FileUploadOptions{Label: "Attachments", Description: "Drop files here"}).Width(300)
+		})
+	}, 400, 400)
+	zone := bounds(t, tt, "Attachments")
+	th := nui.Light()
+	// A dashed edge alternates the border color with the background.
+	border, gaps := 0, 0
+	for x := int(zone.X) + 20; x < int(zone.X+zone.W)-20; x++ {
+		switch tt.Image().RGBAAt(x, int(zone.Y)) {
+		case rgba(th.Border):
+			border++
+		case white:
+			gaps++
+		}
+	}
+	if border == 0 || gaps == 0 {
+		t.Fatalf("drop zone edge has %d border and %d gap pixels; want dashes", border, gaps)
+	}
+}
+
+func TestParityCarouselRTL(t *testing.T) {
+	var state nui.CarouselState
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.Carousel(c, th, &state, []nui.CarouselItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Gamma"}}, nui.CarouselOptions{Label: "Guide", OnChange: func(int) { changes++ }}).Width(400)
+	}, 500, 300)
+	tt.SetDirection(ui.RightToLeft)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyLeft)
+	if state.Index != 1 || changes != 1 {
+		t.Fatalf("RTL left: index=%d changes=%d", state.Index, changes)
+	}
+	tt.Key(0, ui.KeyRight)
+	if state.Index != 0 || changes != 2 {
+		t.Fatal("RTL right should return to first")
+	}
+	r := bounds(t, tt, "Guide")
+	tt.Press(r.X+120, r.Y+50)
+	tt.Move(r.X+320, r.Y+50)
+	tt.Release(r.X+320, r.Y+50)
+	tt.Advance(time.Second)
+	if state.Index != 1 || changes != 3 {
+		t.Fatalf("RTL drag right: index=%d changes=%d", state.Index, changes)
+	}
+}
+
+func TestPropsFileUploadPresentationAndInteraction(t *testing.T) {
+	var state nui.FileUploadState
+	var calls atomic.Int32
+	interactive, preview, remove := false, true, false
+	choose := func(context.Context) ([]nui.UploadFile, error) {
+		calls.Add(1)
+		return []nui.UploadFile{{ID: "one", Name: "one.txt", Size: 12}}, nil
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		nui.FileUpload(c, th, &state, nui.FileUploadOptions{Label: "Files", Interactive: nui.Set(interactive), Preview: nui.Set(preview), FileDelete: nui.Set(remove), Dropzone: nui.Set(false), Layout: nui.UploadGrid, Choose: choose}).Width(450)
+	}, 500, 400)
+	t.Cleanup(state.Dispose)
+	r := bounds(t, tt, "Files")
+	tt.Press(r.X+10, r.Y+10)
+	tt.Release(r.X+10, r.Y+10)
+	if calls.Load() != 0 || state.Pending() {
+		t.Fatal("interactive=false opened picker")
+	}
+	click(t, tt, "Choose files")
+	until := time.Now().Add(time.Second)
+	for state.Pending() && time.Now().Before(until) {
+		time.Sleep(time.Millisecond)
+		tt.Frame()
+	}
+	if calls.Load() != 1 || !tt.HasText("one.txt") || tt.HasText("Remove one.txt") {
+		t.Fatal("choose/fileDelete behavior")
+	}
+	preview = false
+	tt.Frame()
+	if tt.HasText("one.txt") || len(state.Files) != 1 {
+		t.Fatal("preview=false changed file data")
+	}
+	preview, remove = true, true
+	tt.Frame()
+	click(t, tt, "Remove one.txt")
+	if len(state.Files) != 0 {
+		t.Fatal("remove option")
+	}
+}
+
+var sidebarItems = []nui.NavigationItem{
+	{ID: "home", Label: "Home", Group: "Workspace", Icon: lucide.House()},
+	{ID: "settings", Label: "Settings", Icon: lucide.Settings(), Children: []nui.NavigationItem{
+		{ID: "members", Label: "Members"},
+		{ID: "blocked", Label: "Unavailable", Disabled: true},
+		{ID: "team", Label: "Team", Children: []nui.NavigationItem{{ID: "roles", Label: "Roles"}}},
+	}},
+}
+
+func TestSidebarResizeCollapseAndPersistence(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		for _, side := range []nui.Side{nui.SideLeft, nui.SideRight} {
+			t.Run(fmt.Sprint(dir, side), func(t *testing.T) {
+				var state nui.SidebarState
+				collapsed, mounted, disabled := false, true, false
+				resizes, collapses := 0, 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					th := nui.App(c, nui.AppConfig{})
+					ui.Row(c).Fill().Children(func() {
+						if side == nui.SideRight {
+							ui.Box(c.Key("spacer")).Grow(1)
+						}
+						if mounted {
+							nui.Sidebar(c.Key("sidebar"), th, &collapsed, nui.SidebarOptions{Title: "Files", State: &state, Side: nui.Set(side), Width: nui.Set(float32(220)), MinWidth: nui.Set(float32(160)), MaxWidth: nui.Set(float32(360)), Resizable: true, Disabled: disabled, OnResize: func(float32) { resizes++ }, OnCollapsedChange: func(bool) { collapses++ }}, func(c *ui.Context, th nui.Theme, compact bool) {
+								nui.Button(c, th, "Entry", nui.ButtonOptions{})
+							})
+						}
+					})
+				}, 900, 600)
+				tt.SetDirection(dir)
+				right := (side == nui.SideRight) != (dir == ui.RightToLeft)
+				grow := ui.KeyRight
+				delta := float32(1)
+				if right {
+					grow, delta = ui.KeyLeft, -1
+				}
+				click(t, tt, "Resize sidebar")
+				tt.Key(0, grow)
+				if state.Width.Value != 230 || resizes != 1 {
+					t.Fatalf("keyboard resize: %+v, callbacks %d", state, resizes)
+				}
+				click(t, tt, "Toggle sidebar")
+				tt.Advance(250 * time.Millisecond) // the width's collapse
+				if !collapsed || bounds(t, tt, "Files").W != 64 {
+					t.Fatal("collapse width")
+				}
+				click(t, tt, "Toggle sidebar")
+				tt.Advance(250 * time.Millisecond)
+				if collapsed || bounds(t, tt, "Files").W != 230 || collapses != 2 {
+					t.Fatal("restore width")
+				}
+				r := bounds(t, tt, "Resize sidebar")
+				x, y := r.X+r.W/2, r.Y+r.H/2
+				tt.Press(x, y)
+				tt.Move(x+40*delta, y)
+				tt.Move(x+80*delta, y)
+				tt.Release(x+80*delta, y)
+				if state.Width.Value != 310 {
+					t.Fatalf("pointer resize: %v", state.Width)
+				}
+				// Drag through the collapse threshold, then restore the remembered size.
+				r = bounds(t, tt, "Resize sidebar")
+				x = r.X + r.W/2
+				tt.Press(x, y)
+				tt.Move(x-260*delta, y)
+				tt.Release(x-260*delta, y)
+				if !collapsed || state.Width.Value != 310 {
+					t.Fatal("drag collapse discarded width")
+				}
+				click(t, tt, "Toggle sidebar")
+				tt.Advance(250 * time.Millisecond)
+				if bounds(t, tt, "Files").W != 310 {
+					t.Fatal("drag restore width")
+				}
+				click(t, tt, "Resize sidebar")
+				tt.Key(0, ui.KeyEnd)
+				if state.Width.Value != 360 {
+					t.Fatal("max constraint")
+				}
+				before := resizes
+				tt.Key(0, grow)
+				if resizes != before {
+					t.Fatal("callback at unchanged maximum")
+				}
+				tt.Key(0, ui.KeyHome)
+				if !collapsed {
+					t.Fatal("Home should collapse")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if collapsed || state.Width.Value != 360 {
+					t.Fatal("Enter should restore")
+				}
+				mounted = false
+				tt.Frame()
+				mounted = true
+				tt.Frame()
+				if bounds(t, tt, "Files").W != 360 {
+					t.Fatal("unmount lost external width")
+				}
+				disabled = true
+				tt.Frame()
+				before = resizes
+				click(t, tt, "Resize sidebar")
+				tt.Key(0, ui.KeyHome)
+				click(t, tt, "Toggle sidebar")
+				if collapsed || resizes != before {
+					t.Fatal("disabled sidebar changed")
+				}
+			})
+		}
+	}
+}
+
+func TestSidebarCompactNavigation(t *testing.T) {
+	var state nui.SidebarState
+	var nav nui.NavigationState
+	active := "home"
+	collapsed := false
+	selections := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Row(c).Fill().Children(func() {
+			nui.Sidebar(c.Key("sidebar"), th, &collapsed, nui.SidebarOptions{Title: "Files", State: &state}, func(c *ui.Context, th nui.Theme, compact bool) {
+				nui.NavigationMenu(c.Key("nav"), th, &active, &nav, sidebarItems, nui.NavigationOptions{Vertical: true, Compact: compact, OnNavigate: func(string) { selections++ }})
+			})
+			nui.Button(c, th, "Outside", nui.ButtonOptions{})
+		})
+	}, 900, 600)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	click(t, tt, "Settings")
+	click(t, tt, "Members")
+	// An application-controlled collapse while a child has focus moves focus to its parent.
+	collapsed = true
+	tt.Frame()
+	if !tt.Focused("Settings") {
+		t.Fatal("collapse lost child focus")
+	}
+	if tt.HasText("Members") {
+		t.Fatal("compact children should not be inline")
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.HasText("Members") {
+		t.Fatal("keyboard failed to open compact popover")
+	}
+	if !tt.Focused("Members") {
+		t.Fatal("keyboard opening did not focus first child")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Settings") {
+		t.Fatal("Escape lost trigger focus")
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(250 * time.Millisecond)
+	if tt.HasText("Members") || !tt.Focused("Settings") {
+		t.Fatalf("keyboard selection popup visible=%v, trigger focused=%v, selections=%d", tt.HasText("Members"), tt.Focused("Settings"), selections)
+	}
+	// Choosing the already active leaf still emits exactly one navigation action.
+	if selections != 2 {
+		t.Fatal("keyboard navigation callback count")
+	}
+	tt.Key(0, ui.KeyRight)
+	click(t, tt, "Unavailable")
+	if active != "members" || selections != 2 {
+		t.Fatal("disabled navigation activated")
+	}
+	click(t, tt, "Team")
+	click(t, tt, "Roles")
+	if active != "roles" || selections != 3 {
+		t.Fatal("nested popover navigation")
+	}
+	if !tt.Focused("Settings") {
+		t.Fatal("selection failed to restore trigger focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	click(t, tt, "Outside")
+	// Hover opens a side-facing submenu and allows crossing the anchor/panel gap.
+	r := bounds(t, tt, "Settings")
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("Members") {
+		t.Fatal("hover failed to open submenu")
+	}
+	members := bounds(t, tt, "Members")
+	if members.X < r.X+r.W {
+		t.Fatalf("popover not beside sidebar: %v %v", r, members)
+	}
+	tt.Move(members.X+4, members.Y+4)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("Members") {
+		t.Fatal("crossing popup gap dismissed it")
+	}
+	tt.Key(0, ui.KeyEscape)
+	click(t, tt, "Outside")
+	r = bounds(t, tt, "Home")
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText("Home") {
+		t.Fatal("compact item has no tooltip")
+	}
+	collapsed = false
+	tt.Frame()
+	if !tt.HasText("Members") {
+		t.Fatal("expansion state lost after compact navigation")
+	}
+}
+
+func TestSidebarControlledSlotsAndZeroWidth(t *testing.T) {
+	state := nui.SidebarState{}
+	collapsed, toggle, collapsible := false, true, true
+	var draft string
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Row(c).Fill().Children(func() {
+			nui.Sidebar(c.Key("sidebar"), th, &collapsed, nui.SidebarOptions{Title: "Files", State: &state, Toggle: nui.Set(toggle), Collapsible: nui.Set(collapsible), CollapsedWidth: nui.Set(float32(0)), Resizable: true, HeaderContent: func(c *ui.Context, th nui.Theme, scope nui.SidebarScope) {
+				nui.Input(c.Key("search"), th, &draft, nui.InputOptions{Label: "Search"})
+			}}, nil)
+		})
+	}, 900, 600)
+	click(t, tt, "Search")
+	tt.Type("retained")
+	state.Width = nui.Set(float32(320))
+	tt.Frame()
+	if !tt.Focused("Search") || draft != "retained" {
+		t.Fatal("width change lost editor state")
+	}
+	collapsed = true
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond) // the width's collapse
+	if r := bounds(t, tt, "Files"); r.W != 0 {
+		t.Fatal("explicit zero width ignored")
+	}
+	if _, ok := tt.Find("Search"); ok {
+		t.Fatal("zero-width sidebar still builds content")
+	}
+	if !tt.Focused("Resize sidebar") {
+		t.Fatal("collapsing to zero discarded editor focus instead of moving it to the remaining resize handle")
+	}
+	collapsed, toggle, collapsible = false, false, false
+	tt.Frame()
+	if _, ok := tt.Find("Toggle sidebar"); ok {
+		t.Fatal("toggle disabled")
+	}
+	click(t, tt, "Resize sidebar")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if collapsed || state.Width.Value != 160 {
+		t.Fatal("non-collapsible resize should stop at minimum")
+	}
+	t.Run("header regions", func(t *testing.T) {
+		collapsed, showHeader := false, false
+		actions := 0
+		p := ui.NewTester(func(c *ui.Context) {
+			th := nui.App(c, nui.AppConfig{})
+			o := nui.SidebarOptions{Toggle: nui.Set(false), Style: func(slot nui.Slot, e ui.Element) {
+				if slot == nui.Root {
+					e.Label("Sidebar frame")
+				}
+			}}
+			if showHeader {
+				o.Description = "Workspace tools"
+				o.Actions = func(c *ui.Context, t nui.Theme, scope nui.SidebarScope) {
+					nui.Button(c, t, "Sidebar refresh", nui.ButtonOptions{}).OnClick(func() { actions++ })
+				}
+			}
+			ui.Row(c).Fill().Children(func() {
+				nui.Sidebar(c, th, &collapsed, o, func(c *ui.Context, t nui.Theme, compact bool) { ui.Text(c, "Sidebar body") })
+			})
+		}, 400, 300)
+		root, body := bounds(t, p, "Sidebar frame"), bounds(t, p, "Sidebar body")
+		if body.Y-root.Y != 16 {
+			t.Fatalf("empty sidebar retained a header gap: root=%v body=%v", root, body)
+		}
+		showHeader = true
+		p.Frame()
+		if !p.HasText("Workspace tools") {
+			t.Fatal("sidebar description is missing")
+		}
+		click(t, p, "Sidebar refresh")
+		if actions != 1 {
+			t.Fatal("sidebar header action did not run")
+		}
+	})
+}
+
+func TestSidebarResponsiveModes(t *testing.T) {
+	for _, mode := range []nui.SidebarMode{nui.SidebarSlideover, nui.SidebarModal, nui.SidebarDrawer} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			var state nui.SidebarState
+			collapsed := true
+			active, draft := "home", "draft"
+			changes := 0
+			var scopes []nui.SidebarScope
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.AppConfig{})
+				ui.Row(c).Fill().Children(func() {
+					nui.Sidebar(c.Key("sidebar"), th, &collapsed, nui.SidebarOptions{Title: "Files", State: &state, Breakpoint: nui.Set(float32(700)), Mode: mode, NavigationKey: active, OnOpenChange: func(bool) { changes++ }, HeaderContent: func(c *ui.Context, th nui.Theme, scope nui.SidebarScope) {
+						scopes = append(scopes, scope)
+						ui.Text(c, "Header")
+					}, FooterContent: func(c *ui.Context, th nui.Theme, scope nui.SidebarScope) {
+						nui.Button(c, th, "Close from footer", nui.ButtonOptions{}).OnClick(func() { scope.SetOpen(false) })
+					}}, func(c *ui.Context, th nui.Theme, compact bool) {
+						if !compact {
+							nui.Input(c.Key("draft"), th, &draft, nui.InputOptions{Label: "Draft"})
+							nui.Button(c.Key("navigate"), th, "Navigate", nui.ButtonOptions{}).OnClick(func() { active = "members" })
+						}
+					})
+					nui.Button(c.Key("outside"), th, "Outside", nui.ButtonOptions{})
+				})
+			}, 600, 600)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+			click(t, tt, "Toggle sidebar")
+			if !state.Open || changes != 1 || !tt.HasText("Navigate") {
+				t.Fatalf("open: %+v callbacks %d", state, changes)
+			}
+			if footer := bounds(t, tt, "Close from footer"); footer.Y < 500 {
+				t.Fatalf("footer is not pinned below the scrolling body: %v", footer)
+			}
+			if last := scopes[len(scopes)-1]; !last.Mobile || last.Collapsed {
+				t.Fatal("overlay scope must be expanded")
+			}
+			click(t, tt, "Draft")
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type("kept")
+			click(t, tt, "Navigate")
+			tt.Frame()
+			if state.Open || changes != 2 || !tt.Focused("Toggle sidebar") {
+				t.Fatal("navigation should close and restore focus")
+			}
+			click(t, tt, "Toggle sidebar")
+			tt.Key(0, ui.KeyEscape)
+			if state.Open || changes != 4 {
+				t.Fatalf("Escape: open %v callbacks %d", state.Open, changes)
+			}
+			click(t, tt, "Toggle sidebar")
+			click(t, tt, "Close from footer")
+			if state.Open || changes != 6 {
+				t.Fatal("footer close")
+			}
+			click(t, tt, "Toggle sidebar")
+			tt.SetSize(900, 600)
+			tt.Frame()
+			if state.Open || !collapsed || draft != "kept" {
+				t.Fatal("breakpoint lost model state or left overlay open")
+			}
+			if _, ok := tt.Find("Close sidebar"); ok {
+				t.Fatal("overlay remained mounted on desktop")
+			}
+			click(t, tt, "Outside")
+			if !tt.Focused("Outside") {
+				t.Fatal("modal focus scope leaked")
+			}
+		})
+	}
+}
+
+func TestSidebarExternalOpenerAndAnimatedClose(t *testing.T) {
+	var state nui.SidebarState
+	var opener ui.Handle
+	collapsed, mounted := false, true
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.App(c, nui.AppConfig{})
+		ui.Column(c).Fill().Children(func() {
+			nui.Button(c.Key("opener"), th, "Open navigation", nui.ButtonOptions{}).Bind(&opener).OnClick(func() { state.Open = true })
+			if mounted {
+				nui.Sidebar(c.Key("sidebar"), th, &collapsed, nui.SidebarOptions{State: &state, Title: "Files", Breakpoint: nui.Set(float32(700)), Toggle: nui.Set(false), ReturnFocus: &opener, OnOpenChange: func(bool) { changes++ }}, func(c *ui.Context, th nui.Theme, compact bool) {
+					nui.Button(c, th, "Link", nui.ButtonOptions{})
+				})
+			}
+		})
+	}, 600, 600)
+	click(t, tt, "Open navigation")
+	tt.Advance(250 * time.Millisecond)
+	click(t, tt, "Link")
+	tt.Key(0, ui.KeyEscape)
+	if state.Open || changes != 1 {
+		t.Fatal("animated dismissal did not update external state exactly once")
+	}
+	tt.Advance(300 * time.Millisecond)
+	if !tt.Focused("Open navigation") {
+		t.Fatal("animated close did not restore external opener")
+	}
+	if tt.FramePending() {
+		t.Fatal("closed sidebar continues scheduling frames")
+	}
+	click(t, tt, "Open navigation")
+	tt.Advance(250 * time.Millisecond)
+	mounted = false
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	click(t, tt, "Open navigation")
+	if !tt.Focused("Open navigation") {
+		t.Fatal("unmount left a modal input scope")
+	}
+}
+
+// The resize handle's line draws over the sidebar's edge border, so the edge
+// shows one separator rather than the border with a second line beside it.
+func TestSidebarResizeLineCoversEdgeBorder(t *testing.T) {
+	for _, side := range []struct {
+		name string
+		side nui.Side
+	}{{"left", nui.SideLeft}, {"right", nui.SideRight}} {
+		for _, dir := range []struct {
+			name string
+			dir  ui.Direction
+		}{{"ltr", ui.LeftToRight}, {"rtl", ui.RightToLeft}} {
+			for _, scale := range []float32{1, 2} {
+				t.Run(fmt.Sprintf("%s/%s/x%v", side.name, dir.name, scale), func(t *testing.T) {
+					collapsed := false
+					tt := ui.NewTester(func(c *ui.Context) {
+						th := nui.App(c, nui.AppConfig{})
+						ui.Row(c).Fill().Children(func() {
+							body := func() { ui.Column(c.Key("body")).Grow(1) }
+							if side.side == nui.SideRight {
+								body()
+							}
+							nui.Sidebar(c.Key("sidebar"), th, &collapsed, nui.SidebarOptions{Title: "Files", Side: nui.Set(side.side), Width: nui.Set(float32(200)), Resizable: true}, nil)
+							if side.side == nui.SideLeft {
+								body()
+							}
+						})
+					}, 500, 200)
+					tt.SetDirection(dir.dir)
+					tt.SetScale(scale)
+					r := bounds(t, tt, "Resize sidebar")
+					img := tt.Image()
+					// Below the header, the handle crosses only the edge.
+					y := int(150 * scale)
+					x0, x1 := int(r.X*scale), int((r.X+r.W)*scale)
+					background := img.RGBAAt(x0, y)
+					drawn := 0
+					for x := x0; x < x1; x++ {
+						if img.RGBAAt(x, y) != background {
+							drawn++
+						}
+					}
+					if drawn != int(scale) {
+						t.Fatalf("edge draws %d device pixels across the handle, want one DIP line (%d)", drawn, int(scale))
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestSidebarVisualArtifacts(t *testing.T) {
+	dir := os.Getenv("NUI_ARTIFACTS")
+	if dir == "" {
+		t.Skip("NUI_ARTIFACTS not set")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dark := range []bool{false, true} {
+		for _, scene := range []string{"expanded", "compact", "popover", "mobile", "rtl"} {
+			var nav nui.NavigationState
+			state := nui.SidebarState{Open: scene == "mobile"}
+			collapsed := scene == "compact" || scene == "popover"
+			active := "members"
+			tt := ui.NewTester(func(c *ui.Context) {
+				mode := nui.LightMode
+				if dark {
+					mode = nui.DarkMode
+				}
+				th := nui.App(c, nui.AppConfig{Mode: mode})
+				ui.Row(c).Fill().Children(func() {
+					nui.Sidebar(c.Key("sidebar"), th, &collapsed, nui.SidebarOptions{Title: "Workspace", State: &state, Resizable: true, Breakpoint: nui.Set(float32(700)), FooterContent: func(c *ui.Context, th nui.Theme, scope nui.SidebarScope) {
+						label := "Alex Morgan"
+						if scope.Collapsed {
+							label = ""
+						}
+						nui.Button(c, th, label, nui.ButtonOptions{Leading: lucide.User(), AccessibleLabel: "Account", Variant: nui.Ghost}).FillWidth()
+					}}, func(c *ui.Context, th nui.Theme, compact bool) {
+						nui.NavigationMenu(c.Key("nav"), th, &active, &nav, sidebarItems, nui.NavigationOptions{Vertical: true, Compact: compact})
+					})
+					ui.Column(c).Grow(1).Padding(32).Gap(16).Children(func() {
+						ui.Text(c, "Workspace overview").FontSize(24).FontWeight(600)
+						ui.Text(c, "Projects, people, and settings.").TextColor(th.Muted)
+					})
+				})
+			}, 1000, 640)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+			if scene == "rtl" {
+				tt.SetDirection(ui.RightToLeft)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1.5})
+			}
+			if scene == "mobile" {
+				tt.SetSize(600, 640)
+			}
+			if scene == "popover" {
+				click(t, tt, "Settings")
+			}
+			tt.Frame()
+			file, err := os.Create(filepath.Join(dir, fmt.Sprintf("sidebar-%s-dark-%v.png", scene, dark)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = png.Encode(file, tt.Image())
+			closeErr := file.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if closeErr != nil {
+				t.Fatal(closeErr)
+			}
+		}
+	}
 }
