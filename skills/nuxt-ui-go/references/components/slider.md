@@ -76,29 +76,18 @@ From the library documentation. Links point to other component references in thi
 
 #### Slider
 
-Slider binds a non-nil `*float64`. By default, its range is 0–100, it is horizontal, and its size is MD. Min and Max are Optional[float64]; the bounds must be finite with Max > Min, and Step must be finite and non-negative.
+Slider binds a non-nil `*float64`. The range defaults to 0–100 with Step 1 (Step 0 means 1). Min and Max are `Optional[float64]` and must be finite with Max > Min. Values set from outside are clamped, and non-finite values count as 0.
 
-An explicit Label is used as the name first, then the FormField label; if both are empty, the localized "Slider" name is used. The label is not drawn as visible text; Description adds a supplementary description.
-
-Values set from outside are clamped to the range; NaN and Inf are treated as 0 before clamping. Slider has no empty-value model. Step=0 uses the default step of 1.
-
-User actions snap to multiples of Step from Min, and floating-point noise is removed based on the decimal precision of Min and Step. For example, adding 0.1 to 0.2 shows 0.3. Disabling the slider or a parent cancels any drag in progress, and OnCommit does not fire.
+The accessible name is Label, then the FormField label, then a localized "Slider". The label is not drawn. User actions snap to multiples of Step from Min without floating-point noise, so 0.2 + 0.1 shows 0.3.
 
 | Action | Behavior |
 | --- | --- |
-| Arrow keys | Move one Step, following the orientation, Inverted, and RTL |
-| PageUp/PageDown, Shift+arrow keys | Move 10 Steps |
-| Home/End | Go to the bounds |
-| OnChange | Reports value changes live |
-| OnCommit | Fires when a key press or drag that changed the value ends |
+| Arrow keys | One Step, following the orientation, Inverted, and RTL |
+| PageUp/PageDown, Shift+arrow | 10 Steps |
+| Home/End | The bounds |
+| OnChange / OnCommit | Live changes / the end of a key press or drag that changed the value |
 
-The default height is 24 DIP horizontally and 160 DIP vertically; change it on the returned element. The track is 6/7/8/9/10 DIP thick for sizes XS to XL. The thumb is a dot in the background color with a 2 DIP border in the theme color. The keyboard focus ring is 3 DIP wide and 2 DIP away from the thumb. RangeSlider looks the same.
-
-For Slider and RangeSlider, Root styles the whole control, Indicator.Background sets the filled track and the thumb border, and Thumb.Background sets the thumb fill. Neutral uses InvertedBackground. A FormField error uses the Error color first, although explicit instance part colors can still override it. The unfilled track uses Theme.Accented. The track and thumb are drawn by a draw callback, so other Thumb and Indicator style fields have no effect, and Style receives only Root.
-
-Tooltip is a bool. When on, hovering or focusing the thumb shows the current value immediately, and Escape hides it. It has no full TooltipOptions or ComponentTooltip part configuration. On a single slider, changing UI.Root.PaddingX/PaddingY changes the active track area, and drawing, pointer math, and tooltip positioning all follow. RangeSlider keeps a fixed track inset of half a thumb.
-
-For dual thumbs, inversion, value tooltips, and vertical assistive technology limits, see Sliders, tabs, and accordions.
+Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, hovering or focusing the thumb shows the value. `UI[Indicator].Background` sets the filled track and thumb border and `UI[Thumb].Background` the thumb fill; other Indicator and Thumb fields have no effect, and Style receives only Root. For vertical sliders and their accessibility limits, see Sliders, tabs, and accordions.
 
 ### Options and defaults
 
@@ -106,42 +95,33 @@ For dual thumbs, inversion, value tooltips, and vertical assistive technology li
 
 | Component | Defaults |
 | --- | --- |
-| InputTags, InputRating, Slider | InputTags: AddOnPaste=false. InputRating: Hoverable=false. Slider: Step=1 |
+| InputTags / InputRating / Slider | AddOnPaste=false / Hoverable=false / Step=1 |
 
 #### Common options by component › Sliders, tabs, and accordions
 
 | Component | Common options and behavior |
 | --- | --- |
-| Slider / RangeSlider | PageUp/PageDown and Shift+arrow keys move by 10 steps. OnChange reports live changes; OnCommit fires when a key press or drag that changed the value ends |
-| RangeSlider | The thumbs can cross; they are then reordered and active focus moves with them. Moves that would bring them closer than `Step × MinStepsBetweenThumbs` are rejected. The tooltip shows each value separately |
-| Tabs | ActivationMode defaults to ActivationAutomatic. With ActivationManual, arrow keys only move focus, and Enter or Space activates a tab and fires a single notification |
-| Accordion | Collapsible defaults to true. In single mode, setting it to false prevents collapsing the open item by clicking it again, although another item can still be opened. Multiple mode ignores this option |
-| Collapsible / Accordion | Disabled disables only the header. KeepMounted defaults to false; true keeps hidden controls mounted. TrailingIcon defaults to ChevronDown, and an Accordion item's own icon takes precedence. AccordionItem.UI overrides that item's style |
-| Carousel | Arrows shows the previous/next buttons and Dots enables dot navigation. The dots' page names follow the current language |
+| Slider / RangeSlider | PageUp/PageDown and Shift+arrows move 10 steps. OnChange reports live changes; OnCommit the end of a changing key press or drag |
+| RangeSlider | Thumbs can cross and swap. Moves closer than `Step × MinStepsBetweenThumbs` are rejected. The tooltip shows each value |
+| Tabs | ActivationMode defaults to ActivationAutomatic; with ActivationManual, arrows only move focus and Enter or Space activates |
+| Accordion | Collapsible defaults to true; false in single mode stops the open item from closing on a second click. Multiple ignores it |
+| Collapsible / Accordion | Disabled affects only headers. KeepMounted (false) keeps hidden content mounted |
 
 #### Limitations (excerpt)
 
-Slider and RangeSlider expose their value, range, and step to assistive technology, but MyGo has no API for setting vertical orientation metadata. This affects every vertical mode, including sliders without Inverted. Slider tooltips can be positioned per thumb, but they have no separate delay setting. InputRating uses a single-focus slider role.
+Slider and RangeSlider expose their value, range, and step to assistive technology, but MyGo has no orientation metadata, so vertical sliders are not reported as vertical. InputRating uses a single-focus slider role.
 
 ### Forms, dates, and data components
 
 #### Numbers, tags, PINs, and ratings › RangeSlider
 
-RangeSlider takes two `*float64` values. By default, the range is 0–100 and Step=1. If the two thumbs cross, they are reordered and active focus moves with them so that low ≤ high always holds. Moves that would violate the minimum distance are rejected. Out-of-range values passed by your app are clamped during the build.
-
-Common options include Orientation, Inverted, Tooltip, MinStepsBetweenThumbs, Color, Size, OnChange, and OnCommit. Each thumb has its own focus and reports its own value and minimum/maximum names to assistive technology.
-
-Indicator.Background and Thumb.Background work the same way as on a single Slider. Floating-point noise is removed from fractional steps, and the minimum-distance comparison uses a tolerance that scales with the distance; even a very small step cannot make the thumbs overlap and then push the other thumb along. Disabling a parent container cancels the current drag without a commit.
-
-Inside a FormField, clicking the label focuses the first thumb, and the field's description and error are associated with it. For orientation and keyboard behavior, see Sliders, tabs, and accordions.
+RangeSlider binds two `*float64` values, 0–100 with Step 1 by default. If the thumbs cross, they swap and focus moves with them, so low ≤ high always holds. Moves closer than `Step × MinStepsBetweenThumbs` are rejected. Each thumb has its own focus and accessible name. Inside a FormField, the label focuses the first thumb. It shares Slider's keys and styles, and its vertical accessibility limits.
 
 #### Style part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| RangeSlider | Root, plus Indicator.Background and Thumb.Background |
-
-InputNumber's and InputTags' `UI` support every part in the table, while the embedded `InputOptions.Style` still receives only the Root, Editor, Leading, and Trailing nodes. Configure InputNumber's button callbacks through IncrementOptions and DecrementOptions. Table's header divider paints one device pixel and takes its stroke color from `UI[SeparatorSlot].Background` (default BorderAccented). Its replacement covers MyGo's one-DIP divider using the theme background or an opaque Root/Body/Panel UI background; custom translucent surfaces or raw Style background changes should provide their own SeparatorSlot material. Table's other internal native regions and ColorPicker's unexposed internal parts use the Native theme. RangeSlider draws its track and thumbs from the Theme and Color; apart from Indicator.Background and Thumb.Background, other Indicator and Thumb fields have no effect. Parts that are not exposed cannot be changed by writing their names yourself. For the precedence of global WithComponent settings and instance UI/Style, see [Style overrides](theme.md).
+| RangeSlider | Root; Indicator.Background and Thumb.Background |
 
 ### Compatibility and known limitations
 
@@ -149,7 +129,7 @@ InputNumber's and InputTags' `UI` support every part in the table, while the emb
 
 | Area | Current limitation |
 | --- | --- |
-| Vertical Slider / RangeSlider | Orientation metadata is missing, including for non-inverted vertical sliders |
+| Vertical Slider / RangeSlider | No orientation metadata |
 
 ## Complete example
 

@@ -128,58 +128,46 @@ From the library documentation. Links point to other component references in thi
 
 ##### What navigation and layout each handle
 
-NavigationMenu displays navigation items. Sidebar provides a title, description, title actions, a scrollable body, a footer, and a collapse button. Your app stores the current location as the active ID and performs the actual page switch in OnNavigate(id); the components do not parse URLs.
+NavigationMenu displays navigation items; Sidebar provides the frame: title, description, actions, a scrolling body, a footer, and a collapse button. Your app stores the active ID and switches pages in `OnNavigate(id)`; the components parse no URLs.
 
-NavigationItem contains a stable ID, text, an icon or avatar, a badge, a status dot, per-item styles, and Children. IDs are unique across the whole tree; removing an item clears its menu state and restores focus. A parent item expands its children and does not navigate. OnSelect can cancel navigation to a leaf item with PreventDefault; on success, OnNavigate fires once.
+NavigationItem has a unique ID, text, an icon or avatar, a badge, a status dot, styles, and Children. A parent expands its children instead of navigating. A leaf's OnSelect can PreventDefault navigation; otherwise OnNavigate fires once.
 
 | Mode | How children are shown |
 | --- | --- |
-| Horizontal | A DropdownMenu shows multi-level menus, with Escape and focus restoration |
-| Vertical | Levels expand in place, with arrow keys, Home, End, and Tab |
-| Vertical compact | Items with an icon or avatar hide their text and are centered, keeping their accessible names. Items without one still show their label. The host controls the width |
+| Horizontal | A native menu per item, with Escape and focus restoration |
+| Vertical | Levels expand in place; arrows, Home, End, and Tab navigate |
+| Vertical compact | Items with an icon or avatar hide their text but keep their accessible names. The host sets the width |
 
-The defaults are Color=Primary and Variant=Soft (pill); LinkVariant gives the link style. Highlight shows an active indicator line, and an unset HighlightColor inherits Color. An active descendant emphasizes its ancestors. Disabled combines the root, item, and inherited disabled states. Horizontal menus ignore Compact, and their arrow keys stop at the ends; vertical arrow keys wrap around.
+The defaults are Primary and Soft (pill); LinkVariant gives the link style. Highlight adds an active indicator line. An active descendant emphasizes its ancestors. In compact mode, tooltips and side popovers are on by default; turn them off with `Tooltip: nui.Set(false)` or `Popover: nui.Set(false)`, and move the popovers with PopupPlacement.
 
-In compact mode, Tooltip and the side Popover are on by default, as in the native implementation. Turn either off with `NavigationOptions.Tooltip/Popover = nui.Set(false)`. Per-item settings override the global ones, and TooltipOptions and PopoverOptions configure their appearance and behavior. In horizontal menus, tooltips are enabled per item through Tooltip.
+`NavigationState.Expanded` holds the vertical expansion state; DefaultOpen only initializes new nodes. `Single: true` allows one open branch per level, and with it `Collapsible: false` keeps the current branch open. OnExpandedChange reports user changes. Vertical children expand over 200 ms at Full, as Collapsible does, and their chevron turns.
 
-The side Popover opens on hover (including across the gap from the anchor), on click, or with the arrow key pointing toward the panel; opening it with the keyboard focuses the first available child. Escape, the opposite arrow key, or choosing an item closes it and restores focus to the trigger. Children inside it can expand further. PopupPlacement changes the default position, which is useful for a sidebar on the right.
-
-NavigationState.Expanded exposes the vertical expansion state, and DefaultOpen only initializes new nodes. Single=true lets only one branch per level be open; with Single, Collapsible=false prevents collapsing the current branch. User changes fire OnExpandedChange; initialization and app changes are silent. When a branch collapses, focus on a hidden child moves to its parent. Removing a root item moves focus to an available root item, and switching Compact keeps the expansion and the active ID.
-
-In vertical mode, children expand and collapse their height over 200 ms at the Full motion level, as Collapsible does, and show or hide at once under reduced motion and at Off. Collapsing children take no input, and focus in them moves to the parent at once. The trailing chevron of an item with children, or its custom TrailingIcon, turns 180 degrees over 200 ms as it opens, rather than being swapped for an up chevron; under reduced motion and at Off it turns at once.
-
-Horizontal menus use native menus, one popup per item. There is no shared web mega menu viewport, route-based active matching, or root hover delay model, so Nuxt UI's viewport resize, sliding indicator and directional content transitions are not animated.
+Horizontal menus have no shared mega-menu viewport, route matching, or sliding indicator.
 
 ##### Toggles, side, and callbacks
 
 | Option | Default behavior |
 | --- | --- |
-| Collapsible | true; false prevents the user from collapsing the sidebar |
-| Toggle | true; false hides the built-in button so your app can provide its own control elsewhere |
-| Disabled | Disables built-in interaction; also inherits disabled ancestors |
-| Side | Defaults to `nui.Set(nui.SideLeft)`, meaning the start side in the reading direction; SideRight means the end side |
+| Collapsible | true; false stops the user from collapsing it |
+| Toggle | true; false hides the built-in button so you can provide your own |
+| Disabled | Disables built-in interaction |
+| Side | `nui.Set(nui.SideLeft)`: the start side in the reading direction. SideRight is the end side |
 
-In RTL, the border, button icon, handle, and Slideover all adjust together. Your app still has to place a right-side sidebar after the main content in the Row. Widths are in DIP; web percentages, rem, and DashboardGroup units are not used.
-
-OnResize, OnCollapsedChange, and OnOpenChange fire only when a user action or an automatic close by the component changes the value; writing the state directly from the app does not call them. OnResize reports the expanded width, and collapse changes are reported separately by OnCollapsedChange.
+In RTL, the border, button icon, handle, and overlay all flip; you still place a right-side sidebar after the main content. OnResize, OnCollapsedChange, and OnOpenChange fire only for user actions and automatic closes, not for app changes.
 
 ##### Content regions and narrow windows
 
-The HeaderContent, FooterContent, and ToggleContent callbacks receive a `SidebarScope`, which exposes Collapsed, Open, and Mobile, and can call Collapse(bool) and SetOpen(bool). HeaderContent and FooterContent take precedence over the older Header and Footer callbacks. HeaderContent replaces the default title and description. Actions builds a separate action area when the sidebar is expanded or shown as a menu in a narrow window.
+HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with Collapsed, Open, and Mobile, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description, and takes precedence over the older Header and Footer callbacks. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Content must adapt to the compact width itself.
 
-When the title, description, title actions, and Toggle are all absent, no empty header is left. The body and footer have 16 DIP of vertical padding by default, with separators between the body and any header or footer that exists. Header and footer content must adapt to the compact width themselves; if you fully customize the header, you can hide the built-in Toggle. These callbacks build content synchronously and must not keep Elements or Contexts.
-
-With `Breakpoint: nui.Set(float32(900))`, the desktop sidebar is hidden and an open button is shown whenever the window is narrower than 900 DIP. When Breakpoint is unset or 0, the desktop layout is always used.
+With `Breakpoint: nui.Set(float32(900))`, windows narrower than 900 DIP hide the sidebar and show an open button; unset or 0 always uses the desktop layout.
 
 | Narrow-window Mode | Presentation |
 | --- | --- |
 | SidebarSlideover (default) | Opens from the side |
-| SidebarModal | A full-screen modal panel |
-| SidebarDrawer | A bottom sheet 85% of the window height |
+| SidebarModal | A full-screen modal |
+| SidebarDrawer | A bottom sheet at 85% of the window height |
 
-The overlay content is built in expanded mode and uses the matching component's Escape, overlay-click closing, scrolling, and focus trapping. When the window returns to desktop width, the overlay's focus trap is removed immediately; an ordinary close keeps the exit animation and respects reduced motion.
-
-NavigationKey takes the current page ID; when it changes, the narrow-window panel closes by default. AutoClose=false turns this off. The disabled state blocks built-in actions and notifications but does not rewrite your controlled model. An external open button can set the focus target after closing through ReturnFocus. Keep calling Sidebar, including while it is closed. If the focused content is removed because the width becomes zero or the sidebar switches to a closed narrow-window mode, focus goes to ReturnFocus first, or else to a built-in button or the resize handle that is still visible. If you hide all internal entry points, provide an external button and ReturnFocus.
+The overlay is built expanded and behaves like the matching component. NavigationKey takes the current page ID; when it changes, the overlay closes unless `AutoClose` is false. Keep calling Sidebar while it is closed. If focused content disappears, focus goes to ReturnFocus, or else to a visible built-in button or handle; if you hide all of those, provide an external button and ReturnFocus.
 
 ```go
 // state stores Collapsed bool, Sidebar nui.SidebarState,
@@ -210,11 +198,7 @@ nui.Sidebar(c.Key("workspace-sidebar"), theme, &state.Collapsed,
     })
 ```
 
-Crossing the breakpoint unmounts and rebuilds the control tree. Drafts and navigation state in your app model are kept, but local scroll state inside controls is not carried over. There is currently no web mega menu, CSS breakpoints, NuxtLink compatibility layer, or DashboardGroup multi-panel coordination. Navigation uses the native Group role because MyGo has no public Navigation landmark enum yet.
-
-#### Splitter, HeaderLayout, FooterLayout, and FooterColumns › FooterColumns (excerpt)
-
-FooterColumns takes columns with stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is shown as a level-3 heading. Items use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration. The other fields (groups, descriptions, nested children, avatars, badges, Tooltip, and Popover) are for NavigationMenu and are not used by this component.
+Crossing the breakpoint rebuilds the controls: your model is kept, but local scroll state inside controls is not. MyGo has no navigation or complementary landmark role, so NavigationMenu uses the Group role and Sidebar is not a landmark.
 
 #### State and part index (excerpt)
 
@@ -222,31 +206,13 @@ FooterColumns takes columns with stable, non-empty IDs, and link IDs must be uni
 | --- | --- | --- |
 | NavigationMenu | NavigationState, active ID `*string` | Root, List, Panel, Body, Label, Item, ItemLeadingSlot, ItemLabelSlot, Description, ItemTrailingSlot, Indicator |
 
-#### Examples (excerpt)
-
-It is 256 DIP wide by default, can be dragged between 200 and 360 DIP, and collapses to a 64 DIP icon bar. Switching pages keeps the width and collapsed state, which are stored per window; this sidebar is independent of the demo sidebar on the Application layout page.
-
-### Options and defaults
-
-#### Common options by component › Sidebar, navigation, and file selection (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| NavigationMenu | Vertical Compact mode adds tooltips and child popovers by default; turn either off with `nui.Set(false)`. PopupPlacement changes where child popups appear |
-
-### Overlays, menus, and navigation
-
-#### Tabs, Collapsible, and Accordion › Keeping hidden content mounted (excerpt)
-
-When KeepMounted changes while a Collapsible or Accordion is open, the content keeps the same identity and the editor's local state is not rebuilt. Theme.Motion.Reduce or the system's reduced motion setting completes height and icon changes immediately. The default animation uses MyGo's 200 ms interpolation, which is not frame-for-frame identical to upstream's CSS animation. A vertical NavigationMenu's children expand and collapse the same way.
-
 ### Compatibility and known limitations
 
 #### Feature scope › Layout and navigation (excerpt)
 
 | Area | Current behavior and limits |
 | --- | --- |
-| NavigationMenu / Sidebar | Icon navigation, tooltips, child popovers, resizing, and switching to an overlay based on the window width in DIP. Vertical children expand and chevrons turn as Nuxt UI's do, and the Sidebar's width animates as it collapses (`Transition`). Horizontal menus open a native popup per item, so Nuxt UI's shared viewport resize, sliding indicator and directional content transitions are not animated. The app implements routing and persistence |
+| NavigationMenu / Sidebar | Icon navigation, tooltips, child popovers, resizing, and an overlay below a width breakpoint. Horizontal menus open one native popup per item, without Nuxt UI's shared viewport animation. Routing and persistence are up to your app |
 
 ## Complete example
 

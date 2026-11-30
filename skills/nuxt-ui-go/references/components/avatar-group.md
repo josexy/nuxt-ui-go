@@ -59,13 +59,11 @@ From the library documentation. Links point to other component references in thi
 
 | Component | Purpose and main options | Parts |
 | --- | --- | --- |
-| Avatar / AvatarGroup | A single avatar or a group of overlapping avatars. Group items use stable IDs, and the visible count can be limited | Avatar: Root, Body, Label, Leading. Group: Root, Item |
+| Avatar / AvatarGroup | One avatar, or overlapping avatars with stable IDs and an optional visible limit | Avatar: Root, Body, Label, Leading. Group: Root, Item |
 
 #### Components and parts › Images, avatars, and icons (excerpt)
 
-Every item in AvatarGroup and ProgressGroup needs a unique, non-empty ID. If AvatarGroup's Max is unset or ≤ 0, all avatars are shown. A positive Max limits the visible count and adds a same-sized `+n` avatar for the rest. The group's Size and Color only provide defaults for avatars that do not set their own. `Overlap: nui.Set(0)` turns off the overlap.
-
-AvatarGroup's Item part styles both ordinary and overflow avatars and is applied after each avatar's own style. Item.BorderWidth and BorderColor control the ring that separates avatars; an explicit BorderWidth of 0 removes it. Reordering keeps each avatar's identity through its stable AvatarItem.ID.
+Every AvatarGroup and ProgressGroup item needs a unique, non-empty ID. AvatarGroup's positive `Max` limits the visible avatars and adds a `+n` avatar for the rest. `Overlap: nui.Set(0)` turns the overlap off, and Item's BorderWidth and BorderColor control the separating ring.
 
 ## Complete example
 

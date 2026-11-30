@@ -49,7 +49,7 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | Container | Centers content and limits its width. `MaxWidth` and `Padding` are `Optional[float32]` | Root |
 
-Container's default horizontal padding depends on the window width: 16 DIP below 640 DIP, 24 DIP from 640 to 1023 DIP, and 32 DIP at 1024 DIP or more, multiplied by the theme's Density. The breakpoints use the window width, not the width of a narrower parent. An explicit `Padding` is a fixed DIP value, and `nui.Set(0)` removes the padding; instance UI and Style can still override it.
+Container's horizontal padding follows the window width: 16 DIP below 640, 24 DIP below 1024, and 32 DIP above, times Density. An explicit `Padding` is fixed, and `nui.Set(0)` removes it.
 
 ## Complete example
 

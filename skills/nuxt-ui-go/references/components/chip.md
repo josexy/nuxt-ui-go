@@ -61,39 +61,23 @@ From the library documentation. Links point to other component references in thi
 
 ### Themes and basic components
 
-#### Components and parts › Displaying information (excerpt)
-
-User.Size sets the size of the avatar and its chip, overriding the nested Avatar.Size and Chip.Size. Chip.Inset is always true; the other chip settings (position, color, text, and Hidden) are passed through. Without an avatar, no chip is shown. Leading replaces the default avatar area and Body replaces the name and description. Each region is built with a stable identity.
-
 #### Components and parts › Indicators, separators, and loading (excerpt)
 
 | Component | Purpose and main options | Parts |
 | --- | --- | --- |
-| Chip | A badge indicator with four corner positions, Inset, Hidden, colors, sizes, and text. Does not intercept clicks on its host; without content, it can be shown on its own | Root, Indicator |
+| Chip | A badge indicator in a corner of its host, with Inset, Hidden, colors, sizes, and text. Without a host it shows on its own | Root, Indicator |
 
-#### Components and parts › Buttons and links (excerpt)
-
-MyGo draws disabled controls at 50% opacity, and the library adds no further transparency. A child with `Disabled: false` cannot override a disabled parent. Chip is purely decorative; if a count or online status matters, include it in the host's `AccessibleLabel` or `Alt`.
-
-Chip's four corner positions are physical left and right and are not mirrored in RTL. Inset places the chip inside the host's bounds. When the content builder is nil, the chip is shown on its own without corner offsets. The text width is computed from the font, font size, font weight, and horizontal padding in Indicator.UI. Style runs after measurement, so if you change the text size there, set the width and height as well; a large custom font size usually also needs a taller chip.
+Chip is decorative too: include an important count or status in the host's `AccessibleLabel` or `Alt`. Its corner positions are physical and are not mirrored in RTL, and it never intercepts clicks on the host.
 
 #### Components and parts › Images, avatars, and icons (excerpt)
 
-The Body part is the bitmap. By default it fills the root container and is center-cropped (Cover). If Style changes the root size, the image still fills the available area. Sizes XS–XL map to 24, 28, 32, 36, and 40 DIP; adjust other sizes with a synchronous Style. The library does not add upstream's 3xs, 2xs, 2xl, and 3xl sizes to the shared enum. To add a badge to an avatar, combine them as `Chip(..., ChipOptions{Inset: true}, func() { Avatar(...) })`; Chip controls the color, position, and visibility.
-
-### Advanced interaction, charts, and layout
-
-#### CommandPalette › Shortcuts and search (excerpt)
-
-| Option or behavior | Description |
-| --- | --- |
-| Kbds / Prefix / Suffix / Avatar / Chip / Loading / Active | Command content and appearance. Kbds only display shortcuts, and Loading does not disable the command |
+`Text` is shown as is, for example `+12`. Otherwise Avatar takes the first character of each of the first two words in Alt. The separate `Initials` helper uses different rules (first and last words, uppercase, two characters for a Chinese name); to use it, pass `Text: nui.Initials(name)`. To add a status badge, wrap the avatar in a Chip with `Inset: true`.
 
 ### Forms, dates, and data components
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
-Icon, Avatar, and Chip are checked in that order for the leading content, which aligns with the first line of text. SelectedIcon overrides the default check icon. Per-item options provide UI, Style, and OnSelect. The callback receives the ID and the selected state before the change, and can call PreventDefault to cancel this selection and the component's OnSelect. For the row appearance, see [Option row appearance](select.md). An MD row is about 32 DIP tall, plus one line when it has a description.
+Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark. Each item can set UI, Style, and an OnSelect that can call PreventDefault to cancel the selection. Rows use the [option row style](select.md).
 
 ## Complete example
 

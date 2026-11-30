@@ -178,9 +178,7 @@ From the library documentation. Links point to other component references in thi
 
 ##### Prepare the data, then draw the chart
 
-Chart draws with MyGo's `ui/chart` and adds theming, interactive legends, and animation. A ChartState should be owned by a single chart instance in a single window. Do not copy a rendered state or share mutable data with background code.
-
-Call the setter methods when the data is initialized or changes, and check the error:
+Chart draws with MyGo's `ui/chart` and adds theming, interactive legends, and animation. Give each chart its own ChartState, and do not share it with background code. Call the setters when data is initialized or changes, and check the error:
 
 ```go
 err := state.Activity.SetCategories([]string{"Jan", "Feb", "Mar"}, []nui.ChartSeries{
@@ -192,7 +190,7 @@ if err != nil {
 }
 ```
 
-Put this fragment in a data initialization function that returns an error. Write background results to the window state through Window.Update. Create the chart in the view function:
+Then create the chart in the view:
 
 ```go
 nui.Chart(c, theme, &state.Activity, nui.ChartOptions{
@@ -209,62 +207,35 @@ nui.Chart(c, theme, &state.Activity, nui.ChartOptions{
 
 | Need | API |
 | --- | --- |
-| Line, bar, area, scatter, pie, and donut charts | ChartLine, ChartBar, ChartArea, ChartScatter, ChartPie, ChartDonut |
-| Numeric / category / time X axis | SetData, SetCategories, SetTimeData |
-| Pie and donut charts | SetSlices([]ChartSlice) |
+| Chart kinds | ChartLine, ChartBar, ChartArea, ChartScatter, ChartPie, ChartDonut |
+| Numeric / category / time X axis | `SetData(xs, series)`: finite, strictly increasing X. `SetCategories(labels, series)`: unique labels. `SetTimeData(times, series)`: increasing times |
+| Pie and donut data | `SetSlices([]ChartSlice)`: finite, non-negative values |
 | Curves | ChartCurveLinear, ChartCurveMonotone, ChartCurveStepAfter, ChartCurveStepBefore, ChartCurveStep |
-| Stacking | ChartStackNone, ChartStackStandard, ChartStackNormalized, ChartStackCenter; for bar and area charts |
+| Stacking (bar and area) | ChartStackNone, ChartStackStandard, ChartStackNormalized, ChartStackCenter |
 
-Every setter validates before copying, so an error leaves the existing data unchanged. The data must meet these requirements:
-
-| Method | Data requirements |
-| --- | --- |
-| SetData(xs, series) | X values are finite and strictly increasing; each series has the same length as X; series IDs are unique and non-empty. A Y value of NaN or Inf marks a missing value |
-| SetCategories(labels, series) | Category labels are unique and non-empty; uses a band category axis |
-| SetTimeData(times, series) | Times are strictly increasing; ticks use the time zone of the first entry |
-| SetSlices(slices) | Slice IDs are unique and non-empty; values are finite and non-negative, and the total is finite. A value of 0 keeps its legend entry but draws no slice |
-
-Scatter charts also use shared, ordered X data. ChartSlice contains ID, Label, Value, and Color. The same state can hold both Cartesian data and slice data, and Kind chooses which one to draw.
+Each setter validates before copying, so an error keeps the old data. Series and slice IDs must be unique and non-empty, and each series must match the X length; a NaN or Inf Y value marks a gap. One state can hold both kinds of data, and Kind picks which to draw.
 
 ##### Axes, colors, and stacking
 
-The Y axis always includes 0. Standard stacks positive values upward and negative values downward separately. Normalized divides by the sum of the absolute visible values at each X, so all-positive values add up to 100%, and mixed positive and negative values share that denominator. Center centers the algebraic sum on 0.
+The Y axis always includes 0. Default series colors cycle through Primary, blue, violet, amber, rose, and cyan, fading toward the background on later rounds; set Colors or a series' Color to override. Numbers are formatted with Go (FormatX, FormatY, FormatTime), not browser Intl. XAxis, YAxis, and Grid toggle the axes and grid lines, and XLabel and YLabel add titles. In RTL, the X axis runs right to left.
 
-The default series colors are, in order, Primary, blue, violet, amber, rose, and cyan. After the first round, each additional round mixes the colors with the background by a factor of 0.65. Light mode uses shade 500 and dark mode uses shade 400. Colors can supply a list of native colors, and a series' explicit Color takes precedence; Neutral uses the inverted color. Mixing uses MyGo's native color interpolation and does not claim to match CSS oklab mixing exactly.
-
-FormatX, FormatY, and FormatTime set the formatting. Numbers are formatted with Go by default, not with browser Intl number formatting. XAxis and YAxis default to true and control each axis's ticks and title; Grid independently controls the horizontal grid lines. XLabel is centered below the chart, and YLabel is shown horizontally above it. In RTL, the X axis data and ticks are reversed, the Y axis moves to the right, and physical arrow keys and pointer positions are mapped accordingly.
-
-Height defaults to 300 DIP, and a positive value takes precedence; otherwise, a positive AspectRatio computes the height from the actual width. A positive Width fixes the width; otherwise, the chart follows its parent and uses 640 before the first measurement. Height applies to the plot area; the legend, axis titles, and the description line take extra space. All sizes must be finite. BarPadding, SlicePadding, LineWidth, and PointSize remain as native geometry options. Points defaults to false; when on, line charts show the sampled data points. PointSize does not affect the separate focus marker.
-
-A donut's Thickness defaults to 24 DIP. An explicit DonutInnerRadius can still be given as a ratio and takes precedence over Thickness; it is clamped to 0–0.95. Thickness is clamped to non-negative values, and 0 makes the inner and outer edges meet. Center synchronously builds content in the center of the plot area without intercepting the pointer; the callback must not keep Elements or Contexts.
+The plot area is Height tall (300 DIP by default); with Height unset, a positive AspectRatio derives it from the width. The legend and titles add to it. Width follows the parent unless set. `Points: true` shows data points on line charts. A donut's Thickness defaults to 24 DIP, and Center builds content in its middle.
 
 ##### Legends and data selection
 
-When Legend is unset, the legend appears only if there is more than one series or slice in total, counting hidden and zero-value items; an explicit true or false takes precedence. The legend is clickable by default, and focused entries can toggle a series with Space or Enter. OnLegendChange(id, visible) reports only user actions. Your app can query and change visibility with SeriesVisible/SetSeriesVisible and SliceVisible/SetSliceVisible. An empty Label defaults to the corresponding ID.
+When Legend is unset, a legend appears only with more than one series or slice. Clicking or pressing Space or Enter on an entry toggles it; OnLegendChange reports user toggles, and SeriesVisible/SetSeriesVisible and SliceVisible/SetSliceVisible query and change visibility. Hiding a series recomputes the axes and stacking. `InteractiveLegend: false` makes the legend display-only.
 
-InteractiveLegend=false only displays the legend, and Legend=false hides it entirely. Hiding a series recomputes the axes and stacking, and hiding a slice recomputes the visible proportions. Visibility is kept by ID across updates and reordering, and is cleared when an ID is removed. Even when everything is hidden, the legend stays so the user can restore items.
-
-Cartesian charts support pointing at the nearest X with the mouse, and Left, Right, Home, End, and Escape; Home and End go to the logical first and last data points. The description line at the bottom and the Tooltip show the raw values, and Tooltip=false hides only the tooltip. TooltipOptions configures settings such as position; the default is TopCenter with a 12 DIP offset and no delay. Pie and donut charts support pointing at slices and arrow keys, and show percentages of the visible total. The donut's center does not respond to slice pointing. Selection on dense data always looks up the raw values.
-
-OnFocusChange fires when the pointer or keyboard changes the focused row or slice; repeated keys at the bounds do not fire it again. Clicking or pressing Enter/Space fires OnSelect, and activating again can fire it again. ChartSelection.Index is the raw X row or slice index, or -1 for no focus; SliceID is used only by radial charts. Go works in whole X rows and has no separate per-series point, focusGroupChange object, or DOM event from the web engine. The chart uses focusable group semantics, and native assistive technology can still read the center text and the empty state.
-
-The plot area reports the focused row or slice as its value. A selection moved with the keyboard is announced once, with the row's values or the slice's label, value, and percentage. Selection that follows the pointer is not announced, and the description line is plain text rather than a live region, so hovering never reads aloud. The empty-state message is a status that is not read when it first appears.
+Cartesian charts select the nearest X row by pointer or with Left, Right, Home, End, and Escape; pie and donut charts select slices. The tooltip (TopCenter, no delay) and the description line show raw values. OnFocusChange reports changes of the selected row or slice, and OnSelect a click or Enter/Space. `ChartSelection.Index` is the row or slice index, -1 for none. A keyboard selection is announced once; pointer selection is not.
 
 ##### Animation
 
-Animate is on by default and AnimationDuration defaults to 350 ms. Changes animate only at the Full motion level; under reduced motion, from the theme or the system, and at Off they show at once. The first display appears directly; only later data or option changes animate.
-
-When the chart type, series, and missing-value structure stay the same, coordinates are interpolated, and switching between Pie and Donut also animates the inner radius. When the chart type, series, point count, visibility, or missing-value structure changes, the chart cross-fades. An update in the middle of an animation continues from the current frame, keeping at most 3 exiting frames and 1 target frame. Axis labels and tooltips use the target data.
-
-When the animation finishes, or the chart is invisible or unmounted, it stops requesting frames; there is no background timer. `Animate: nui.Set(false)` shows the target values immediately.
+Animate is on by default (350 ms), only at the Full level; the first display does not animate. Matching data is interpolated, and structural changes cross-fade. An update mid-animation continues from the current frame. `Animate: nui.Set(false)` shows changes at once.
 
 ##### Large data and limits
 
-Prepare(pixelWidth) can prepare the default line cache in advance; Chart prepares everything else. The sampling width is capped at 2,048 and is recomputed only after the data, visibility, size, or geometry options change. Drawing and interpolation work on the sampled shapes.
+The sampling width is capped at 2,048 and recomputed only when the data, visibility, size, or geometry changes. Dense series use min-max sampling, so detail within one pixel can be dropped; aggregate business data yourself if you need sums or averages.
 
-Unstacked data uses min-max sampling. When there are too many gaps in the data, fixed buckets are used instead, and buckets containing missing values stay disconnected. Dense stacked data shares bucket endpoints and overall envelope extremes so the X boundaries stay aligned, and details of a single series within one pixel may be dropped. Dense bar charts are not summed or averaged automatically; aggregate your business data first if you need that.
-
-The chart is modeled on the TanStack Charts used by Nuxt UI 4.12.0, but Go actually uses MyGo's ui/chart and depends on no web charting engine. Native capabilities such as scatter and pie charts and numeric and time axes are kept. Arbitrary TanStack definitions, dual Y axes, logarithmic axes, brush zoom, and touch gestures are not provided. For low-level custom marks and layouts, compose ui/chart directly.
+Chart is modeled on Nuxt UI's TanStack Charts but uses MyGo's `ui/chart`. There are no dual or logarithmic axes, brush zoom, or touch gestures; compose `ui/chart` directly for custom marks.
 
 #### State and part index (excerpt)
 
@@ -278,11 +249,11 @@ The chart is modeled on the TanStack Charts used by Nuxt UI 4.12.0, but Go actua
 
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
-| Chart | Six native chart types; category, value, and time axes; stacking; interactive legends; axis and tooltip options; RTL; row and sector selection notifications | Modeled on TanStack Charts. No arbitrary definitions, standalone web point/group objects, dual Y axes, logarithmic axes, or brush zoom. See Chart |
+| Chart | Six chart types; category, value, and time axes; stacking; interactive legends; RTL; selection | No arbitrary TanStack definitions, dual or logarithmic axes, or brush zoom |
 
 #### Accessibility and motion (excerpt)
 
-Since MyGo v0.9.0, `ui.RoleStatus` is a polite, atomic live region. The library's own progress, error, empty, and loading messages keep stable identities: such a status is read once when its text changes and is silent when it first appears, clears, or rebuilds unchanged. Alert and Banner take their identity from the key the app gives them. CommandPalette also announces its progress and error messages once when they appear. FileUpload keeps empty status regions mounted, so adding a message to an exposed region is read once; hidden updates are silent, and mounting or exposing an existing message does not announce it as a change. Chart announces keyboard selection once and never reads pointer hover. Alert and Banner read their new title and description once when either changes. These rules are checked headlessly with `Tester.UseScreenReader`; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
+`ui.RoleStatus` is a polite, atomic live region. The library's progress, error, empty, and loading messages keep stable identities, so each is read once when its text changes and stays silent when it first appears, clears, or rebuilds unchanged. CommandPalette and FileUpload also announce their messages once when they appear while exposed, Alert and Banner read a changed title or description once, and Chart announces keyboard selection but not pointer hover. These rules are checked headlessly; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
 
 ## Complete example
 

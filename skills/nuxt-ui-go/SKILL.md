@@ -65,7 +65,7 @@ Functions documented inside another component's reference: `CheckboxTri` → `ch
 
 | Need | Use |
 | --- | --- |
-| Pick one or several values from a list after clicking | `select` (`Select` binds `*T`, `SelectMultiple` binds `*[]T`) |
+| Pick one or several values from a list after clicking | `select` (`Select` binds `*T`, `SelectMultiple` binds `*SelectionState[T]`) |
 | Type with suggestions, or accept free text | `input-menu` (binds `*SearchState`) |
 | A trigger with a search field in the popup, for large or async lists | `select-menu` (builds on `listbox`) |
 | An always-visible selectable list | `listbox` |

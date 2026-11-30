@@ -100,65 +100,52 @@ nui.Popover(c, theme, anchor, &app.Help, nui.PopoverOptions{
 })
 ```
 
-The anchor must be an element from the current build, and open must be a non-nil pointer you keep between builds. The popover closes if the anchor is invalid or disabled. The return value is this build's panel, or a zero-value Element when closed; do not keep it across builds.
+The anchor must be an element from the current build, and `open` a non-nil pointer you keep. The popover closes if the anchor is invalid or disabled. It returns this build's panel, or a zero Element when closed. Build the content with the Theme passed to the callback.
 
-Popover is non-modal: an outside click closes it and still reaches its target. Escape closes it and returns focus to where it was opened. Tab is not trapped inside the panel. Build the content with the Theme passed to the callback so the local theme is preserved.
+Popover is non-modal: an outside click closes it and still reaches its target, Escape closes it and returns focus, and Tab is not trapped.
 
 | Option | Default behavior |
 | --- | --- |
-| Placement | BottomStart. Supports start, center, and end on each of the four sides, for 12 positions |
-| Width / MatchAnchor | Width follows the content by default; you can set a width or match the anchor |
-| MaxHeight | 320 DIP. Limits only the height and does not add scrolling |
+| Placement | BottomStart; start, center, or end on each side (12 positions) |
+| Width / MatchAnchor | Follows the content; set a width or match the anchor |
+| MaxHeight | 320 DIP. Limits the height but does not add scrolling |
 | Offset | 8 DIP from the anchor |
-| Decoration | Use the Panel part to style the appearance |
+| Mode | PopoverClick, or PopoverHover with OpenDelay and CloseDelay |
+| Decoration | Style the panel through the Panel part |
 
-For top and bottom placements, start and end follow the text direction; left and right placements use physical screen directions. MyGo's AttachTo keeps the popover clear of the window edges, and keeps a panel placed above or below its anchor no taller than the room between the anchor and the window edge on that side, so the panel never covers its anchor. In a short window, Popover content taller than that room is cut off at the panel's edge.
+For top and bottom placements, start and end follow the text direction; side placements are physical. The panel stays inside the window and never covers its anchor, so content taller than the available room is cut off. The panel has 16 DIP of padding; set `UI[Panel]` padding to 0 for edge-to-edge content. Changing the anchor or panel size keeps the content's identity, drafts, and selection.
 
-By default, a generic Popover has the theme background, a 1 DIP border, a 6 DIP corner radius, an 8 DIP content gap, a shadow, and 16 DIP of padding. To make content reach the edges, set the padding of UI[Panel] to 0. Select, InputMenu, and menus use the same base style but usually with a 240 DIP maximum height, 4 DIP of padding, no gap, and at least the trigger's width. Their lists shrink with the panel and scroll, so in a short window every option can still be scrolled into view. For the menus' own height options, see [DropdownMenu and ContextMenu](dropdown-menu.md).
-
-The Panel's font, text color, line height, and Gap apply directly to plain content. Native child controls keep using the local theme passed to them, and their own explicit text styles take precedence. Changing the anchor or panel size keeps the content's identity, drafts, and selection. If focus is inside the popover when it closes, focus returns to the current anchor; if it closes because the user clicked another control, that control keeps focus.
-
-Under reduced motion the entrance fades in without scaling, and changing that preference while the popover is open does not replay it. Closing plays Nuxt UI's 100 ms scale-out and fade through a copy of the panel that takes no input and is hidden from assistive technology: focus returns at once, and a click on what was under the panel reaches it. Under reduced motion the exit only fades, and at the Off motion level the panel goes at once. Opening it again during the exit continues fully shown from where it was, without a second panel. Collision handling uses MyGo's 4 DIP edge margin, while upstream defaults to 8 px. When there is no room on either side, a side placement can still overflow the window; constrain the content size or use a top or bottom placement.
-
-On open, the panel fades in from 95% scale within 100 ms, scaling from the side nearest the anchor. Under reduced motion it fades in without scaling, and at the Off motion level it appears at once. Closing restores focus at once and plays the same 100 ms scale-out and fade through a copy that takes no input (a fade under reduced motion, nothing at Off). A selection list's own Panel override is applied last, and explicit padding in Popup.UI also takes effect.
+As in Nuxt UI, it fades in from 95% scale over 100 ms, scaling from the side nearest the anchor, and closes with the reverse through a copy that takes no input, so focus returns and clicks reach what is underneath at once. Under reduced motion it only fades; at Off it appears and disappears at once.
 
 ### Options and defaults
+
+#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+
+| Component | Defaults |
+| --- | --- |
+| Popover / Toast | Dismissible=true / Close and Progress true |
 
 #### Common options by component › Overlays and notifications (excerpt)
 
 | Component | Common options and behavior |
 | --- | --- |
-| Popover | Mode defaults to PopoverClick and can be PopoverHover. OpenDelay and CloseDelay apply only in hover mode; they are `time.Duration` values that default to 0 |
-
-Popover's Dismissible defaults to true and controls closing with Escape or an outside click; the app can always change `open` directly. In hover mode, the pointer can cross the gap between the anchor and the panel. After Escape closes the popover, leaving the pointer where it is does not reopen it right away.
+| Popover | Mode PopoverClick (default) or PopoverHover; OpenDelay and CloseDelay apply only in hover mode. In hover mode the pointer can cross the gap to the panel |
 
 ### Advanced interaction, charts, and layout
 
 #### NavigationMenu and Sidebar › What navigation and layout each handle (excerpt)
 
-In compact mode, Tooltip and the side Popover are on by default, as in the native implementation. Turn either off with `NavigationOptions.Tooltip/Popover = nui.Set(false)`. Per-item settings override the global ones, and TooltipOptions and PopoverOptions configure their appearance and behavior. In horizontal menus, tooltips are enabled per item through Tooltip.
-
-The side Popover opens on hover (including across the gap from the anchor), on click, or with the arrow key pointing toward the panel; opening it with the keyboard focuses the first available child. Escape, the opposite arrow key, or choosing an item closes it and restores focus to the trigger. Children inside it can expand further. PopupPlacement changes the default position, which is useful for a sidebar on the right.
-
-#### Splitter, HeaderLayout, FooterLayout, and FooterColumns › FooterColumns (excerpt)
-
-FooterColumns takes columns with stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is shown as a level-3 heading. Items use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration. The other fields (groups, descriptions, nested children, avatars, badges, Tooltip, and Popover) are for NavigationMenu and are not used by this component.
-
-### Forms, dates, and data components
-
-#### Calendar, InputDate, and InputTime › InputDate: type a date (excerpt)
-
-ShowCalendar defaults to false. When enabled, it adds a calendar button and a Popover that closes after a date is chosen. HideCalendar takes precedence over ShowCalendar. The Calendar's appearance, navigation, and part options apply to the popup, while Range is determined by which input function you call; a custom Label is kept. For a single date, Calendar.OnChange reports only calendar actions; segment editing is reported through OnValueChange. The popup closes if the input, its field, or an ancestor becomes disabled.
+The defaults are Primary and Soft (pill); LinkVariant gives the link style. Highlight adds an active indicator line. An active descendant emphasizes its ancestors. In compact mode, tooltips and side popovers are on by default; turn them off with `Tooltip: nui.Set(false)` or `Popover: nui.Set(false)`, and move the popovers with PopupPlacement.
 
 ### Overlays, menus, and navigation
 
 #### Modal and Slideover › Closing and focus (excerpt)
 
-Tab focus is trapped inside the modal content, and an inner Select or Popover handles Escape first. By default, the first focusable control receives focus, usually the close button. To focus a field first, request that field's Handle in the action that opens the dialog. If the Header or Footer is very tall, your app must constrain the content size to leave room for the body.
+Tab is trapped in the dialog, and an inner Select or Popover handles Escape first. The first focusable control receives focus, usually the close button; to focus a field instead, focus its Handle in the action that opens the dialog.
 
 #### Tooltip (excerpt)
 
-The tooltip hides when the pointer leaves, the trigger is clicked, the user presses outside, or Escape is pressed. It also closes when it is Disabled, when the anchor is invalid or disabled, or when both the text and Kbds are empty. It opens with a 100 ms scale-and-fade animation and closes with the reverse, fading without scaling under reduced motion; at the Off motion level it appears and disappears at once. A Go Tooltip does not receive pointer input or focus, and it has no upstream hoverable content, arrow, or arbitrary content slot. For multiline or clickable content, use Popover.
+The tooltip takes no pointer input or focus and has no arrow or arbitrary content. For multiline or clickable content, use Popover. Kbds are always shown; leave room for them in MaxWidth, since only the text is truncated.
 
 ## Complete example
 

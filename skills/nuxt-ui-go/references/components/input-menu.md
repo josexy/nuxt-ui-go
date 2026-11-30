@@ -170,19 +170,9 @@ From the library documentation. Links point to other component references in thi
 
 Input, Textarea, Select, and InputMenu support these variants:
 
-Input, Textarea, InputNumber, InputTags, PinInput cells, and the Select, SelectMenu and InputMenu triggers fade their background, border and focus ring over `Motion.Transition` (150 ms) when hover, focus or invalid state changes, as Nuxt UI's `transition-colors`. The fade also runs under reduced motion; `Motion.Transition = 0` or the Off motion level shows the change at once. Text and icon colours change at once.
-
-#### Input and Textarea › Editing and clearing (excerpt)
-
-MyGo's TextInputBase and TextAreaBase handle text editing, selection, copy and paste, undo, and IME. The native editor applies MaxLength while it inserts text, before OnChange runs. Replacing a selection can use the freed space, and a partly accepted paste never splits a character. An insertion that is rejected entirely leaves the caret and undo history unchanged and fires no OnChange. Values assigned from outside are not truncated and do not fire input notifications. Changing the limit applies to the next input without resetting the draft or caret. InputTags and InputMenu use the same editor.
-
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-FieldGroup rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge. By default, adjacent borders overlap by 1 DIP and the items stretch to the same height. The outer corners follow the writing direction. Vertical stacks the items vertically.
-
-#### Checkbox, CheckboxGroup, RadioGroup, and Switch › Options and keyboard (excerpt)
-
-Both group types use ChoiceGroupOptions, which adds Horizontal, Loop, and a parameterless OnChange. Groups are vertical by default; Horizontal lets items wrap, except with ChoiceTable. Each option's Label and Description provide its text. In checkbox groups, Option.Icon replaces the check icon; in both group types with the indicator hidden, it appears above the label. Option.Build has no effect in choice groups; it is only used by Select and InputMenu.
+Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 #### Select and InputMenu
 
@@ -190,18 +180,16 @@ Both group types use ChoiceGroupOptions, which adds Horizontal, Loop, and a para
 
 | What you need | Use |
 | --- | --- |
-| Pick one item from a list after clicking | `Select`, bound to `*T` |
-| Pick several items after clicking | `SelectMultiple`, bound to `*SelectionState[T]` |
-| Show suggestions while typing | `InputMenu`, bound to `*SearchState` |
-| A trigger with a separate search field in the popup | [SelectMenu](select-menu.md) |
+| Pick one item from a list | `Select`, bound to `*T` |
+| Pick several items | `SelectMultiple`, bound to `*SelectionState[T]` |
+| Suggestions while typing | `InputMenu`, bound to `*SearchState` |
+| A trigger with a search field in the popup | [SelectMenu](select-menu.md) |
 
-Select and InputMenu share `Option[T comparable]`, which has Value, Label, Description, Disabled, Icon, and Build. Value is the stable identity: it must be unique and equal to itself (so NaN is not allowed). Labels can repeat. Even with a custom Build, fill in Label for search and assistive technology.
-
-Disabled items are still shown but cannot be reached with the keyboard. The list is virtualized and calls Build only for the visible rows plus a few extra, so do not run business logic that must see all the data inside a row builder. Your app handles remote paging and network requests.
+Select and InputMenu share `Option[T comparable]` with Value, Label, Description, Disabled, Icon, and Build. Value is the identity: it must be unique and equal to itself (so not NaN). Fill in Label even with a custom Build, for search and assistive technology. Lists are virtualized and call Build only for rows near the viewport, so never put business logic in it.
 
 ##### Submitted data and SelectionState
 
-Choice controls read their data from a persistent state instead of taking a slice on every build:
+Choice controls read their data from persistent state instead of a slice on every build:
 
 | Component | Submit data with | Selection |
 | --- | --- | --- |
@@ -211,9 +199,9 @@ Choice controls read their data from a persistent state instead of taking a slic
 | [Listbox, SelectMenu](listbox.md) | `SetItems` on their state | `*SelectionState[string]` |
 | [DropdownMenu, ContextMenu](dropdown-menu.md) | `MenuState.SetItems` | None |
 
-Call the setter during setup, or in the action or request completion that changes the data, never unconditionally in the view. The setter copies what you pass, so later edits to your slice have no effect until you call it again. Callbacks and icons are kept as references; they run later, so capture app state in them, never an Element or the build Context. Invalid data (a duplicate ID, a NaN value, or an empty string ID in the string-keyed components) panics and leaves the previous data in place. Passing nil clears the data but keeps the selection and the query. Keep one state per control and per window, and do not copy a state after it has been used.
+Call the setter during setup or in the action that changes the data, **never unconditionally in the view**. It copies what you pass, so later edits to your slice need another call. Callbacks and icons are kept by reference and run later, so capture app state in them, never an Element or Context. Invalid data (a duplicate ID, a NaN value, or an empty string ID) panics and keeps the previous data. Passing nil clears the data but keeps the selection and query. Keep one state per control and window, and do not copy a state after use.
 
-`SelectionState[K]` is an ordered set of selected keys whose zero value is empty. Set, Add, Remove, and Clear return whether the selection changed; Has and Len read it without copying; Values returns a copy. Selected keys that are missing from the current data stay selected and keep their last known labels. Changing a selection from code never fires component callbacks. A user change fires the parameterless OnChange (OnValuesChange for InputMenu) once; call `Values()` there only when you need the keys.
+`SelectionState[K]` is an ordered set of keys; its zero value is empty. Set, Add, Remove, and Clear report whether the selection changed; Has and Len read it without copying; Values returns a copy. Selected keys missing from the data stay selected with their last known labels. Code changes never fire callbacks; a user change fires the parameterless OnChange (OnValuesChange for InputMenu) once.
 
 ```go
 // Persistent app state: Status nui.SelectionState[int], StatusOptions nui.SelectState[int].
@@ -229,7 +217,7 @@ nui.SelectMultiple(c, theme, &app.Status, &app.StatusOptions, nui.SelectOptions{
 
 ##### Search in large lists
 
-Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where that runs:
+Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where:
 
 | Value | Behavior |
 | --- | --- |
@@ -237,43 +225,31 @@ Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submi
 | `SearchImmediate` | Always during the build, on the UI thread |
 | `SearchBackground` | Always in the background |
 
-While a background search runs, the list shows a loading message and the query stays editable; Enter, clicks, and creation are ignored so that a stale result cannot be chosen. A new query cancels the previous search. The state's `Searching()` reports pending work. Closing the popup, removing the control, or closing the window cancels the search; call the state's `Close()` when you dispose of it yourself, and set an external Open pointer to false. Empty queries, IgnoreFilter, and ExternalFilter skip local search. On the browser backend, background search runs on the JavaScript event loop in short slices, not in a Web Worker.
+While a background search runs, the list shows a loading message and the query stays editable, but Enter, clicks, and creation are ignored so a stale result cannot be chosen. A new query cancels the previous search, and `Searching()` reports pending work. Closing the popup, removing the control, or closing the window cancels it; call the state's `Close()` when you dispose of a state yourself. On the browser backend, background search runs in short slices on the JavaScript event loop.
 
-For FilterFields, nil means the default (label only), and an explicit empty list matches nothing for a non-empty query.
+FilterFields nil means the default (label only); an explicit empty list matches nothing for a non-empty query.
 
 ##### InputMenu: drafts versus selected values
 
-SearchState.Query holds the text being edited and Selected holds the single selected ID. An empty Selected means nothing is selected, so InputMenu option IDs cannot be empty strings. Submit options with `SearchState.SetOptions` (see Submitted data and SelectionState), then call `InputMenu(c, theme, &state, options)` or `SearchSelect(c, theme, &state, label)`. In multiple selection, `SelectedValues` is a `SelectionState[string]`. Removing an option from the data does not remove it from the selection. For ordinary single selection, if the initial draft is empty, the selected name is shown. If Selected changes from outside while the user is not editing, the display updates; a draft being edited is kept until the menu closes or loses focus.
+`SearchState.Query` holds the text being edited and `Selected` the selected ID, so InputMenu IDs cannot be empty strings. With Multiple, `SelectedValues` holds the selection and the values show as tags above the editor. Submit options with `SearchState.SetOptions`, then call `InputMenu(c, theme, &state, options)`. A draft being edited is kept until the menu closes or loses focus; otherwise an outside change to Selected updates the display.
 
-By default, the search is a case-insensitive substring match on Label. FilterFields changes which fields are searched; the older SearchSelect convenience function searches Label and Description. The local filter result is recomputed only when the data, the query, or the filter fields change.
-
-InputMenuOptions embeds InputOptions and adds options such as EmptyText, Popup, AllowCustom, and OnSelect. By default, clicking only focuses the input; typing, arrow keys, or the trailing arrow open the panel. Set OpenOnClick=true to open on click. The input keeps focus. Trailing can change the icon. Loading does not disable editing or selection. Avatar, LoadingTrailing, and Highlight work as in Input.
-
-In multiple selection, the selected values appear as tags above the editor. The tag area scrolls once it is taller than 96 DIP (scaled with the text size), and labels wrap in full. Tab, Shift+Tab, the arrow keys, Home, and End move between tags and scroll to them; Shift+Tab from the editor goes to the last tag. Enter, Space, Delete, or Backspace on a tag removes it and returns focus to the editor, and Backspace in an empty editor removes the last value. Moving between and removing tags keeps the draft. Disabled and read-only tags cannot be removed.
-
-Clearable shows a clear button whenever there is a draft or a selection, so you can clear all tags in multiple selection even with an empty draft. ResetModelValueOnClear defaults to true; an explicit false clears only the draft and keeps the selection. Deleting ordinary text does not clear the selected ID. SelectedIcon, DeleteIcon, and ClearIcon replace the check mark, the X for deleting a tag, and the X for clearing. Autocomplete has no selection mark and no multi-select tags. After a tag is deleted with the keyboard, focus returns to the input.
-
-Open takes a persistent bool pointer; nil uses internal state. Opening it from outside focuses the input, and becoming disabled or read-only closes it. Loop defaults to false and HighlightOnHover to true; both skip disabled items. Popup.Dismissible=false prevents closing with Escape or when focus moves outside, though setting Open to false still closes it. Popup's hover mode and delays do not apply to InputMenu.
+InputMenuOptions embeds InputOptions and adds EmptyText, Popup, Open, AllowCustom, OnSelect, and the options below. By default clicking only focuses the input; typing, the arrow keys, or the trailing button open the panel (`OpenOnClick: nui.Set(true)` opens it on click). The input keeps focus throughout.
 
 | Action | Callbacks and state |
 | --- | --- |
-| Editing the draft | OnChange reports the text change |
-| Choosing a suggestion | Calls OnSelect once and does not also submit free text |
-| Pressing Enter with AllowCustom=true and no suggestion chosen | Calls InputOptions.OnSubmit(Query). Does not set Selected and does not fire OnSelect |
-| Clear button | Clears Query, clears the selection depending on ResetModelValueOnClear, and calls OnClear. OnValuesChange fires if the multiple selection actually changed |
-| Removing in multiple selection | Click a tag's ×, press Delete or Backspace on a tag, or press Backspace on an empty draft. OnValuesChange reports the change |
+| Editing the draft | OnChange reports the text |
+| Choosing a suggestion | OnSelect once; no free text is submitted |
+| Enter with AllowCustom and no suggestion chosen | `InputOptions.OnSubmit(Query)`; Selected and OnSelect are untouched |
+| Clear button | Clears Query, clears the selection unless `ResetModelValueOnClear` is false, and calls OnClear |
+| Removing a tag | Its ×, Delete or Backspace on the tag, or Backspace in an empty draft. OnValuesChange reports the change |
 
-By default, only suggestions can be selected and free text is not submitted.
+Tags scroll once they are taller than 96 DIP; Tab, Shift+Tab, the arrow keys, Home, and End move between them. Submitting new options while the panel is open closes it, so a stale suggestion cannot be accepted. The component does not cancel network requests itself. For multiple selection, creating options, autocomplete, and reset policies, see InputMenu values and search.
 
-When nothing matches, or all suggestions are disabled, EmptyText is shown; the default messages distinguish "no data" from "no matching data". Up and Down can move to suggestions that are scrolled out of view, and focus stays in the input after a selection. Escape or blur closes the panel. The empty state cannot be selected, does not take focus, and does not intercept outside clicks.
-
-Submitting new options while the panel is open closes it, so a stale suggestion cannot be accepted; it shows the new data when reopened. The component does not cancel network requests itself. For multiple selection, creating options, autocomplete, and reset policies, see InputMenu values and search.
-
-InputMenu supports Input's four parts plus Panel, Item, and EmptySlot. Icons in rows with a description align with the first line. The empty message appears only when nothing matches; suggestions that are all disabled are still shown normally. The inherited Style receives only the input and its icons; style the panel with Popup.Decoration.Style. New code should use InputMenu with its full Options directly. SearchSelect keeps the older behavior of filtering by name and description and opening on click.
+InputMenu has Input's four parts plus Panel, Item, and EmptySlot; style the panel through `Popup.Decoration`. `SearchSelect(c, theme, &state, label)` is an older shortcut that searches label and description and opens on click; new code should use InputMenu.
 
 ##### Option row appearance
 
-Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share the same option row style:
+Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
 
 | Size | XS | SM | MD | LG | XL |
 | --- | --- | --- | --- | --- | --- |
@@ -281,13 +257,7 @@ Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share the same
 | Font size / line height (DIP) | 12/16 | 12/16 | 14/20 | 14/20 | 16/24 |
 | Icon size (DIP) | 16 | 16 | 20 | 20 | 24 |
 
-Rows have a 6 DIP corner radius. A row highlighted by keyboard or pointer uses Elevated at 50% as its background and Highlighted for its text, and its leading icon changes from Dimmed to Text. The background fades in and out over `Motion.Transition`, also under reduced motion, so moving the highlight cross-fades the two rows; the text colour changes at once. In virtual lists the fade is on each row's content, so it never moves rows, and a held arrow key highlights, scrolls and reports the same rows as with animations off. Selected items are marked with a check mark at the end of the row, without an extra background.
-
-The description appears on the line below the label, at the same font size, in the Muted color. Group headings are semibold and one size smaller than items. The empty state is centered and uses the Muted color.
-
-#### Popover and ScrollArea › Popover: show content next to a control (excerpt)
-
-By default, a generic Popover has the theme background, a 1 DIP border, a 6 DIP corner radius, an 8 DIP content gap, a shadow, and 16 DIP of padding. To make content reach the edges, set the padding of UI[Panel] to 0. Select, InputMenu, and menus use the same base style but usually with a 240 DIP maximum height, 4 DIP of padding, no gap, and at least the trigger's width. Their lists shrink with the panel and scroll, so in a short window every option can still be scrolled into view. For the menus' own height options, see [DropdownMenu and ContextMenu](dropdown-menu.md).
+A highlighted row uses Elevated at 50% with Highlighted text, and the background fades over `Motion.Transition`. Selected rows show a check mark at the end, without a background. Descriptions sit below the label in Muted.
 
 ### Options and defaults
 
@@ -297,41 +267,33 @@ By default, a generic Popover has the theme background, a 1 DIP border, a 6 DIP 
 
 | Mode | State fields |
 | --- | --- |
-| Single selection | `SearchState.Selected` stores the selected option ID; Query stores the edit draft |
-| Multiple selection | `SelectedValues`, a `SelectionState[string]`, stores the selected IDs, shown as tags above the editor. Remove a tag with its ×, with Delete or Backspace on the tag, or with Backspace on an empty draft |
-| InputMenuAutocomplete | Query is free text. Selected keeps the last selected ID. Forces single selection and allows submitting custom text |
+| Single selection | `SearchState.Selected` holds the selected ID; Query holds the draft |
+| Multiple selection | `SelectedValues` (a `SelectionState[string]`) holds the IDs, shown as tags |
+| InputMenuAutocomplete | Query is free text, and Selected keeps the last chosen ID. Forces single selection and allows custom text |
 
-OnValuesChange reports changes to multiple selection, and OnSelect reports the ID that was just activated.
+OnValuesChange reports changes to a multiple selection, and OnSelect the ID just chosen.
 
 ##### Local or external search
 
-By default, the search is a case-insensitive substring match on Label. FilterFields can list `label`, `description`, and `value`; nil means label only. The older SearchSelect entry point searches label and description.
-
-`ExternalFilter=true` shows the results the app passes in without filtering them. QueryState or an app service handles requests, cancellation, and stale results. A change to an option's identity, label, description, or disabled state closes the open panel; ExternalFilter does not change this rule and does not keep the panel open automatically.
+By default the search is a case-insensitive substring match on Label. FilterFields can list `label`, `description`, and `value`. `ExternalFilter: true` shows the options you pass without filtering; use QueryState or your own service for requests. Changing an option's identity, label, description, or disabled state closes an open panel.
 
 ##### Creating options
 
-When you provide OnCreate, the list can show a create row that is reachable from the keyboard. By default it appears only when nothing matches; CreateWhenAlways shows it whenever the query is non-empty and no option has the same value.
-
-Creating only sends a request: it keeps the query, filter, and open state, does not trigger an ordinary selection, and does not add the option for you. Update the data source after the app finishes creating the option.
+With OnCreate, a keyboard-reachable create row appears when nothing matches; with CreateWhenAlways, whenever no option has the query as its value. Creating only sends a request: the query and open state stay, nothing is selected, and your app adds the option to the data.
 
 ##### Opening and resetting
 
-OpenOnClick and OpenOnFocus both default to false. Typing, arrow keys, and the trailing button still open the menu. To open it on click, set `OpenOnClick: nui.Set(true)`. SearchSelect keeps its older open-on-click behavior. Open can bind a persistent bool. Loop defaults to false and HighlightOnHover to true.
+OpenOnClick and OpenOnFocus default to false; typing, the arrows, and the trailing button still open the menu. Loop defaults to false and HighlightOnHover to true.
 
-ResetSearchTermOnSelect and ResetSearchTermOnBlur both default to true and control the draft after a selection and after closing. Single selection restores the selected label; multiple selection clears the draft. Autocomplete ignores Multiple, ResetSearchTermOnSelect, and ResetModelValueOnClear: selecting a suggestion always fills in its full text, and an ordinary blur keeps the free text.
+ResetSearchTermOnSelect and ResetSearchTermOnBlur (both true) control the draft after a selection and after closing: single selection restores the selected label, and multiple selection clears the draft. Autocomplete ignores Multiple, ResetSearchTermOnSelect, and ResetModelValueOnClear, fills in the chosen suggestion's text, and keeps free text on blur.
 
-ResetModelValueOnClear controls only the clear button and defaults to true; false keeps the selected value. It does not affect deleting ordinary text with the keyboard. In multiple selection, you can clear all tags from an empty draft or remove them one by one with the DeleteIcon buttons; each actual change to the selected values fires OnValuesChange once. After a tag is deleted with the keyboard, focus returns to the input.
+ResetModelValueOnClear (true) affects only the clear button. Deleting text with the keyboard never clears the selection.
 
 ### Forms, dates, and data components
 
-#### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
-
-The empty message and the loading indicator are polite status regions with stable identities, as are the empty messages of Select, InputMenu, SelectMenu, and filtered DropdownMenu and ContextMenu, and SelectMenu's loading and error rows. A status is not read when it first appears. If its text changes while it stays shown, for example from "No data" to "No matching data" as the user types, the new text is read once; rebuilding without a change reads nothing.
-
 #### Listbox, SelectMenu, and async search › QueryState: reject stale search results (excerpt)
 
-QueryState[T] can serve as the app data source for SelectMenu or InputMenu. Your app sends requests; QueryState handles cancellation tokens, the loading state, and checking whether a result is still valid.
+QueryState[T] can feed SelectMenu or InputMenu from a remote source. Your app sends requests; QueryState handles cancellation, loading state, and stale results.
 
 ```go
 // Start on the UI thread; queryState is stored per window.
@@ -350,7 +312,7 @@ go func() {
 
 #### Canceling IME composition (excerpt)
 
-Affected inputs: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, the HEX field inside ColorPicker, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 ## Complete example
 

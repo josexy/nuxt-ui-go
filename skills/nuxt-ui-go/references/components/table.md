@@ -206,7 +206,7 @@ From the library documentation. Links point to other component references in thi
 
 ##### Prepare rows and columns
 
-TableState[T] stores the current row data, sorting, selection, and column layout. Call SetRows when the data changes; do not set the rows again on every view build. It is the string-keyed alias of `KeyedTableState[T, K]`; `TableOptions` likewise aliases `KeyedTableOptions[string]`. Existing string-keyed calls remain source-compatible.
+TableState[T] holds the rows, sorting, selection, and column layout. It is the string-keyed alias of `KeyedTableState[T, K]`, as `TableOptions` is of `KeyedTableOptions[string]`. Call SetRows when the data changes, not on every build:
 
 ```go
 // Declare the type and state in your app model.
@@ -224,7 +224,7 @@ tasks.SetRows([]TaskRow{
 }, func(row TaskRow) string { return row.ID })
 ```
 
-Define the displayed columns and create the table in the view:
+Define the columns and create the table in the view:
 
 ```go
 nui.Table(c, theme, &tasks, []nui.TableColumn[TaskRow]{
@@ -237,38 +237,26 @@ nui.Table(c, theme, &tasks, []nui.TableColumn[TaskRow]{
 }, nui.TableOptions{Label: "Task list", Height: 320})
 ```
 
-SetRows copies the row values and checks that each ID is non-empty and unique. If T contains pointers or slices, your app still owns the data they point to. Replacing the data removes selected IDs that no longer exist.
+SetRows copies the rows and checks that each ID is non-empty and unique; data behind pointers in T is still yours. Selected IDs that no longer exist are removed.
 
 ##### Sorting, selection, and custom cells
 
 | Field or method | Purpose |
 | --- | --- |
-| `TableColumn.Compare` | Stable local sorting; returns the comparison of two rows |
-| `TableColumn.Sortable` | When unset, determined by Compare. An explicit false prevents sorting the column; true without Compare requires ManualSorting |
-| `TableColumn.Cell` | A custom cell that receives the Context, the Theme, the row value, and whether it is selected |
-| `TableColumn.BuildCell` | Takes precedence over Cell/Value; receives the existing styled Element and a `TableCell[T]` with Value, displayed Index, and Selected. Decorate that container and build content synchronously; never retain Element or capture it in deferred callbacks |
-| `Selection` / `Sort` | A `ui.Selection[string]` and a `ui.SortOrder`, respectively |
-| `state.List.SortBy` | Point it at a persistent `[]ui.SortOrder` to enable multi-column sorting; Sort mirrors the first entry |
-| `ManualSorting` | Keeps the input order from SetRows; your app loads or computes the data based on the sort state |
-| `InvalidateSort` | Requests a re-sort when data captured by a comparator changes. SetRows invalidates the sort automatically |
-| `state.List.Columns` | Stores column widths and order; your app can persist it |
-| `state.List.RowHeight` | Above 0, every body row is that many DIPs high, with its cells in the middle; the header keeps its height. 0 keeps the default row height |
-| `state.List.EndReached` / `NearEnd` | EndReached is called once, with the index of the last row in view, when the user's scrolling brings the rows in view within NearEnd rows of the end; see Filtering and scope |
-| `Row` / `RowID` / `Len` | Read a row, a row ID, and the row count in the current view |
+| `TableColumn.Compare` | Stable local sorting |
+| `TableColumn.Sortable` | Defaults to whether Compare is set; true without Compare requires ManualSorting |
+| `TableColumn.Cell` / `BuildCell` | Custom cells. BuildCell decorates the existing cell Element and receives a `TableCell[T]` with Value, displayed Index, and Selected |
+| `Selection` / `Sort` | A `ui.Selection` of IDs and a `ui.SortOrder` |
+| `state.List.SortBy` | Point at a persistent `[]ui.SortOrder` for multi-column sorting |
+| `ManualSorting` / `InvalidateSort` | Your app sorts the data / request a re-sort when a comparator's inputs change |
+| `state.List.Columns` | Column widths and order, which you can persist |
+| `state.List.RowHeight` | A fixed body row height in DIP (0 keeps the default) |
+| `state.List.EndReached` / `NearEnd` | Load more rows near the end; see Filtering and scope |
+| `Row` / `RowID` / `Len` | Read rows in the current view |
 
-Columns can also set Width, MinWidth, MaxWidth, and Align. Sorting changes row positions, so when editing data, look up the business model by RowID or by the IDs in Selection. CellBuilds counts the cell builder calls in the current build.
+Columns also take Width, MinWidth, MaxWidth, and Align. Sorting moves rows, so act on business data by RowID or by the IDs in Selection. Clearing the sort restores the input order. A click sorts by a column; Shift-click or Ctrl/Cmd-click adds it to a multi-column sort.
 
-Clearing the sort restores the input order from the latest SetRows, which is also kept for rows that compare as equal. With multi-column sorting, Shift-click or Ctrl-click (Cmd-click on macOS) on a header adds a sort column; further clicks switch it to descending and then remove it. An ordinary click toggles that column between ascending and descending. Removing a column or disabling its sorting removes the invalid sort entries.
-
-OnChange fires once for each user change: a cursor move, a selection change, a sort, or a finished column move, resize, or fit (double-clicking a column edge). A drag reports nothing until it ends, and a gesture that leaves the layout unchanged, or one on a Fixed column, reports nothing. A sort also fires OnSortChange once. OnActivate returns the typed row ID on Enter or double-click. Rebuilding, and changing rows, selection, or layout from code, fire no callbacks. These semantics differ from Nuxt UI's select event on row click. List.Selected is an optional active-row index; when it is not bound, OnActivate uses an internal index. Still use IDs when acting on business data.
-
-OnChange is not selection-specific: Ctrl+Down moves the cursor without changing the selected rows. Read the selection in OnChange only when you need it, and prefer `Selection.Len()` or `Selection.Has(id)` over a sorted copy, which costs time in proportion to the selection:
-
-```go
-OnChange: func() { app.useIDs(slices.Sorted(app.files.Selection.All())) },
-```
-
-Save the column layout from OnChange:
+OnChange fires once per user change: a cursor move, selection, sort, or finished column move, resize, or fit. A sort also fires OnSortChange. OnActivate returns the row ID on Enter or double-click. Code changes fire no callbacks. Because OnChange is not selection-specific, prefer `Selection.Len()` or `Selection.Has(id)` over copying the selection there. Save the column layout from OnChange:
 
 ```go
 nui.Table(c.Key("files"), t, &app.files, columns, nui.TableOptions{
@@ -280,15 +268,15 @@ nui.Table(c.Key("files"), t, &app.files, columns, nui.TableOptions{
 })
 ```
 
-Restore it by assigning the saved `ui.TableLayout` to `List.Columns` before the first build. The internal active row that OnActivate reads follows its record: after sorting or several SetRows calls before the next build, Enter activates the same record even though its row moved. When SetRows removes that record, no row is active and Enter does nothing until the user chooses another row.
+Restore it by assigning the saved `ui.TableLayout` to `List.Columns` before the first build. The active row follows its record across sorting and SetRows.
 
-Table sets List.Key, Selection, Sort, and Label; do not override these bindings in your app. List.SortBy, Columns, Selected, KeepOffset, FollowEnd, RowHeight, EndReached, NearEnd, HeaderMenu, CellMenu, and similar fields follow MyGo's rules. List.MoveAnimation is not supported through Table yet: nui's motion levels do not govern it, and MyGo turns it off only for the desktop's reduced-motion setting, so rows would still glide when `AppConfig.DisableAnimations` turns nui's motion off. List.CellSelect and Cells are native extensions; CellSelect and DragSelect cannot be combined with row reordering or external row dragging. With CellSelect, a column with `RowHeader: true` selects whole rows, its header selects the whole table, and it never sorts, even with Compare.
+Table sets List.Key, Selection, Sort, and Label itself; do not override them. Other List fields follow MyGo's rules, except that List.MoveAnimation is not supported through Table (nui's motion levels do not govern it). List.CellSelect and DragSelect cannot be combined with row reordering. With CellSelect, a column with `RowHeader: true` selects whole rows.
 
 ##### Borrowed rows and numeric identities
 
-Use `KeyedTableState[T, K]` and `KeyedTableOptions[K]` for string or integer IDs, including named types, numeric zero, and the full uint64 range. Selection, RowID, and OnActivate use that key type; only accessible labels format numeric IDs as text.
+Use `KeyedTableState[T, K]` and `KeyedTableOptions[K]` for string or integer IDs, including named types, zero, and the full uint64 range. Selection, RowID, and OnActivate use that key type.
 
-`SetRows` copies the rows and checks their IDs before replacing the previous snapshot. `SetBorrowedRows` keeps a reference to your slice instead, for large trusted data: the keys must be unique, stable, and (for strings) non-empty, the key function must be pure, and the slice must stay valid while bound. It does not check for duplicate IDs, so validate untrusted input first. Change the data on the main thread between builds, then call SetBorrowedRows again before the next build, also when values change under the same IDs. Neither setter belongs in the view.
+`SetBorrowedRows` keeps a reference to your slice instead of copying it, for large trusted data. The keys must be unique, stable, and non-empty (for strings), the key function must be pure, and the slice must stay valid while bound. **It does not check for duplicates**, so validate untrusted input first. Change the data on the main thread between builds, and call SetBorrowedRows again before the next build, even when only values changed. Neither setter belongs in the view.
 
 ```go
 type Request struct {
@@ -312,47 +300,29 @@ nui.Table(c, theme, &table, []nui.TableColumn[Request]{
 })
 ```
 
-SetBorrowedRows returns whether the IDs or their order changed, and drops selected IDs that are no longer present. Local sorting keeps its own index order and never reorders your slice; with ManualSorting, your order is used as is. Binding nil releases the borrowed data, and `ClearSelection` releases the selection's memory. Copied and borrowed setters can replace each other on the same state.
+SetBorrowedRows returns whether the IDs or their order changed. Local sorting never reorders your slice. Binding nil releases the data, and `ClearSelection` releases the selection's memory.
 
 ##### Filtering and scope
 
-For search, filtering, and pagination, your app computes the current rows first and then calls SetRows.
+To load more rows while scrolling, set `state.List.EndReached` (and `NearEnd`), start the request in the background, and append the page with SetRows in `Window.Update`. EndReached fires once per approach to the end, only for user scrolling, and fires no Table callbacks.
 
-To load more rows as the user scrolls, set `state.List.EndReached`, and `NearEnd` for how many rows before the last count as near the end. Start the request in the background, then append the page with SetRows in `Window.Update`. EndReached is called once per approach to the end: not again while the rows in view stay there, and not when the table first shows or rebuilds, when SetRows appends rows, when the app scrolls with `List.ScrollToEnd`, or when every row already fits. After a page is appended, the user's next scroll near the new end calls it once more. It calls none of OnChange, OnSortChange, or OnActivate.
+EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over the existing data (LoadingColor, and LoadingAnimation with Progress's presets); with no data, BuildLoading replaces the empty content. Caption describes the table to assistive technology, and BuildCaption shows a visible title. Height defaults to 320 DIP; the header stays fixed while the body scrolls.
 
-EmptyText and BuildEmpty set the empty content below the header. Loading shows a loading bar and keeps the existing data. With no data, BuildLoading's content is shown if provided; otherwise the empty content is still shown. LoadingColor defaults to Primary. LoadingAnimation can be Carousel, CarouselInverse, Swing, or Elastic, the same presets as Progress's Animation (`TableLoadingAnimation` is an alias of `LoadingAnimation`). Under reduced motion the bar spans the header and pulses its opacity, as Nuxt's `motion-reduce:animate-pulse`; at the Off motion level it is a static full-width bar. Caption is the table's description for assistive technology, and BuildCaption can show a visible title. Height defaults to 320 DIP, including the title; the header stays fixed and the body scrolls inside.
+Rows are virtualized, but each visible row builds all of its cells, so wide tables cost more per row. Plain Value columns without Item styling, Style, or custom cells draw their text directly, which is cheaper.
 
-Virtualization is always on, for rows only: each visible row builds all of its cells, so wide tables cost more per row. Generating data, validating IDs, sorting, and filtering still scale with the data size. MyGo handles row layout. Cells can override Item and Label through a column's UI and Style, and column overrides are applied after table-level overrides. A Value column without Item styling, a Style callback, Cell, or BuildCell draws its text directly, which is cheaper, and Label styling still applies to that text. Item styling, Style callbacks, and custom cells use the decorated cell.
-
-`Fixed` **only prevents moving and resizing the column**; it does not freeze the column during scrolling. Frozen columns, multi-level headers, arbitrary row-builder replacement, expandable rows, grouping/aggregation and full TanStack semantics are not supported. List.HeaderCell can customize each existing native header cell; HeaderMenu and CellMenu retain their native index mappings. Native headers have no keyboard focus of their own; to support keyboard sorting, provide buttons that change Sort or SortBy. The underlying List measures row heights, so custom cells can be taller; your app should still verify complex dynamic content.
+`Fixed` **only prevents moving and resizing a column**; it does not freeze it while scrolling. There are no frozen columns, multi-level headers, expandable rows, or grouping. Headers have no keyboard focus, so provide buttons for keyboard sorting.
 
 #### Style part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| Table | Root, CaptionSlot, Body, Panel, Item, Label, EmptySlot, LoadingSlot, Indicator, SeparatorSlot |
-
-InputNumber's and InputTags' `UI` support every part in the table, while the embedded `InputOptions.Style` still receives only the Root, Editor, Leading, and Trailing nodes. Configure InputNumber's button callbacks through IncrementOptions and DecrementOptions. Table's header divider paints one device pixel and takes its stroke color from `UI[SeparatorSlot].Background` (default BorderAccented). Its replacement covers MyGo's one-DIP divider using the theme background or an opaque Root/Body/Panel UI background; custom translucent surfaces or raw Style background changes should provide their own SeparatorSlot material. Table's other internal native regions and ColorPicker's unexposed internal parts use the Native theme. RangeSlider draws its track and thumbs from the Theme and Color; apart from Indicator.Background and Thumb.Background, other Indicator and Thumb fields have no effect. Parts that are not exposed cannot be changed by writing their names yourself. For the precedence of global WithComponent settings and instance UI/Style, see [Style overrides](theme.md).
-
-### Options and defaults
-
-#### Common options by component (excerpt)
-
-Table's Sortable, ManualSorting, and List.SortBy control, respectively, whether a column can be sorted, whether the app sorts the data, and multi-column sorting. Loading keeps the existing rows and shows a loading bar; BuildLoading replaces the empty content only while an empty table is loading. Caption provides a description and BuildCaption a visible title. For sort, selection, and activation notifications and native limits, see Table.
-
-### Themes and basic components
-
-#### Components and parts › Progress and animation (excerpt)
-
-Determinate progress fills to the rounded integer percentage, while assistive technology receives the exact amount completed. The indeterminate indicator moves in a two-second cycle along one of Nuxt UI's presets, set with `Animation`: `LoadingCarousel` (the default, a half-length indicator sliding from the start to the end), `LoadingCarouselInverse`, `LoadingSwing` or `LoadingElastic`. The carousels run from the other end right to left and when Inverted, and all presets run along a vertical track; Table's loading bar uses the same presets. Under reduced motion the indicator spans the whole track and pulses its opacity instead, as Nuxt's `motion-reduce:animate-pulse`; with Animate=false or at the Off motion level it stays still, half the track's length, in the center. A determinate value moves to its new amount over 200 ms only at the Full motion level. An out-of-range Animation panics, as Table's LoadingAnimation does. Internally, `Now=-1 < Min=0` represents unknown progress, with an "In progress" value or description. Windows UIA clamps the unknown value to the minimum; how screen readers announce it has not been verified.
-
-**When animations stop:** Continuous animations request the next frame only while a visible component actually draws. They stop when the component scrolls out of view, unmounts, has Animate turned off, or at the Off motion level; spinners and the Skeleton pulse go on under reduced motion. Button's colour transition follows `Motion.Transition` at Full and Reduced and is immediate at Off, and `Animate: nui.Set(false)` controls the loading spinner. Once a transition ends, no more frames are requested. Indeterminate Progress and Table's loading bar pulse under reduced motion. In MyGo a colour transition builds the view in each frame while the colour moves (about ten builds for 150 ms), so an app with an expensive view can set `Motion.Transition` to 0 or turn animation off. Components do not use timer goroutines for animation.
+| Table | Root, CaptionSlot, Body, Panel, Item, Label, EmptySlot, LoadingSlot, Indicator, SeparatorSlot (the header divider) |
 
 ### Inputs, selection, and fields
 
 #### Popover and ScrollArea › ScrollArea: give content a scrolling region (excerpt)
 
-ScrollArea supports nesting and two-way scrolling. It does not provide upstream's items/virtualize, edge fade shadows, infinite loading, or custom scrollbar interaction. All content is built every time, so use the virtual lists in Listbox or Table for long lists. Put long content in a Popover inside a ScrollArea yourself.
+ScrollArea builds all of its content every time and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
 
 ### Compatibility and known limitations
 
@@ -360,7 +330,7 @@ ScrollArea supports nesting and two-way scrolling. It does not provide upstream'
 
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
-| Table / Tree | Native virtual lists and stable IDs. Table supports multi-column and manual sorting, separate model notifications, and loading content. Tree links parent and child selection for loaded nodes | Table headers have no keyboard focus of their own. No full TanStack configuration, frozen columns, multi-level headers, row grouping and aggregation, or tree drag and drop. See Table and [Tree](tree.md) |
+| Table / Tree | Virtual lists with stable IDs. Table: multi-column and manual sorting, change notifications, loading content. Tree: linked selection for loaded nodes | Table headers have no keyboard focus. No TanStack configuration, frozen columns, multi-level headers, grouping, or tree drag and drop |
 
 ## Complete example
 

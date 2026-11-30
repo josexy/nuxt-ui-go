@@ -58,27 +58,23 @@ From the library documentation. Links point to other component references in thi
 
 ##### Pagination: control the page
 
-Pagination binds an `*int`, and pages start at 1. Total is the total number of items, and a PageSize of 0 or less defaults to 10. When the total shrinks, the page is clamped to the valid range automatically; such corrections do not fire OnChange, which fires only when the user goes to a different page.
+Pagination binds an `*int` that starts at 1. Total is the item count and PageSize (0 or less means 10) the page size. When the total shrinks, the page is clamped without firing OnChange, which fires only when the user changes the page. Load the page's data in OnChange.
 
-The component does not query data; your app loads the current page when it receives a change. A Siblings value of 0 or less defaults to 2, with a maximum of 10; for an explicit zero, use SiblingCount. ShowEdges defaults to false and Size to MD. For more appearance options, see Pagination siblings and appearance.
+Siblings (0 or less means 2, up to 10) sets the pages shown around the current one; for an explicit 0, use `SiblingCount`. ShowEdges defaults to false. See Pagination siblings and appearance.
 
-Navigation controls and page numbers are square buttons. Controls at the bounds are disabled, and the arrows follow RTL. The ellipsis is not interactive. The accessible names for first, previous, next, last, and page N follow the language.
-
-FirstIcon, PrevIcon, NextIcon, LastIcon, and EllipsisIcon override the default icons; explicit icons are not mirrored in RTL. ActiveColor and ActiveVariant default to Primary / Solid, and ordinary buttons default to Neutral / Outline. Root and List share one layout element. For compatibility, Item still applies to all buttons; First, Previous, Next, and Last can further target the control buttons, and Ellipsis styles the ellipsis. Your app handles page links, data queries, and browser-style history in OnChange.
+Controls at the bounds are disabled, the ellipsis is not interactive, and the default arrows follow RTL (explicit icons do not). ActiveColor and ActiveVariant (Primary / Solid) style the current page, and other buttons default to Neutral / Outline.
 
 #### Part index (excerpt)
 
-| Component constant suffix | Parts |
+| Component | Parts |
 | --- | --- |
-| Pagination | Root/List, Item, First, Previous, Next, Last, Ellipsis, Leading, Label. Root and List share one node |
+| Pagination | Root/List, Item, First, Previous, Next, Last, Ellipsis, Leading, Label |
 
 ### Options and defaults
 
 #### Unset, zero, and default values (excerpt)
 
-A Go zero value is not always the value a component ends up using. For example, Pagination treats `PageSize: 0` as the default of 10. Fields that must distinguish "unset" from an explicit `false` or `0` use `Optional[T]`.
-
-For example, to hide the Toast close button, write `Close: nui.Set(false)`. To show no sibling pages in Pagination, write `SiblingCount: nui.Set(0)`. Writing only `Siblings: 0` uses the default of 2.
+A Go zero value is not always what a component uses: Pagination treats `PageSize: 0` as 10. Fields that must tell "unset" from an explicit `false` or `0` use `Optional[T]`.
 
 #### Unset, zero, and default values › Frequently checked defaults (excerpt)
 
@@ -88,20 +84,14 @@ For example, to hide the Toast close button, write `Close: nui.Set(false)`. To s
 
 #### Selection and pagination › Pagination siblings and appearance
 
-`SiblingCount` takes precedence over the older `Siblings` and accepts 0–10. For example, on page 5 of 10 with zero siblings:
+`SiblingCount` takes precedence over the older `Siblings` and accepts 0–10. On page 5 of 10 with no siblings:
 
 | Setting | Display |
 | --- | --- |
 | ShowEdges=true | `1 … 5 … 10` |
 | ShowEdges=false | `5` |
 
-Near the first or last page, the range of edge pages widens. When there are only a few pages, no ellipsis is shown. ShowControls controls the previous/next buttons and ShowEdges controls the first and last page numbers. Size, Color, and Variant style the ordinary page buttons; ActiveColor and ActiveVariant style the current page.
-
-#### Common options by component › Sidebar, navigation, and file selection (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| Pagination | FirstIcon, PrevIcon, NextIcon, LastIcon, and EllipsisIcon override the default icons. ActiveColor and ActiveVariant style the current page |
+Near the first or last page more pages show, and with few pages there is no ellipsis. ShowControls toggles the previous/next buttons. Size, Color, and Variant style the page buttons; ActiveColor and ActiveVariant the current page.
 
 ## Complete example
 

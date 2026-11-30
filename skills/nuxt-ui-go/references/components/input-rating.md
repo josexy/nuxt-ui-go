@@ -58,23 +58,15 @@ From the library documentation. Links point to other component references in thi
 
 #### Numbers, tags, PINs, and ratings › InputRating
 
-InputRating binds an `*int`. Max defaults to 5, and 0 means not rated. Only whole-number ratings are supported; there are no half stars, arbitrary precision, or drag-to-rate.
+InputRating binds an `*int`: 0 means not rated, and Max (1–20) defaults to 5. Only whole stars are supported.
 
 | Action | Behavior |
 | --- | --- |
-| ←→ (horizontal) / ↑↓ (vertical) | Move one level and stop at the ends. Horizontal keys follow RTL, and keys for the other axis do nothing |
-| Home / PageUp | Set to 1 |
-| End / PageDown | Set to Max |
-| Space | Sets an empty rating to 1. With Clearable, resets the current rating to 0 |
-| Enter | Not handled |
+| ←→ (horizontal) / ↑↓ (vertical) | One step, stopping at 1 and Max. Horizontal follows RTL |
+| Home / PageUp, End / PageDown | 1, or Max |
+| Space | Rates an empty rating 1; with Clearable, resets to 0 |
 
-Arrow keys never lower the rating from 1 to 0; clearing requires Clearable. The keyboard focus ring is on the current star, or on the first star when there is no rating. A read-only rating can still receive focus with Tab, but ignores keys that would change it. Assistive technology sees the rating as a slider with its value, reported read-only while ReadOnly is set, so screen readers neither set nor step it.
-
-Stars are 12/16/20/24/28 DIP for sizes XS to XL, 2 DIP apart, and the component is as wide as its content. When interactive, the hovered star scales to 1.1× over Motion.Transition; under reduced motion, at Off, or with a zero Transition the final scale shows at once. With Hoverable on, hovering only previews the rating; the preview stays while the pointer crosses gaps between stars and is canceled when the pointer leaves or the rating is cleared. When FormField has an error, filled stars and the focus ring use the Error color.
-
-UI and Style support Root, Item, Indicator, IconSlot, and EmptyIconSlot. The empty icon is drawn as the base layer, and Indicator and IconSlot are layered on top within the rated or hovered range. If the two icons differ, the base layer may still show around the overlay. IconSlot inherits Indicator's foreground color and can override it. Root's Gap/Padding are included in the overall size calculation, and Item's Shadow can override the default focus ring. With Neutral, rated icons use Highlighted and the focus ring uses InvertedBackground. A read-only rating keeps its normal colors and the default cursor.
-
-Max accepts 1–20, and 0 uses the default of 5. When the rating or Max changes from outside, the rating is silently clamped to 0–Max; OnChange reports only actual user changes. Hoverable and Clearable default to false. Nuxt UI's step can represent fractional ratings such as half stars, but this library's integer binding has no corresponding field. There is also no arbitrary item content builder, HTML form field, or web radio node.
+Hoverable previews the rating under the pointer, and the hovered star scales up when interactive. A read-only rating stays focusable and reports read-only. Assistive technology sees a slider, unlike the web's radio group.
 
 #### Style part index (excerpt)
 
@@ -88,19 +80,11 @@ Max accepts 1–20, and 0 uses the default of 5. When the rating or Max changes 
 
 | Component | Defaults |
 | --- | --- |
-| InputTags, InputRating, Slider | InputTags: AddOnPaste=false. InputRating: Hoverable=false. Slider: Step=1 |
-
-#### Common options by component › Switches, tags, and ratings (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| InputRating | Clearable lets clicking the current rating or pressing Space reset it to zero. Hoverable defaults to false. An unset EmptyIcon reuses Icon. Indicator, IconSlot, and EmptyIconSlot style the fill layer and the two icons |
-
-InputRating's horizontal arrow keys follow RTL; in vertical layout, use ↑ and ↓, and the other axis's keys do nothing. The rating stops at both ends. Home and PageUp go to 1, End and PageDown go to Max. The hover preview disappears as soon as the rating is cleared.
+| InputTags / InputRating / Slider | AddOnPaste=false / Hoverable=false / Step=1 |
 
 #### Limitations (excerpt)
 
-Slider and RangeSlider expose their value, range, and step to assistive technology, but MyGo has no API for setting vertical orientation metadata. This affects every vertical mode, including sliders without Inverted. Slider tooltips can be positioned per thumb, but they have no separate delay setting. InputRating uses a single-focus slider role.
+Slider and RangeSlider expose their value, range, and step to assistive technology, but MyGo has no orientation metadata, so vertical sliders are not reported as vertical. InputRating uses a single-focus slider role.
 
 ### Compatibility and known limitations
 
@@ -108,7 +92,7 @@ Slider and RangeSlider expose their value, range, and step to assistive technolo
 
 | Area | Current limitation |
 | --- | --- |
-| InputRating | Uses a single-focus slider role, which differs from the radio semantics used on the web |
+| InputRating | A single-focus slider role instead of the web's radio group |
 
 ## Complete example
 

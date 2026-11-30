@@ -65,33 +65,31 @@ From the library documentation. Links point to other component references in thi
 
 ##### Control the open state and height
 
-Drawer is a modal bottom sheet with a separate drag handle. It reuses Slideover's exit animation and focus restoration. The title, body, and footer scroll together inside ContainerSlot, so the close actions can be reached even at the lowest snap height. Your app stores a DrawerState, controls opening with Open, and controls the snap position with Snap.
+Drawer is a modal bottom sheet with a drag handle. Your app keeps a DrawerState and controls `Open` and the snap position `Snap`. The title, body, and footer scroll together, so the actions stay reachable at the lowest height. For other edges, use Slideover.
 
-The default snap heights are 50% and 85% of the available window height. SnapPoints must be strictly increasing, and each value must be in `(0, 1]`; px strings are not accepted. With Inset=true, a 16 DIP margin is subtracted before the height is computed. To open from another edge, use Slideover. The shared Width, MaxHeight, and Fullscreen fields have no effect on Drawer.
+SnapPoints default to 50% and 85% of the window height; they must be strictly increasing fractions in `(0, 1]`. `Inset: true` adds a 16 DIP margin.
 
 ##### Dragging and closing
 
-Only the handle drags; the body keeps scrolling. Dragging down lowers the panel, and on release a snap point is chosen from the current height and velocity. The drawer closes when its height falls below half the lowest snap point, or when it moves more than 80 DIP (the default) at more than 900 DIP/s. DismissDistance and DismissVelocity adjust these thresholds; 0 keeps the default, and values must be finite and non-negative. These are native thresholds and are not equivalent to Vaul's closeThreshold.
+Only the handle drags. On release, a snap point is chosen from the height and velocity. The drawer closes below half the lowest snap point, or when flung down more than DismissDistance (80 DIP) faster than DismissVelocity (900 DIP/s); 0 keeps the defaults.
 
-Dismissible=false prevents closing by dragging, clicking the overlay, or pressing Escape, and fires OnClosePrevent; an explicit close button still works. CloseButton defaults to false, but passing Close options shows the button by default, and an explicit false takes precedence. Handle defaults to true and is independent of Header; hiding it cancels any drag in progress.
+`Dismissible: nui.Set(false)` blocks closing by drag, overlay click, and Escape, and fires OnClosePrevent. The close button is off by default but appears when you pass Close options. The handle is focusable: Up/Down switch snap points and Home/End go to the ends. OnSnap and OnClose report user actions only.
 
-The handle is focusable. Up and Down switch snap points, and Home and End go to the first and last. Losing pointer capture or window focus cancels the drag and restores the previous snap position. OnSnap reports only actual index changes; repeated keys at the bounds and outside changes are silent. OnClose reports close actions performed by the component; changing Open directly or a custom Done button does not report.
-
-The visible handle is 48×6 DIP by default, rounded, in the Accented color, and styled with Indicator. Thumb is the 64×16 DIP interactive area. An empty title creates no empty heading, and the panel and handle have localized names. At the Full motion level, a change of snap point by the keyboard, through DrawerState.Snap, or after a drag is released eases the height to the new snap over 200 ms, continuing from where the panel was; while the handle is dragged, the height follows the pointer. Grabbing a snap in progress continues from its currently visible height. Under reduced motion and at Off the height changes at once. Opening and closing use Slideover's animation. Call Drawer on every build, including when it is closed. Dragging from any edge, spring snapping, and touch gestures linked to body scrolling are not supported.
+At Full, snap changes ease over 200 ms while a drag follows the pointer; under reduced motion and at Off they are immediate. Opening and closing animate like Slideover. Call Drawer on every build, including when closed. There is no dragging from other edges, spring physics, or touch gestures linked to scrolling.
 
 #### State and part index (excerpt)
 
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
-| Drawer | DrawerState | Backdrop, Panel, ContainerSlot, Thumb, Indicator, Header, Label, Description, Body, Footer, Close |
+| Drawer | DrawerState | Backdrop, Panel, ContainerSlot, Thumb (handle area), Indicator (handle bar), Header, Label, Description, Body, Footer, Close |
 
 ### Overlays, menus, and navigation
 
 #### Modal and Slideover › Slideover: open from an edge (excerpt)
 
-Opening and closing use a fixed 200 ms cubic ease-out slide and overlay transition. Under reduced motion, from Theme.Motion.Reduce or the system's setting, the panel stays in place and fades in and out over the same 200 ms while the overlay fades. With Transition=false or at the Off motion level, the change is immediate. As it closes, the modal scope goes at once: the leaving panel and overlay take no input and are hidden from assistive technology, the window behind takes input from the first frame of the exit, and focus returns then, to ReturnFocus or else to the element that had it as the Slideover opened. The panel keeps its scroll position and local control state throughout the exit and a reversal, and unmounts when the exit ends. Drawer, and the narrow-window Sidebar built on them, leave the same way. If the direction reverses midway, the transition continues from its current progress.
+The panel slides over 200 ms; under reduced motion it fades in place, and at Off or with `Transition: nui.Set(false)` it changes at once. As it closes, the window behind takes input and focus returns at once, while the leaving panel keeps its scroll position and local state until it is gone. Drawer and the narrow-window Sidebar leave the same way.
 
-Slideover cannot be stretched from its edge. For dragging by a bottom handle with multiple snap heights, use Drawer.
+A Backdrop Background override fades in and out too. To hide only the overlay, use `Overlay: nui.Set(false)` or a transparent background, not Backdrop opacity, which also affects the panel. Slideover cannot be resized by dragging; for a draggable bottom sheet, use Drawer.
 
 ### Compatibility and known limitations
 
@@ -99,7 +97,7 @@ Slideover cannot be stretched from its edge. For dragging by a bottom handle wit
 
 | Area | Current behavior and limits |
 | --- | --- |
-| Drawer | Dragged by a separate handle at the bottom; the content scrolls as a whole. No dragging from other edges, Vaul background scaling, or gestures linked to body scrolling. SnapPoints accept only height fractions; native close thresholds and animation are documented separately. Snap changes ease over 200 ms instead of Vaul's spring |
+| Drawer | Dragged by a bottom handle; the content scrolls as a whole. No other edges, Vaul background scaling, or scroll-linked gestures. SnapPoints are height fractions, and snapping eases over 200 ms instead of a spring |
 
 ## Complete example
 

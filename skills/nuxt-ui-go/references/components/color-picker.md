@@ -63,19 +63,13 @@ From the library documentation. Links point to other component references in thi
 
 #### ColorPicker
 
-ColorPicker binds a `*ui.Color` and keeps a ColorPickerState. The saturation/value area, the horizontal hue and alpha sliders, HEX/HEXA, the swatches, and the R/G/B/A inputs (0–255) all edit this color. Your app initializes it; unlike Vue's defaultValue, the zero value is not replaced with white automatically.
+ColorPicker binds a `*ui.Color` with a ColorPickerState. The saturation/value area, hue and alpha sliders, HEX field, swatches, and R/G/B/A inputs (0–255) all edit it. Your app initializes the color; the zero value is not replaced with white.
 
-Size defaults to MD. For XS/SM/MD/LG/XL, the default selection area is 152/160/168/176/184 DIP square. Size also adjusts the native panel spacing and the numeric field sizes, and everything scales with density and text size. The root's maximum width is constrained by its container; an explicit width, padding, or a very narrow container can change the selection area's proportions. Changing the size does not reset the value, drafts, or focus.
+Size (MD by default) sets the selection area from 152 to 184 DIP. The bound color updates immediately, while OnChange is throttled to every 50 ms; `Throttle: nui.Set(time.Duration(0))` disables throttling. App assignments are silent.
 
-When Throttle is unset, 50 ms is used; `nui.Set(time.Duration(0))` disables throttling, and negative values are invalid. The bound color always updates immediately, while OnChange calls are merged per interval and the last color is kept. Outside assignments are silent, and re-entering the same channel value does not notify again. Disabling, unmounting, removing the callback, or replacing the color from outside cancels a pending notification. Scheduling is handled by the window build and persistent services; no Element, Context, or background callback is stored.
+HEX accepts 3, 4, 6, or 8 digits; an invalid value keeps the last valid color. A form tracks the picker as one field, and its label focuses the first channel input. In RTL the color panel stays LTR so pointer and keys agree.
 
-An incomplete RGBA draft keeps the last valid color. The numbers use InputNumber's integer stepping. Editing an actual channel rebuilds the color from sRGB bytes, so stale wide-gamut data is not kept. A form tracks these drafts as a single color field, so the initial display and rebuilds without edits are not mistakenly marked as changed by writes from the four sub-inputs.
-
-When Label is empty, it is inherited from FormField. Arrow keys adjust saturation and value in the SV area, the sliders keep their native keyboard behavior, and the internal names follow the window language. Each RGBA channel is an integer up to 255. HEX accepts 3-, 4-, 6-, or 8-digit forms. An invalid HEX value keeps the last valid color, and the canonical text is restored on blur following the underlying native rules. Form labels and error focus use the first RGBA number input; there is no public persistent Handle for the internal SV area or HEX field.
-
-UI and Style support Root, Panel (the native panel container), Body (the RGBA container), Item (a channel row), and Label (a channel letter). The internal SV area, hue/alpha tracks, HEX field, and swatches have no public parts and use a local Native theme; you cannot style them with arbitrary part names. The native layout keeps horizontal tracks, alpha, and swatches, which differs from Nuxt UI's vertical hue track. In an RTL form, the native color panel is fixed to LTR so that click positions, arrow keys, gradients, and thumbs agree; the RGBA rows still follow the form's direction.
-
-The color value is a ui.Color; your app handles serialization to HEX, RGB, or any other string format. This component provides no HSL/CMYK/Lab text editing, wide-gamut editing, screen color picking, or color management. HEX editing is affected by the IME cancel issue, and the full screen reader experience has not been verified.
+The parts are Root, Panel, Body (the RGBA inputs), Item (a channel row), and Label; the internal area, tracks, HEX field, and swatches are not styleable. There is no HSL/CMYK/Lab editing, wide-gamut editing, or screen color picking. Serializing the color is up to your app.
 
 #### Style part index (excerpt)
 
@@ -83,11 +77,9 @@ The color value is a ui.Color; your app handles serialization to HEX, RGB, or an
 | --- | --- |
 | ColorPicker | Root, Panel, Body, Item, Label |
 
-InputNumber's and InputTags' `UI` support every part in the table, while the embedded `InputOptions.Style` still receives only the Root, Editor, Leading, and Trailing nodes. Configure InputNumber's button callbacks through IncrementOptions and DecrementOptions. Table's header divider paints one device pixel and takes its stroke color from `UI[SeparatorSlot].Background` (default BorderAccented). Its replacement covers MyGo's one-DIP divider using the theme background or an opaque Root/Body/Panel UI background; custom translucent surfaces or raw Style background changes should provide their own SeparatorSlot material. Table's other internal native regions and ColorPicker's unexposed internal parts use the Native theme. RangeSlider draws its track and thumbs from the Theme and Color; apart from Indicator.Background and Thumb.Background, other Indicator and Thumb fields have no effect. Parts that are not exposed cannot be changed by writing their names yourself. For the precedence of global WithComponent settings and instance UI/Style, see [Style overrides](theme.md).
-
 #### Examples (excerpt)
 
-Text input in InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker is affected by the known IME cancel issue.
+InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the IME cancel issue.
 
 ### Options and defaults
 
@@ -95,19 +87,19 @@ Text input in InputTags, PinInput in text mode, the Listbox filter field, Select
 
 | Component | Defaults |
 | --- | --- |
-| ColorPicker | Size=MD, with a 168 DIP SV area. An unset Throttle means 50 ms; an explicit 0 disables throttling. The bound model updates immediately |
+| ColorPicker | MD; Throttle 50 ms when unset, while the bound color updates immediately |
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-Affected inputs: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, the HEX field inside ColorPicker, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 #### Feature scope › Appearance, input, and overlays (excerpt)
 
 | Area | Supported | Notes |
 | --- | --- | --- |
-| ColorPicker | sRGB byte channels, HEX/HEXA, native keyboard support, alpha, swatches, sizes, change throttling | Uses MyGo's horizontal tracks. The internal SV area, tracks, and HEX parts are not public. There is no HSL/CMYK/Lab text editing or wide-gamut editing. The full screen reader experience is unverified |
+| ColorPicker | sRGB channels, HEX/HEXA, alpha, swatches, sizes, change throttling | Horizontal tracks; internal parts are not styleable. No HSL/CMYK/Lab or wide-gamut editing |
 
 ## Complete example
 

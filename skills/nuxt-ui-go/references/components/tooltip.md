@@ -72,27 +72,24 @@ From the library documentation. Links point to other component references in thi
 
 #### Tooltip
 
-Tooltip shows a short, non-interactive hint: `Tooltip(c, t, anchor, text, options)`. It responds to mouse hover and keyboard focus, and appends its text and the formatted Kbds to the anchor's Description, keeping any existing description. Kbds only display shortcut hints; they do not register shortcut actions.
+`Tooltip(c, t, anchor, text, options)` shows a short, non-interactive hint on hover and keyboard focus, and appends its text and Kbds to the anchor's description. Kbds only display shortcuts.
 
 | Behavior | Default |
 | --- | --- |
-| Position and offset | Below the anchor, centered, 8 DIP away |
-| MaxWidth | 320 DIP; text longer than one line is truncated with an ellipsis |
-| Appearance | 24 DIP tall, 4 DIP corner radius, 10 DIP horizontal padding, small shadow |
-| Mouse | 600 ms delay when DelayDuration is unset. When moving between tooltips, a 400 ms window lets the next one appear quickly |
-| Keyboard | Shown immediately on focus |
+| Position | Below the anchor, centered, 8 DIP away; set with Placement and Offset |
+| MaxWidth | 320 DIP; longer text is truncated to one line |
+| Hover delay | 600 ms (MyGo's default; Nuxt UI uses 700 ms), with a 400 ms window in which the next tooltip appears at once |
+| Keyboard focus | Shows at once |
 
-`DelayDuration` is an `Optional[time.Duration]`, for example `nui.Set(200 * time.Millisecond)`. An explicit 0 or a negative value shows the tooltip immediately. Leaving the anchor cancels the wait, and keyboard focus does not wait for the hover delay. Nuxt UI defaults to a 700 ms delay and a 300 ms skip window; Go keeps MyGo's native defaults.
+`DelayDuration` is an `Optional[time.Duration]`; `nui.Set(time.Duration(0))` shows the tooltip immediately. It hides when the pointer leaves, the anchor is clicked, the user presses outside, or Escape is pressed, and when it is Disabled, the anchor is invalid or disabled, or there is no text or Kbds. Open can bind the state; when the app sets it to false, the tooltip does not reopen just because the pointer is still on the anchor.
 
-The tooltip hides when the pointer leaves, the trigger is clicked, the user presses outside, or Escape is pressed. It also closes when it is Disabled, when the anchor is invalid or disabled, or when both the text and Kbds are empty. It opens with a 100 ms scale-and-fade animation and closes with the reverse, fading without scaling under reduced motion; at the Off motion level it appears and disappears at once. A Go Tooltip does not receive pointer input or focus, and it has no upstream hoverable content, arrow, or arbitrary content slot. For multiline or clickable content, use Popover.
-
-Kbds use the SM size by default. The text and the shortcut are separated by `·`, and keys are 2 DIP apart. Unlike upstream, which hides shortcuts on narrow screens, Go always shows them. Panel.Gap sets the space between the text and the shortcut container, and Trailing styles the container of the shortcut and separator dot. The text is truncated to one line, but the shortcut does not shrink, so leave room for it in MaxWidth.
+The tooltip takes no pointer input or focus and has no arrow or arbitrary content. For multiline or clickable content, use Popover. Kbds are always shown; leave room for them in MaxWidth, since only the text is truncated.
 
 #### Part index (excerpt)
 
-| Component constant suffix | Parts |
+| Component | Parts |
 | --- | --- |
-| Tooltip | Panel, Label, Trailing |
+| Tooltip | Panel, Label, Trailing (the shortcut keys) |
 
 ### Options and defaults
 
@@ -100,35 +97,19 @@ Kbds use the SM size by default. The text and the shortcut are separated by `·`
 
 | Component | Common options and behavior |
 | --- | --- |
-| Tooltip | Placement and Offset set the position. Open can bind the open state. Kbds displays shortcut keys and adds them to the anchor's description. DelayDuration sets the hover delay explicitly; 0 shows the tooltip immediately |
-
-Even when Open is bound, Tooltip still responds to the hover delay, keyboard focus, blur, clicks, and Escape. When the app sets Open to false, the tooltip does not reopen just because the pointer or focus is still on the anchor. A new tooltip closes any previous controlled tooltip.
+| Tooltip | Placement and Offset set the position; Open binds the state; DelayDuration sets the hover delay |
 
 ### Advanced interaction, charts, and layout
 
 #### NavigationMenu and Sidebar › What navigation and layout each handle (excerpt)
 
-In compact mode, Tooltip and the side Popover are on by default, as in the native implementation. Turn either off with `NavigationOptions.Tooltip/Popover = nui.Set(false)`. Per-item settings override the global ones, and TooltipOptions and PopoverOptions configure their appearance and behavior. In horizontal menus, tooltips are enabled per item through Tooltip.
-
-#### Chart › Legends and data selection (excerpt)
-
-Cartesian charts support pointing at the nearest X with the mouse, and Left, Right, Home, End, and Escape; Home and End go to the logical first and last data points. The description line at the bottom and the Tooltip show the raw values, and Tooltip=false hides only the tooltip. TooltipOptions configures settings such as position; the default is TopCenter with a 12 DIP offset and no delay. Pie and donut charts support pointing at slices and arrow keys, and show percentages of the visible total. The donut's center does not respond to slice pointing. Selection on dense data always looks up the raw values.
-
-#### Splitter, HeaderLayout, FooterLayout, and FooterColumns › FooterColumns (excerpt)
-
-FooterColumns takes columns with stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is shown as a level-3 heading. Items use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration. The other fields (groups, descriptions, nested children, avatars, badges, Tooltip, and Popover) are for NavigationMenu and are not used by this component.
-
-### Forms, dates, and data components
-
-#### Numbers, tags, PINs, and ratings › RangeSlider (excerpt)
-
-Common options include Orientation, Inverted, Tooltip, MinStepsBetweenThumbs, Color, Size, OnChange, and OnCommit. Each thumb has its own focus and reports its own value and minimum/maximum names to assistive technology.
+The defaults are Primary and Soft (pill); LinkVariant gives the link style. Highlight adds an active indicator line. An active descendant emphasizes its ancestors. In compact mode, tooltips and side popovers are on by default; turn them off with `Tooltip: nui.Set(false)` or `Popover: nui.Set(false)`, and move the popovers with PopupPlacement.
 
 ### Inputs, selection, and fields
 
 #### Slider (excerpt)
 
-Tooltip is a bool. When on, hovering or focusing the thumb shows the current value immediately, and Escape hides it. It has no full TooltipOptions or ComponentTooltip part configuration. On a single slider, changing UI.Root.PaddingX/PaddingY changes the active track area, and drawing, pointer math, and tooltip positioning all follow. RangeSlider keeps a fixed track inset of half a thumb.
+Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, hovering or focusing the thumb shows the value. `UI[Indicator].Background` sets the filled track and thumb border and `UI[Thumb].Background` the thumb fill; other Indicator and Thumb fields have no effect, and Style receives only Root. For vertical sliders and their accessibility limits, see [Sliders, tabs, and accordions](slider.md).
 
 ## Complete example
 

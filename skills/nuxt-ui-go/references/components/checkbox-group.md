@@ -90,10 +90,6 @@ From the library documentation. Links point to other component references in thi
 
 ### Inputs, selection, and fields
 
-#### FormField and FieldGroup › FormField: labels, descriptions, and errors (excerpt)
-
-Clicking the label activates the first associated control. Checkbox, Switch, and CheckboxGroup keep their toggle and notification behavior, and a tri-state Checkbox goes from indeterminate to checked. Use a separate FormField for each independent input. Your app must associate labels with custom MyGo controls itself.
-
 #### Checkbox, CheckboxGroup, RadioGroup, and Switch
 
 ##### Choose a binding type
@@ -101,26 +97,34 @@ Clicking the label activates the first associated control. Checkbox, Switch, and
 | Component | Bound value | Use for |
 | --- | --- | --- |
 | Checkbox / Switch | Non-nil `*bool` | A single on/off state |
-| CheckboxGroup | Non-nil `*[]T`, where T is comparable | A set of items where several can be selected; a nil slice means nothing is selected |
-| RadioGroup | Non-nil `*T` | A set of mutually exclusive items; for an empty selection, use Optional[T] or an explicit "none" option |
+| CheckboxGroup | Non-nil `*[]T`, T comparable | Several selectable items; nil means none |
+| RadioGroup | Non-nil `*T` | Mutually exclusive items; for "none", use Optional[T] or an explicit option |
 
-Option values must be unique, but display names can repeat. CheckboxGroup appends a value when it is checked and removes it when unchecked. Reordering does not change the selected values, and selected values that are temporarily missing from the options are kept; your app decides when to clean them up. RadioGroup does not change a missing value to the first item, and it reserves no special zero value.
-
-For a tri-state checkbox with Unchecked, Checked, and Indeterminate, use [CheckboxTri](checkbox.md).
+Option values must be unique; labels can repeat. Selected values missing from the options are kept until your app removes them, and RadioGroup never resets a missing value to the first item. For a tri-state checkbox, use [CheckboxTri](checkbox.md).
 
 ##### Options and keyboard
 
-Checkbox and Switch share ToggleOptions; CheckboxOptions and SwitchOptions are aliases of it. Common fields include Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange, and Decoration.
+Checkbox and Switch share ToggleOptions (CheckboxOptions and SwitchOptions are aliases): Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange, and Decoration. Loading, LoadingIcon, and UncheckedIcon apply only to Switch; a loading Switch cannot be toggled. The groups use ChoiceGroupOptions, which adds Horizontal, Loop, Max (CheckboxGroup only), and a parameterless OnChange.
 
-A shared type does not mean every field applies to both controls. Checkbox does not use Loading, LoadingIcon, or UncheckedIcon; Switch does. RadioGroup always selects one item, so Max has no effect on it; CheckboxGroup's Max limits how many items can be selected.
+| Option | Values |
+| --- | --- |
+| Variant | ChoiceList, ChoiceCard, or ChoiceTable. A selected card is tinted, so it stays visible with the indicator hidden |
+| Indicator | IndicatorStart, IndicatorEnd, or IndicatorHidden |
+| Highlight | Emphasizes the border or indicator, even when unchecked |
+| CheckedIcon / Option.Icon | Replaces the check mark; with the indicator hidden, an explicit icon shows above the label |
 
-ChoiceTable on a single Checkbox and Variant/Indicator on Switch are Go-native extensions, whereas ChoiceTable on CheckboxGroup and RadioGroup corresponds to an existing Nuxt UI group style. The native extensions remain available.
+ChoiceTable on a single Checkbox and Variant/Indicator on Switch are native extensions; on the groups they match Nuxt UI.
 
-Both group types use ChoiceGroupOptions, which adds Horizontal, Loop, and a parameterless OnChange. Groups are vertical by default; Horizontal lets items wrap, except with ChoiceTable. Each option's Label and Description provide its text. In checkbox groups, Option.Icon replaces the check icon; in both group types with the indicator hidden, it appears above the label. Option.Build has no effect in choice groups; it is only used by Select and InputMenu.
+Checkbox and Switch toggle on click or Space. Each group is one Tab stop: Left/Right (horizontal) or Up/Down (vertical) move between items, Home and End go to the ends, and disabled items are skipped. In CheckboxGroup the arrows only move focus and Space toggles; in RadioGroup moving also selects. Loop defaults to false for checkbox groups and true for radio groups. At CheckboxGroup's Max, unchecked items stay focusable but refuse to be checked.
 
-Checkbox and Switch toggle on click or Space. Each group is a single Tab stop. Use Left/Right arrows in horizontal layout and Up/Down arrows in vertical layout; Home and End go to the first and last items, and disabled items are skipped. In CheckboxGroup, arrow keys only move focus and Space toggles the item; in RadioGroup, moving also selects. Loop is an Optional[bool]: it defaults to false for checkbox groups and true for radio groups, and an explicit `nui.Set(false)` stops wrapping. State updates immediately, and OnChange runs once per toggle. At the Full motion level the Switch's thumb slides to the other end over 200 ms, mirrored right to left, in frames that only paint, while the track fades to its new colour; under reduced motion the thumb moves at once and the track still fades, and at Off both change at once. A loading Switch still blocks toggling.
+OnChange runs once per toggle. At Full motion the Switch thumb slides over 200 ms while the track fades; under reduced motion only the track fades.
 
-A group's visible title can come from the enclosing FormField.Label. To use one icon for all checkboxes in a group, set the same SVG as Option.Icon on every option that has no icon of its own; items with their own icons keep them.
+| Component | Parts |
+| --- | --- |
+| Checkbox | Root, Indicator, Leading, Label, Description |
+| Switch | Root, Indicator, Thumb, Label, Description |
+| CheckboxGroup | Root and Item style the group and rows; other parts and Style pass to each Checkbox |
+| RadioGroup | Root, Item, Indicator, Leading (the icon in hidden mode), Label, Description |
 
 ### Options and defaults
 
@@ -128,21 +132,7 @@ A group's visible title can come from the enclosing FormField.Label. To use one 
 
 | Component or option | Behavior |
 | --- | --- |
-| `CheckboxGroup.Max` | Once the limit is reached, unchecked items can still receive focus but refuse to be checked, and report a read-only state to assistive technology |
-
-#### Common options by component › Switches, tags, and ratings (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| Checkbox / CheckboxGroup / RadioGroup | Variant is ChoiceList, ChoiceCard, or ChoiceTable. Indicator is IndicatorStart, IndicatorEnd, or IndicatorHidden. Highlight emphasizes the border or indicator, even when unchecked |
-
-Option.Icon works in CheckboxGroup and RadioGroup. With the indicator hidden, the icon appears above the item label; an ordinary Radio indicator is still a dot. Loop controls whether arrow keys wrap around; it defaults to false for checkbox groups and true for radio groups, and `nui.Set(false)` turns wrapping off. Both group types use a single Tab stop, with Left/Right arrows in horizontal layout and Up/Down arrows in vertical layout.
-
-### Forms, dates, and data components
-
-#### Lifecycle and themes (excerpt)
-
-InputNumber, InputDate, and InputTime share Input's sizes, five field variants, colors, read-only and disabled states, icons, and error settings. InputNumber, InputTags, PinInput cells, the SelectMenu trigger, Listbox and Tree rows, Calendar cells and card-variant CheckboxGroup items fade their background, border and focus ring over `Motion.Transition` (150 ms) at the Full and Reduced motion levels, as Nuxt UI's `transition-colors`; text colours change at once, and the Off motion level shows every change at once. InputDate and InputTime fields do not fade. Other components are configured through their own Options at the end of this page.
+| `CheckboxGroup.Max` | At the limit, unchecked items stay focusable but cannot be checked, and report read-only |
 
 ## Complete example
 

@@ -58,55 +58,41 @@ From the library documentation. Links point to other component references in thi
 
 ### Themes and basic components
 
+#### App and theme › Color fields (excerpt)
+
+Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inverted` text.
+
 #### Style overrides › Styling a single part (excerpt)
 
-Button has a `UI` field and `Style(root, label, leading, trailing ui.Element)` directly. Parts that were not created are passed as zero-value Elements. The callback configures only the elements of the current build; do not keep Elements, parts, or the Context for later. If you customize interaction, keep the control's name, role, and focus behavior.
+Button takes `Style(root, label, leading, trailing ui.Element)` and the text inputs `Style(root, editor, leading, trailing)` instead; parts that were not created arrive as zero Elements. Style configures only the current build, so never keep the Elements, parts, or Context. If you customize interaction, keep the control's name, role, and focus behavior.
 
 #### Components and parts › Page structure and actions (excerpt)
 
 | Component | Purpose and main options | Parts |
 | --- | --- | --- |
-| Button | A button with colors, variants, sizes, icons, an avatar, and loading and disabled states | Root, Label, Leading, Trailing |
-
-Button's `Avatar: &nui.AvatarOptions{Alt: "Ada Lovelace"}` shows a leading avatar. A leading icon or a leading loading spinner takes precedence over it; a trailing loading spinner does not hide the avatar. If Avatar.Size is unset, button sizes XS–XL use avatars of 16, 16, 20, 20, and 24 DIP; an explicit Avatar.Size takes precedence. An avatar-only button still needs an AccessibleLabel. In this mode, the Leading part is the avatar's root element.
-
-#### Components and parts › Indicators, separators, and loading (excerpt)
-
-The Neutral/Solid background of Button, Badge, Alert, and Kbd uses Theme.InvertedBackground, and the text uses Inverted. On hover, Button uses that background at 90% opacity; in high contrast mode it stays opaque. Instance UI and Style can still override the default look.
+| Button | Colors, variants, sizes, icons, an avatar, and loading and disabled states | Root, Label, Leading, Trailing |
 
 #### Components and parts › Buttons and links
 
-Button has six variants: `Solid`, `Outline`, `Soft`, `Subtle`, `Ghost`, and `LinkVariant`. Colors are `Primary`, `Secondary`, `Success`, `Info`, `Warning`, `Error`, and `Neutral`. The older `Neutral bool` field remains for compatibility; new code should use `Color: nui.Neutral`.
+Button has six variants: `Solid`, `Outline`, `Soft`, `Subtle`, `Ghost`, and `LinkVariant`. Colors are `Primary`, `Secondary`, `Success`, `Info`, `Warning`, `Error`, and `Neutral` (the older `Neutral bool` field still works). Sizes XS–XL have base heights of 24, 28, 32, 36, and 40 DIP, and grow with taller fonts.
 
-| Size | XS | SM | MD | LG | XL |
-| --- | --- | --- | --- | --- | --- |
-| Default base height (DIP) | 24 | 28 | 32 | 36 | 40 |
+`Block` fills the available width and `Square` makes the button square. **Icon-only and avatar-only buttons must set `AccessibleLabel`**, or they panic.
 
-Buttons grow taller when the font's line height is large. `Block` makes a button fill the available width and `Square` gives it a square layout. Icon-only buttons are square automatically and must have an `AccessibleLabel`, or they panic. Instance `UI` can still override the padding of a square button.
+`Loading` blocks clicks and keyboard activation and keeps the label. The spinner replaces the leading icon (or the avatar); `LoadingTrailing` moves it to the end, and `LoadingIcon` changes it. `Avatar` shows a leading avatar when there is no leading icon. `Active`, `ActiveColor`, and `ActiveVariant` style the active state.
 
-**Loading and disabled:** `Loading` blocks clicks and keyboard activation and keeps the label. By default it replaces the leading icon with a spinner, or adds one. `LoadingTrailing` moves the spinner to the trailing side, although an explicit Leading still takes precedence. `LoadingIcon` changes the icon. A button that had no icon may become wider while loading.
+MyGo draws disabled controls at 50% opacity. A child with `Disabled: false` cannot re-enable itself under a disabled parent.
 
-The spinner's color comes from the Root/Leading foreground style, so set it through `UI`. A `Style(...leading).TextColor` that runs last cannot change the already resolved color of the custom-drawn icon. `Active`, `ActiveColor`, and `ActiveVariant` control the active state.
-
-MyGo draws disabled controls at 50% opacity, and the library adds no further transparency. A child with `Disabled: false` cannot override a disabled parent. Chip is purely decorative; if a count or online status matters, include it in the host's `AccessibleLabel` or `Alt`.
-
-Chip's four corner positions are physical left and right and are not mirrored in RTL. Inset places the chip inside the host's bounds. When the content builder is nil, the chip is shown on its own without corner offsets. The text width is computed from the font, font size, font weight, and horizontal padding in Indicator.UI. Style runs after measurement, so if you change the text size there, set the width and height as well; a large custom font size usually also needs a taller chip.
-
-**Links:** When Link's URL is non-empty, activating the link opens the address through `Services.OpenURL`. When the URL is empty, use `.OnClick` on the returned element for in-app navigation. If you set both URL and OnClick, keep MyGo's action override rules in mind. A focused link activates with Enter; as on the web, Space does not activate it and is left to the container around it. Use Button where Space should activate too.
-
-#### Components and parts › Progress and animation (excerpt)
-
-**When animations stop:** Continuous animations request the next frame only while a visible component actually draws. They stop when the component scrolls out of view, unmounts, has Animate turned off, or at the Off motion level; spinners and the Skeleton pulse go on under reduced motion. Button's colour transition follows `Motion.Transition` at Full and Reduced and is immediate at Off, and `Animate: nui.Set(false)` controls the loading spinner. Once a transition ends, no more frames are requested. Indeterminate Progress and Table's loading bar pulse under reduced motion. In MyGo a colour transition builds the view in each frame while the colour moves (about ten builds for 150 ms), so an app with an expensive view can set `Motion.Transition` to 0 or turn animation off. Components do not use timer goroutines for animation.
+When Link's URL is set, activation opens it through `Services.OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
 
 ### Inputs, selection, and fields
 
 #### State, themes, and events › Sizes, variants, and disabled state (excerpt)
 
-Fields do not accept Button's Solid or LinkVariant. Color mainly controls the focus and selection accent; font size, corner radius, density, and light/dark colors come from the Theme.
+Fields do not accept Button's Solid or LinkVariant. Color sets the focus and selection accent; with Neutral, focus and highlight borders use `InvertedBackground`. Field surfaces fade their background, border, and focus ring over `Motion.Transition` when hover, focus, or validity changes.
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-FieldGroup rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge. By default, adjacent borders overlap by 1 DIP and the items stretch to the same height. The outer corners follow the writing direction. Vertical stacks the items vertically.
+Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 ## Complete example
 

@@ -53,21 +53,15 @@ From the library documentation. Links point to other component references in thi
 
 ##### ErrorView: an error page
 
-In Go, `nui.Error` is already a semantic color, so the error display function is called ErrorView. ErrorOptions provides Status, Title, Description, RetryLabel, Icon, Clear, Retry, OnRetry, Actions, and Decoration.
+`nui.Error` is a color, so the error page is `ErrorView`. ErrorOptions has Status, Title, Description, RetryLabel, Icon, Clear, Retry, OnRetry, Actions, and Decoration.
 
-A 40 DIP icon is shown only when you pass Icon. The status code defaults to 16/24 DIP semibold Primary and is styled with StatusSlot. The title uses a 36 DIP font when the window is narrower than 640 DIP and 48 DIP otherwise. The description is 18/28 DIP in Muted. An empty title creates no text, and a description identical to the title is omitted.
+An icon shows only when you pass Icon. The default retry button (LG Primary Solid, "Retry") appears only with OnRetry; `Clear: nui.Set(false)` hides it, and Actions replaces the whole action area. The title is a level-2 heading. To embed an ErrorView in part of a page, reduce its font sizes through parts such as `UI[Label]`. Your app handles the error, navigation, and recovery.
 
-The default retry button is LG / Primary / Solid with the label "Retry", but it is created only if you provide OnRetry. Clear defaults to true; false hides the default action. Retry configures the ButtonOptions. Actions replaces the entire action area and is not affected by Clear=false. The action area has a 32 DIP top margin and a 24 DIP gap by default, and no empty area is created when there are no actions.
+#### Part index (excerpt)
 
-When embedding an ErrorView in part of a page, reduce font sizes through parts such as UI[Label]. The native implementation keeps its padding, a 480 DIP maximum description width, and level-2 heading semantics, and does not force itself to fill the window; with a set height, the content is centered. The component does not call Nuxt's clearError or redirect. Your app handles panics, requests, navigation, and clearing errors.
-
-### Options and defaults
-
-#### Common options by component › Sidebar, navigation, and file selection (excerpt)
-
-| Component | Common options and behavior |
+| Component | Parts |
 | --- | --- |
-| ErrorView | Clear defaults to true, but the default button also requires OnRetry. Retry configures the button, Actions always takes precedence, and StatusSlot styles the status code |
+| ErrorView | Root, Leading, StatusSlot, Label, Description, Actions |
 
 ## Complete example
 

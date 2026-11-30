@@ -56,23 +56,17 @@ From the library documentation. Links point to other component references in thi
 
 ##### Splitter: split two panes
 
-Splitter is built on MyGo's layout, focus, dragging, and shortcuts, and binds a `*float32`. The default unit is DIP. With Percent=true, the value is 0–100, a share of the space the two panes can use, not counting the divider. Orientation=Vertical or Vertical=true splits top and bottom. Horizontal layout and arrow keys are mirrored in RTL.
+Splitter binds a `*float32`: the first pane's size in DIP, or with `Percent: true` a 0–100 share of the space. `Orientation: nui.Vertical` (or `Vertical: true`) splits top and bottom, and horizontal splitters mirror in RTL.
 
-Min and Max use the same unit as the bound value. The default lower bound is 0, and the upper bound is 1e7 DIP or 100%. An explicit 0 is valid. OnChange fires once after a pointer or keyboard action actually changes the value; repeated input at a bound does not fire it. When your app assigns the value directly, it is silently clamped on the next build, and a non-finite model value is treated as 0 first. Constraints and steps must be finite, and the maximum cannot be lower than the effective minimum.
+Min and Max use the value's unit (0 to 1e7 DIP or 100% by default). OnChange fires once per user change; app assignments are clamped silently on the next build. KeyboardResizeBy sets the arrow-key step (10 DIP by default; 0 disables it), and Home and End go to the bounds. Disabled locks only the divider; disable the parent to disable the panes.
 
-When KeyboardResizeBy is unset, each key press moves 10 DIP scaled by the theme. An explicit value uses the bound value's unit, and 0 turns off arrow-key resizing. Home and End go to the reachable bounds of the range. Disabled locks only the divider, and the panes stay editable; to disable the whole subtree, disable the parent container.
-
-The divider highlights on hover or during a drag. Once the drag ends and the pointer is outside the hit area, the highlight clears and the divider still accepts keyboard shortcuts. Tabbing to the divider shows its focus ring.
-
-Both panes keep a native minimum size of 40 DIP; in DIP mode, the first pane can explicitly be set smaller. When space runs out, the layout shrinks but the model value is kept, so a model value of 0 does not mean a collapsed pane. The layout reserves only 1 DIP for the divider line, and an 8 DIP drag area overlaps the pane edges without pushing the panes apart; when nested, horizontal and vertical lines meet without gaps. Root, Leading, Trailing, SeparatorSlot, and Indicator style the container, the two panes, the drag area, and the center line. The accessible Range and Step use the bound value's unit and the configured constraints rather than always using the underlying DIP.
-
-Two panes and nesting are supported. Multi-pane coordination, collapsible snapping, autosave, and layout serialization are not. Your app manages the persistent model, and layout and orientation changes keep input state in the panes.
+Both panes keep a native minimum of 40 DIP; when space runs out the layout shrinks but the model value is kept, so 0 does not mean a collapsed pane. The divider takes 1 DIP with an 8 DIP drag area that overlaps the panes. Splitter supports two panes and nesting; there is no multi-pane coordination, snapping, or autosave.
 
 #### State and part index (excerpt)
 
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
-| Splitter | `*float32` | Root, Leading, Trailing, SeparatorSlot, Indicator |
+| Splitter | `*float32` | Root, Leading, Trailing (the panes), SeparatorSlot (drag area), Indicator (line) |
 
 ### Compatibility and known limitations
 
@@ -80,7 +74,7 @@ Two panes and nesting are supported. Multi-pane coordination, collapsible snappi
 
 | Area | Current behavior and limits |
 | --- | --- |
-| Carousel / Splitter | Carousel buttons, keyboard, and autoplay can loop, but dragging still stops at the ends. Pages slide over 200 ms; a jump of several pages slides in across one page instead of Embla's scroll through the pages between. Active only gates autoplay. No full Embla plugin set or ARIA tablist. Splitter splits into exactly two panels |
+| Carousel / Splitter | Carousel buttons, keys, and autoplay can wrap, but dragging stops at the ends; jumping several pages slides across one page. No Embla plugins or ARIA tablist. Splitter has exactly two panes |
 
 ## Complete example
 

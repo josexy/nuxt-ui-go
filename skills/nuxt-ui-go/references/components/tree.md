@@ -163,59 +163,33 @@ From the library documentation. Links point to other component references in thi
 
 ### Forms, dates, and data components
 
-#### Lifecycle and themes (excerpt)
-
-InputNumber, InputDate, and InputTime share Input's sizes, five field variants, colors, read-only and disabled states, icons, and error settings. InputNumber, InputTags, PinInput cells, the SelectMenu trigger, Listbox and Tree rows, Calendar cells and card-variant CheckboxGroup items fade their background, border and focus ring over `Motion.Transition` (150 ms) at the Full and Reduced motion levels, as Nuxt UI's `transition-colors`; text colours change at once, and the Off motion level shows every change at once. InputDate and InputTime fields do not fade. Other components are configured through their own Options at the end of this page.
-
 #### Tree
 
 ##### Store nodes, selection, and expansion
 
-TreeState.SetNodes takes a list of TreeNodes and checks that every ID in the tree is non-empty and unique. The state fields are:
+TreeState.SetNodes takes TreeNodes and checks that every ID is non-empty and unique.
 
 | State | Purpose |
 | --- | --- |
-| `state.Outline.Open` | IDs of expanded nodes |
-| `state.Selection` | IDs of selected nodes |
-| `state.Active` | ID of the node highlighted by the keyboard |
+| `state.Outline.Open` | Expanded IDs |
+| `state.Selection` | Selected IDs |
+| `state.Active` | The keyboard-highlighted ID |
 
-The default is single selection, and clicking a row both selects it and toggles its expansion. Arrow keys only navigate; Enter and Space select. Multiple enables multiple selection, and SelectionBehavior chooses between toggling and replacing the selection. PropagateSelect and BubbleSelect control parent-child linking, and Loop controls whether navigation wraps around.
+By default a click selects a row and toggles it (`ExpandOnClick: nui.Set(false)` turns the toggle off); arrow keys navigate, and Enter and Space select. Multiple enables multiple selection, SelectionBehavior chooses toggle or replace, PropagateSelect and BubbleSelect link parents and children, and Loop wraps navigation.
 
-Nodes can be Disabled, and OnSelect and OnToggle can cancel the current action. Parent-child linking applies only to loaded nodes, and disabled nodes block it. Children loaded later do not inherit the selection automatically.
+Nodes can be Disabled, and OnSelect and OnToggle can cancel an action. Linking applies only to loaded nodes, and children loaded later do not inherit the selection. OnChange reports selection changes and OnExpandedChange expansion changes, both for user actions only.
 
 ##### Indentation and virtualization
 
-Nested defaults to true, which shows ancestor guide lines and indents each child's background and click area by level. With `nui.Set(false)`, the background and click area span the full row while the content stays indented. Switching keeps the selection, expansion, focus, and scroll position.
-
-Both modes use a native virtual list that builds only the rows near the viewport. The index of visible nodes is rebuilt when the data or the expansion state changes. Tree builds that index itself rather than through `ui.Outline`, so of `state.Outline` it uses only `Outline.Open` and `Outline.List`: setting `Outline.Generation` has no effect on Tree. Because apps may edit the public collections directly, every build still checks the expanded IDs, and also the selected IDs when indeterminate states are needed. Customize row content with Build.
-
-Indeterminate states are computed only for linked multiple selection (BubbleSelect or PropagateSelect), so custom Build, BuildLeading, and BuildTrailing parts receive Indeterminate=false otherwise. Turning linking on again recomputes them from the current nodes and selection without firing OnChange.
+`Nested` (default true) shows guide lines and indents each row's background; `nui.Set(false)` makes rows full-width with indented content. Rows are virtualized. Tree builds its own index of visible rows from `Outline.Open` and `Outline.List`, so other `Outline` fields such as `Generation` have no effect. Use `state.Rows()`, `Item()`, and `Depth()` to query visible rows.
 
 ##### Lazy loading
 
-A node with Lazy=true and Children=nil calls `OnLoad(id, ticket)` once when it is visible and expanded. Your app starts loading in the background and returns the result in `Window.Update` with `CompleteLoad(ticket, children, err)`.
+A node with `Lazy: true` and nil Children calls `OnLoad(id, ticket)` once when it is visible and expanded. Load in the background and return the result with `CompleteLoad(ticket, children, err)` in `Window.Update`. A failed load shows Retry. Collapsing the node or an ancestor, replacing the data, retrying, or Close invalidates the ticket. A true result means the result was accepted, possibly with an error.
 
-A failed load shows Retry. Collapsing the node or an ancestor with SetExpanded, replacing the data, retrying, or calling Close all invalidate the old ticket. A true result from CompleteLoad only means the result was accepted; it may still contain an error.
+SetNodes removes selected and expanded IDs that no longer exist. An empty tree shows EmptyText.
 
-When SetNodes replaces the data, it removes selected and expanded IDs that no longer exist. An empty root list shows EmptyText as a status, which assistive technology can reach but which is not read when it first appears. A node's "Loading…" text while it loads is a status with a stable identity too.
-
-##### Migrating from the old Outline wrapper
-
-| Behavior you need | Current code |
-| --- | --- |
-| Multiple selection | Set `Multiple: true` explicitly |
-| Multiple selection that replaces | `SelectionBehavior: nui.SelectionReplace` |
-| Click selects without expanding | `ExpandOnClick: nui.Set(false)` |
-| Listen for selection / expansion | Use OnChange / OnToggle |
-| Query visible rows | Use `state.Rows()`, `Item()`, and `Depth()` instead of the methods of the same names on `state.Outline` |
-
-Outline.List keeps the scroll state and Handle, while Tree manages Selected, Selection, and Label. Drag-and-drop moving and a full business permission model are not provided.
-
-OnExpandedChange fires after a user action actually changes the expansion state, with the expanded IDs sorted as strings. Cancellation, initialization, and outside SetExpanded calls do not trigger it. OnChange still reports only selection changes. If a selection handler replaces the nodes, the earlier click no longer expands a newly created node with the same ID.
-
-A TreeNode's UI and Style can override Item, Leading, Label, and Trailing; node overrides are applied after the tree instance's overrides. BuildLeading and BuildTrailing replace the leading and trailing icons, and Build replaces the main content; these callbacks should build display content only. An expandable node's trailing chevron, or its custom TrailingIcon, turns 180 degrees over 200 ms as it expands and back as it collapses, in frames that only paint; under reduced motion and at the Off motion level it shows its final rotation at once, and a row scrolled into view already expanded shows it turned without animating. TreeItemState.Indeterminate is used only for multiple-selection linking. With BubbleSelect, a node is indeterminate when its available descendants are a mix of selected and unselected; with only PropagateSelect, the parent must also be selected. In single selection, or with both linking options off, it is false.
-
-A loaded empty branch keeps its expansion state but does not get the default folder icon and arrow; set Icon explicitly if you want a folder look. Type-ahead search cycles through matches when the same character is repeated, and keeps the current match while the user continues typing a prefix.
+Each node's UI and Style override the tree's Item, Leading, Label, and Trailing parts. BuildLeading, BuildTrailing, and Build replace the icons and the content and should build display content only; they receive Indeterminate only with BubbleSelect or PropagateSelect. A loaded empty branch gets no folder icon or arrow; set Icon for a folder look. There is no drag and drop.
 
 #### Style part index (excerpt)
 
@@ -223,25 +197,19 @@ A loaded empty branch keeps its expansion state but does not get the default fol
 | --- | --- |
 | Tree | Root, List, Item, Leading, Label, Trailing, Indicator, EmptySlot |
 
-### Options and defaults
-
-#### Common options by component (excerpt)
-
-Tree's OnSelect and OnToggle can cancel an operation; OnChange and OnExpandedChange report actual changes to selection and expansion. TreeNode.UI and Style style an individual node's parts, and BuildLeading and BuildTrailing replace the non-interactive leading and trailing content. For indeterminate states with multiple selection, lazy loading, and empty branches, see Tree.
-
 ### Compatibility and known limitations
 
 #### Feature scope › Data and files (excerpt)
 
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
-| Table / Tree | Native virtual lists and stable IDs. Table supports multi-column and manual sorting, separate model notifications, and loading content. Tree links parent and child selection for loaded nodes | Table headers have no keyboard focus of their own. No full TanStack configuration, frozen columns, multi-level headers, row grouping and aggregation, or tree drag and drop. See [Table](table.md) and Tree |
+| Table / Tree | Virtual lists with stable IDs. Table: multi-column and manual sorting, change notifications, loading content. Tree: linked selection for loaded nodes | Table headers have no keyboard focus. No TanStack configuration, frozen columns, multi-level headers, grouping, or tree drag and drop |
 
 #### Accessibility and motion (excerpt)
 
 | Area | Current limitation |
 | --- | --- |
-| Tree | Provides Tree/TreeItem roles, levels, selection, and active item semantics. The current virtual list lacks the assistive technology expand/collapse actions built into `ui.Outline` |
+| Tree | Tree roles, levels, selection, and the active item are exposed, but not `ui.Outline`'s expand and collapse actions |
 
 ## Complete example
 

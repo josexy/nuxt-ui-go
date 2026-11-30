@@ -133,21 +133,13 @@ From the library documentation. Links point to other component references in thi
 
 Input, Textarea, Select, and InputMenu support these variants:
 
-Input, Textarea, InputNumber, InputTags, PinInput cells, and the Select, SelectMenu and InputMenu triggers fade their background, border and focus ring over `Motion.Transition` (150 ms) when hover, focus or invalid state changes, as Nuxt UI's `transition-colors`. The fade also runs under reduced motion; `Motion.Transition = 0` or the Off motion level shows the change at once. Text and icon colours change at once.
-
 #### State, themes, and events › Focus and callbacks (excerpt)
 
-Text inputs show an accent border and focus ring when focused by mouse or Tab, and return to normal on blur. Read-only fields can still be focused, selected, and copied, and an error border keeps its error color. Triggers such as Select keep their keyboard focus indicator. The hover background of Outline and Subtle does not apply when disabled.
-
-An open Select panel inherits the disabled state of its trigger and ancestors; once disabled, the selection cannot be changed. The current MyGo version may keep the panel visible until it is closed.
+Fields show an accent border and focus ring while focused. Read-only fields can still be focused, selected, and copied. An open Select panel inherits its trigger's disabled state.
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-FieldGroup rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge. By default, adjacent borders overlap by 1 DIP and the items stretch to the same height. The outer corners follow the writing direction. Vertical stacks the items vertically.
-
-#### Checkbox, CheckboxGroup, RadioGroup, and Switch › Options and keyboard (excerpt)
-
-Both group types use ChoiceGroupOptions, which adds Horizontal, Loop, and a parameterless OnChange. Groups are vertical by default; Horizontal lets items wrap, except with ChoiceTable. Each option's Label and Description provide its text. In checkbox groups, Option.Icon replaces the check icon; in both group types with the indicator hidden, it appears above the label. Option.Build has no effect in choice groups; it is only used by Select and InputMenu.
+Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 #### Select and InputMenu
 
@@ -155,18 +147,16 @@ Both group types use ChoiceGroupOptions, which adds Horizontal, Loop, and a para
 
 | What you need | Use |
 | --- | --- |
-| Pick one item from a list after clicking | `Select`, bound to `*T` |
-| Pick several items after clicking | `SelectMultiple`, bound to `*SelectionState[T]` |
-| Show suggestions while typing | `InputMenu`, bound to `*SearchState` |
-| A trigger with a separate search field in the popup | [SelectMenu](select-menu.md) |
+| Pick one item from a list | `Select`, bound to `*T` |
+| Pick several items | `SelectMultiple`, bound to `*SelectionState[T]` |
+| Suggestions while typing | `InputMenu`, bound to `*SearchState` |
+| A trigger with a search field in the popup | [SelectMenu](select-menu.md) |
 
-Select and InputMenu share `Option[T comparable]`, which has Value, Label, Description, Disabled, Icon, and Build. Value is the stable identity: it must be unique and equal to itself (so NaN is not allowed). Labels can repeat. Even with a custom Build, fill in Label for search and assistive technology.
-
-Disabled items are still shown but cannot be reached with the keyboard. The list is virtualized and calls Build only for the visible rows plus a few extra, so do not run business logic that must see all the data inside a row builder. Your app handles remote paging and network requests.
+Select and InputMenu share `Option[T comparable]` with Value, Label, Description, Disabled, Icon, and Build. Value is the identity: it must be unique and equal to itself (so not NaN). Fill in Label even with a custom Build, for search and assistive technology. Lists are virtualized and call Build only for rows near the viewport, so never put business logic in it.
 
 ##### Submitted data and SelectionState
 
-Choice controls read their data from a persistent state instead of taking a slice on every build:
+Choice controls read their data from persistent state instead of a slice on every build:
 
 | Component | Submit data with | Selection |
 | --- | --- | --- |
@@ -176,9 +166,9 @@ Choice controls read their data from a persistent state instead of taking a slic
 | [Listbox, SelectMenu](listbox.md) | `SetItems` on their state | `*SelectionState[string]` |
 | [DropdownMenu, ContextMenu](dropdown-menu.md) | `MenuState.SetItems` | None |
 
-Call the setter during setup, or in the action or request completion that changes the data, never unconditionally in the view. The setter copies what you pass, so later edits to your slice have no effect until you call it again. Callbacks and icons are kept as references; they run later, so capture app state in them, never an Element or the build Context. Invalid data (a duplicate ID, a NaN value, or an empty string ID in the string-keyed components) panics and leaves the previous data in place. Passing nil clears the data but keeps the selection and the query. Keep one state per control and per window, and do not copy a state after it has been used.
+Call the setter during setup or in the action that changes the data, **never unconditionally in the view**. It copies what you pass, so later edits to your slice need another call. Callbacks and icons are kept by reference and run later, so capture app state in them, never an Element or Context. Invalid data (a duplicate ID, a NaN value, or an empty string ID) panics and keeps the previous data. Passing nil clears the data but keeps the selection and query. Keep one state per control and window, and do not copy a state after use.
 
-`SelectionState[K]` is an ordered set of selected keys whose zero value is empty. Set, Add, Remove, and Clear return whether the selection changed; Has and Len read it without copying; Values returns a copy. Selected keys that are missing from the current data stay selected and keep their last known labels. Changing a selection from code never fires component callbacks. A user change fires the parameterless OnChange (OnValuesChange for InputMenu) once; call `Values()` there only when you need the keys.
+`SelectionState[K]` is an ordered set of keys; its zero value is empty. Set, Add, Remove, and Clear report whether the selection changed; Has and Len read it without copying; Values returns a copy. Selected keys missing from the data stay selected with their last known labels. Code changes never fire callbacks; a user change fires the parameterless OnChange (OnValuesChange for InputMenu) once.
 
 ```go
 // Persistent app state: Status nui.SelectionState[int], StatusOptions nui.SelectState[int].
@@ -194,7 +184,7 @@ nui.SelectMultiple(c, theme, &app.Status, &app.StatusOptions, nui.SelectOptions{
 
 ##### Search in large lists
 
-Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where that runs:
+Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where:
 
 | Value | Behavior |
 | --- | --- |
@@ -202,13 +192,13 @@ Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submi
 | `SearchImmediate` | Always during the build, on the UI thread |
 | `SearchBackground` | Always in the background |
 
-While a background search runs, the list shows a loading message and the query stays editable; Enter, clicks, and creation are ignored so that a stale result cannot be chosen. A new query cancels the previous search. The state's `Searching()` reports pending work. Closing the popup, removing the control, or closing the window cancels the search; call the state's `Close()` when you dispose of it yourself, and set an external Open pointer to false. Empty queries, IgnoreFilter, and ExternalFilter skip local search. On the browser backend, background search runs on the JavaScript event loop in short slices, not in a Web Worker.
+While a background search runs, the list shows a loading message and the query stays editable, but Enter, clicks, and creation are ignored so a stale result cannot be chosen. A new query cancels the previous search, and `Searching()` reports pending work. Closing the popup, removing the control, or closing the window cancels it; call the state's `Close()` when you dispose of a state yourself. On the browser backend, background search runs in short slices on the JavaScript event loop.
 
-For FilterFields, nil means the default (label only), and an explicit empty list matches nothing for a non-empty query.
+FilterFields nil means the default (label only); an explicit empty list matches nothing for a non-empty query.
 
 ##### Select: single selection and empty values
 
-Select reserves no special zero value. To represent "nothing selected" explicitly, wrap the business value in an Optional:
+Select reserves no zero value. To represent "nothing selected", wrap the value in an Optional:
 
 ```go
 // Persistent fields: Region nui.Optional[string], RegionOptions nui.SelectState[nui.Optional[string]].
@@ -226,27 +216,23 @@ nui.Select(c, theme, &app.Region, &app.RegionOptions, nui.SelectOptions{
 }).FillWidth()
 ```
 
-This example lists the Optional zero value as an option, so the select initially shows "No region". A value with no matching option is kept as is and Placeholder is shown; Placeholder defaults to an empty string. With no options at all, the built-in "No data" message is shown.
+A value with no matching option is kept and Placeholder is shown; with no options, the built-in "No data" message is shown.
 
-SelectOptions includes Label, Placeholder, ErrorMessage, Disabled, Invalid, Color, Variant, Size, Popup, OnChange, and Decoration. Leading and Trailing set the trigger icons; Trailing defaults to ChevronDown. Avatar is shown when there is no leading icon. SelectedIcon replaces the check mark on the selected item, not the item's own Icon.
+SelectOptions adds Leading and Trailing (ChevronDown by default), Avatar, SelectedIcon (the check mark on the selected row), Loading, Highlight, Popup, and Open to the usual field options. Loading shows a spinner but does not disable selection. Open is an optional persistent `*bool`; without it, `SelectState.Open` is used, and focus returns to the trigger after closing. `Popup.Dismissible: nui.Set(false)` blocks Escape and outside clicks, but setting Open to false still closes it.
 
-Loading only shows a spinner; it does not disable selection. By default, LoaderCircle appears at the start; LoadingTrailing=true moves it to the end, but an explicit Leading keeps it at the start. LoadingIcon replaces the spinner icon, which uses the corresponding part's foreground color. If Avatar.Size is unset, the avatar diameter is 16/16/20/20/24 DIP by select size; an explicit avatar size takes precedence.
+When open, the arrow keys, Home, End, and typed prefixes move the highlight, Enter or Space selects, and Escape closes. When a single Select is closed, typing a prefix changes the selection directly. Only a user change fires OnChange, once.
 
-Highlight keeps the colored border when the select is not focused, including with the None variant; the error color takes precedence. With Neutral, the border and keyboard focus ring use InvertedBackground.
+Select and InputMenu popups are at most 240 DIP tall and never taller than the room between the trigger and the window edge; the list scrolls, so every option stays reachable in a short window.
 
-Open is an optional persistent `*bool`. Without it, Select uses `SelectState.Open`. With it, app assignments, trigger actions, and closing all update the same value, and focus returns to the trigger after closing. Opening the select, or changing the selection from outside, does not fire OnChange; only a user action that changes the selection fires it, once. Popup.Dismissible defaults to true; an explicit false prevents closing with Escape or an outside click, though setting Open to false still closes it.
-
-When the select is open, use the arrow keys, Home, End, or type a prefix to move the highlight; press Enter or Space to select and Escape to close. Repeating a letter cycles through matches and skips disabled items. When a single select is closed, typing a prefix changes the selection directly, as a native convenience. In multiple selection, prefix navigation works inside the open list. Reordering keeps the highlight by ID. If the highlighted item is removed, the highlight moves to the current valid selection or the first available item. Multiple selection shows the selected names joined by commas, skipping empty labels; selected items that are temporarily missing keep their previous names.
-
-The parts are Root (the trigger), Label, Leading, Trailing, Panel, Item, and EmptySlot. Option.Build can compose row content such as avatars and chips, and must not keep build-time elements. The current model has no label or separator item types and no nested groups. Popup has no arrow, no DOM portal, and no upstream item-aligned positioning. Select ignores Popup.Mode, OpenDelay, and CloseDelay; SelectMultiple supports them.
+The parts are Root (the trigger), Label, Leading, Trailing, Panel, Item, and EmptySlot. There are no label or separator rows, no nested groups, and no item-aligned positioning. Select ignores Popup.Mode, OpenDelay, and CloseDelay; SelectMultiple supports them.
 
 ##### SelectMultiple: several values
 
-SelectMultiple takes the same SelectOptions as Select. Enter, Space, or a click toggles an option and keeps the popup open. Ctrl/Cmd+A selects every enabled option. The trigger shows the selected labels joined by commas. See Submitted data and SelectionState for the example.
+SelectMultiple takes the same SelectOptions. Enter, Space, or a click toggles an option and keeps the popup open, and Ctrl/Cmd+A selects every enabled option. The trigger joins the selected labels with commas. See the example in Submitted data and SelectionState.
 
 ##### Option row appearance
 
-Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share the same option row style:
+Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
 
 | Size | XS | SM | MD | LG | XL |
 | --- | --- | --- | --- | --- | --- |
@@ -254,13 +240,7 @@ Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share the same
 | Font size / line height (DIP) | 12/16 | 12/16 | 14/20 | 14/20 | 16/24 |
 | Icon size (DIP) | 16 | 16 | 20 | 20 | 24 |
 
-Rows have a 6 DIP corner radius. A row highlighted by keyboard or pointer uses Elevated at 50% as its background and Highlighted for its text, and its leading icon changes from Dimmed to Text. The background fades in and out over `Motion.Transition`, also under reduced motion, so moving the highlight cross-fades the two rows; the text colour changes at once. In virtual lists the fade is on each row's content, so it never moves rows, and a held arrow key highlights, scrolls and reports the same rows as with animations off. Selected items are marked with a check mark at the end of the row, without an extra background.
-
-The description appears on the line below the label, at the same font size, in the Muted color. Group headings are semibold and one size smaller than items. The empty state is centered and uses the Muted color.
-
-#### Popover and ScrollArea › Popover: show content next to a control (excerpt)
-
-By default, a generic Popover has the theme background, a 1 DIP border, a 6 DIP corner radius, an 8 DIP content gap, a shadow, and 16 DIP of padding. To make content reach the edges, set the padding of UI[Panel] to 0. Select, InputMenu, and menus use the same base style but usually with a 240 DIP maximum height, 4 DIP of padding, no gap, and at least the trigger's width. Their lists shrink with the panel and scroll, so in a short window every option can still be scrolled into view. For the menus' own height options, see [DropdownMenu and ContextMenu](dropdown-menu.md).
+A highlighted row uses Elevated at 50% with Highlighted text, and the background fades over `Motion.Transition`. Selected rows show a check mark at the end, without a background. Descriptions sit below the label in Muted.
 
 ### Options and defaults
 
@@ -268,29 +248,19 @@ By default, a generic Popover has the theme background, a 1 DIP border, a 6 DIP 
 
 | Component or option | Behavior |
 | --- | --- |
-| `Select(*T)` / `SelectMultiple(*SelectionState[T])` | Bind a single value or a selection set. Both read options from a SelectState and share SelectOptions, typed stable IDs, and custom Option.Build |
-
-Single and multiple Select both inherit Color, Variant, Size, and UI from ComponentSelect; instance options take precedence. Listbox also supports Loop and HighlightOnHover.
+| `Select(*T)` / `SelectMultiple(*SelectionState[T])` | One value or a set, both reading options from a SelectState and sharing SelectOptions and ComponentSelect styles |
 
 ### Forms, dates, and data components
 
-#### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
-
-The empty message and the loading indicator are polite status regions with stable identities, as are the empty messages of Select, InputMenu, SelectMenu, and filtered DropdownMenu and ContextMenu, and SelectMenu's loading and error rows. A status is not read when it first appears. If its text changes while it stays shown, for example from "No data" to "No matching data" as the user types, the new text is read once; rebuilding without a change reads nothing.
-
 #### Listbox, SelectMenu, and async search › Caching and large data sets (excerpt)
 
-SetItems prepares the ID index, groups, and row keys once, so a build that changes nothing does not walk the items or the selection, and only visible rows are built. Submitting, filtering, Select All, prefix search, and `Values()` still take time proportional to the data or selection size. SelectMenu also caches its filter results and the trigger's joined labels.
-
-#### Calendar, InputDate, and InputTime › Calendar: pick a date by clicking (excerpt)
-
-Dates and ranges are always complete Gregorian dates. There is no discrete multi-date model and no separate whole-month or whole-year value model. The month and year navigation views do not implement Nuxt UI's `type="month"` or `type="year"`; manage those values with app controls such as Select or InputNumber. Other calendars, time zones, and browser DOM slots are outside this native model.
+SetItems indexes the data once, so a build that changes nothing walks no items, and only visible rows are built. Submitting, filtering, Select All, prefix search, and `Values()` still cost time in proportion to the data.
 
 ### Overlays, menus, and navigation
 
 #### Modal and Slideover › Closing and focus (excerpt)
 
-Tab focus is trapped inside the modal content, and an inner Select or Popover handles Escape first. By default, the first focusable control receives focus, usually the close button. To focus a field first, request that field's Handle in the action that opens the dialog. If the Header or Footer is very tall, your app must constrain the content size to leave room for the body.
+Tab is trapped in the dialog, and an inner Select or Popover handles Escape first. The first focusable control receives focus, usually the close button; to focus a field instead, focus its Handle in the action that opens the dialog.
 
 ## Complete example
 

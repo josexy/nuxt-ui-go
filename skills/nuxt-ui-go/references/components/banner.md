@@ -54,39 +54,27 @@ From the library documentation. Links point to other component references in thi
 
 #### Shared conventions › Open state and stable IDs (excerpt)
 
-List item IDs must be non-empty and unique, or the component panics. Tabs, Accordion, Breadcrumb, Stepper, and Timeline require uniqueness within their own list; menus require it across the whole menu tree. Display names can repeat. Required state pointers must not be nil, except for Banner, which explicitly accepts nil to mean "always shown".
+Item IDs must be non-empty and unique, or the component panics: within their list for Tabs, Accordion, Breadcrumb, Stepper, and Timeline, and across the whole tree for menus. Labels can repeat. Required state pointers must not be nil, except Banner's, where nil means "always shown".
 
 #### Banner and ErrorView
 
 ##### Banner: an in-page notice
 
-Banner sits in the normal layout, and your app decides where. open=false hides it. When open is bound or Close options are provided, a close button is shown by default; CloseButton=false hides it explicitly. With a nil state, the banner is always shown; once closing is explicitly enabled, it uses internal state and reappears after being unmounted. To keep it closed across launches, your app stores that state; browser localStorage is not used.
+Banner sits in the normal layout where your app puts it; it does not pin itself to the top. `open=false` hides it, and a nil pointer means always shown. A close button appears when `open` is bound or Close options are given; `CloseButton: nui.Set(false)` hides it. To keep a banner closed across launches, store that yourself.
 
-Color defaults to Primary. With Neutral, the background uses InvertedBackground and the text uses Inverted. The title and the native-extension Description each stay on one line and are truncated. When the window is at least 1024 DIP wide, the content is centered between the side regions; when narrower, it starts from the leading edge. The Body container uses 16/24/32 DIP of horizontal padding depending on the window width and is limited by Theme.ContainerWidth. The minimum height is 48 DIP by default, and the font and icons follow the text scale.
-
-Actions is a synchronous builder, and Buttons inside it default to Neutral / XS. OnSelect receives clicks or keyboard activation on the whole banner, while inner buttons act independently; your app decides what navigation to perform. Close and CloseIcon configure the close button, and CloseLabel sets its name. The button defaults to MD / Neutral / Ghost and shows a 10% background on hover or focus. OnClose fires once when the user closes the banner, not when the app opens or closes it. In very narrow areas, your app should reduce the number of actions. Banner does not pin itself to the top of the window.
+Color defaults to Primary. The title and Description stay on one line. Actions is a builder whose Buttons default to Neutral / XS. OnSelect receives activation of the whole banner, while inner buttons act on their own. OnClose fires once when the user closes it.
 
 #### Part index (excerpt)
 
-| Component constant suffix | Parts |
+| Component | Parts |
 | --- | --- |
 | Banner | Root, Body, Header, Leading, Label, Description, Actions, Trailing, Close |
-
-Tabs, Stepper, and Timeline accept global and instance Color and Size; Banner and Toast accept Color. Color on menu items and Timeline items is a per-item setting. Other styles are configured through the parts listed above.
-
-### Options and defaults
-
-#### Common options by component › Sidebar, navigation, and file selection (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| Banner | CloseButton controls visibility; Close and CloseIcon configure the close button. OnSelect is independent of the inner actions. OnClose fires only when the user closes the banner |
 
 ### Compatibility and known limitations
 
 #### Accessibility and motion (excerpt)
 
-Since MyGo v0.9.0, `ui.RoleStatus` is a polite, atomic live region. The library's own progress, error, empty, and loading messages keep stable identities: such a status is read once when its text changes and is silent when it first appears, clears, or rebuilds unchanged. Alert and Banner take their identity from the key the app gives them. CommandPalette also announces its progress and error messages once when they appear. FileUpload keeps empty status regions mounted, so adding a message to an exposed region is read once; hidden updates are silent, and mounting or exposing an existing message does not announce it as a change. Chart announces keyboard selection once and never reads pointer hover. Alert and Banner read their new title and description once when either changes. These rules are checked headlessly with `Tester.UseScreenReader`; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
+`ui.RoleStatus` is a polite, atomic live region. The library's progress, error, empty, and loading messages keep stable identities, so each is read once when its text changes and stays silent when it first appears, clears, or rebuilds unchanged. CommandPalette and FileUpload also announce their messages once when they appear while exposed, Alert and Banner read a changed title or description once, and Chart announces keyboard selection but not pointer hover. These rules are checked headlessly; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
 
 ## Complete example
 

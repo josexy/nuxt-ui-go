@@ -52,23 +52,23 @@ From the library documentation. Links point to other component references in thi
 
 ### Themes and basic components
 
+#### App and theme › Color fields (excerpt)
+
+Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inverted` text.
+
 #### Components and parts › Displaying information (excerpt)
 
 | Component | Purpose and main options | Parts |
 | --- | --- | --- |
-| Alert | A message. Defaults to Solid; supports four variants, an icon, an avatar, Actions, and close options | Root, Body, Leading, Label, Description, Actions, Trailing |
+| Alert | Defaults to Solid. Icon or avatar, Actions, and close options | Root, Body, Leading, Label, Description, Actions, Trailing |
 
-Alert's Avatar takes precedence over Icon. The avatar defaults to a 44 DIP diameter; an explicit Avatar.Size overrides it. Actions sit below the body by default with a 10 DIP top margin; Horizontal places them beside the body. Switching the orientation or the leading content keeps the identity of the action controls that remain. Body is the text container, Actions is the action row, and Trailing is the close button.
-
-#### Components and parts › Indicators, separators, and loading (excerpt)
-
-The Neutral/Solid background of Button, Badge, Alert, and Kbd uses Theme.InvertedBackground, and the text uses Inverted. On hover, Button uses that background at 90% opacity; in high contrast mode it stays opaque. Instance UI and Style can still override the default look.
+Alert's Avatar takes precedence over Icon. Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. A close button appears when OnClose or Close is set. OnClose runs once per activation, but **the alert does not hide itself**; your app updates its visibility.
 
 ### Compatibility and known limitations
 
 #### Accessibility and motion (excerpt)
 
-Since MyGo v0.9.0, `ui.RoleStatus` is a polite, atomic live region. The library's own progress, error, empty, and loading messages keep stable identities: such a status is read once when its text changes and is silent when it first appears, clears, or rebuilds unchanged. Alert and Banner take their identity from the key the app gives them. CommandPalette also announces its progress and error messages once when they appear. FileUpload keeps empty status regions mounted, so adding a message to an exposed region is read once; hidden updates are silent, and mounting or exposing an existing message does not announce it as a change. Chart announces keyboard selection once and never reads pointer hover. Alert and Banner read their new title and description once when either changes. These rules are checked headlessly with `Tester.UseScreenReader`; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
+`ui.RoleStatus` is a polite, atomic live region. The library's progress, error, empty, and loading messages keep stable identities, so each is read once when its text changes and stays silent when it first appears, clears, or rebuilds unchanged. CommandPalette and FileUpload also announce their messages once when they appear while exposed, Alert and Banner read a changed title or description once, and Chart announces keyboard selection but not pointer hover. These rules are checked headlessly; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
 
 ## Complete example
 
