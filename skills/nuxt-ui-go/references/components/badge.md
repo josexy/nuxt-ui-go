@@ -48,29 +48,29 @@ From the library documentation. Links point to other component references in thi
 
 ### Themes and basic components
 
+#### App and theme › Color fields (excerpt)
+
+Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inverted` text.
+
 #### Components and parts › Displaying information (excerpt)
 
 | Component | Purpose and main options | Parts |
 | --- | --- | --- |
-| Badge | A short label. Supports Solid/Outline/Soft/Subtle, colors, sizes, Square, icons on either side, and a leading avatar | Root, Label, Leading, Trailing |
+| Badge | A short label with Solid/Outline/Soft/Subtle, colors, sizes, Square, icons, and a leading avatar | Root, Label, Leading, Trailing |
 
-When a Badge's label is empty, no text is created, no extra gap is left, and the padding becomes equal on all sides. Inside a FieldGroup or FormField, a Badge inherits the size and takes part in the group's corner rounding. If Avatar.Size is unset, badge sizes XS–XL use avatars of 16, 16, 16, 20, and 20 DIP. An explicit Leading icon takes precedence over the avatar.
-
-#### Components and parts › Indicators, separators, and loading (excerpt)
-
-The Neutral/Solid background of Button, Badge, Alert, and Kbd uses Theme.InvertedBackground, and the text uses Inverted. On hover, Button uses that background at 90% opacity; in high contrast mode it stays opaque. Instance UI and Style can still override the default look.
+An icon-only Badge gets equal padding on all sides. Inside a FieldGroup or FormField, a Badge inherits the size and joins the group's corners.
 
 ### Inputs, selection, and fields
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-FieldGroup rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge. By default, adjacent borders overlap by 1 DIP and the items stretch to the same height. The outer corners follow the writing direction. Vertical stacks the items vertically.
+Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 ### Overlays, menus, and navigation
 
 #### Tabs, Collapsible, and Accordion › Choose a component and its state (excerpt)
 
-TabItem provides ID, Label, Icon, Avatar, Badge, BadgeOptions, Disabled, Content, and an item UI. Icon takes precedence over Avatar. The default avatar diameter is 16/16/20/20/24 DIP by size; an explicit Avatar.Size takes precedence. Badge is a string, and `"0"` is shown. It defaults to SM / Neutral / Outline and can be overridden with BadgeOptions. The body callbacks of Tabs and Accordion receive a Context and a Theme; Collapsible's body receives a Theme and uses the outer `c`.
+TabItem has ID, Label, Icon, Avatar, Badge, BadgeOptions, Disabled, Content, and UI. Icon takes precedence over Avatar. Badge is a string (`"0"` is shown) with an SM Neutral Outline badge by default.
 
 ## Complete example
 

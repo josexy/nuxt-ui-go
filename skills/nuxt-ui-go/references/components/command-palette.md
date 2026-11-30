@@ -184,7 +184,7 @@ From the library documentation. Links point to other component references in thi
 
 ##### Create commands and show the palette
 
-CommandPalette provides a searchable list of commands and opens or closes with Ctrl+K by default. Create a CommandIndex first, then hand it to a CommandPaletteState that you keep between builds:
+CommandPalette is a modal, searchable command list that opens and closes with Ctrl+K by default. Create a CommandIndex and hand it to a CommandPaletteState that you keep:
 
 ```go
 // Run on initialization or when the commands change; do not create the index on every build.
@@ -201,7 +201,7 @@ state.Commands.SetIndex(nui.NewCommandIndex([]nui.CommandAction{
 }))
 ```
 
-Always call the component in the view, including when it is closed:
+Call the component in the view on every build, including when it is closed:
 
 ```go
 nui.CommandPalette(c, theme, &state.Commands, nui.CommandPaletteOptions{
@@ -209,41 +209,32 @@ nui.CommandPalette(c, theme, &state.Commands, nui.CommandPaletteOptions{
 })
 ```
 
-Clean up tasks when the window closes with `window.OnClosed(state.Commands.Close)`. If the component stops appearing in the view, call Close explicitly as well.
+Register cleanup with `window.OnClosed(state.Commands.Close)`, and call Close yourself if the component stops appearing. One state serves one window.
 
-Every ID in the command tree must be non-empty and unique, and the tree can be at most 32 levels deep. NewCommandIndex copies the children, key caps, style maps, and search data, and organizes the hierarchy by parent action. Treat the returned Action metadata as read-only, and replace it with SetIndex when the data changes. Your app still manages icons, bitmap resources, and callbacks.
+IDs in the command tree must be unique and non-empty, up to 32 levels deep. NewCommandIndex copies its input; replace the index with SetIndex when commands change.
 
 ##### Shortcuts and search
 
 | Option or behavior | Description |
 | --- | --- |
-| ShortcutKey / ShortcutMods | Change the shortcut that opens the palette; DisableShortcut turns it off |
-| An action's Key / Mods | Register a shortcut that runs the action; Shortcut is for display only |
-| Label / Description / Suffix / Keywords | Matched by default; FilterFields chooses which ones. Matching is case-insensitive and finds Unicode characters as a subsequence |
-| Groups and child actions | Results from the same group are shown together. PreserveGroupOrder keeps the index's group order. Children can set a Placeholder, and Backspace on an empty query goes back |
-| SearchDelay / IgnoreFilter | Default 0 / false. A delay postpones the query but cancels the old request immediately. IgnoreFilter skips only the built-in matching |
-| Kbds / Prefix / Suffix / Avatar / Chip / Loading / Active | Command content and appearance. Kbds only display shortcuts, and Loading does not disable the command |
-| Result count | Up to 200 results by default, configurable up to 1,000. The list is virtualized |
+| ShortcutKey / ShortcutMods / DisableShortcut | Change or turn off the shortcut that opens the palette |
+| An action's Key / Mods | Register a shortcut that runs the action; Shortcut is display only |
+| Label / Description / Suffix / Keywords | Searched by default (FilterFields chooses). Case-insensitive subsequence matching that favors contiguous and word-start matches |
+| Groups and children | Results are grouped; PreserveGroupOrder keeps the index order. Backspace on an empty query goes back a level |
+| SearchDelay / IgnoreFilter | Delay the search / skip the built-in matching |
+| Result count | 200 by default, up to 1,000; the list is virtualized |
 
-The parent scope where you call the component determines the shortcut's scope; your app resolves conflicts with its own shortcuts. Search favors contiguous matches and matches at word starts, and highlights by rune index. It does not handle pinyin, word segmentation, or accent folding.
+The scope where you call the component is the shortcut's scope; resolve conflicts with your own shortcuts. Search does not handle pinyin, word segmentation, or accent folding.
 
-In the input, Down moves into the list; then the arrow keys, Home, and End move, and Enter activates. If a search is still running or the results do not match the current query, Enter does not run a stale action. The description appears on the line below the label, at the same font size, in Muted. SearchInput=false hides the input but keeps the query. Size, SearchInputOptions, and BackOptions configure the size, the input, and the back button.
-
-Before a leaf command runs, OnSelectEvent is called, with the per-item handler first; PreventDefault cancels the command. After it runs, the older Action.OnSelect and the root OnSelect are called, and the palette closes first by default. CloseOnSelect=false keeps it open so the command can run repeatedly. If a callback for the same click changes the query, index, level, or request, the old command does not continue. Disabled restricts input, results, and registered shortcuts together.
+In the input, Down moves into the list, and Enter activates. Enter never runs a stale result while a search is pending. OnSelectEvent runs before a leaf command and can PreventDefault it; then the action's OnSelect and the root OnSelect run, and the palette closes unless `CloseOnSelect` is false. Disabled blocks input, results, and shortcuts together.
 
 ##### Background search and closing
 
-The default search scans an immutable index in the background, keeps at most one pending result, and reads it during the UI build. It checks for cancellation every 128 items and keeps only a limited number of top-scoring results, so it never sorts every match. Stale tasks cannot write back.
+The built-in search scans the immutable index in the background, keeps only the top results, and cannot write back once stale. The build after Open becomes false cancels it, and Close cancels it at once.
 
-The build after Open becomes false cancels the task, and Close cancels it immediately. The component has no long-running goroutines or timers, and its state can be used in only one window.
+To use your own search, provide `Search(ctx, ticket, query, parent)`, start the work yourself, and call `state.Results.Complete(ticket, matches, err)` in `Window.Update`. After replacing the Search closure, call Refresh. `Searching()` covers both the delay and a running request.
 
-To use your own search service, provide `Search(ctx, ticket, query, parent)`. Your app starts the task and calls `state.Results.Complete(ticket, matches, err)` in `Window.Update`. It is also responsible for result IDs, parent relationships, and triggering redraws. FilterFields and IgnoreFilter only affect the built-in search. After replacing a Search closure, call Refresh. Searching() covers both the delay and the running request.
-
-This component is a native modal command launcher. It does not provide Vue's embedded multi-select model, route fields, or Fuse-specific options.
-
-The searching message and a result error are polite status regions with stable identities. Each is read once when it appears and again only when its text changes; clearing it, and rebuilding without a change, read nothing. The empty-results message is a status too, but it is not read when it first appears.
-
-The query field is affected by the IME cancel issue, and the full screen reader experience has not been verified.
+The searching and error messages are polite status regions, read once when they appear or change. The query field is affected by the IME cancel issue.
 
 #### State and part index (excerpt)
 
@@ -255,17 +246,17 @@ The query field is affected by the IME cancel issue, and the full screen reader 
 
 #### Select and InputMenu › Option row appearance (excerpt)
 
-Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share the same option row style:
+Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-Affected inputs: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, the HEX field inside ColorPicker, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 #### Accessibility and motion (excerpt)
 
-Since MyGo v0.9.0, `ui.RoleStatus` is a polite, atomic live region. The library's own progress, error, empty, and loading messages keep stable identities: such a status is read once when its text changes and is silent when it first appears, clears, or rebuilds unchanged. Alert and Banner take their identity from the key the app gives them. CommandPalette also announces its progress and error messages once when they appear. FileUpload keeps empty status regions mounted, so adding a message to an exposed region is read once; hidden updates are silent, and mounting or exposing an existing message does not announce it as a change. Chart announces keyboard selection once and never reads pointer hover. Alert and Banner read their new title and description once when either changes. These rules are checked headlessly with `Tester.UseScreenReader`; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
+`ui.RoleStatus` is a polite, atomic live region. The library's progress, error, empty, and loading messages keep stable identities, so each is read once when its text changes and stays silent when it first appears, clears, or rebuilds unchanged. CommandPalette and FileUpload also announce their messages once when they appear while exposed, Alert and Banner read a changed title or description once, and Chart announces keyboard selection but not pointer hover. These rules are checked headlessly; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
 
 ## Complete example
 

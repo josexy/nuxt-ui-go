@@ -206,50 +206,37 @@ From the library documentation. Links point to other component references in thi
 
 ### Forms, dates, and data components
 
-#### Lifecycle and themes (excerpt)
-
-InputNumber, InputDate, and InputTime share Input's sizes, five field variants, colors, read-only and disabled states, icons, and error settings. InputNumber, InputTags, PinInput cells, the SelectMenu trigger, Listbox and Tree rows, Calendar cells and card-variant CheckboxGroup items fade their background, border and focus ring over `Motion.Transition` (150 ms) at the Full and Reduced motion levels, as Nuxt UI's `transition-colors`; text colours change at once, and the Off motion level shows every change at once. InputDate and InputTime fields do not fade. Other components are configured through their own Options at the end of this page.
-
 #### Listbox, SelectMenu, and async search
 
 ##### Listbox: a selectable list shown inline
 
-Each ListboxItem's ID must be non-empty and unique. Label and Description provide the text, and Group adds a group heading to adjacent items. Kind can be ListboxOption, ListboxLabel, or ListboxSeparator; structural rows also need IDs. The selection is a `*SelectionState[string]`. ListboxState stores the submitted items, the query, the active item, scroll state, and a persistent QueryHandle. Submit items with `state.SetItems(items)` (see [Submitted data and SelectionState](select.md)), then call `Listbox(c, theme, &selected, &state, options)`.
+ListboxItems need unique, non-empty IDs. Label and Description give the text, Group adds a heading, and Kind can be ListboxOption, ListboxLabel, or ListboxSeparator. The selection is a `*SelectionState[string]`, and ListboxState holds the submitted items, query, active item, and scroll state. Submit items with `state.SetItems(items)` (see [Submitted data and SelectionState](select.md)), then call `Listbox(c, theme, &selected, &state, options)`.
 
-The default is SelectionToggle: in both single and multiple selection, activating a selected item again deselects it. SelectionReplace replaces the selection on activation, and in multiple selection it also supports Shift range selection. Selected IDs that are temporarily missing from the data source are kept, which helps with async search; your app cleans up IDs that are gone for good.
+The default SelectionToggle deselects an item when it is activated again. SelectionReplace replaces the selection, and with Multiple also supports Shift range selection. Selected IDs missing from the data are kept, which helps async search.
 
-Icon, Avatar, and Chip are checked in that order for the leading content, which aligns with the first line of text. SelectedIcon overrides the default check icon. Per-item options provide UI, Style, and OnSelect. The callback receives the ID and the selected state before the change, and can call PreventDefault to cancel this selection and the component's OnSelect. For the row appearance, see [Option row appearance](select.md). An MD row is about 32 DIP tall, plus one line when it has a description.
+Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark. Each item can set UI, Style, and an OnSelect that can call PreventDefault to cancel the selection. Rows use the [option row style](select.md).
 
-Size and Color default to MD and Primary. Instance options take precedence over the component theme, and the size can also be inherited from FormField. Highlight keeps a colored border visible. Keyboard focus shows a focus ring, which uses InvertedBackground with Neutral. When embedded in SelectMenu, the list follows the menu's size and color.
-
-SearchExecution chooses whether filtering runs immediately or in the background; see [Search in large lists](select.md).
-
-Filter defaults to false. When enabled, configure the search input through FilterInput. SearchTerm takes a persistent string pointer; when unset, State.Query is used. FilterFields defaults to matching label only and also supports description, value/id, and group; an explicit empty list matches nothing for a non-empty query. Filtering ignores case and combining diacritical marks. Within each run of options between groups and structural rows, results are ordered by exact match, then prefix match, then substring match. Full locale collation rules are not implemented.
-
-With the filter field hidden, a retained query still applies; IgnoreFilter skips local filtering. Loading replaces the options with an icon and pauses list interaction, while the filter field stays editable. LoadingIcon overrides the icon. The spinner keeps turning under reduced motion and stops at the Off motion level.
-
-The empty message and the loading indicator are polite status regions with stable identities, as are the empty messages of Select, InputMenu, SelectMenu, and filtered DropdownMenu and ContextMenu, and SelectMenu's loading and error rows. A status is not read when it first appears. If its text changes while it stays shown, for example from "No data" to "No matching data" as the user types, the new text is read once; rebuilding without a change reads nothing.
+`Filter: true` shows a search field configured with FilterInput; SearchTerm can bind the query, otherwise State.Query is used. FilterFields defaults to label and also accepts description, value/id, and group. Filtering ignores case and diacritics and ranks exact, then prefix, then substring matches within each group, without full locale collation. IgnoreFilter skips local filtering, and `Loading` replaces the rows with a spinner while the filter stays editable. See also [Search in large lists](select.md).
 
 | Orientation or key | Behavior |
 | --- | --- |
-| Vertical | A native virtual list; ↑↓ move |
-| Horizontal | Items are shown and clipped at a fixed ItemWidth; ←→ move. Group headings also take one item width |
-| Home/End, Enter/Space | Go to the first or last item; activate the item |
-| Typing characters | Finds items by prefix |
-| Enter in the filter field | Keeps focus in the input and activates the highlighted item; during IME composition, the IME handles it |
-| Reordered data / outside selection changes | Reordering keeps stable IDs. On initialization or when the selection changes from outside, the first available selected item is highlighted, or else the first available item |
+| Vertical | A virtual list; ↑↓ move |
+| Horizontal | Fixed-width items (ItemWidth, 160 DIP); ←→ move |
+| Home/End, Enter/Space | First or last item; activate |
+| Typing | Finds items by prefix |
+| Enter in the filter field | Activates the highlighted item |
 
-In both orientations, only the visible items plus a few extra are built. Height is the total height including the filter field; when unset, it is 224 DIP vertically and 64 DIP horizontally. ItemWidth defaults to 160 DIP in horizontal layout. A synchronous Build can customize non-interactive row content. Loop defaults to false and HighlightOnHover to true. OnHighlight reports only highlight changes caused by the user, not initialization or outside value updates.
+Only visible rows are built. Height includes the filter field and defaults to 224 DIP (vertical) or 64 DIP (horizontal). Loop defaults to false and HighlightOnHover to true. OnHighlight reports only user-caused highlight changes.
+
+Empty and loading messages, here and in the other choice controls, are polite status regions: not read when they first appear, but read once when their text changes.
 
 ##### Caching and large data sets
 
-SetItems prepares the ID index, groups, and row keys once, so a build that changes nothing does not walk the items or the selection, and only visible rows are built. Submitting, filtering, Select All, prefix search, and `Values()` still take time proportional to the data or selection size. SelectMenu also caches its filter results and the trigger's joined labels.
-
-OnChange takes no arguments and fires once per user change to the selection; changes made from code are silent. OnSelect reports activation, including activating the item that is already selected. An item's PreventDefault cancels both.
+SetItems indexes the data once, so a build that changes nothing walks no items, and only visible rows are built. Submitting, filtering, Select All, prefix search, and `Values()` still cost time in proportion to the data.
 
 ##### QueryState: reject stale search results
 
-QueryState[T] can serve as the app data source for SelectMenu or InputMenu. Your app sends requests; QueryState handles cancellation tokens, the loading state, and checking whether a result is still valid.
+QueryState[T] can feed SelectMenu or InputMenu from a remote source. Your app sends requests; QueryState handles cancellation, loading state, and stale results.
 
 ```go
 // Start on the UI thread; queryState is stored per window.
@@ -264,11 +251,7 @@ go func() {
 }()
 ```
 
-`fetchItems` is your app's request function. In the view, pass queryState's Loading and Error to the menu. Remote search is usually combined with ExternalFilter.
-
-Start cancels the previous context. Complete clones the result slice and rejects tickets that are stale or come from another instance. Call `queryState.Cancel()` when leaving the view or closing the window. The library creates no network tasks and does not prescribe debounce timing, fuzzy matching, or remote paging.
-
-Multi-select lists provide a selection role and selected-row semantics, but MyGo does not yet expose a separate multiselectable flag, so the full screen reader experience still needs verification.
+`fetchItems` is your request function. Pass queryState's Loading and Error to the menu, usually with ExternalFilter. Start cancels the previous context, and Complete rejects stale tickets and tickets from another state. Call `queryState.Cancel()` when leaving the view. Debouncing, fuzzy matching, and paging are up to your app.
 
 #### Style part index (excerpt)
 
@@ -278,7 +261,7 @@ Multi-select lists provide a selection role and selected-row semantics, but MyGo
 
 #### Examples (excerpt)
 
-Text input in InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker is affected by the known IME cancel issue.
+InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the IME cancel issue.
 
 ### Options and defaults
 
@@ -286,25 +269,11 @@ Text input in InputTags, PinInput in text mode, the Listbox filter field, Select
 
 | Component | Defaults |
 | --- | --- |
-| Listbox, Accordion | Listbox: HighlightOnHover=true. Accordion: Collapsible=true |
-
-#### Selection and pagination › Single selection, multiple selection, and reselecting (excerpt)
-
-Single and multiple Select both inherit Color, Variant, Size, and UI from ComponentSelect; instance options take precedence. Listbox also supports Loop and HighlightOnHover.
+| Listbox / Accordion | HighlightOnHover=true / Collapsible=true |
 
 #### Selection and pagination › SelectMenu search and reset (excerpt)
 
-Listbox configures built-in filtering with Filter and FilterInput; SelectMenu uses SearchInput and FilterInput. Both support a SearchTerm pointer, FilterFields, IgnoreFilter, and OnSearchTermChange. When SearchTerm is unset, each uses its own State.Query. Assigning the term from outside does not fire a search notification.
-
-#### Limitations (excerpt)
-
-Listbox builds only the visible items plus a few extra in either orientation. Horizontal items and group headers use a fixed ItemWidth; in vertical layout, the native List manages row heights.
-
-### Themes and basic components
-
-#### Components and parts › Indicators, separators, and loading (excerpt)
-
-Separator's `Size` maps XS–XL to line widths of 1–5 DIP. Painting rounds the width to whole device pixels before aligning its position, so equal widths remain equal at fractional DPI and UI zoom. Dashed and dotted segments use whole-pixel lengths and gaps; the last segment may be shorter. Card section dividers and default menu/Listbox separators paint one device pixel while preserving DIP layout spacing. `Type` is one of the Solid, Dashed, and Dotted constants, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. The default label is 14 DIP, the icon 20 DIP, and the avatar 20 DIP; an explicit Avatar.Size takes precedence. Leading refers to the icon or avatar root. Vertical labels can wrap. A vertical separator is 48 DIP tall by default, which you can change on the returned element; give long labels and interactive content enough height. The content container keeps its identity when the position or orientation changes, but controls inside it still need stable keys.
+Listbox filters with Filter and FilterInput, SelectMenu with SearchInput and FilterInput. Both support SearchTerm, FilterFields, IgnoreFilter, and OnSearchTermChange, which ignores app assignments.
 
 ### Inputs, selection, and fields
 
@@ -316,27 +285,27 @@ Separator's `Size` maps XS–XL to line widths of 1–5 DIP. Painting rounds the
 
 #### Select and InputMenu › Search in large lists (excerpt)
 
-Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where that runs:
+Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where:
 
 #### Select and InputMenu › Option row appearance (excerpt)
 
-Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share the same option row style:
+Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
 
 #### Popover and ScrollArea › ScrollArea: give content a scrolling region (excerpt)
 
-ScrollArea supports nesting and two-way scrolling. It does not provide upstream's items/virtualize, edge fade shadows, infinite loading, or custom scrollbar interaction. All content is built every time, so use the virtual lists in Listbox or Table for long lists. Put long content in a Popover inside a ScrollArea yourself.
+ScrollArea builds all of its content every time and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-Affected inputs: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, the HEX field inside ColorPicker, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 #### Feature scope › Data and files (excerpt)
 
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
-| Listbox / SelectMenu | Stable string IDs, structural rows, avatars and dots, filtering and sorting, per-item cancellable actions, native virtual lists | Does not accept arbitrary Vue objects or dynamic property paths. Search uses Unicode case folding and diacritic normalization, which is not full Intl locale collation. Virtualization does not expose overscan or estimateSize |
+| Listbox / SelectMenu | String IDs, structural rows, filtering and ranking, cancellable item actions | No arbitrary objects or property paths. Case and diacritic folding, not full locale collation |
 
 ## Complete example
 

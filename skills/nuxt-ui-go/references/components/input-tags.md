@@ -65,19 +65,20 @@ From the library documentation. Links point to other component references in thi
 
 ### Forms, dates, and data components
 
-#### Lifecycle and themes (excerpt)
-
-InputNumber, InputDate, and InputTime share Input's sizes, five field variants, colors, read-only and disabled states, icons, and error settings. InputNumber, InputTags, PinInput cells, the SelectMenu trigger, Listbox and Tree rows, Calendar cells and card-variant CheckboxGroup items fade their background, border and focus ring over `Motion.Transition` (150 ms) at the Full and Reduced motion levels, as Nuxt UI's `transition-colors`; text colours change at once, and the Off motion level shows every change at once. InputDate and InputTime fields do not fade. Other components are configured through their own Options at the end of this page.
-
 #### Numbers, tags, PINs, and ratings › InputTags
 
-InputTags binds a `*[]string`, and TagsState.Query stores the draft that has not been added yet. Enter adds a tag, and tags and the editor wrap together on the same lines. With the cursor at the start of the draft, Backspace first selects the last tag, and a second Backspace or Delete removes it. Left and Right move the tag selection, and Home and End go to the first and last tags while a tag is selected. The delete button uses DeleteIcon, × by default; after a deletion, focus returns to the input.
+InputTags binds a `*[]string`; `TagsState.Query` holds the draft. Enter adds a tag, and Backspace at the start of the draft selects the last tag and then removes it. Left/Right move between tags, and after a deletion focus returns to the input.
 
-The component trims leading and trailing whitespace from a candidate, converts the string with ConvertValue, then removes case-sensitive duplicates and checks MaxTags. DisplayValue changes only the text of the tag and its delete button; the value and stable identity are unchanged. OnTagsChange returns a copy of the slice. OnAddTag, OnRemoveTag, and OnInvalid report each added, removed, or rejected candidate. A successful batch paste fires OnTagsChange at most once, while the per-item events are still reported separately.
+Each candidate is trimmed, converted with ConvertValue, checked for case-sensitive duplicates, and checked against MaxTags. DisplayValue changes only the displayed text. OnTagsChange reports a copy of the slice (once per batch paste); OnAddTag, OnRemoveTag, and OnInvalid report individual candidates.
 
-Pasting is not split into tags by default. With `AddOnPaste: nui.Set(true)`, pasted text is split on Separators, which by default contains only a comma. To also split on semicolons or newlines, set `Separators: ",;\n"`. A batch paste keeps the existing draft. For more about when tags are added and how duplicates are handled, see [Switches, tags, and ratings](switch.md).
+| Option | Behavior |
+| --- | --- |
+| AddOnPaste | Off by default, so pasting inserts text. On, pasted text is split on Separators (`","` by default; for example `",;\n"`) and nothing rejected is inserted as text |
+| AddOnTab / AddOnBlur | Tab or blur commit a non-empty draft |
+| Duplicate / MaxTags | Allow duplicates; limit the count |
+| MaxLength | Limits the draft in UTF-16 code units, not submitted tags |
 
-Tags use the Elevated background with an Accented inner border, and a selected tag uses the Accented background. The font size follows the field size, and long tags can wrap. When the editor or a tag button has focus, the frame shows the accent color and a focus ring; in the error state it uses the error color, and None shows no focus ring. Root is the whole field and Body is the wrapping area. Item, Label, Close, and Indicator are the tag container, its text, the delete button, and its icon. Style's root also refers to the whole field. Object models, regular expression separators, drag-and-drop reordering, and remote entity matching are not supported.
+There are no object values, regex separators, drag reordering, or remote matching.
 
 #### Style part index (excerpt)
 
@@ -85,11 +86,11 @@ Tags use the Elevated background with an Accented inner border, and a selected t
 | --- | --- |
 | InputTags | Root, Editor, Leading, Trailing, Body, Item, Label, Close, Indicator |
 
-InputNumber's and InputTags' `UI` support every part in the table, while the embedded `InputOptions.Style` still receives only the Root, Editor, Leading, and Trailing nodes. Configure InputNumber's button callbacks through IncrementOptions and DecrementOptions. Table's header divider paints one device pixel and takes its stroke color from `UI[SeparatorSlot].Background` (default BorderAccented). Its replacement covers MyGo's one-DIP divider using the theme background or an opaque Root/Body/Panel UI background; custom translucent surfaces or raw Style background changes should provide their own SeparatorSlot material. Table's other internal native regions and ColorPicker's unexposed internal parts use the Native theme. RangeSlider draws its track and thumbs from the Theme and Color; apart from Indicator.Background and Thumb.Background, other Indicator and Thumb fields have no effect. Parts that are not exposed cannot be changed by writing their names yourself. For the precedence of global WithComponent settings and instance UI/Style, see [Style overrides](theme.md).
+InputNumber's and InputTags' `UI` support every part listed, but their embedded `InputOptions.Style` receives only Root, Editor, Leading, and Trailing. Columns can override Item and Label, after the table-level overrides. Parts that are not listed cannot be styled.
 
 #### Examples (excerpt)
 
-Text input in InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker is affected by the known IME cancel issue.
+InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the IME cancel issue.
 
 ### Options and defaults
 
@@ -97,35 +98,19 @@ Text input in InputTags, PinInput in text mode, the Listbox filter field, Select
 
 | Component | Defaults |
 | --- | --- |
-| InputTags, InputRating, Slider | InputTags: AddOnPaste=false. InputRating: Hoverable=false. Slider: Step=1 |
-
-#### Common options by component › Switches, tags, and ratings (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| InputTags | AddOnTab, AddOnBlur, and AddOnPaste control when tags are added. Duplicate, ConvertValue, and DisplayValue control values and display. MaxLength limits the text being edited |
-
-InputTags' MaxLength limits what the user can insert, counted in UTF-16 code units; 0 means no limit. It limits the draft being edited and does not validate tag length on submit. With AddOnPaste on, pasted text is always handled as tags; text rejected as a duplicate or over the limit is not inserted as plain text either. With it off, pasting inserts plain text. With AddOnTab on, Tab and Shift+Tab commit a non-empty draft and keep focus; with an empty draft they move focus as usual.
+| InputTags / InputRating / Slider | AddOnPaste=false / Hoverable=false / Step=1 |
 
 ### Inputs, selection, and fields
 
-#### State, themes, and events › Sizes, variants, and disabled state (excerpt)
-
-Input, Textarea, InputNumber, InputTags, PinInput cells, and the Select, SelectMenu and InputMenu triggers fade their background, border and focus ring over `Motion.Transition` (150 ms) when hover, focus or invalid state changes, as Nuxt UI's `transition-colors`. The fade also runs under reduced motion; `Motion.Transition = 0` or the Off motion level shows the change at once. Text and icon colours change at once.
-
-#### Input and Textarea › Editing and clearing (excerpt)
-
-MyGo's TextInputBase and TextAreaBase handle text editing, selection, copy and paste, undo, and IME. The native editor applies MaxLength while it inserts text, before OnChange runs. Replacing a selection can use the freed space, and a partly accepted paste never splits a character. An insertion that is rejected entirely leaves the caret and undo history unchanged and fires no OnChange. Values assigned from outside are not truncated and do not fire input notifications. Changing the limit applies to the next input without resetting the draft or caret. InputTags and InputMenu use the same editor.
-
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-FieldGroup rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge. By default, adjacent borders overlap by 1 DIP and the items stretch to the same height. The outer corners follow the writing direction. Vertical stacks the items vertically.
+Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-Affected inputs: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, the HEX field inside ColorPicker, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 ## Complete example
 

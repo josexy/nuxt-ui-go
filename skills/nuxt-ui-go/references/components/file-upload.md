@@ -179,42 +179,27 @@ From the library documentation. Links point to other component references in thi
 
 ##### The component handles selection and state; your app handles transfer
 
-FileUpload provides file selection, rule checks, a file list, and progress display. Your app implements the network upload; selecting files does not start a transfer.
+FileUpload provides file selection, rule checks, a file list, and progress display. **Selecting files does not upload them**; your app implements the transfer.
 
-FileUploadState.Files stores file metadata, not open file handles. UploadFile contains Path, Name, MIME, Size, a status, a Progress from 0 to 1, Error, and an app-supplied Avatar. Add assigns stable IDs that do not collide with existing entries and ignores entries with an identical Path. If you assign Files directly, your app must provide unique IDs. The component does not load or decode preview images itself.
-
-Add processes incoming files in order against the current Files, including entries your app assigned directly. Rejected entries stay in the list and do not count toward MaxFiles.
+`FileUploadState.Files` holds metadata, not open files: Path, Name, MIME, Size, status, Progress (0–1), Error, and an optional Avatar. Add assigns stable IDs and ignores duplicate paths; if you assign Files directly, provide unique IDs yourself. The component does not load preview images.
 
 | Option | Purpose |
 | --- | --- |
-| UploadRules.Accept | Extensions, MIME types, or categories, such as `.png`, `text/plain`, or `image/*`. Supports `*`, `*/*`, comma-separated lists, compound extensions, and case-insensitive matching. An empty or whitespace-only value allows all types |
-| MaxBytes / MaxFiles | Maximum size per file and maximum number of accepted files |
-| Dialog | The native file picker's parent window, multiple selection, and filters |
+| UploadRules.Accept | Extensions, MIME types, or categories such as `.png`, `text/plain`, or `image/*`, comma-separated and case-insensitive. Empty allows everything |
+| MaxBytes / MaxFiles | Per-file size and accepted file count; 0 or less means no limit |
+| Dialog | The native picker's parent window, multiple selection, and filters |
 | Choose(ctx) | Replaces the default file source |
-| Variant / Layout / Position | Default UploadArea / UploadGrid / UploadOutside. UploadInside places only the UploadList inside the selection area |
-| Icon / ShowIcon / Highlight | The upload entry icon, its visibility, and border highlighting. Neutral uses the inverted color, and a field error uses the error color first |
-| FileIcon / FileImage / UploadFile.Avatar | The fallback file icon and the app-supplied preview accessory. FileImage=false shows only FileIcon |
-| FileDelete / FileDeleteOptions / FileDeleteIcon | Whether the delete button is shown, its options, and its icon. Defaults to Neutral / LinkVariant / component size in the list, and Neutral / Solid / XS in the grid |
-| Preview | Default true; false hides the file list but keeps the data and tasks. See [Sidebar, navigation, and file selection](sidebar.md) |
-| PreviewHeight | Height of the scrolling file list in DIP. Unset is 320, and 0 hides the list; a negative or non-finite value panics |
+| Variant / Layout / Position | UploadArea or UploadButton / UploadGrid (default) or UploadList / where the list sits |
+| Icon / FileIcon / FileImage / FileDelete | The entry icon, file icons, preview accessories, and delete buttons |
+| Preview / PreviewHeight | Show the file list (default true); its scrolling height, 320 DIP by default (0 hides it) |
 
-Files that exceed a limit or cannot be read are shown as Rejected with the reason, and the user can remove them. A non-positive MaxBytes or MaxFiles means no limit. Rejected files do not count toward the limit, while accepted files that later fail or are canceled still count. The component inherits Disabled from its parent container and FormField, as well as FormField's Size, label, and error message. The default color and size come from ComponentFileUpload.
+Files that break a rule or cannot be read are listed as Rejected with the reason and do not count toward MaxFiles. FileUpload inherits Disabled, Size, label, and error from its FormField. OnChange fires once with a copy of the list when the user's selection or removal changes it, and OnReject reports new rejections first. After a removal, focus returns to the picker.
 
-OnChange fires once, with a copy of the list, only when a selection or removal actually changes the list. Duplicate paths, a canceled selection, a failed selection, and direct Add, Remove, or Report calls from your app do not fire it. OnReject reports the newly rejected files before OnChange and does not clear rejected entries from the queue. After a removal or a canceled transfer, focus returns to the file selection entry point.
-
-Go keeps an upload queue model. Dialog.Multiple only controls whether one native dialog accepts several files; you cannot use it to limit the queue size. Nuxt UI's single-file modelValue replacement, `multiple` forcing the area variant, and the web input reset have no direct equivalent. The grid shows file names, status, and progress and does not claim to match upstream's image grid exactly.
-
-The file list scrolls inside PreviewHeight and builds only the files in view; an offscreen file's progress shows once it scrolls into view. Grid cards have a fixed height that fits a one-line name and status, two lines of error text, and a progress bar. The full name and error stay available to assistive technology, and in the grid the error text takes keyboard focus and shows the whole message as a tooltip. Switching layouts keeps focus on the focused file action, and removing or cancelling a file returns focus to the picker.
-
-Because grid cards have a fixed height, custom FileDeleteOptions, a Style callback, or part overrides that change fonts, padding, or gaps switch the grid to list rows that size to their content; color-only overrides keep the grid. A custom file avatar in the grid must fit its declared Avatar.Size; use UploadList for other sizes.
+`Dialog.Multiple` only lets one dialog return several files; it does not limit the queue. The file list builds only visible rows. Grid cards have a fixed height, so overrides that change fonts or spacing switch the grid to list rows.
 
 ##### How files are checked
 
-By default, the selection action calls `mygo.Dialog.Open` in the background and then checks for regular files with `os.Stat`. External DroppedFiles go through the same checks and rules. You can also call InspectUploadFiles and PickUploadFiles directly.
-
-MIME types are derived only from the extension; file contents are not read. Accept checks selected and dropped files but is not converted into native Dialog.Filters automatically. If your business needs a trustworthy file type, validate the content yourself. Dropzone=false registers no drop target, and Interactive=false keeps a separate selection button. When Choose returns an empty result, the selection was canceled; when it returns an error, State.Error is set and the file queue is unchanged.
-
-The "reading file information" message and State.Error use persistent polite status regions. Regions without text take no layout space. While the component is exposed to assistive technology, adding or changing a message reads it once; clearing it and unchanged rebuilds read nothing. Hidden parents, including inactive kept-mounted tab panels and AccessHidden containers, suppress announcements. Mounting or exposing a region with an existing message makes it accessible without announcing it as a change. Per-file errors in the list are not live regions.
+By default, choosing calls `mygo.Dialog.Open` in the background and checks each path with `os.Stat`; dropped files go through the same rules. MIME types come from the extension only, and Accept is not converted into dialog filters; validate content yourself if it matters. `Dropzone: false` registers no drop target. An empty Choose result is a cancel; an error sets State.Error.
 
 ##### Start, cancel, and retry uploads
 
@@ -233,15 +218,13 @@ go func() {
 }()
 ```
 
-Begin starts a task, and your app publishes progress, completion, or errors with Report in Window.Update. Background code must not change Files directly. The UI shows Ready, Uploading, Complete, Failed, Canceled, and Rejected. After a failure, you can call Begin again; the library has no additional retry protocol.
+Begin starts a task, and Report publishes progress, completion, or an error from `Window.Update`; background code must not touch Files. The statuses are Ready, Uploading, Complete, Failed, Canceled, and Rejected. Call Begin again to retry.
 
-Cancel(id) cancels the task's context, and Remove(id) cancels and removes the file. Old tickets from before a cancel, removal, or retry, or from a task that has already completed, can no longer write back. OnCancel and OnRemove can perform extra cleanup. Your app also closes any file streams, temporary files, and network connections it opened.
+Cancel(id) cancels the task's context and Remove(id) also removes the file; older tickets can no longer report. Close any streams, temporary files, and connections you opened.
 
 ##### Cleaning up on hide and close
 
-Call Dispose when the component is hidden or unmounted, or when the window closes, to cancel file checks and upload tasks. Disabling the field also cancels pending file checks and discards late results.
-
-Canceling the context cannot force an open native file dialog to close, but its result is discarded. For platform verification of native selection, multiple selection, cancellation, drag and drop, and filters. Your app manages macOS sandbox permissions and bookmarks.
+Call Dispose when the component unmounts or the window closes. Disabling the field cancels pending checks. Cancelling cannot close an open native dialog, but its result is discarded. Your app manages macOS sandbox permissions.
 
 #### State and part index (excerpt)
 
@@ -255,17 +238,7 @@ Canceling the context cannot force an open native file dialog to close, but its 
 
 | Component | Defaults |
 | --- | --- |
-| Carousel, FileUpload | Carousel: Arrows=false. FileUpload: Layout=UploadGrid |
-
-FileUpload's `Dropzone`, `Interactive`, `FileDelete`, and `Preview` all default to true. PreviewHeight is 320 DIP when unset, and an explicit 0 hides the file list. The zero value of `UploadLayout` is `UploadLayoutDefault`; use the enum names in options rather than relying on the underlying numbers.
-
-#### Common options by component › Sidebar, navigation, and file selection (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| FileUpload | Variant is UploadArea or UploadButton. Layout defaults to UploadGrid. Position affects only the list inside the area. ShowIcon, FileImage, FileDelete, and Preview default to true. Supports icon and delete button configuration and Highlight |
-
-Clicking an interactive UploadArea, or pressing Enter or Space on it, opens the file picker; its accessible name comes from Label first. In the built-in list, file actions are separate from the title/icon entry point so native assistive technology can reach each action. The Choose button appears only with UploadButton or `Interactive: nui.Set(false)`. Dropzone=false removes the drop target. Preview=false hides the whole list, and FileImage=false hides only the app-supplied preview accessories; the Files data is kept in both cases. OnChange fires when a selection or removal changes the queue, and OnReject reports newly rejected files. After a removal, focus returns to the selection entry point. For full defaults and responsibilities, see FileUpload. For Sidebar's region builders, sizes, and keyboard controls, see [Sidebar state and size](sidebar.md).
+| Carousel / FileUpload | Arrows=false / Layout=UploadGrid; Dropzone, Interactive, FileDelete, and Preview true; PreviewHeight 320 DIP |
 
 ### Compatibility and known limitations
 
@@ -276,7 +249,7 @@ Clicking an interactive UploadArea, or pressing Enter or Space on it, opens the 
 
 #### Accessibility and motion (excerpt)
 
-Since MyGo v0.9.0, `ui.RoleStatus` is a polite, atomic live region. The library's own progress, error, empty, and loading messages keep stable identities: such a status is read once when its text changes and is silent when it first appears, clears, or rebuilds unchanged. Alert and Banner take their identity from the key the app gives them. CommandPalette also announces its progress and error messages once when they appear. FileUpload keeps empty status regions mounted, so adding a message to an exposed region is read once; hidden updates are silent, and mounting or exposing an existing message does not announce it as a change. Chart announces keyboard selection once and never reads pointer hover. Alert and Banner read their new title and description once when either changes. These rules are checked headlessly with `Tester.UseScreenReader`; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
+`ui.RoleStatus` is a polite, atomic live region. The library's progress, error, empty, and loading messages keep stable identities, so each is read once when its text changes and stays silent when it first appears, clears, or rebuilds unchanged. CommandPalette and FileUpload also announce their messages once when they appear while exposed, Alert and Banner read a changed title or description once, and Chart announces keyboard selection but not pointer hover. These rules are checked headlessly; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
 
 ## Complete example
 

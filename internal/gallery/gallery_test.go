@@ -10,25 +10,18 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/josexy/nuxt-ui-go/internal/showcase"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
 func newStaticGallery() *State { a := New(); a.Animations = false; return a }
+
 func press(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	scrollIntoView(t, tt, label)
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// pressOver scrolls label into view and clicks the center of its box for
-// whatever covers it there, as the PIN slots drawn over their hidden editor.
-// Use press wherever label itself takes the click.
-func pressOver(t *testing.T, tt *ui.Tester, label string) {
-	t.Helper()
-	r := scrollIntoView(t, tt, label)
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 }
 
 func scrollIntoView(t *testing.T, tt *ui.Tester, label string) ui.Rect {
@@ -52,31 +45,14 @@ func scrollIntoView(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	t.Fatalf("could not scroll %q into view", label)
 	return ui.Rect{}
 }
-func requireInput(t *testing.T, tt *ui.Tester, label, value string) {
-	t.Helper()
-	press(t, tt, label)
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Key(ui.Ctrl, ui.KeyC)
-	if got := tt.Clipboard(); got != value {
-		t.Fatalf("%s value %q, want %q", label, got, value)
-	}
-}
-func focus(t *testing.T, tt *ui.Tester, label string) {
-	t.Helper()
-	for range 120 {
-		if tt.Focused(label) {
-			return
-		}
-		tt.Key(0, ui.KeyTab)
-	}
-	t.Fatalf("could not focus %q", label)
-}
+
 func requireText(t *testing.T, tt *ui.Tester, text string) {
 	t.Helper()
 	if !tt.HasText(text) {
 		t.Fatalf("missing %q in %v", text, tt.Texts())
 	}
 }
+
 func requireTextContains(t *testing.T, tt *ui.Tester, text string) {
 	t.Helper()
 	for _, v := range tt.Texts() {
@@ -86,6 +62,7 @@ func requireTextContains(t *testing.T, tt *ui.Tester, text string) {
 	}
 	t.Fatalf("missing text containing %q in %v", text, tt.Texts())
 }
+
 func sceneTester(t *testing.T, a *State, id, sceneID string) *ui.Tester {
 	t.Helper()
 	a.Navigate(id)
@@ -325,5 +302,460 @@ func TestGalleryVisualArtifacts(t *testing.T) {
 			cell.Dispose()
 		}
 
+	}
+}
+
+// The Gallery nests Main, Header and Footer previews inside its own page, so
+// each window must still expose at most one of each landmark.
+func TestGalleryKeepsOneLandmarkOfEachKind(t *testing.T) {
+	a := newStaticGallery()
+	t.Cleanup(a.Dispose)
+	tt := ui.NewTester(a.View, 1080, 820)
+	for _, p := range componentDirectory {
+		a.Navigate(p.ID)
+		tt.Frame()
+		counts := map[ui.Role]int{}
+		for _, info := range tt.AccessAll() {
+			switch info.Role {
+			case ui.RoleMain, ui.RoleBanner, ui.RoleContentInfo:
+				counts[info.Role]++
+			}
+		}
+		if counts[ui.RoleMain] > 1 || counts[ui.RoleBanner] > 1 || counts[ui.RoleContentInfo] > 1 {
+			t.Errorf("%s exposes main=%d banner=%d contentinfo=%d", p.ID, counts[ui.RoleMain], counts[ui.RoleBanner], counts[ui.RoleContentInfo])
+		}
+		if p.ID == "example/workspace" && counts[ui.RoleMain] != 1 {
+			t.Errorf("the workspace page lost its main landmark: %d", counts[ui.RoleMain])
+		}
+	}
+}
+
+func TestComponentDirectoryMatchesCatalog(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range componentDirectory {
+		if p.ID == "" || seen[p.ID] {
+			t.Fatalf("duplicate or empty ID %q", p.ID)
+		}
+		seen[p.ID] = true
+	}
+	for _, d := range showcase.Catalog() {
+		p, ok := findPage(d.ID)
+		if !ok || p.Name != d.Name || p.Description != d.Description || p.Note != d.Note || p.Group == "" {
+			t.Fatalf("metadata mismatch: %s", d.ID)
+		}
+	}
+	if len(seen) != 76 {
+		t.Fatalf("directory: %d", len(seen))
+	}
+	a := newStaticGallery()
+	t.Cleanup(a.Dispose)
+	if a.Navigate("unknown") || a.ActiveID != "button" || len(a.pages) != 0 {
+		t.Fatal("unknown navigation mutated the application")
+	}
+	for _, query := range []string{"BUTTON", " button ", "加载"} {
+		p, _ := findPage("button")
+		if !directoryMatches(p, query) {
+			t.Errorf("no match for %q", query)
+		}
+	}
+}
+
+func TestComponentScenesBuildAndRebuild(t *testing.T) {
+	a := newStaticGallery()
+	t.Cleanup(a.Dispose)
+	for _, info := range componentDirectory {
+		if strings.HasPrefix(info.ID, "example/") {
+			continue
+		}
+		t.Run(info.ID, func(t *testing.T) {
+			p := a.page(info.ID)
+			if len(p.Scenes) < 3 {
+				t.Fatalf("%s has %d scenes", info.ID, len(p.Scenes))
+			}
+			seen := map[string]bool{}
+			for _, s := range p.Scenes {
+				if s.ID == "" || seen[s.ID] || s.Title == "" || s.Description == "" || s.Build == nil {
+					t.Fatalf("invalid scene: %+v", s)
+				}
+				seen[s.ID] = true
+				t.Run(s.ID, func(t *testing.T) {
+					tt := ui.NewTester(func(c *ui.Context) {
+						theme := nui.App(c, a.themeConfig())
+						ui.Scroll(c.Key(info.ID + "/" + s.ID)).Fill().Padding(20).Gap(12).Children(func() { s.Build(c, theme) })
+					}, 1080, 820)
+					tt.Frame()
+					if im := tt.Image(); im.Bounds().Empty() {
+						t.Fatal("empty rendering")
+					}
+				})
+			}
+			p.stop()
+		})
+	}
+}
+
+func TestPageCacheDraftAndWindowIsolation(t *testing.T) {
+	a, b := newStaticGallery(), newStaticGallery()
+	t.Cleanup(a.Dispose)
+	t.Cleanup(b.Dispose)
+	tt := ui.NewTester(a.View, 1080, 820)
+	if len(a.pages) != 1 || a.ActiveID != "button" {
+		t.Fatalf("eager pages: %d", len(a.pages))
+	}
+	a.Navigate("input")
+	tt.Frame()
+	first := a.page("input")
+	press(t, tt, "Workspace name")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("中文 workspace draft")
+	a.Navigate("button")
+	tt.Frame()
+	a.Navigate("input")
+	tt.Frame()
+	if first != a.page("input") || !tt.HasText("Current value: 中文 workspace draft") {
+		t.Fatal("return lost draft or recreated page")
+	}
+	ui.NewTester(b.View, 1080, 820)
+	if b.ActiveID != "button" || a.page("button") == b.page("button") {
+		t.Fatal("windows share page state")
+	}
+	a.Dispose()
+	a.Dispose()
+	if a.Navigate("card") {
+		t.Fatal("disposed navigation accepted")
+	}
+}
+
+func TestFormExampleRejectsCancelledCompletions(t *testing.T) {
+	s := &formExample{}
+	s.Form.Register("name", "Native workspace")
+	s.Ticket = s.Form.BeginAsync()
+	s.Form.Cancel()
+	s.finish()
+	if s.Success != 0 || s.Result != "Stale request rejected" {
+		t.Fatal("cancelled form completion published")
+	}
+	s.Ticket = s.Form.BeginAsync()
+	s.finish()
+	if s.Success != 1 {
+		t.Fatal("new request could not complete")
+	}
+}
+
+func galleryBounds(t *testing.T, tt *ui.Tester, label string) ui.Rect {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("missing %q", label)
+	}
+	return r
+}
+
+func TestGallerySidebarNavigationAndWidth(t *testing.T) {
+	a := newStaticGallery()
+	t.Cleanup(a.Dispose)
+	tt := ui.NewTester(a.View, 1080, 820)
+	if r := galleryBounds(t, tt, "Gallery sidebar"); r.W != 256 {
+		t.Fatalf("initial width: %v", r)
+	}
+	r := galleryBounds(t, tt, "Resize gallery sidebar")
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	tt.Move(x+44, y)
+	tt.Release(x+44, y)
+	if a.Sidebar.Width.Value != 300 {
+		t.Fatal("resize")
+	}
+	press(t, tt, "Toggle gallery sidebar")
+	if !a.SidebarCollapsed || galleryBounds(t, tt, "Gallery sidebar").W != 64 {
+		t.Fatal("collapse")
+	}
+	press(t, tt, "App")
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if a.ActiveID != "example/task-browser" {
+		t.Fatalf("last item: %s", a.ActiveID)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if a.ActiveID != "app" {
+		t.Fatal("first item")
+	}
+	press(t, tt, "Toggle gallery sidebar")
+	if galleryBounds(t, tt, "Gallery sidebar").W != 300 {
+		t.Fatal("restore width")
+	}
+	a.Navigate("input")
+	tt.Frame()
+	press(t, tt, "Workspace name")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Saved draft")
+	press(t, tt, "Search components")
+	tt.Type("BUTTON")
+	if a.ActiveID != "input" || !tt.Focused("Search components") {
+		t.Fatal("filter navigated or stole focus")
+	}
+	requireText(t, tt, "Current value: Saved draft")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("加载")
+	if !tt.HasText("Button") {
+		t.Fatal("Chinese description search")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("no-such-component")
+	requireText(t, tt, "No matching components")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	if a.ActiveID != "input" {
+		t.Fatal("clearing search changed route")
+	}
+	b := newStaticGallery()
+	t.Cleanup(b.Dispose)
+	bt := ui.NewTester(b.View, 1080, 820)
+	if b.SidebarCollapsed || galleryBounds(t, bt, "Gallery sidebar").W != 256 {
+		t.Fatal("window isolation")
+	}
+}
+
+func TestGallerySidebarIndependentOfLayoutExample(t *testing.T) {
+	a := newStaticGallery()
+	t.Cleanup(a.Dispose)
+	a.Navigate("sidebar")
+	tt := ui.NewTester(a.View, 1080, 820)
+	press(t, tt, "Toggle gallery sidebar")
+	press(t, tt, "Toggle inner slideover sidebar")
+	if !a.SidebarCollapsed {
+		t.Fatal("inner toggle changed outer sidebar")
+	}
+	requireText(t, tt, "Collapsed true")
+	press(t, tt, "Toggle gallery sidebar")
+	requireText(t, tt, "Collapsed true")
+	tt.SetSize(720, 820)
+	press(t, tt, "Open component directory")
+	if !a.Sidebar.Open {
+		t.Fatal("narrow opener")
+	}
+	press(t, tt, "Button")
+	if a.ActiveID != "button" || a.Sidebar.Open {
+		t.Fatal("narrow navigation did not close directory")
+	}
+	if !tt.Focused("Open component directory") {
+		t.Fatal("directory focus restoration")
+	}
+}
+
+func TestGallerySidebarVisualArtifacts(t *testing.T) {
+	for _, kind := range []string{"compact", "tooltip", "rtl", "narrow-dark"} {
+		a := newStaticGallery()
+		t.Cleanup(a.Dispose)
+		a.SidebarCollapsed = kind != "rtl"
+		a.Dark = kind == "narrow-dark"
+		tt := ui.NewTester(a.View, 1080, 820)
+		if kind == "rtl" {
+			tt.SetDirection(ui.RightToLeft)
+			tt.SetPreferences(ui.Preferences{TextScale: 1.5, ReduceMotion: true})
+		}
+		if kind == "narrow-dark" {
+			tt.SetSize(720, 820)
+			press(t, tt, "Open component directory")
+		}
+		if kind == "tooltip" {
+			r := galleryBounds(t, tt, "Button")
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.Advance(time.Second)
+			requireText(t, tt, "Button")
+		}
+		captureGallery(t, tt, "sidebar-"+kind)
+	}
+}
+
+func TestGalleryAppPreviewsDoNotChangeOuterTheme(t *testing.T) {
+	a := newStaticGallery()
+	t.Cleanup(a.Dispose)
+	for _, id := range []string{"app", "theme"} {
+		for _, s := range a.page(id).Scenes {
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme := nui.App(c, a.themeConfig())
+				outer := c.Theme()
+				ui.Column(c).Fill().Children(func() { s.Build(c, theme) })
+				if c.Theme() != outer {
+					t.Fatalf("%s/%s changed the outer theme scope", id, s.ID)
+				}
+			}, 1080, 820)
+			tt.Frame()
+			if a.Dark || a.Compact || a.Primary != "green" {
+				t.Fatalf("%s/%s changed window appearance", id, s.ID)
+			}
+		}
+	}
+}
+
+func TestGalleryPaletteMenusApplyThemeAndModes(t *testing.T) {
+	a := newStaticGallery()
+	var applied ui.Theme
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.View(c)
+		applied = *c.Theme()
+	}, 1080, 820)
+	initial := applied
+	press(t, tt, "Theme")
+	press(t, tt, "Primary palette")
+	press(t, tt, "Orange")
+	if a.Primary != "orange" || applied.Accent != nui.OrangePalette().Shade(500) || applied.Text != initial.Text || a.ThemeMenu.Open {
+		t.Fatal("primary selection did not update the native theme independently")
+	}
+	if !tt.Focused("Theme") {
+		t.Fatal("palette selection did not restore trigger focus")
+	}
+
+	// Enter the neutral submenu and choose a new ramp using only the keyboard.
+	press(t, tt, "Theme")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	tt.Type("mauve")
+	tt.Key(0, ui.KeyEnter)
+	if a.Neutral != "mauve" || applied.Text != nui.MauvePalette().Shade(700) || applied.Accent != nui.OrangePalette().Shade(500) {
+		t.Fatal("neutral selection did not update text independently of the primary")
+	}
+	selectMode := func(label string) {
+		press(t, tt, "Theme")
+		press(t, tt, label)
+	}
+	selectMode("Dark")
+	if !applied.Dark || applied.Accent != nui.OrangePalette().Shade(400) || applied.Background != nui.MauvePalette().Shade(900) {
+		t.Fatal("dark mode lost the selected palettes")
+	}
+	selectMode("System")
+	for _, dark := range []bool{false, true, false} {
+		tt.SetDark(dark)
+		shade := 500
+		if dark {
+			shade = 400
+		}
+		if applied.Dark != dark || applied.Accent != nui.OrangePalette().Shade(shade) || a.Neutral != "mauve" {
+			t.Fatal("system appearance change lost the palette selection")
+		}
+	}
+
+	press(t, tt, "Theme")
+	press(t, tt, "Primary palette")
+	press(t, tt, "Black")
+	tt.SetPreferences(ui.Preferences{HighContrast: true})
+	for _, dark := range []bool{false, true} {
+		tt.SetDark(dark)
+		want := ui.Hex("#000000")
+		if dark {
+			want = ui.Hex("#ffffff")
+		}
+		if applied.Accent != want {
+			t.Fatalf("Black must remain monochrome in high contrast, dark=%v: %v", dark, applied.Accent)
+		}
+	}
+	tt.SetPreferences(ui.Preferences{})
+	selectMode("Light")
+	press(t, tt, "Theme")
+	press(t, tt, "Primary palette")
+	tt.Key(0, ui.KeyEnd)
+	if !tt.Focused("Rose") {
+		t.Fatal("last primary color is not keyboard reachable")
+	}
+	rose, ok := tt.Find("Rose")
+	if !ok || rose.Y < 0 || rose.Y+rose.H > 820 {
+		t.Fatalf("focused last color was not scrolled into view: %v", rose)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if a.Primary != "rose" || applied.Accent != nui.RosePalette().Shade(500) || a.Neutral != "mauve" {
+		t.Fatal("switching away from Black did not restore the selected primary ramp")
+	}
+	other := newStaticGallery()
+	ui.NewTester(func(c *ui.Context) {
+		other.View(c)
+		if c.Theme().Accent != nui.GreenPalette().Shade(500) || c.Theme().Text != nui.SlatePalette().Shade(700) {
+			t.Fatal("theme selection leaked into a second window")
+		}
+	}, 1080, 820)
+}
+
+func TestGalleryPaletteMenuHoverResizeAndReopen(t *testing.T) {
+	a := newStaticGallery()
+	tt := ui.NewTester(a.View, 1080, 820)
+	press(t, tt, "Theme")
+	primary, ok := tt.Find("Primary palette")
+	if !ok {
+		t.Fatal("missing Primary submenu")
+	}
+	tt.Move(primary.X+8, primary.Y+primary.H/2)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("Emerald") {
+		t.Fatal("hover did not open the primary submenu")
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	for _, width := range []int{720, 1440, 1080} {
+		tt.SetSize(width, 600)
+		tt.Key(0, ui.KeyEnd)
+		if !tt.Focused("Olive") {
+			t.Fatal("neutral submenu lost focus across resize")
+		}
+		item, ok := tt.Find("Olive")
+		if !ok || item.X < 0 || item.Y < 0 || item.X+item.W > float32(width) || item.Y+item.H > 600 {
+			t.Fatalf("neutral menu escaped the resized window: %v", item)
+		}
+	}
+	tt.Key(0, ui.KeyEnter)
+	if a.Neutral != "olive" || a.ThemeMenu.Open {
+		t.Fatal("neutral selection failed after resize")
+	}
+	a.Navigate("theme")
+	tt.Frame()
+	press(t, tt, "Choose neutral color")
+	tt.Type("zinc")
+	tt.Key(0, ui.KeyEnter)
+	if a.Neutral != "zinc" || !tt.HasText("Neutral: Zinc") {
+		t.Fatal("foundation control did not share the selected palette")
+	}
+	a.Navigate("button")
+	tt.Frame()
+	press(t, tt, "Theme")
+	press(t, tt, "Neutral palette")
+	tt.Type("mist")
+	tt.Key(0, ui.KeyEnter)
+	if a.Neutral != "mist" {
+		t.Fatalf("theme menu did not reopen after page changes: neutral=%s open=%v focusedMist=%v texts=%v", a.Neutral, a.ThemeMenu.Open, tt.Focused("Mist"), tt.Texts())
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("palette menu did not settle")
+	}
+}
+
+func TestGalleryThemeMenuArtifacts(t *testing.T) {
+	directory := os.Getenv("NUI_ARTIFACTS")
+	if directory == "" {
+		t.Skip("NUI_ARTIFACTS not set")
+	}
+	if err := os.MkdirAll(directory, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dark := range []bool{false, true} {
+		for _, role := range []string{"Primary", "Neutral"} {
+			a := newStaticGallery()
+			a.Dark, a.Neutral = dark, "mauve"
+			a.Navigate("theme")
+			tt := ui.NewTester(a.View, 1080, 820)
+			press(t, tt, "Theme")
+			press(t, tt, role+" palette")
+			f, err := os.Create(filepath.Join(directory, fmt.Sprintf("theme-dark-%v-%s.png", dark, role)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = png.Encode(f, tt.Image())
+			closeErr := f.Close()
+			if err != nil || closeErr != nil {
+				t.Fatalf("write image: %v, close: %v", err, closeErr)
+			}
+		}
 	}
 }

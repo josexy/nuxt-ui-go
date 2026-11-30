@@ -53,23 +53,15 @@ From the library documentation. Links point to other component references in thi
 
 #### Components and parts › Buttons and links
 
-Button has six variants: `Solid`, `Outline`, `Soft`, `Subtle`, `Ghost`, and `LinkVariant`. Colors are `Primary`, `Secondary`, `Success`, `Info`, `Warning`, `Error`, and `Neutral`. The older `Neutral bool` field remains for compatibility; new code should use `Color: nui.Neutral`.
+Button has six variants: `Solid`, `Outline`, `Soft`, `Subtle`, `Ghost`, and `LinkVariant`. Colors are `Primary`, `Secondary`, `Success`, `Info`, `Warning`, `Error`, and `Neutral` (the older `Neutral bool` field still works). Sizes XS–XL have base heights of 24, 28, 32, 36, and 40 DIP, and grow with taller fonts.
 
-| Size | XS | SM | MD | LG | XL |
-| --- | --- | --- | --- | --- | --- |
-| Default base height (DIP) | 24 | 28 | 32 | 36 | 40 |
+`Block` fills the available width and `Square` makes the button square. **Icon-only and avatar-only buttons must set `AccessibleLabel`**, or they panic.
 
-Buttons grow taller when the font's line height is large. `Block` makes a button fill the available width and `Square` gives it a square layout. Icon-only buttons are square automatically and must have an `AccessibleLabel`, or they panic. Instance `UI` can still override the padding of a square button.
+`Loading` blocks clicks and keyboard activation and keeps the label. The spinner replaces the leading icon (or the avatar); `LoadingTrailing` moves it to the end, and `LoadingIcon` changes it. `Avatar` shows a leading avatar when there is no leading icon. `Active`, `ActiveColor`, and `ActiveVariant` style the active state.
 
-**Loading and disabled:** `Loading` blocks clicks and keyboard activation and keeps the label. By default it replaces the leading icon with a spinner, or adds one. `LoadingTrailing` moves the spinner to the trailing side, although an explicit Leading still takes precedence. `LoadingIcon` changes the icon. A button that had no icon may become wider while loading.
+MyGo draws disabled controls at 50% opacity. A child with `Disabled: false` cannot re-enable itself under a disabled parent.
 
-The spinner's color comes from the Root/Leading foreground style, so set it through `UI`. A `Style(...leading).TextColor` that runs last cannot change the already resolved color of the custom-drawn icon. `Active`, `ActiveColor`, and `ActiveVariant` control the active state.
-
-MyGo draws disabled controls at 50% opacity, and the library adds no further transparency. A child with `Disabled: false` cannot override a disabled parent. Chip is purely decorative; if a count or online status matters, include it in the host's `AccessibleLabel` or `Alt`.
-
-Chip's four corner positions are physical left and right and are not mirrored in RTL. Inset places the chip inside the host's bounds. When the content builder is nil, the chip is shown on its own without corner offsets. The text width is computed from the font, font size, font weight, and horizontal padding in Indicator.UI. Style runs after measurement, so if you change the text size there, set the width and height as well; a large custom font size usually also needs a taller chip.
-
-**Links:** When Link's URL is non-empty, activating the link opens the address through `Services.OpenURL`. When the URL is empty, use `.OnClick` on the returned element for in-app navigation. If you set both URL and OnClick, keep MyGo's action override rules in mind. A focused link activates with Enter; as on the web, Space does not activate it and is left to the container around it. Use Button where Space should activate too.
+When Link's URL is set, activation opens it through `Services.OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
 
 ## Complete example
 

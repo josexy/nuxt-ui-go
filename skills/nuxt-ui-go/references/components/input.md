@@ -61,17 +61,15 @@ From the library documentation. Links point to other component references in thi
 
 #### State, themes, and events › Sizes, variants, and disabled state (excerpt)
 
-Input controls support XS, SM, MD, LG, and XL, with MD as the default. At the default font size and density, the base single-line heights are 24, 28, 32, 36, and 40 DIP. Controls grow taller when the font's line height is larger; for example, Chinese fallback fonts on Linux can make an MD Input taller than 32 DIP.
+Input controls have sizes XS–XL (MD by default) with base single-line heights of 24, 28, 32, 36, and 40 DIP. Taller fonts make them taller; for example, Chinese fallback fonts on Linux can make an MD Input taller than 32 DIP.
 
 Input, Textarea, Select, and InputMenu support these variants:
-
-Input, Textarea, InputNumber, InputTags, PinInput cells, and the Select, SelectMenu and InputMenu triggers fade their background, border and focus ring over `Motion.Transition` (150 ms) when hover, focus or invalid state changes, as Nuxt UI's `transition-colors`. The fade also runs under reduced motion; `Motion.Transition = 0` or the Off motion level shows the change at once. Text and icon colours change at once.
 
 #### Input and Textarea
 
 ##### Bind a string
 
-In this example, `app.Name`, `app.Bio`, and `app.NameError` are string fields in the window's model:
+Here `app.Name`, `app.Bio`, and `app.NameError` are string fields in the window's model:
 
 ```go
 nui.FormField(c, theme, nui.FormFieldOptions{
@@ -94,77 +92,74 @@ nui.Textarea(c, theme, &app.Bio, nui.TextareaOptions{
 }).FillWidth()
 ```
 
-The value argument must be a non-nil `*string`. An empty string is a valid value.
+The value must be a non-nil `*string`; an empty string is a valid value.
 
 ##### Common options
 
 | Option | Purpose |
 | --- | --- |
-| Label / Placeholder | The control's name and placeholder text |
-| Invalid / ErrorMessage | Mark the control as invalid. To show error text below the field, use FormField.Error |
-| Disabled / ReadOnly | Disabled blocks interaction. ReadOnly allows selecting and copying but not editing, and turns off IME for editing |
-| Password | Hides the text, single-line Input only; Textarea does not support password mode |
-| Leading / Trailing | SVG icons on either side of the input |
-| Avatar | A leading avatar; Leading or a leading loading spinner takes precedence |
-| Loading / LoadingIcon / LoadingTrailing | Shows a loading spinner; the input stays editable. LoadingTrailing moves the spinner to the end, but an explicit Leading keeps it at the start |
-| Clearable / ClearLabel | Enables the clear button and sets its name |
-| MaxLength | Limits how many UTF-16 code units the user can insert; 0 or less means no limit |
-| Highlight / Color / Variant / Size | Highlight state, color, variant, and size |
-| OnChange / OnSubmit / OnClear | Callbacks for input changes, submission, and clearing |
-
-Placeholder text uses the Dimmed color by default. To change it, call `PlaceholderColor` on the editor in the Style callback. Password inputs expose only a password state in the native assistive technology tree, never the plain-text value.
-
-If Avatar.Size is unset, input sizes XS–XL use avatars of 16, 16, 20, 20, and 24 DIP; an explicit Avatar.Size takes precedence. A trailing spinner can appear together with a leading avatar. Changing the avatar or the spinner position does not reset the text, focus, or selection.
-
-With the Neutral color, the focus and highlight borders use InvertedBackground. Highlight also works with the None variant; the error state takes precedence.
+| Label / Placeholder | The accessible name and the placeholder text (Dimmed by default) |
+| Invalid / ErrorMessage | Mark the control invalid. To show error text below it, use FormField.Error |
+| Disabled / ReadOnly | ReadOnly allows selecting and copying but not editing, and turns IME off |
+| Password | Hides the text in single-line Input; assistive technology gets no plain-text value |
+| Leading / Trailing / Avatar | Icons on either side, and a leading avatar when there is no leading icon or spinner |
+| Loading / LoadingIcon / LoadingTrailing | A spinner; the input stays editable. LoadingTrailing moves it to the end unless Leading is set |
+| Clearable / ClearLabel | A clear button and its name |
+| MaxLength | The most UTF-16 code units the user can insert; 0 or less means no limit |
+| Highlight / Color / Variant / Size | Appearance. Highlight keeps the accent border when unfocused; an error takes precedence |
+| OnChange / OnSubmit / OnClear | Input changes, Enter, and clearing |
 
 ##### Editing and clearing
 
-MyGo's TextInputBase and TextAreaBase handle text editing, selection, copy and paste, undo, and IME. The native editor applies MaxLength while it inserts text, before OnChange runs. Replacing a selection can use the freed space, and a partly accepted paste never splits a character. An insertion that is rejected entirely leaves the caret and undo history unchanged and fires no OnChange. Values assigned from outside are not truncated and do not fire input notifications. Changing the limit applies to the next input without resetting the draft or caret. InputTags and InputMenu use the same editor.
+MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app assigns are not truncated and fire no notifications.
 
-The clear button appears only when there is content and the input is not read-only, and it inherits the disabled state. Each clear updates the bound value, calls OnChange and OnClear once each, and returns focus to the editor. Clearing changes the value programmatically, so it is not guaranteed to be a single undoable edit. If your app needs to undo a clear, save and restore the data yourself.
+The clear button appears only when there is text and the input is not read-only. Each clear updates the value, calls OnChange and OnClear once, and returns focus to the editor. A clear is not guaranteed to be one undoable edit.
 
-**Known IME issue:** If you select text, start an IME composition, and then cancel it, the selected text may be lost; undo restores it.
+**Known IME issue:** if you select text, start an IME composition, and cancel it, the selection is lost; undo restores it.
 
 ##### Styles and the editor Handle
 
-Input and Textarea have the parts Root, Editor, Leading, and Trailing. `Style(root, editor, leading, trailing)` runs last and synchronously; parts that do not exist are zero-value Elements. Leading can be an icon, a loading spinner, or an avatar. Set the spinner's color with `UI.Leading.Foreground` or `UI.Trailing.Foreground`; Style.TextColor does not change the custom-drawn color. The clear button is named with ClearLabel and has no style part of its own yet.
-
-The returned element is the outer container of the input. To bind editor focus or run editing commands, work with the editor in Style or bind a persistent Handle to it. Do not treat the outer container as the text editor.
+Input and Textarea have the parts Root, Editor, Leading, and Trailing, and `Style(root, editor, leading, trailing)` runs last. The returned element is the outer container, not the editor: to bind focus or run editing commands, bind a persistent Handle to the editor in Style.
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-FieldGroup rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge. By default, adjacent borders overlap by 1 DIP and the items stretch to the same height. The outer corners follow the writing direction. Vertical stacks the items vertically.
+Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 #### Select and InputMenu › InputMenu: drafts versus selected values (excerpt)
 
-InputMenuOptions embeds InputOptions and adds options such as EmptyText, Popup, AllowCustom, and OnSelect. By default, clicking only focuses the input; typing, arrow keys, or the trailing arrow open the panel. Set OpenOnClick=true to open on click. The input keeps focus. Trailing can change the icon. Loading does not disable editing or selection. Avatar, LoadingTrailing, and Highlight work as in Input.
-
-InputMenu supports Input's four parts plus Panel, Item, and EmptySlot. Icons in rows with a description align with the first line. The empty message appears only when nothing matches; suggestions that are all disabled are still shown normally. The inherited Style receives only the input and its icons; style the panel with Popup.Decoration.Style. New code should use InputMenu with its full Options directly. SearchSelect keeps the older behavior of filtering by name and description and opening on click.
+InputMenu has Input's four parts plus Panel, Item, and EmptySlot; style the panel through `Popup.Decoration`. `SearchSelect(c, theme, &state, label)` is an older shortcut that searches label and description and opens on click; new code should use InputMenu.
 
 ### Forms, dates, and data components
 
 #### Lifecycle and themes (excerpt)
 
-InputNumber, InputDate, and InputTime share Input's sizes, five field variants, colors, read-only and disabled states, icons, and error settings. InputNumber, InputTags, PinInput cells, the SelectMenu trigger, Listbox and Tree rows, Calendar cells and card-variant CheckboxGroup items fade their background, border and focus ring over `Motion.Transition` (150 ms) at the Full and Reduced motion levels, as Nuxt UI's `transition-colors`; text colours change at once, and the Off motion level shows every change at once. InputDate and InputTime fields do not fade. Other components are configured through their own Options at the end of this page.
+InputNumber, InputDate, and InputTime share Input's sizes, variants, colors, read-only and disabled states, icons, and error settings. Styles are listed in the style part index.
+
+#### Numbers, tags, PINs, and ratings › InputNumber (excerpt)
+
+Valid edits update the model as you type; Enter snaps a valid value or restores an invalid draft. AllowInvalid accepts finite values outside the bounds. Input is ASCII decimal or scientific notation, IME is off, and there is no locale or currency formatting. float64 is not an exact currency type.
+
+#### Numbers, tags, PINs, and ratings › PinInput (excerpt)
+
+One real editor sits behind the cells, so Tab enters it once and editing, paste, selection, and undo work as in an Input. Clicking a character selects it, typing replaces it and moves on, and a paste overwrites the following cells. `SeparatorEvery: 2` or `Separator: []int{3}` group the cells. OnComplete fires when the full length is reached and the value changed. The component does not read SMS or submit automatically.
 
 #### Calendar, InputDate, and InputTime › Date and time styles and limits (excerpt)
 
-The date and time inputs share Input's five sizes, five variants, colors, avatar, icons, loading state, disabled and read-only states, and Clearable. A leading icon or leading spinner takes precedence over Avatar. LoadingTrailing controls the spinner position, and an explicit Leading keeps a leading spinner. With Neutral, focus and Highlight use the inverted background color, and Highlight also works with None. Shadow overrides on Root from the theme or the instance are kept, and Style runs last.
+The date and time inputs support Input's avatar, icons, loading, Highlight, and Clearable. Each segment is a stepper for assistive technology, named by field and unit. Root styles the frame, Editor the segment text, and Segment the placeholder and focus background. Segmented input has no text selection API, Placeholder, Password, MaxLength, or undo. For a time range, combine two InputTimes.
 
 ### Overlays, menus, and navigation
 
 #### DropdownMenu and ContextMenu › Filtering and controlled state (excerpt)
 
-Filter defaults to false. When enabled, a native Input is shown and receives focus when the root menu opens. SearchTerm can bind a persistent string; when nil, MenuState.Query is used. FilterFields defaults to `label` only and also supports `description`, `id`, and `shortcut`; an explicit empty list matches nothing for a non-empty query. Matching is a case-insensitive substring match that keeps the original order. With IgnoreFilter=true, the list is shown as passed in and your app supplies results based on the query. Group labels and separators are not matched. When no action matches, a localized empty state is shown. Submenus that are not open are not searched.
+`Filter: true` shows a search Input that receives focus when the menu opens. SearchTerm can bind a persistent string; otherwise `MenuState.Query` is used. FilterFields defaults to label and also accepts `description`, `id`, and `shortcut`. Matching is a case-insensitive substring match in the original order; IgnoreFilter shows the items as passed so your app can filter. Submenus filter only with their own `Content.Filter`. For background filtering, see [Search in large lists](select.md).
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-The pinned MyGo version has this known issue: **if you select text, start an IME composition, and then cancel it, the selected text is lost.** Undo restores it. Headless `ui.Tester` checks reproduce it with Input, Textarea and PinInput's text mode, and fail once MyGo keeps the selection, so that this section is updated with it.
+The pinned MyGo version has a known issue: **if you select text, start an IME composition, and cancel it, the selected text is lost.** Undo restores it. Headless tests reproduce it with Input, Textarea, and PinInput's text mode, and fail once MyGo fixes it, so that this section gets updated.
 
-Affected inputs: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, the HEX field inside ColorPicker, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 ## Complete example
 

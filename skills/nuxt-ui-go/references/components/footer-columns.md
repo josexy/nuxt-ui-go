@@ -58,19 +58,15 @@ From the library documentation. Links point to other component references in thi
 
 ##### FooterColumns
 
-FooterColumns takes columns with stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is shown as a level-3 heading. Items use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration. The other fields (groups, descriptions, nested children, avatars, badges, Tooltip, and Popover) are for NavigationMenu and are not used by this component.
+FooterColumns takes columns with stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is a level-3 heading. Links use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration; other NavigationItem fields are ignored.
 
-When the user activates an available link, the item's OnSelect is called first, with NavigationEvent.ID set to the target ID; PreventDefault cancels the root OnNavigate. Disabled links do not run callbacks. Your app controls Active; active links use Primary with a medium font weight by default, inactive links use Muted, and hover uses Text. Natively, links take the pointer and Enter; as on the web, Space does not activate a link but is left to the container around it. There are no URLs, automatic route matching, or external link markers.
-
-MinColumnWidth defaults to 160 DIP. Non-positive values use the default, and non-finite values are invalid. This value is the initial column width in the flexible layout and drives wrapping; columns and links are constrained by the available width. Columns are top-aligned. By default, columns are 32 DIP apart, the title is 24 DIP above the list, links are 16 DIP apart, and long links are truncated to one line. RTL adjusts the order, and reordering columns keeps their stable IDs.
-
-Root, Body (each column), Label (the column title), List, Item (a link), ItemLeadingSlot, and ItemLabelSlot can each be styled. Item UI overrides component UI, and the item's Style runs after the component's Style. Style links with Item, ItemLeadingSlot, and ItemLabelSlot.
+Activating a link calls its OnSelect, which can PreventDefault the root OnNavigate. Your app controls Active. Links activate with the pointer and Enter, not Space. MinColumnWidth (160 DIP) sets the column width that drives wrapping. There are no URLs or route matching.
 
 #### State and part index (excerpt)
 
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
-| FooterColumns | `[]FooterColumn` | Root, Body, Label, List, Item, ItemLeadingSlot, ItemLabelSlot |
+| FooterColumns | `[]FooterColumn` | Root, Body (a column), Label (its title), List, Item (a link), ItemLeadingSlot, ItemLabelSlot |
 
 ### Options and defaults
 
@@ -78,15 +74,7 @@ Root, Body (each column), Label (the column title), List, Item (a link), ItemLea
 
 | Component | Defaults |
 | --- | --- |
-| Header, Footer, FooterColumns | Header Title is empty. Footer has no top border. FooterColumns uses a preferred minimum column width of 160 DIP and a column gap of 32 DIP |
-
-### Compatibility and known limitations
-
-#### Feature scope › Layout and navigation (excerpt)
-
-| Area | Current behavior and limits |
-| --- | --- |
-| Header / Footer / FooterColumns | Native header and footer areas use builders. They do not include every web slot, routing, or sticky positioning. Combine the header menu from components such as Sidebar. FooterColumns supports Active, per-item cancellable navigation, and styles; other NavigationItem fields have their own applicability notes |
+| HeaderLayout / FooterColumns | Empty Title / 160 DIP minimum column width, 32 DIP gap |
 
 ## Complete example
 

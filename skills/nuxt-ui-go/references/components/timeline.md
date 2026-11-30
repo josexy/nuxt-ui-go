@@ -66,41 +66,27 @@ From the library documentation. Links point to other component references in thi
 
 #### Shared conventions › Open state and stable IDs (excerpt)
 
-List item IDs must be non-empty and unique, or the component panics. Tabs, Accordion, Breadcrumb, Stepper, and Timeline require uniqueness within their own list; menus require it across the whole menu tree. Display names can repeat. Required state pointers must not be nil, except for Banner, which explicitly accepts nil to mean "always shown".
+Item IDs must be non-empty and unique, or the component panics: within their list for Tabs, Accordion, Breadcrumb, Stepper, and Timeline, and across the whole tree for menus. Labels can repeat. Required state pointers must not be nil, except Banner's, where nil means "always shown".
 
 #### Breadcrumb, Pagination, Stepper, and Timeline
 
 ##### Timeline: display a timeline
 
-TimelineItem contains ID, Title, Description, Time, Icon, Color, and Content, and can also provide Avatar and UI. Timelines are vertical by default; Horizontal places the indicator icon and connecting line above the text.
+TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, UI, and Content. Timelines are vertical by default; Horizontal places the markers above the text. Time is a string your app formats.
 
-Current is an optional zero-based index, and CurrentID takes precedence over it. When neither is set, no item is active or completed. Reverse changes how progress is interpreted but does not reorder the data. Clicking an item only calls OnSelect; it does not change the progress.
-
-Time is a string your app formats. By default, its font size and line height are 12/20 DIP, configurable with DateSlot; the title and description default to 14/20 DIP. Header styles the container of the marker and connecting line, and horizontal items share the width equally. With Neutral, the active marker and completed lines use InvertedBackground. With OnSelect, items can be operated by click, or by Tab and Enter/Space; without a callback, they are not in the keyboard focus order.
-
-If CurrentID has no match, Current is not used as a fallback, and an invalid index highlights nothing. The component uses list semantics and does not sort, convert time zones, or schedule animations. Per-item Color, extra Content, and the five sizes are deliberate native configuration options.
+`CurrentID` takes precedence over the zero-based `Current`; with neither, no item is active. Reverse changes which side counts as completed without reordering the data. With OnSelect, items are clickable and keyboard-focusable, but selecting does not change progress.
 
 #### Part index (excerpt)
 
-| Component constant suffix | Parts |
+| Component | Parts |
 | --- | --- |
 | Timeline | Root, Item, Header, Indicator, SeparatorSlot, Body, DateSlot, Label, Description |
-
-Tabs, Stepper, and Timeline accept global and instance Color and Size; Banner and Toast accept Color. Color on menu items and Timeline items is a per-item setting. Other styles are configured through the parts listed above.
-
-### Options and defaults
-
-#### Common options by component › Sidebar, navigation, and file selection (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| Timeline | CurrentID takes precedence over Current. Reverse does not reorder the data. DateSlot styles Time. OnSelect does not change progress by itself |
 
 ### Internationalization
 
 #### What gets translated › Text your app translates (excerpt)
 
-Text you pass explicitly, such as `Label`, `Description`, `Placeholder`, `ErrorMessage`, `EmptyText`, `ChooseLabel`, and `CloseLabel`, is displayed as is. Your app also translates business validation errors, server errors, Toast titles, menu items, table data, and Timeline dates.
+Text you pass, such as `Label`, `Description`, `Placeholder`, `ErrorMessage`, `EmptyText`, `ChooseLabel`, and `CloseLabel`, is shown as is. So are your validation and server errors, Toast titles, menu items, table data, and Timeline dates. An `UploadFile.Error` your app rewrites is treated as your text too.
 
 ## Complete example
 

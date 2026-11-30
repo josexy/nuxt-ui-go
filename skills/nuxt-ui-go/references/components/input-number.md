@@ -72,11 +72,11 @@ From the library documentation. Links point to other component references in thi
 
 #### Lifecycle and themes (excerpt)
 
-InputNumber, InputDate, and InputTime share Input's sizes, five field variants, colors, read-only and disabled states, icons, and error settings. InputNumber, InputTags, PinInput cells, the SelectMenu trigger, Listbox and Tree rows, Calendar cells and card-variant CheckboxGroup items fade their background, border and focus ring over `Motion.Transition` (150 ms) at the Full and Reduced motion levels, as Nuxt UI's `transition-colors`; text colours change at once, and the Off motion level shows every change at once. InputDate and InputTime fields do not fade. Other components are configured through their own Options at the end of this page.
+InputNumber, InputDate, and InputTime share Input's sizes, variants, colors, read-only and disabled states, icons, and error settings. Styles are listed in the style part index.
 
 #### Numbers, tags, PINs, and ratings › InputNumber
 
-InputNumber binds an `*Optional[float64]` and keeps the input draft in a separate NumberState. This distinguishes an empty value, an incomplete input (such as a lone minus sign), and a valid number.
+InputNumber binds an `*Optional[float64]` and keeps its draft in a separate NumberState, so it can tell an empty value from an incomplete one (such as a lone minus sign).
 
 ```go
 // value nui.Optional[float64] and numberState nui.NumberState are stored per window.
@@ -89,28 +89,13 @@ nui.InputNumber(c, theme, &value, &numberState, nui.InputNumberOptions{
 })
 ```
 
-Step defaults to 1 and must be a finite positive number; 0 uses the default. StepSnapping defaults to true: for example, with Step=1, stepping up from 18.98 gives 19 and stepping down gives 18. With snapping off, the step is added or subtracted directly. Min is the origin of the step grid, or 0 when unset. The first increment or decrement from an empty or unparseable draft gives StartingValue, which defaults to Min or 0. An explicit starting value is only clamped to the bounds; it is snapped to the step grid on the next operation.
+Step defaults to 1 and must be finite and positive. `StepSnapping` (default true) snaps to the grid that starts at Min: with Step 1, stepping up from 18.98 gives 19. The first step from an empty draft gives StartingValue (Min or 0 by default).
 
-Up and Down change the value by one step and PageUp and PageDown by ten steps. When Min or Max is set, Home and End go to that bound. Pressing a button changes the value once immediately; holding it for 400 ms then repeats every 60 ms. Releasing it does not add another change, and repetition stops when the control is disabled or unmounted. When the input is focused and the vertical scroll amount is large enough, the mouse wheel changes the value by default, with scrolling down increasing it. DisableWheelChange turns this off and InvertWheelChange reverses the direction.
+Up/Down change one step, PageUp/PageDown ten, and Home/End go to a set bound. Holding a button repeats after 400 ms. When focused, the mouse wheel steps the value; DisableWheelChange turns this off and InvertWheelChange reverses it.
 
-Valid edits update the model as you type. Enter snaps a valid value to the grid, or restores an invalid draft from the bound value; blur keeps the draft. AllowInvalid lets finite values go outside the bounds and keeps manual input without marking it as a range error; your app handles business validation. Numbers use ASCII decimal and scientific notation. Go's hexadecimal and underscore forms are not accepted, and IME is not enabled. NaN/Inf models, starting values, and invalid bounds are rejected. The component provides no locale, currency, or Intl formatting, and float64 is not suitable as an exact currency type.
+Valid edits update the model as you type; Enter snaps a valid value or restores an invalid draft. AllowInvalid accepts finite values outside the bounds. Input is ASCII decimal or scientific notation, IME is off, and there is no locale or currency formatting. float64 is not an exact currency type.
 
-| Orientation | Layout |
-| --- | --- |
-| Horizontal (default) | Minus on the left, value in the center, plus on the right |
-| Vertical | Value on the left, with up and down arrows stacked on the right |
-
-Both layouts have the same field height. The buttons inherit the field's color and size by default, use the link style, and swap start and end sides in RTL. Increment and Decrement show their buttons by default and can be turned off explicitly through Optional. IncrementOptions and DecrementOptions configure the buttons, and IncrementIcon and DecrementIcon override the icons. Explicit icons are not rotated in vertical layout. Disabling one side disables only that button; the keyboard and wheel still follow the field's rules.
-
-FocusOnChange defaults to true, which returns focus to the input after incrementing or decrementing; false lets the button keep focus. Changing the orientation or display keeps the editor's identity, draft, and selection. Assigning a value from outside or clicking another control does not focus the input. Style receives the whole field, the editor, and the leading and trailing accessories. UI.IncrementSlot and UI.DecrementSlot style the buttons, and a custom button Style runs last. The buttons keep their native Tab stops; there is no complete mapping to the web spinbutton role.
-
-#### Calendar, InputDate, and InputTime › Calendar: pick a date by clicking (excerpt)
-
-Dates and ranges are always complete Gregorian dates. There is no discrete multi-date model and no separate whole-month or whole-year value model. The month and year navigation views do not implement Nuxt UI's `type="month"` or `type="year"`; manage those values with app controls such as Select or InputNumber. Other calendars, time zones, and browser DOM slots are outside this native model.
-
-#### ColorPicker (excerpt)
-
-An incomplete RGBA draft keeps the last valid color. The numbers use InputNumber's integer stepping. Editing an actual channel rebuilds the color from sRGB bytes, so stale wide-gamut data is not kept. A form tracks these drafts as a single color field, so the initial display and rebuilds without edits are not mistakenly marked as changed by writes from the four sub-inputs.
+Orientation Horizontal (default) places minus and plus on either side; Vertical stacks the buttons on the right. The buttons follow RTL and can be turned off with Increment and Decrement, configured with IncrementOptions and DecrementOptions, or restyled through `UI[IncrementSlot]` and `UI[DecrementSlot]`. `FocusOnChange` (default true) returns focus to the input after a button press.
 
 #### Style part index (excerpt)
 
@@ -118,25 +103,21 @@ An incomplete RGBA draft keeps the last valid color. The numbers use InputNumber
 | --- | --- |
 | InputNumber | Root, Editor, Leading, Trailing, IncrementSlot, DecrementSlot |
 
-InputNumber's and InputTags' `UI` support every part in the table, while the embedded `InputOptions.Style` still receives only the Root, Editor, Leading, and Trailing nodes. Configure InputNumber's button callbacks through IncrementOptions and DecrementOptions. Table's header divider paints one device pixel and takes its stroke color from `UI[SeparatorSlot].Background` (default BorderAccented). Its replacement covers MyGo's one-DIP divider using the theme background or an opaque Root/Body/Panel UI background; custom translucent surfaces or raw Style background changes should provide their own SeparatorSlot material. Table's other internal native regions and ColorPicker's unexposed internal parts use the Native theme. RangeSlider draws its track and thumbs from the Theme and Color; apart from Indicator.Background and Thumb.Background, other Indicator and Thumb fields have no effect. Parts that are not exposed cannot be changed by writing their names yourself. For the precedence of global WithComponent settings and instance UI/Style, see [Style overrides](theme.md).
+InputNumber's and InputTags' `UI` support every part listed, but their embedded `InputOptions.Style` receives only Root, Editor, Leading, and Trailing. Columns can override Item and Label, after the table-level overrides. Parts that are not listed cannot be styled.
 
 ### Options and defaults
 
-#### Common options by component › Switches, tags, and ratings (excerpt)
+#### Unset, zero, and default values › Frequently checked defaults (excerpt)
 
-InputNumber's StepSnapping, FocusOnChange, Increment, and Decrement default to true, and the mouse wheel is enabled by default. The first increment or decrement from an empty value uses StartingValue instead of adding an extra step. PinInput.Highlight defaults to false; SeparatorSlot and Root.Gap/Padding adjust the separator and spacing.
-
-### Inputs, selection, and fields
-
-#### State, themes, and events › Sizes, variants, and disabled state (excerpt)
-
-Input, Textarea, InputNumber, InputTags, PinInput cells, and the Select, SelectMenu and InputMenu triggers fade their background, border and focus ring over `Motion.Transition` (150 ms) when hover, focus or invalid state changes, as Nuxt UI's `transition-colors`. The fade also runs under reduced motion; `Motion.Transition = 0` or the Off motion level shows the change at once. Text and icon colours change at once.
+| Component | Defaults |
+| --- | --- |
+| InputNumber | Step=1; StepSnapping, FocusOnChange, Increment, Decrement, and wheel changes on |
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-`PinInputOptions{Numeric: true}`, InputNumber, InputDate, and InputTime accept only numeric or date/time formats and do not enable IME. Other input methods still need testing on each target platform.
+Numeric PinInput, InputNumber, InputDate, and InputTime do not enable IME.
 
 ## Complete example
 

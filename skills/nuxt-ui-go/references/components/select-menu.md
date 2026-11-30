@@ -172,44 +172,36 @@ From the library documentation. Links point to other component references in thi
 
 ### Forms, dates, and data components
 
-#### Lifecycle and themes (excerpt)
-
-InputNumber, InputDate, and InputTime share Input's sizes, five field variants, colors, read-only and disabled states, icons, and error settings. InputNumber, InputTags, PinInput cells, the SelectMenu trigger, Listbox and Tree rows, Calendar cells and card-variant CheckboxGroup items fade their background, border and focus ring over `Motion.Transition` (150 ms) at the Full and Reduced motion levels, as Nuxt UI's `transition-colors`; text colours change at once, and the Off motion level shows every change at once. InputDate and InputTime fields do not fade. Other components are configured through their own Options at the end of this page.
-
 #### Listbox, SelectMenu, and async search
 
 ##### SelectMenu: searchable popup
 
-SelectMenu combines a trigger with a search field and a Listbox inside a popup. Submit items with `state.SetItems(items)` and call `SelectMenu(c, theme, &selected, &state, options)`. SelectMenuState stores Open, Query, the Listbox state, the trigger Handle, and the search field's QueryHandle. Size and Color apply to all three areas. SearchTerm can bind an external query pointer; assigning it from outside does not fire OnQuery or OnSearchTermChange.
+SelectMenu combines a trigger with a popup that holds a search field and a Listbox. Submit items with `state.SetItems(items)` and call `SelectMenu(c, theme, &selected, &state, options)`. SelectMenuState holds Open, Query, the list state, and the Handles. Size and Color apply to every part.
 
-By default, both ↑ and ↓ open the menu from the trigger and focus the search field. With FocusSearch=false, SearchInput=false, or a disabled search field, the list receives focus instead. In the search field, Enter activates the highlighted item directly, ↑↓ move into the list, and Escape closes the menu and returns to the trigger. Single selection closes the menu; multiple selection keeps it open. If your selection callback moves focus deliberately, that target is kept.
+From the trigger, ↑ or ↓ opens the menu and focuses the search field (or the list with `FocusSearch: false` or `SearchInput: false`). In the search field, Enter activates the highlighted item, ↑↓ move into the list, and Escape closes the menu. Single selection closes it; multiple selection keeps it open.
 
-The default filtering is the same as Listbox. SearchInput only controls whether the search field is shown; when hidden, the existing query still applies. When ExternalFilter or IgnoreFilter is true, the results your app provides are used as is. FilterInput configures the search field. SearchPlaceholder remains as a shortcut, but FilterInput.Placeholder takes precedence. The inherited Filter field has no effect on SelectMenu.
-
-Leading and Avatar configure the trigger's leading content, Trailing sets the trailing arrow, and Highlight emphasizes the border. Loading shows a spinner using LoadingIcon, and LoadingTrailing controls its position. The native loading status row is also kept, and existing results can still be selected. Error and EmptyText set the status text and the no-results message. ShowTrailing=false hides the whole trailing area.
+Filtering works as in Listbox. Hiding the search field keeps the retained query, and ExternalFilter or IgnoreFilter use your results as they are.
 
 | Option | Behavior |
 | --- | --- |
-| ResetSearchTermOnSelect / ResetSearchTermOnBlur | Both on by default. Clear the search term after a selection and after closing, respectively |
-| Clearable / ClearOptions / ClearIcon | When something is selected, replaces the trailing arrow with a configurable clear button. Hidden when ShowTrailing=false |
-| ResetModelValueOnClear | Default true. Controls whether the clear button resets the selected value. The button always clears the query, and deleting search text by itself never resets the selection |
-| OnClear / OnOpenChange | Fire once per user clear or actual open/close change. Changing State.Open directly does not report an open/close change |
-| OnCreate | Shows a create row that can be clicked or activated from the keyboard. Only sends a create request; it does not add or select anything automatically |
-| CreateWhenAlways / CreateAtTop | By default, the create row appears only when nothing matches. These options show it whenever no item has the same ID, and change its position |
+| ResetSearchTermOnSelect / ResetSearchTermOnBlur | Both on: clear the query after a selection and after closing |
+| Clearable / ClearOptions / ClearIcon | A clear button in place of the arrow while something is selected |
+| ResetModelValueOnClear | Default true; false makes the clear button keep the selection. It always clears the query |
+| OnCreate | A create row that sends the trimmed query to your app; nothing is added or selected automatically |
+| CreateWhenAlways / CreateAtTop | Show the create row whenever no item has the query as its ID (not only when nothing matches), and at the top |
+| Loading / Error / EmptyText | A spinner and status row, an error row, and the no-results text |
 
-A create request keeps the query and the open state. OnCreate receives the query with leading and trailing whitespace trimmed and does not change the options or the selection. On the create row, OnHighlight returns the query text instead of exposing an internal row ID. OnChange fires only when the value changes; OnSelect also fires when the selected value is activated again. Clearing or resetting the query fires OnQuery and OnSearchTermChange only if the query actually changed.
+OnChange fires when the value changes; OnSelect also fires when the selected item is activated again. OnClear, OnOpenChange, OnQuery, and OnSearchTermChange report user actions only.
 
-With nothing selected, the trigger shows placeholder text in Dimmed. A Subtle trigger's background darkens on hover. The search field in the popup uses the None variant with no leading icon by default and has a separator below it. The list has no border, rows are inset by 4 DIP, and the default maximum height is 240 DIP, shrinking when there is little content. If you customize Build or part heights, set Height explicitly; the automatic estimate does not inspect arbitrary custom layouts. Root, Trigger, Leading, Label, and Trailing style only the trigger. The list uses separate parts such as List, Header, ItemLeadingSlot, ItemLabelSlot, and ItemTrailingSlot, and the panel uses Popup.UI.
+The default list height is up to 240 DIP. If you customize Build or row heights, set Height, since the estimate does not inspect custom layouts. Root, Trigger, Leading, Label, and Trailing style only the trigger; the list uses separate parts, and the panel uses Popup.UI.
 
 ##### Caching and large data sets
 
-SetItems prepares the ID index, groups, and row keys once, so a build that changes nothing does not walk the items or the selection, and only visible rows are built. Submitting, filtering, Select All, prefix search, and `Values()` still take time proportional to the data or selection size. SelectMenu also caches its filter results and the trigger's joined labels.
-
-OnChange takes no arguments and fires once per user change to the selection; changes made from code are silent. OnSelect reports activation, including activating the item that is already selected. An item's PreventDefault cancels both.
+SetItems indexes the data once, so a build that changes nothing walks no items, and only visible rows are built. Submitting, filtering, Select All, prefix search, and `Values()` still cost time in proportion to the data.
 
 ##### QueryState: reject stale search results
 
-QueryState[T] can serve as the app data source for SelectMenu or InputMenu. Your app sends requests; QueryState handles cancellation tokens, the loading state, and checking whether a result is still valid.
+QueryState[T] can feed SelectMenu or InputMenu from a remote source. Your app sends requests; QueryState handles cancellation, loading state, and stale results.
 
 ```go
 // Start on the UI thread; queryState is stored per window.
@@ -224,11 +216,7 @@ go func() {
 }()
 ```
 
-`fetchItems` is your app's request function. In the view, pass queryState's Loading and Error to the menu. Remote search is usually combined with ExternalFilter.
-
-Start cancels the previous context. Complete clones the result slice and rejects tickets that are stale or come from another instance. Call `queryState.Cancel()` when leaving the view or closing the window. The library creates no network tasks and does not prescribe debounce timing, fuzzy matching, or remote paging.
-
-Multi-select lists provide a selection role and selected-row semantics, but MyGo does not yet expose a separate multiselectable flag, so the full screen reader experience still needs verification.
+`fetchItems` is your request function. Pass queryState's Loading and Error to the menu, usually with ExternalFilter. Start cancels the previous context, and Complete rejects stale tickets and tickets from another state. Call `queryState.Cancel()` when leaving the view. Debouncing, fuzzy matching, and paging are up to your app.
 
 #### Style part index (excerpt)
 
@@ -238,7 +226,7 @@ Multi-select lists provide a selection role and selected-row semantics, but MyGo
 
 #### Examples (excerpt)
 
-Text input in InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker is affected by the known IME cancel issue.
+InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the IME cancel issue.
 
 ### Options and defaults
 
@@ -246,31 +234,21 @@ Text input in InputTags, PinInput in text mode, the Listbox filter field, Select
 
 | Component | Defaults |
 | --- | --- |
-| SelectMenu | SearchInput=true. The search term is reset both after a selection and after closing |
+| SelectMenu | SearchInput=true; the query resets after a selection and after closing |
 
 #### Selection and pagination › SelectMenu search and reset
 
-`SearchInput` defaults to true. Setting it to false hides the search field, but any retained Query still filters the list. ExternalFilter or IgnoreFilter skips local filtering. ↑ or ↓ on the trigger opens the menu and focuses the search field if there is one; with FocusSearch=false, the list gets focus instead. A disabled trigger cannot open the menu.
+`SearchInput: nui.Set(false)` hides the search field, but a retained Query still filters; ExternalFilter or IgnoreFilter skip local filtering. `ResetSearchTermOnSelect` and `ResetSearchTermOnBlur` control clearing the query after a selection and after closing (by Escape, an outside click, or the app).
 
-By default, Query is cleared after a selection and after closing. `ResetSearchTermOnSelect` and `ResetSearchTermOnBlur` control these two cases. Closing includes Escape, clicking outside, and the app changing the open state.
+Selecting the current value again still closes the menu, resets the query, and fires OnSelect, but not OnChange. The clear button always clears the query; `ResetModelValueOnClear: nui.Set(false)` keeps the selection.
 
-Selecting the current value again still closes the menu, resets the query, and fires OnSelect. OnChange fires only when the selected value actually changes. Invalid and ErrorMessage update both the field's error semantics and its border.
-
-Clearable shows a clear button, configured with ClearOptions and ClearIcon. The button always clears the query. ResetModelValueOnClear defaults to true; set it to false to keep the selected value. OnClear fires once after the reset. OnOpenChange reports only actual open/close changes caused by the user.
-
-Listbox configures built-in filtering with Filter and FilterInput; SelectMenu uses SearchInput and FilterInput. Both support a SearchTerm pointer, FilterFields, IgnoreFilter, and OnSearchTermChange. When SearchTerm is unset, each uses its own State.Query. Assigning the term from outside does not fire a search notification.
+Listbox filters with Filter and FilterInput, SelectMenu with SearchInput and FilterInput. Both support SearchTerm, FilterFields, IgnoreFilter, and OnSearchTermChange, which ignores app assignments.
 
 ### Inputs, selection, and fields
 
-#### State, themes, and events › Sizes, variants, and disabled state (excerpt)
-
-Input, Textarea, InputNumber, InputTags, PinInput cells, and the Select, SelectMenu and InputMenu triggers fade their background, border and focus ring over `Motion.Transition` (150 ms) when hover, focus or invalid state changes, as Nuxt UI's `transition-colors`. The fade also runs under reduced motion; `Motion.Transition = 0` or the Off motion level shows the change at once. Text and icon colours change at once.
-
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-FieldGroup rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge. By default, adjacent borders overlap by 1 DIP and the items stretch to the same height. The outer corners follow the writing direction. Vertical stacks the items vertically.
-
-Disabled is passed down to the items. Size comes from the instance first, then the ComponentFieldGroup default, then the enclosing FormField; if none is set, each child uses its own default size. Popups opened by child controls keep their own corner radius, such as SelectMenu's search field and InputDate's calendar.
+Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 #### Select and InputMenu › Submitted data and SelectionState (excerpt)
 
@@ -280,23 +258,23 @@ Disabled is passed down to the items. Size comes from the instance first, then t
 
 #### Select and InputMenu › Search in large lists (excerpt)
 
-Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where that runs:
+Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where:
 
 #### Select and InputMenu › Option row appearance (excerpt)
 
-Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share the same option row style:
+Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-Affected inputs: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, the HEX field inside ColorPicker, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 #### Feature scope › Data and files (excerpt)
 
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
-| Listbox / SelectMenu | Stable string IDs, structural rows, avatars and dots, filtering and sorting, per-item cancellable actions, native virtual lists | Does not accept arbitrary Vue objects or dynamic property paths. Search uses Unicode case folding and diacritic normalization, which is not full Intl locale collation. Virtualization does not expose overscan or estimateSize |
+| Listbox / SelectMenu | String IDs, structural rows, filtering and ranking, cancellable item actions | No arbitrary objects or property paths. Case and diacritic folding, not full locale collation |
 
 ## Complete example
 

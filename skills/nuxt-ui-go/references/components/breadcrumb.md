@@ -62,31 +62,21 @@ From the library documentation. Links point to other component references in thi
 
 #### Shared conventions › Open state and stable IDs (excerpt)
 
-List item IDs must be non-empty and unique, or the component panics. Tabs, Accordion, Breadcrumb, Stepper, and Timeline require uniqueness within their own list; menus require it across the whole menu tree. Display names can repeat. Required state pointers must not be nil, except for Banner, which explicitly accepts nil to mean "always shown".
+Item IDs must be non-empty and unique, or the component panics: within their list for Tabs, Accordion, Breadcrumb, Stepper, and Timeline, and across the whole tree for menus. Labels can repeat. Required state pointers must not be nil, except Banner's, where nil means "always shown".
 
 #### Breadcrumb, Pagination, Stepper, and Timeline
 
 ##### Breadcrumb: show the current location
 
-BreadcrumbItem contains ID, Label, Icon, Avatar, Active, Disabled, OnSelect, and UI. The options provide Label, Color, SeparatorIcon, and MaxItems. Items with OnSelect are actionable links, including the last one: the pointer and Enter activate them, while Space, as on the web, does not. Items with a nil callback are static text. Your app provides the path and the navigation actions.
+BreadcrumbItem has ID, Label, Icon, Avatar, Active, Disabled, OnSelect, and UI. Items with OnSelect are links, including the last one: the pointer and Enter activate them, Space does not. Items without it are static text. When Active is unset, only the last item is active.
 
-When Active is unset, only the last item is active; an explicit false turns off the active style. Color defaults to Primary, and with Neutral the active text uses Highlighted. Inactive items are 14 DIP Muted text without padding, and actionable items change to the Text color on hover. The separator arrow is 20 DIP, and items are 6 DIP apart. In RTL, the default arrow is reversed, while a custom SeparatorIcon is kept as is. Icon takes precedence over Avatar, and the default avatar diameter is 20 DIP. The path stays on one line, and long text is truncated to fit.
-
-When MaxItems is 2 or more, the first item and the last few items are kept, and the middle is replaced by a non-interactive ellipsis with separators on both sides. The ellipsis does not count toward the limit. MaxItems is a native extension; there is no dropdown for the collapsed items and no routing system. Item UI takes precedence over component UI, and SeparatorSlot uses the style of the preceding item. An empty Label uses the localized name of the navigation group.
+Color defaults to Primary. The default separator arrow is mirrored in RTL, and a custom SeparatorIcon is not. The path stays on one line and truncates long text. With `MaxItems` of 2 or more (a native extension), the middle items collapse into a non-interactive ellipsis; there is no dropdown for them.
 
 #### Part index (excerpt)
 
-| Component constant suffix | Parts |
+| Component | Parts |
 | --- | --- |
-| Breadcrumb | Root/List, Item/Trigger, Leading, Label, SeparatorSlot, Ellipsis. Parts joined by a slash share one node |
-
-### Options and defaults
-
-#### Common options by component › Sidebar, navigation, and file selection (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| Breadcrumb | Color and SeparatorIcon configure appearance. Each item's Avatar, Active, and UI can be set individually. The last item is also actionable if it has OnSelect |
+| Breadcrumb | Root/List, Item/Trigger, Leading, Label, SeparatorSlot, Ellipsis. Parts joined by a slash are one node |
 
 ## Complete example
 

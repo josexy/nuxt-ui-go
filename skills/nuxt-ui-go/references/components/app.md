@@ -66,7 +66,7 @@ From the library documentation. Links point to other component references in thi
 
 ##### Create the config once, use it in the view
 
-Initialize the config when you create the window and keep it in your app model. This example sets the primary color to blue and the neutral color to zinc:
+Create the config when you create the window and keep it in your app model. This example sets the primary color to blue and the neutral color to zinc:
 
 ```go
 config := nui.DefaultApp()
@@ -81,7 +81,7 @@ config.Light.Radius, config.Dark.Radius = 8, 8
 config.Light.Density, config.Dark.Density = .9, .9
 ```
 
-Call `App` at the start of the view function on every build, but do not re-run the setup above there; doing so would overwrite changes the user made at runtime.
+Call `App` at the start of the view on every build, but do not repeat the setup above there, or you overwrite changes made at runtime:
 
 ```go
 theme := nui.App(c, config)
@@ -93,80 +93,74 @@ nui.Button(c.Key("save"), theme, "Save", nui.ButtonOptions{
 }).OnClick(save)
 ```
 
-`App` sets the current window's native theme from the config and the system preferences. Call it before any `Window` or `Themed` call in the same build so it can read the system appearance. You still create MyGo windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
+`App` sets the window's native theme from the config and the system preferences, so call it before any `Window` or `Themed` call in the same build. You still create windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
 
-`App` returns a theme with the system preferences already applied. **Do not write it back to `config.Light` or `config.Dark`**, or text scaling may be applied twice. If you want full control over the theme, use the lower-level `Window(c, theme)`, which does not apply system preferences.
+The returned theme already includes the system preferences. **Do not write it back to `config.Light` or `config.Dark`**, or text scaling is applied twice. For full control, use the lower-level `Window(c, theme)`, which applies no system preferences.
 
 ##### Common theme fields
 
-`NewTheme` derives colors for each purpose, such as primary, text, and background colors, from a complete `Palettes` set. After changing a palette, regenerate both the light and the dark theme. Changing `Theme.Primary` directly changes only that field; it does not update the palette or the related colors.
+`NewTheme` derives every color role from a complete `Palettes` set. After changing a palette, regenerate both themes; assigning `Theme.Primary` directly changes only that field.
 
 | Field | Default and purpose |
 | --- | --- |
-| `Mode` | `SystemMode` follows the system; you can also choose `LightMode` or `DarkMode`. A zero-value `AppConfig` also follows the system |
-| `FontSize` / `TextScale` | Base font size 14. Component font sizes scale from this base, and `App` then applies the system text scale |
-| `Density` | Defaults to 1. Adjusts spacing and padding without shrinking text. Values of 0 or less are treated as 1 |
-| `Radius` | Base corner radius of 6 DIP. Set it to 0 for square corners. Each component derives its radius from this base |
-| `ContainerWidth` | Maximum content width, 1280 DIP by default |
-| `Shadow` | `ShadowTokens{Color, Blur, OffsetY}`. Apply it to a part with `Shadow: nui.Set(theme.Shadow)`. Card has no outer shadow by default |
-| `Motion` | `Transition` is how long color transitions and the User and InputRating hover scale take (150 ms by default; 0 or less makes them immediate), `Spin` is a loading spinner's turn (1 s) and `Pulse` a Skeleton pulse (2 s). `Reduce` asks for reduced motion and `Disabled` turns animation off; see Motion levels |
+| `Mode` | `SystemMode` follows the system, as does a zero `AppConfig`; or choose `LightMode` / `DarkMode` |
+| `FontSize` / `TextScale` | Base font size 14; component sizes scale from it, and `App` applies the system text scale |
+| `Density` | 1. Scales spacing and padding without shrinking text; 0 or less means 1 |
+| `Radius` | 6 DIP base corner radius; 0 gives square corners |
+| `ContainerWidth` | Maximum content width, 1280 DIP |
+| `Shadow` | `ShadowTokens{Color, Blur, OffsetY}`; apply it to a part with `Shadow: nui.Set(theme.Shadow)` |
+| `Motion` | `Transition` (150 ms) times color fades and hover scaling, `Spin` a spinner turn (1 s), `Pulse` a Skeleton pulse (2 s). `Reduce` and `Disabled` set the motion level |
 
-Windows uses Segoe UI and Consolas by default; other platforms use system-ui and monospace. The library does not bundle fonts, and fonts and fallback fonts can affect the actual control height.
+Windows uses Segoe UI and Consolas by default; other platforms use system-ui and monospace. The library bundles no fonts, and fallback fonts can make controls taller.
 
 ##### Color fields
 
 | Purpose | Fields or default palettes |
 | --- | --- |
-| Semantic colors | Primary and Success default to green; Secondary and Info to blue; Warning is yellow; Error is red; Neutral is slate |
-| Accent shades | Usually shade 500 in light mode and 400 in dark mode. Neutral has its own shade rules |
+| Semantic colors | Primary and Success are green, Secondary and Info blue, Warning yellow, Error red, Neutral slate |
+| Accent shades | Usually shade 500 in light mode and 400 in dark mode |
 | Text | `Dimmed`, `Muted`, `Toned`, `Text`, `Highlighted`, `Inverted` |
 | Backgrounds | `Background`, `MutedBackground`, `Elevated`, `Accented`, `InvertedBackground` |
 | Borders | `Border`, `BorderMuted`, `BorderAccented`, `BorderInverted` |
 
-High contrast mode strengthens text, borders, and focus indicators, and switches accent colors to shade 700 in light mode and 300 in dark mode.
+High contrast mode strengthens text, borders, and focus indicators, and uses shade 700 (light) or 300 (dark) for accents. Only then do the default Solid text colors pass a 4.5:1 contrast check; in normal mode, white on the default light primary is about 2.22:1. Check custom palettes yourself.
+
+Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inverted` text.
 
 ##### Motion levels
 
-Every component resolves one of three motion levels in each build, from the theme it receives:
+Every component resolves one of three motion levels from the theme it receives:
 
 | Level | When | What animates |
 | --- | --- | --- |
-| Full | The default, for a zero `AppConfig` and for `Light()` and `Dark()` | Everything |
-| Reduced | `Motion.Reduce` is set, or the system asks for reduced motion | Nothing moves, scales, slides or rotates, and expanding content shows at once. Fades, colour transitions, loading spinners and the Skeleton pulse go on, as under Nuxt UI's and the system's reduced motion: a popup or Modal fades in without scaling |
-| Off | `Motion.Disabled` is set | Nothing animates, transitions, pulses or spins, and no component asks for frames to animate: a change shows in the frame that builds it |
+| Full | The default | Everything |
+| Reduced | `Motion.Reduce` is set, or the system asks for reduced motion | Nothing moves, scales, slides, or rotates, and expanding content shows at once. Fades, color transitions, spinners, and the Skeleton pulse continue, as in Nuxt UI: a popup fades in without scaling |
+| Off | `Motion.Disabled` is set | Nothing animates and no component requests animation frames |
 
-`AppConfig.DisableAnimations` sets `Motion.Disabled` in both the light and the dark theme, whatever the mode, for an app that turns animation off to save work or by the user's choice. It can change while the app runs: the next build uses the new level without remounting anything, so focus, drafts and selections stay, and an animation already playing settles at once. To turn motion off for part of a window, pass a theme with `Motion.Disabled` set to the components there, for example through `Themed`.
+`AppConfig.DisableAnimations` sets `Motion.Disabled` in both themes. It can change at runtime: the next build uses the new level without remounting, so focus, drafts, and selections stay. To turn motion off for part of a window, pass a theme with `Motion.Disabled` to those components, for example through `Themed`.
 
-A component's `Animate` or `Transition` option can only turn its own animation down. `nui.Set(false)` stops it at any level; `nui.Set(true)` cannot turn it on at Off, and at Reduced it plays the reduced form, such as a fade without scaling.
+A component's `Animate` or `Transition` option can only turn its own animation down: `nui.Set(false)` stops it at any level, `nui.Set(true)` cannot turn it on at Off, and at Reduced it plays the reduced form.
 
-The levels cover nui's own animation. MyGo's own motion, such as a scroll view's glide and the text caret's blink, follows the system preference only; to stop it as well, call `c.DisableAnimations()` in the view, which applies to that frame's values, transitions and poses.
-
-With high contrast mode on, the default palettes' Solid text colors pass a 4.5:1 contrast check. This does not hold in normal mode: for example, white text on the default light primary color has a contrast ratio of about 2.22:1. Verify custom palettes, other states, and the accessibility of your complete app separately.
+These levels cover nui's animation. MyGo's own motion, such as scroll glide and the caret blink, follows only the system preference; call `c.DisableAnimations()` in the view to stop it too.
 
 ##### Palettes and runtime switching
 
-The 26 built-in palettes come from pinned Tailwind CSS v4.3.3 data and keep their OKLCH values. Each palette has 11 shades: 50, 100, 200, …, 900, and 950. `Palette.Shade` accepts only these values and panics on any other.
+The 26 built-in palettes come from pinned Tailwind CSS data, keep their OKLCH values, and have 11 shades (50, 100, 200, …, 900, 950). `Palette.Shade` panics on any other shade.
 
-Call functions such as `OrangePalette()` and `MauvePalette()` directly, or look a palette up with `PaletteByName("violet")`. Names are lowercase. The function returns `(Palette, bool)`; an unknown name returns the zero value and `false`.
+Call functions such as `OrangePalette()` directly, or look one up with `PaletteByName("violet")`, which returns `(Palette, bool)`. Names are lowercase.
 
-| Function | Names returned |
+| Function | Names returned, in menu order |
 | --- | --- |
 | `PrimaryPaletteNames()` | red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet, purple, fuchsia, pink, rose |
 | `NeutralPaletteNames()` | slate, gray, zinc, neutral, stone, taupe, mauve, mist, olive |
 
-Each function returns a new slice in menu order. The groups only help users pick colors; they do not restrict which color field a palette can be assigned to. `NeutralPalette()` returns the gray palette named "neutral", whereas `Palettes.Neutral` is the theme field used for neutral colors.
+The groups only help users pick; any palette can go in any field. Note that `NeutralPalette()` returns the gray palette named "neutral", while `Palettes.Neutral` is the theme field.
 
-To switch colors at runtime:
-
-1. Store the user's chosen palette in your app state.
-2. Regenerate `config.Light` and `config.Dark` from the new palette.
-3. Keep calling `App(c, config)` in later builds.
-
-Primary and Neutral can be changed independently; the other semantic colors use their own palettes. The menus support arrow keys, Home, End, type-to-select, and Escape, and return focus to the trigger button after a selection.
+To switch colors at runtime, store the user's choice, regenerate `config.Light` and `config.Dark` from it, and keep calling `App(c, config)`.
 
 ##### Black and white primary color
 
-`WithBlackPrimary()` makes the primary color black in light mode and white in dark mode, including in high contrast mode. Create both themes first, then call it on each:
+`WithBlackPrimary()` returns a theme whose primary color is black in light mode and white in dark mode, with nothing else changed. Call it on both themes:
 
 ```go
 config := nui.DefaultApp()
@@ -174,9 +168,7 @@ config.Light = config.Light.WithBlackPrimary()
 config.Dark = config.Dark.WithBlackPrimary()
 ```
 
-The method returns a new theme with Primary and its shades updated; all other colors and styles are unchanged.
-
-Black changes with the color mode and has no 11-shade palette, so it does not appear in `PrimaryPaletteNames()`, and `PaletteByName("black")` returns no palette. To switch back to a color, regenerate the light and dark themes from the chosen palette.
+Black has no 11-shade palette, so it is not in `PrimaryPaletteNames()` and `PaletteByName("black")` finds nothing. To switch back, regenerate both themes from a palette.
 
 #### Components and parts › Page structure and actions (excerpt)
 
@@ -186,21 +178,15 @@ Black changes with the color mode and has no 11-shade palette, so it does not ap
 
 ### Forms, dates, and data components
 
-#### Table › Sorting, selection, and custom cells (excerpt)
+#### ColorPicker (excerpt)
 
-Table sets List.Key, Selection, Sort, and Label; do not override these bindings in your app. List.SortBy, Columns, Selected, KeepOffset, FollowEnd, RowHeight, EndReached, NearEnd, HeaderMenu, CellMenu, and similar fields follow MyGo's rules. List.MoveAnimation is not supported through Table yet: nui's motion levels do not govern it, and MyGo turns it off only for the desktop's reduced-motion setting, so rows would still glide when `AppConfig.DisableAnimations` turns nui's motion off. List.CellSelect and Cells are native extensions; CellSelect and DragSelect cannot be combined with row reordering or external row dragging. With CellSelect, a column with `RowHeader: true` selects whole rows, its header selects the whole table, and it never sorts, even with Compare.
+Size (MD by default) sets the selection area from 152 to 184 DIP. The bound color updates immediately, while OnChange is throttled to every 50 ms; `Throttle: nui.Set(time.Duration(0))` disables throttling. App assignments are silent.
 
 ### Compatibility and known limitations
 
 #### Accessibility and motion (excerpt)
 
-Motion has three levels (see Motion levels). Under reduced motion, from the system or from `Theme.Motion.Reduce`, components stop moving, scaling, sliding and rotating, and keep fades, colour transitions, loading spinners and the Skeleton pulse, as Nuxt UI v4 and MyGo do. `AppConfig.DisableAnimations` or `Theme.Motion.Disabled` turns nui's animation off entirely; it does not stop MyGo's own scroll glide and caret blink, which follow the system preference, unless the app also calls `c.DisableAnimations()`. Accordion and Collapsible open at once under reduced motion, where Nuxt UI keeps their height animation, because MyGo makes motion that moves the content around them instant.
-
-### Internationalization
-
-#### Setting up your app › Switch languages (excerpt)
-
-For automated tests, set the environment variable `MYGO_LOCALE=en` to pin the language without saving a preference.
+Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop moving, scaling, sliding, and rotating, and keep fades, color transitions, spinners, and the Skeleton pulse, as Nuxt UI and MyGo do (see Motion levels). Accordion and Collapsible open at once there, where Nuxt UI keeps their height animation. `AppConfig.DisableAnimations` turns nui's animation off; MyGo's scroll glide and caret blink stop only if the app also calls `c.DisableAnimations()`.
 
 ## Complete example
 

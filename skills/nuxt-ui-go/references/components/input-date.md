@@ -121,7 +121,7 @@ From the library documentation. Links point to other component references in thi
 
 #### Lifecycle and themes (excerpt)
 
-InputNumber, InputDate, and InputTime share Input's sizes, five field variants, colors, read-only and disabled states, icons, and error settings. InputNumber, InputTags, PinInput cells, the SelectMenu trigger, Listbox and Tree rows, Calendar cells and card-variant CheckboxGroup items fade their background, border and focus ring over `Motion.Transition` (150 ms) at the Full and Reduced motion levels, as Nuxt UI's `transition-colors`; text colours change at once, and the Off motion level shows every change at once. InputDate and InputTime fields do not fade. Other components are configured through their own Options at the end of this page.
+InputNumber, InputDate, and InputTime share Input's sizes, variants, colors, read-only and disabled states, icons, and error settings. Styles are listed in the style part index.
 
 #### Calendar, InputDate, and InputTime
 
@@ -129,56 +129,40 @@ InputNumber, InputDate, and InputTime share Input's sizes, five field variants, 
 
 | Type | Represents |
 | --- | --- |
-| `Date{Year, Month, Day}` | A Gregorian date in the years 1–9999, without a time zone or time of day |
-| `Optional[Date]` | A single date that can be empty |
-| `DateSelection{Start, End}` | A single date or a date range; both ends are Optional[Date] |
-| `ClockTime{Hour, Minute, Second}` | A time without a date or time zone; Hour is 0–23 |
+| `Date{Year, Month, Day}` | A Gregorian date (years 1–9999) without time zone or time of day |
+| `Optional[Date]` | A date that can be empty |
+| `DateSelection{Start, End}` | A single date or a range; both ends are Optional[Date] |
+| `ClockTime{Hour, Minute, Second}` | A time of day without date or time zone; Hour is 0–23 |
 
-Date provides Valid, Compare, AddDays, AddMonths, String, and ParseDate. When AddMonths lands on a day that does not exist in the target month, it uses the last day of that month. DateFromTime reads the year, month, and day in the Location of the given time.Time without converting to UTC. To represent a specific instant, your app chooses the time zone and handles daylight saving time.
+Date has Valid, Compare, AddDays, AddMonths, String, and ParseDate. AddMonths clamps to the last day of a shorter month. `DateFromTime` reads the date in the time's own Location. Your app chooses time zones and handles daylight saving time.
 
 ##### InputDate: type a date
 
-InputDate binds an `*Optional[Date]`, and DateInputState stores the segments, the draft, and the optional calendar state. Dates are Gregorian, and the segment order and separators follow the window's locale. PlaceholderValue provides a reference date for the first adjustment of an empty segment; it does not set the business value and does not replace the placeholder text.
+InputDate binds an `*Optional[Date]` with a DateInputState. Segment order and separators follow the window's locale. PlaceholderValue sets the reference date for the first adjustment of an empty segment.
 
 | Action | Behavior |
 | --- | --- |
-| ←→, Tab / Shift+Tab | Move between segments. Arrow keys follow RTL; Tab enters or leaves the field |
-| Typing digits | Advances to the next segment once the digit count or the maximum value is reached. Years take four digits |
-| ↑↓, Home / End | Cycle by DateStep, or go to the segment's minimum or maximum. A step of 0 uses 1, and changes do not carry into neighboring segments |
-| Backspace / Delete | Clear the current segment. After Ctrl/Cmd+A, deleting clears the current date endpoint |
-| Ctrl/Cmd+C/X/V | Copy, cut, or paste the current endpoint; system edit commands also work |
+| ←→, Tab / Shift+Tab | Move between segments (arrows follow RTL) |
+| Digits | Fill the segment and move on; years take four digits |
+| ↑↓, Home / End | Step by DateStep, or go to the segment's limits, without carrying into neighbors |
+| Backspace / Delete | Clear the segment |
+| Ctrl/Cmd+C/X/V | Copy, cut, or paste the date; paste accepts ISO or locale-ordered dates |
 
-Changing the year or month clamps a day past the end of the month to the last day of the target month. Pasting accepts ISO dates or numeric dates in the current locale's order. Calendar.Min/Max and IsDateDisabled/IsDateUnavailable restrict both typing and the calendar, and the bounds are inclusive. Outside assignments and option changes do not rewrite the model; if the current value violates a constraint, an error is shown.
-
-DateInputState.Text stores an ISO draft, with `-` for unfilled segments. An invalid paste keeps the pasted text and the Error, while the segments on screen and the last valid business value stay unchanged. The business value is cleared only when every date segment is empty. OnChange reports the draft; OnValueChange fires once only when the valid single date, or the empty value, actually changes. Outside assignments are silent. Changing the language keeps the draft and focus. Read-only mode allows navigation and copying but not editing.
-
-ShowCalendar defaults to false. When enabled, it adds a calendar button and a Popover that closes after a date is chosen. HideCalendar takes precedence over ShowCalendar. The Calendar's appearance, navigation, and part options apply to the popup, while Range is determined by which input function you call; a custom Label is kept. For a single date, Calendar.OnChange reports only calendar actions; segment editing is reported through OnValueChange. The popup closes if the input, its field, or an ancestor becomes disabled.
+Calendar.Min/Max and the date predicates restrict typing as well as the calendar. An invalid value keeps the last valid one and shows an error; the value is cleared only when every segment is empty. OnChange reports the draft and OnValueChange the valid value; app assignments are silent. `ShowCalendar` adds a calendar button and popover that closes after a choice.
 
 ##### InputDateRange: type a start and end date
 
-InputDateRange binds a `*DateSelection` and keeps a DateRangeInputState. Both ends share one frame, navigation can cross between them, and they wrap when space runs out. SeparatorIcon defaults to a minus sign. BuildSeparator can replace it synchronously with non-interactive content, and SeparatorSlot styles it.
-
-Moving the start after the end clears the end, and the end cannot be earlier than the start. Range rules such as MaximumDays, unavailable dates, and AllowNonContiguousRanges also apply to segment input. If the start value set from outside is past the calendar's upper bound, an error is shown instead of producing conflicting calendar bounds.
-
-OnRangeChange reports actual range changes caused by segment editing or the calendar. Clearable clears both ends at once with a single notification. Calendar.OnChange remains as a compatible range notification and is also called only once per change. Ranges do not call the single-date OnValueChange. OnChange still reports each endpoint's draft, so clearing or a calendar change to both ends can fire it once per end; OnClear reports the clear action as a whole. The popup closes after the second calendar endpoint is chosen.
-
-Inside a single FormField, an error focuses the first segment of the start date. To register errors and focus for each end separately, combine two InputDates.
+InputDateRange binds a `*DateSelection` with a DateRangeInputState. Both ends share one frame, and range rules such as MaximumDays apply to typing. Moving the start past the end clears the end. OnRangeChange reports each range change once, and Clearable clears both ends with one notification. Inside one FormField, an error focuses the start date; for separate errors per end, use two InputDates.
 
 ##### Date and time styles and limits
 
-The date and time inputs share Input's five sizes, five variants, colors, avatar, icons, loading state, disabled and read-only states, and Clearable. A leading icon or leading spinner takes precedence over Avatar. LoadingTrailing controls the spinner position, and an explicit Leading keeps a leading spinner. With Neutral, focus and Highlight use the inverted background color, and Highlight also works with None. Shadow overrides on Root from the theme or the instance are kept, and Style runs last.
-
-Each date or time segment is a stepper for assistive technology, named by the field label and the unit, such as "Due month", with its displayed text as the value. With ReadOnly, every segment reports read-only, so screen readers neither set nor step it; editable segments do not.
-
-Root styles the frame, Editor sets the base style of the segment text, Segment styles placeholders, the focus background, and corner radius, and Leading and Trailing style the accessories. Style's editor is the first focusable segment in the current order and can bind a Handle. It is not a TextInputBase, so text selection APIs do not apply. Placeholder, Password, and MaxLength do not apply to segmented input; placeholder text comes from the language catalog.
-
-Date represents a complete Gregorian date and ClockTime a single time of day with second precision; neither carries another calendar, milliseconds, or a time zone. Dates and times are edited separately. For a time range, combine two InputTimes and validate them in your app. Segmented input has no undo/redo, and the full screen reader experience has not been verified. Calendar's month and year views are for navigation and do not change the date value type.
+The date and time inputs support Input's avatar, icons, loading, Highlight, and Clearable. Each segment is a stepper for assistive technology, named by field and unit. Root styles the frame, Editor the segment text, and Segment the placeholder and focus background. Segmented input has no text selection API, Placeholder, Password, MaxLength, or undo. For a time range, combine two InputTimes.
 
 #### Style part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| InputDate / InputDateRange / InputTime | Root, Editor, Segment, Leading, Trailing. The date range also has SeparatorSlot |
+| InputDate / InputDateRange / InputTime | Root, Editor, Segment, Leading, Trailing; the range also has SeparatorSlot |
 
 ### Options and defaults
 
@@ -186,29 +170,19 @@ Date represents a complete Gregorian date and ClockTime a single time of day wit
 
 | Component | Defaults |
 | --- | --- |
-| InputDate, InputDateRange | ShowCalendar=false, and HideCalendar wins when both are set. Each DateStep field treats 0 as 1. The range separator defaults to a minus sign |
-
-#### Limitations (excerpt)
-
-Go Options fields and types follow this library's API; you cannot copy Nuxt Vue props directly. For date and time operations and migration, see Calendar, InputDate, and InputTime. For platform, IME, and screen reader verification.
-
-### Inputs, selection, and fields
-
-#### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
-
-Disabled is passed down to the items. Size comes from the instance first, then the ComponentFieldGroup default, then the enclosing FormField; if none is set, each child uses its own default size. Popups opened by child controls keep their own corner radius, such as SelectMenu's search field and InputDate's calendar.
+| InputDate / InputTime | ShowCalendar=false / clock from the locale, minute granularity. Step fields treat 0 as 1 |
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-`PinInputOptions{Numeric: true}`, InputNumber, InputDate, and InputTime accept only numeric or date/time formats and do not enable IME. Other input methods still need testing on each target platform.
+Numeric PinInput, InputNumber, InputDate, and InputTime do not enable IME.
 
 ### Internationalization
 
 #### Formats and language coverage › Dates and times (excerpt)
 
-Calendar uses MyGo's date formatting for months, years, and weekdays. InputDate and InputTime use MyGo's CLDR locale formats to order the date or time segments, choose separators, and show AM/PM text in the current language. Digits are always ASCII, for both input and display.
+Calendar uses MyGo's date formatting. InputDate and InputTime use MyGo's CLDR formats for segment order, separators, and AM/PM text. Digits are always ASCII.
 
 ## Complete example
 

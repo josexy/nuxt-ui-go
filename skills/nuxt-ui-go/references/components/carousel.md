@@ -80,32 +80,25 @@ From the library documentation. Links point to other component references in thi
 
 ##### Carousel: switch content page by page
 
-CarouselItem contains a stable ID, a Label, and a synchronous Build; your app can control CarouselState.Index and Paused. The component builds the current item and its neighbors, also retaining the outgoing item until a jump finishes. Neighboring items are not interactive, but their Build still runs, so never start business operations unconditionally in a build callback.
+CarouselItem has a stable ID, a Label, and a Build; your app can control `CarouselState.Index` and `Paused`. The current item and its neighbors are built, so never start business operations in Build.
 
 | Action or option | Behavior |
 | --- | --- |
-| Dragging | Drags along the Orientation, following the pointer. Moving more than 20% of the viewport, or faster than 600 DIP/s, changes the page; on release, the content goes on from where it was let go to its page |
-| Page changes | At the Full motion level, arrows, keys, dots, autoplay and a released drag slide the content to the new page over 200 ms in the direction of travel, following the orientation and the writing direction, in frames that only paint. A jump of more than one page, as by the dots or wrapping around, slides in across one page from the side it comes from, rather than scrolling through the pages between as Embla does. Under reduced motion and at Off the new page shows at once |
-| Previous / Next, arrow keys, Home / End | Navigate by page, with ←→ horizontally and ↑↓ vertically |
-| Arrows / Dots | Control the previous/next buttons and dot navigation |
-| Wrap=true | Buttons, keyboard, and autoplay can wrap from the last item to the first; dragging still stops at the ends |
-| WatchDrag | Default true. false registers no dragging while other navigation keeps working. Changing the orientation cancels the current drag |
-| Prev / Next, PrevIcon / NextIcon | Button and icon options. Defaults to Outline / Neutral; the default arrow follows the orientation, and explicit icons are shown as is |
-| StopOnInteraction | Default true. With autoplay on, the arrows, keyboard, and a completed drag set Paused=true, and Play resumes it. false keeps automatic resumption; dots only change position |
+| Dragging | Follows the pointer; moving more than 20% of the viewport, or faster than 600 DIP/s, changes the page |
+| Page changes | At Full, slide over 200 ms in the direction of travel; a jump of several pages slides across one page. Otherwise immediate |
+| Previous / Next, arrow keys, Home / End | Navigate by page |
+| Arrows / Dots | Show the buttons and dot navigation |
+| Wrap | Buttons, keys, and autoplay wrap; dragging stops at the ends |
+| WatchDrag | Default true; false disables dragging |
+| Autoplay / StopOnInteraction | A positive interval enables autoplay. By default, manual navigation pauses it (`Paused = true`) |
 
-The current position is exposed only as the root element's assistive technology value, such as "Slide 1 of 3", using the slidePosition language key; no page counter is shown. Index is positional, so after reordering your app decides the index, and removing items clamps it to the valid range. Outside updates do not fire OnChange. If the focused element on the current page is removed, focus returns to the viewport. CarouselItem.Decoration can override the Item part; your app still stores business data such as drafts.
+Autoplay also stops while hovered or focused, disabled, inactive (`Active: false`), invisible, in an inactive window, under reduced motion, or at Off. The position is exposed to assistive technology as a value such as "Slide 1 of 3", with no visible counter. Index is positional, and removing items clamps it. OnChange fires when the user or autoplay changes the index. The default buttons sit 16 DIP inside the viewport, so leave room for them.
 
-Autoplay is off by default; a positive Autoplay sets the interval. Hovering, focus inside the component, Disabled, Paused, Active=false, being invisible, an inactive window, reduced motion, or the Off motion level all stop scheduling; manual navigation keeps working at every level. Active only indicates whether native autoplay is active; it does not disable manual navigation, which differs from Embla's active. With Wrap=false, autoplay stops at the last item. When a temporary pause ends, the timer restarts. The play/pause button is a native extension.
-
-OnChange fires once when user navigation or autoplay actually changes the index; drag and timer results produced during a build are reported after the build ends. Canceling a drag clears the offset, and an empty list also clears the drag state. Buttons are centered based on their actual size, and disabling at the bounds takes precedence over button options.
-
-Go builds the current page and its neighbors, retaining the outgoing page during a jump. It has no Embla free dragging, slide groups, media queries, physics-based animation duration, auto height, or plugin objects. Wraps and distant jumps keep the outgoing page beside the incoming one for the slide. Dots use native selected buttons and do not claim to implement a full ARIA tablist.
+There are no Embla free dragging, slide groups, auto height, or plugins, and dots are not a full ARIA tablist.
 
 ##### Stopping animation when hidden
 
-Neither component builds the view on every frame, and neither uses timer goroutines: Carousel autoplay asks for one build per interval, and Marquee moves its content in frames that only repaint, building about once a second. Visibility is what showed in the previous frame within the window and the scroll containers and clips around the component, so content scrolled out of a ScrollArea, clipped away, or kept mounted in a hidden panel (Tabs or Collapsible with KeepMounted) stops by itself. While a window is out of sight, MyGo draws no frames for it, so both stand still and continue from where the clock puts them when it shows again. Since MyGo v0.9.0 that covers a hidden, minimized, other-Space, or fully covered window on macOS and a minimized window on Windows and on Linux under X11. A window covered by other windows on Windows or Linux, or any window under Wayland, keeps drawing, and Marquee keeps moving there. Set Active=false for content your app hides by other means, such as covering it with another element, or stop building the component.
-
-After unmounting, no more frames are requested and no paused time accumulates.
+Neither component uses timer goroutines or rebuilds on every frame. Both stop when what they show is scrolled out of view, clipped, or kept mounted in a hidden panel. A window out of sight draws no frames, so they stand still until it shows again. Which windows count as out of sight depends on the platform: a window covered by others on Windows or Linux, or any window under Wayland, keeps drawing. Set `Active: false` for content you hide by other means.
 
 #### State and part index (excerpt)
 
@@ -119,19 +112,7 @@ After unmounting, no more frames are requested and no paused time accumulates.
 
 | Component | Defaults |
 | --- | --- |
-| Carousel, FileUpload | Carousel: Arrows=false. FileUpload: Layout=UploadGrid |
-
-#### Common options by component › Sliders, tabs, and accordions (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| Carousel | Arrows shows the previous/next buttons and Dots enables dot navigation. The dots' page names follow the current language |
-
-### Forms, dates, and data components
-
-#### Table › Filtering and scope (excerpt)
-
-EmptyText and BuildEmpty set the empty content below the header. Loading shows a loading bar and keeps the existing data. With no data, BuildLoading's content is shown if provided; otherwise the empty content is still shown. LoadingColor defaults to Primary. LoadingAnimation can be Carousel, CarouselInverse, Swing, or Elastic, the same presets as Progress's Animation (`TableLoadingAnimation` is an alias of `LoadingAnimation`). Under reduced motion the bar spans the header and pulses its opacity, as Nuxt's `motion-reduce:animate-pulse`; at the Off motion level it is a static full-width bar. Caption is the table's description for assistive technology, and BuildCaption can show a visible title. Height defaults to 320 DIP, including the title; the header stays fixed and the body scrolls inside.
+| Carousel / FileUpload | Arrows=false / Layout=UploadGrid; Dropzone, Interactive, FileDelete, and Preview true; PreviewHeight 320 DIP |
 
 ### Compatibility and known limitations
 
@@ -139,7 +120,7 @@ EmptyText and BuildEmpty set the empty content below the header. Loading shows a
 
 | Area | Current behavior and limits |
 | --- | --- |
-| Carousel / Splitter | Carousel buttons, keyboard, and autoplay can loop, but dragging still stops at the ends. Pages slide over 200 ms; a jump of several pages slides in across one page instead of Embla's scroll through the pages between. Active only gates autoplay. No full Embla plugin set or ARIA tablist. Splitter splits into exactly two panels |
+| Carousel / Splitter | Carousel buttons, keys, and autoplay can wrap, but dragging stops at the ends; jumping several pages slides across one page. No Embla plugins or ARIA tablist. Splitter has exactly two panes |
 
 ## Complete example
 

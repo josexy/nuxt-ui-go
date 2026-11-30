@@ -64,23 +64,11 @@ From the library documentation. Links point to other component references in thi
 
 ##### ScrollArea: give content a scrolling region
 
-ScrollArea scrolls in one of three directions: ScrollVertical (the default), ScrollHorizontal, or ScrollBoth. You can pass a `*ui.ScrollState` to read the scroll position.
+ScrollArea scrolls ScrollVertical (default), ScrollHorizontal, or ScrollBoth. Pass a persistent `*ui.ScrollState` to read or set the offsets X and Y in DIP (or call ScrollTo); out-of-range values are clamped, and in RTL X is measured from the right.
 
-Each instance uses its own persistent state. X and Y are offsets in DIP; assign them directly or call ScrollTo. MaxX and MaxY are computed by layout. Out-of-range values are clamped, and when the direction changes, any axis that is no longer available resets to zero. In RTL, X is measured from the right edge. Scrolling() reports only programmatic smooth scrolling, not every wheel action.
+**Set Height, Fill, or Grow on the returned element** to constrain its size, and put padding and gaps on the Body part. Root's radius clips the content, and Root draws the theme background unless you set `Root.Background`. ScrollbarColor defaults to BorderAccented and ScrollbarWidth to 6 DIP; a transparent color hides the bar but not its hit area. When an inner area reaches its bound, leftover wheel input scrolls the outer one.
 
-**Set Height, Fill, or Grow on the returned outer element** to constrain the scroll area's size. Put content padding and gaps on the Body part. The parts are Root and Body.
-
-Horizontal scrolling uses a row layout; vertical and two-way scrolling use a column layout. Root's corner radius clips the content, and changing the scrollbar style does not reset the offset. The root container draws the theme background by default; for a transparent background, set Root.Background explicitly.
-
-ScrollbarColor defaults to BorderAccented, and ScrollbarWidth defaults to MyGo's 6 DIP. A width of 0 or less also uses the default and does not hide the scrollbar. An explicit transparent color only hides the drawing; the hit area remains. The native Scroll handles the wheel, dragging, and scroll bounds. When an inner area reaches its bound, unconsumed wheel input can reach the outer area.
-
-ScrollArea supports nesting and two-way scrolling. It does not provide upstream's items/virtualize, edge fade shadows, infinite loading, or custom scrollbar interaction. All content is built every time, so use the virtual lists in Listbox or Table for long lists. Put long content in a Popover inside a ScrollArea yourself.
-
-### Advanced interaction, charts, and layout
-
-#### Carousel and Marquee › Stopping animation when hidden (excerpt)
-
-Neither component builds the view on every frame, and neither uses timer goroutines: Carousel autoplay asks for one build per interval, and Marquee moves its content in frames that only repaint, building about once a second. Visibility is what showed in the previous frame within the window and the scroll containers and clips around the component, so content scrolled out of a ScrollArea, clipped away, or kept mounted in a hidden panel (Tabs or Collapsible with KeepMounted) stops by itself. While a window is out of sight, MyGo draws no frames for it, so both stand still and continue from where the clock puts them when it shows again. Since MyGo v0.9.0 that covers a hidden, minimized, other-Space, or fully covered window on macOS and a minimized window on Windows and on Linux under X11. A window covered by other windows on Windows or Linux, or any window under Wayland, keeps drawing, and Marquee keeps moving there. Set Active=false for content your app hides by other means, such as covering it with another element, or stop building the component.
+ScrollArea builds all of its content every time and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
 
 ## Complete example
 

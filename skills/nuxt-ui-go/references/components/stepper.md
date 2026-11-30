@@ -66,37 +66,23 @@ From the library documentation. Links point to other component references in thi
 
 #### Shared conventions › Open state and stable IDs (excerpt)
 
-List item IDs must be non-empty and unique, or the component panics. Tabs, Accordion, Breadcrumb, Stepper, and Timeline require uniqueness within their own list; menus require it across the whole menu tree. Display names can repeat. Required state pointers must not be nil, except for Banner, which explicitly accepts nil to mean "always shown".
+Item IDs must be non-empty and unique, or the component panics: within their list for Tabs, Accordion, Breadcrumb, Stepper, and Timeline, and across the whole tree for menus. Labels can repeat. Required state pointers must not be nil, except Banner's, where nil means "always shown".
 
 #### Breadcrumb, Pagination, Stepper, and Timeline
 
 ##### Stepper: choose a step in a process
 
-Stepper binds the current step as a `*string`. StepItem contains ID, Title, Description, Icon, Disabled, UI, and Content. An unknown ID means the process has not started, and the first item is not selected automatically. Content synchronously builds the current step's body; switching steps unmounts the old body. Your app stores business drafts. Reordering or changing orientation keeps the body's identity for the same ID.
+Stepper binds the current step ID as a `*string`. StepItem has ID, Title, Description, Icon, Disabled, UI, and Content. An unknown ID means the process has not started. Content builds the current step's body; switching steps unmounts the old one, so keep drafts in your model.
 
-Linear is an Optional[bool] that defaults to true, which allows going back or forward only to the next adjacent step. Set it to `nui.Set(false)` to allow selecting any available step. CanSelect can veto an activation. Arrow keys only move focus; Enter/Space or clicking the dot activates a step. The component does not skip disabled steps in a linear process automatically; your app arranges the flow.
+`Linear` (Optional[bool], default true) allows moving only to an adjacent step; `nui.Set(false)` allows any available step, and CanSelect can veto a choice. Arrow keys move focus; Enter, Space, or a click activates. The component does not skip disabled steps automatically.
 
-Horizontal steppers give each step equal width, with the dot centered and the text below. Vertical places the text next to the dot and makes the connecting line vertical. Size defaults to MD, and the dot diameter is 24/32/40/48/56 DIP for XS to XL, scaled by Density. Earlier steps and their lines use the completed color, and the current step is highlighted. The original icon or number is kept and is not replaced by a check mark.
-
-The step body is below a horizontal list or beside a vertical one. List styles the step list and Panel styles the current body. With Neutral, the dots and completed lines use InvertedBackground. Disabled disables only the step headers; controls in the body keep their own disabled settings. If the focused header is removed or disabled, or the focused body is switched, focus moves back to an available header. Changing the value from the app does not fire OnChange. Nuxt UI's next/prev and hasNext/hasPrev are implemented in native apps from the ID and the item list.
+Earlier steps use the completed color and keep their icon or number. Vertical places the text beside the dot. Disabled affects only the step headers. Nuxt UI's next/prev helpers are left to your app.
 
 #### Part index (excerpt)
 
-| Component constant suffix | Parts |
+| Component | Parts |
 | --- | --- |
-| Stepper | Root, List, Item, Header, Trigger, Indicator, Leading, SeparatorSlot, Body, Label, Description, Panel |
-
-In Stepper, Header is the container for the dot and the connecting line, Trigger is the round button, Leading is the icon, SeparatorSlot is the connecting line, and Body is the text area.
-
-Tabs, Stepper, and Timeline accept global and instance Color and Size; Banner and Toast accept Color. Color on menu items and Timeline items is a per-item setting. Other styles are configured through the parts listed above.
-
-### Options and defaults
-
-#### Common options by component › Sidebar, navigation, and file selection (excerpt)
-
-| Component | Common options and behavior |
-| --- | --- |
-| Stepper | StepItem.Content builds the current step's body and UI overrides a single step. Disabled disables only the step headers. List and Panel configure the list and the body |
+| Stepper | Root, List, Item, Header (dot and line), Trigger (the dot), Indicator, Leading (the icon), SeparatorSlot (the line), Body (the text), Label, Description, Panel (the current body) |
 
 ## Complete example
 

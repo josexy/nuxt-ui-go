@@ -70,23 +70,15 @@ From the library documentation. Links point to other component references in thi
 
 ##### Marquee: continuously scrolling content
 
-Marquee is for decorative content. It supports Orientation/Vertical, Reverse, Speed in DIP/s, Gap, Height, and pausing with Space. Speed defaults to 32 DIP/s, Gap to 64 DIP scaled by the theme, and Height to 44 DIP. These floating-point values must be finite, and non-positive values use the defaults. Speed differs from upstream's CSS cycle of 20 seconds. To pause, use Paused or Active.
+Marquee scrolls decorative content. It supports Orientation, Reverse, Speed (32 DIP/s), Gap (64 DIP), Height (44 DIP), and Repeat (4 copies; `nui.Set(0)` builds none). Each copy is at least as long as the container, so short content scrolls too. The ends fade into the background unless `Overlay: nui.Set(false)`.
 
-When Repeat is unset, the content is repeated 4 times; an explicit `nui.Set(0)` builds no content, and negative values are invalid. Each copy is at least as long as the container in the direction of motion, centered on the other axis, with its items evenly distributed, so even short content scrolls; a single copy may show a gap as it loops. Overlay fades to the background color over the outer third at each end by default; `Overlay: nui.Set(false)` turns the fade off.
+Paused, `Active: false`, focus, a disabled parent, PauseOnHover while hovered, reduced motion, and Off stop it. Changing ContentKey restarts it. Motion follows RTL.
 
-When ContentKey changes, scrolling restarts from the beginning. PauseOnHover defaults to false; when enabled, hovering pauses the motion. Focus, Paused, Active=false, a disabled parent, reduced motion, and the Off motion level also stop it, and it then schedules no frames. Horizontal motion follows RTL. An offset set from outside is normalized to the current content cycle, so the position stays valid when the container shrinks; a non-finite offset resets to 0.
-
-The content moves in frames that only repaint, without building the view: Marquee builds again about once a second, to wrap the content back within its copies and to check whether it still shows. MarqueeState.Offset is therefore the phase as of the last build; read it in a build. Assistive technology also sees the copies where the last build placed them.
-
-Root styles the container, and Body styles each copy. Body.Gap changes only the spacing between items inside a copy; copies are still separated by Gap. The usual override order of theme, instance UI, and the final Style applies.
-
-**The content callback runs Repeat times on every build, so put only display elements in it.** Do not put business buttons, inputs, or side effects there. The underlying layer has no API for hiding a whole subtree from assistive technology, so verify how repeated content is read with the screen readers you target.
+The content moves in frames that only repaint, and Marquee rebuilds about once a second, so `MarqueeState.Offset` is the phase as of the last build. **The content callback runs Repeat times per build: put only display elements in it**, never inputs, buttons, or side effects. Root styles the container and Body each copy. Check how the repeated content is read with your target screen readers.
 
 ##### Stopping animation when hidden
 
-Neither component builds the view on every frame, and neither uses timer goroutines: Carousel autoplay asks for one build per interval, and Marquee moves its content in frames that only repaint, building about once a second. Visibility is what showed in the previous frame within the window and the scroll containers and clips around the component, so content scrolled out of a ScrollArea, clipped away, or kept mounted in a hidden panel (Tabs or Collapsible with KeepMounted) stops by itself. While a window is out of sight, MyGo draws no frames for it, so both stand still and continue from where the clock puts them when it shows again. Since MyGo v0.9.0 that covers a hidden, minimized, other-Space, or fully covered window on macOS and a minimized window on Windows and on Linux under X11. A window covered by other windows on Windows or Linux, or any window under Wayland, keeps drawing, and Marquee keeps moving there. Set Active=false for content your app hides by other means, such as covering it with another element, or stop building the component.
-
-After unmounting, no more frames are requested and no paused time accumulates.
+Neither component uses timer goroutines or rebuilds on every frame. Both stop when what they show is scrolled out of view, clipped, or kept mounted in a hidden panel. A window out of sight draws no frames, so they stand still until it shows again. Which windows count as out of sight depends on the platform: a window covered by others on Windows or Linux, or any window under Wayland, keeps drawing. Set `Active: false` for content you hide by other means.
 
 #### State and part index (excerpt)
 
@@ -100,7 +92,7 @@ After unmounting, no more frames are requested and no paused time accumulates.
 
 | Area | Current limitation |
 | --- | --- |
-| Marquee | How repeated content is presented to screen readers still needs verification |
+| Marquee | How repeated content is read needs verification |
 
 ## Complete example
 

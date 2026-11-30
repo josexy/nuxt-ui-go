@@ -49,13 +49,11 @@ From the library documentation. Links point to other component references in thi
 
 Input, Textarea, Select, and InputMenu support these variants:
 
-Input, Textarea, InputNumber, InputTags, PinInput cells, and the Select, SelectMenu and InputMenu triggers fade their background, border and focus ring over `Motion.Transition` (150 ms) when hover, focus or invalid state changes, as Nuxt UI's `transition-colors`. The fade also runs under reduced motion; `Motion.Transition = 0` or the Off motion level shows the change at once. Text and icon colours change at once.
-
 #### Input and Textarea
 
 ##### Bind a string
 
-In this example, `app.Name`, `app.Bio`, and `app.NameError` are string fields in the window's model:
+Here `app.Name`, `app.Bio`, and `app.NameError` are string fields in the window's model:
 
 ```go
 nui.FormField(c, theme, nui.FormFieldOptions{
@@ -78,63 +76,50 @@ nui.Textarea(c, theme, &app.Bio, nui.TextareaOptions{
 }).FillWidth()
 ```
 
-The value argument must be a non-nil `*string`. An empty string is a valid value.
+The value must be a non-nil `*string`; an empty string is a valid value.
 
 ##### Common options
 
 | Option | Purpose |
 | --- | --- |
-| Label / Placeholder | The control's name and placeholder text |
-| Invalid / ErrorMessage | Mark the control as invalid. To show error text below the field, use FormField.Error |
-| Disabled / ReadOnly | Disabled blocks interaction. ReadOnly allows selecting and copying but not editing, and turns off IME for editing |
-| Password | Hides the text, single-line Input only; Textarea does not support password mode |
-| Leading / Trailing | SVG icons on either side of the input |
-| Avatar | A leading avatar; Leading or a leading loading spinner takes precedence |
-| Loading / LoadingIcon / LoadingTrailing | Shows a loading spinner; the input stays editable. LoadingTrailing moves the spinner to the end, but an explicit Leading keeps it at the start |
-| Clearable / ClearLabel | Enables the clear button and sets its name |
-| MaxLength | Limits how many UTF-16 code units the user can insert; 0 or less means no limit |
-| Highlight / Color / Variant / Size | Highlight state, color, variant, and size |
-| OnChange / OnSubmit / OnClear | Callbacks for input changes, submission, and clearing |
-
-Placeholder text uses the Dimmed color by default. To change it, call `PlaceholderColor` on the editor in the Style callback. Password inputs expose only a password state in the native assistive technology tree, never the plain-text value.
-
-If Avatar.Size is unset, input sizes XS–XL use avatars of 16, 16, 20, 20, and 24 DIP; an explicit Avatar.Size takes precedence. A trailing spinner can appear together with a leading avatar. Changing the avatar or the spinner position does not reset the text, focus, or selection.
-
-With the Neutral color, the focus and highlight borders use InvertedBackground. Highlight also works with the None variant; the error state takes precedence.
+| Label / Placeholder | The accessible name and the placeholder text (Dimmed by default) |
+| Invalid / ErrorMessage | Mark the control invalid. To show error text below it, use FormField.Error |
+| Disabled / ReadOnly | ReadOnly allows selecting and copying but not editing, and turns IME off |
+| Password | Hides the text in single-line Input; assistive technology gets no plain-text value |
+| Leading / Trailing / Avatar | Icons on either side, and a leading avatar when there is no leading icon or spinner |
+| Loading / LoadingIcon / LoadingTrailing | A spinner; the input stays editable. LoadingTrailing moves it to the end unless Leading is set |
+| Clearable / ClearLabel | A clear button and its name |
+| MaxLength | The most UTF-16 code units the user can insert; 0 or less means no limit |
+| Highlight / Color / Variant / Size | Appearance. Highlight keeps the accent border when unfocused; an error takes precedence |
+| OnChange / OnSubmit / OnClear | Input changes, Enter, and clearing |
 
 ##### Editing and clearing
 
-MyGo's TextInputBase and TextAreaBase handle text editing, selection, copy and paste, undo, and IME. The native editor applies MaxLength while it inserts text, before OnChange runs. Replacing a selection can use the freed space, and a partly accepted paste never splits a character. An insertion that is rejected entirely leaves the caret and undo history unchanged and fires no OnChange. Values assigned from outside are not truncated and do not fire input notifications. Changing the limit applies to the next input without resetting the draft or caret. InputTags and InputMenu use the same editor.
+MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app assigns are not truncated and fire no notifications.
 
-The clear button appears only when there is content and the input is not read-only, and it inherits the disabled state. Each clear updates the bound value, calls OnChange and OnClear once each, and returns focus to the editor. Clearing changes the value programmatically, so it is not guaranteed to be a single undoable edit. If your app needs to undo a clear, save and restore the data yourself.
+The clear button appears only when there is text and the input is not read-only. Each clear updates the value, calls OnChange and OnClear once, and returns focus to the editor. A clear is not guaranteed to be one undoable edit.
 
-**Known IME issue:** If you select text, start an IME composition, and then cancel it, the selected text may be lost; undo restores it.
+**Known IME issue:** if you select text, start an IME composition, and cancel it, the selection is lost; undo restores it.
 
 ##### Textarea rows
 
-Rows defaults to 3. Without AutoResize, the textarea always shows that many rows; with it, the textarea grows with the actual line count. A MaxRows of 0 or less means no limit, and a positive value less than Rows is treated as Rows. Once the limit is reached, the editor scrolls internally.
-
-Textarea provides plain multiline editing, without a character counter, syntax highlighting, or rich text.
-
-The avatar and loading spinner in a Textarea align with the first line. Enter and Shift+Enter insert a newline and do not fire OnSubmit; submit with a separate button or an editor shortcut instead. The shared Password field has no effect on multiline input. There is no native resize handle; adjust the height with Rows, AutoResize, or the surrounding layout.
+Rows defaults to 3. With AutoResize, the textarea grows with its content up to MaxRows (0 or less means no limit) and then scrolls. Enter inserts a newline and does not fire OnSubmit. Textarea has no password mode, resize handle, character counter, or rich text.
 
 ##### Styles and the editor Handle
 
-Input and Textarea have the parts Root, Editor, Leading, and Trailing. `Style(root, editor, leading, trailing)` runs last and synchronously; parts that do not exist are zero-value Elements. Leading can be an icon, a loading spinner, or an avatar. Set the spinner's color with `UI.Leading.Foreground` or `UI.Trailing.Foreground`; Style.TextColor does not change the custom-drawn color. The clear button is named with ClearLabel and has no style part of its own yet.
-
-The returned element is the outer container of the input. To bind editor focus or run editing commands, work with the editor in Style or bind a persistent Handle to it. Do not treat the outer container as the text editor.
+Input and Textarea have the parts Root, Editor, Leading, and Trailing, and `Style(root, editor, leading, trailing)` runs last. The returned element is the outer container, not the editor: to bind focus or run editing commands, bind a persistent Handle to the editor in Style.
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-FieldGroup rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge. By default, adjacent borders overlap by 1 DIP and the items stretch to the same height. The outer corners follow the writing direction. Vertical stacks the items vertically.
+Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-The pinned MyGo version has this known issue: **if you select text, start an IME composition, and then cancel it, the selected text is lost.** Undo restores it. Headless `ui.Tester` checks reproduce it with Input, Textarea and PinInput's text mode, and fail once MyGo keeps the selection, so that this section is updated with it.
+The pinned MyGo version has a known issue: **if you select text, start an IME composition, and cancel it, the selected text is lost.** Undo restores it. Headless tests reproduce it with Input, Textarea, and PinInput's text mode, and fail once MyGo fixes it, so that this section gets updated.
 
-Affected inputs: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, the HEX field inside ColorPicker, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 ## Complete example
 

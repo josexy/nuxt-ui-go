@@ -110,13 +110,13 @@ From the library documentation. Links point to other component references in thi
 
 #### Shared conventions › Styles and callbacks (excerpt)
 
-Most components return a `ui.Element`. Toast returns the notification ID, and CloseToast returns nothing. Style configures parts synchronously during the current build; use click or selection callbacks for business actions.
+Most components return a `ui.Element`; Toast returns the notification ID. Styles follow the usual [override order](theme.md). Each component's parts are listed in the part index. Use click and selection callbacks for business actions, never Style.
 
 #### Toast
 
 ##### Add a notification area and post notifications
 
-Build one ToastViewport per window, and call Toast from user actions:
+Build one ToastViewport per window and call Toast from user actions:
 
 ```go
 t := nui.App(c, config)
@@ -135,79 +135,70 @@ nui.Button(c, t, "Save", nui.ButtonOptions{}).OnClick(func() {
 })
 ```
 
-Do not call Toast unconditionally during the view build, or a notification may be posted on every rebuild. Write background results back to the model through Window.Update, then post the notification from a window UI action or an explicitly controlled event handler.
+**Never call Toast unconditionally in the view**, or every rebuild posts a notification. For background results, write them to the model through `Window.Update`, then post from a UI action or controlled event.
 
 ##### IDs, duration, and actions
 
-| Option or action | Behavior |
+| Option | Behavior |
 | --- | --- |
-| ID | Generated automatically when empty. Posting with an existing ID replaces that toast and restarts its timer, without calling the old toast's OnClose |
-| Timeout | 5 seconds by default; a negative value makes the toast persistent |
-| Action / OnAction | A single action. Running it closes the toast and calls OnClose |
-| Actions | Several ToastActionOptions. Each closes the toast by default; Close=false on an action keeps it open |
-| ToastOptions.Close | `nui.Set(false)` hides the close button without changing the timeout or the rules for closing on action |
-| Avatar / Icon | The avatar takes precedence. The default avatar diameter is 44 DIP and the icon is 20 DIP. An explicit avatar size uses Avatar's own size |
-| CloseOptions / CloseIcon | Optional button options and icon. Defaults to MD / Neutral / Link, no padding, and X. CloseOptions.Leading takes precedence |
-| ProgressOptions | ToastProgressOptions sets Color and the Progress UI. Defaults to size SM, with the color inherited from the toast |
-| OnClose / CloseToast | The close button, the timeout, and CloseToast all call OnClose. `CloseToast(c, "")` closes all toasts |
+| ID | Generated when empty. Posting an existing ID replaces that toast entirely (unset fields return to defaults) and restarts its timer, without calling the old OnClose |
+| Timeout | 5 seconds; negative makes the toast persistent |
+| Action / OnAction | One action that closes the toast |
+| Actions | Several ToastActionOptions (XS Solid buttons in the toast's color). Each closes the toast unless it sets `Close: nui.Set(false)`. Give them stable IDs if they change |
+| Close / CloseOptions / CloseIcon | `Close: nui.Set(false)` hides the close button; the others configure it |
+| Avatar / Icon | Avatar takes precedence. No status icon is added automatically |
+| Progress / ProgressOptions | The countdown bar; `Progress: nui.Set(false)` hides it |
+| OnClose / CloseToast | The close button, the timeout, and `CloseToast` call OnClose; `CloseToast(c, "")` closes all |
 
-You can use the single action and Actions together. Each button in Actions can set ID, Label, OnAction, ButtonOptions, and Close; buttons default to XS and Solid, and inherit the toast's color. Provide stable IDs when actions are updated or reordered; non-empty IDs must be unique within a toast. Without IDs, actions are identified only by their position in a static list. Changing the orientation keeps focus on the current action button. Without an Icon or Avatar, no status icon is added automatically.
+Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. `UI[Actions]` styles the action container; style each button through its ButtonOptions.UI. The queue keeps the callbacks and each action's ButtonOptions.Style, so they must capture only model data and services, never Elements, parts, or Contexts.
 
-Vertical is the default orientation: the actions sit below the body with a 10 DIP gap. Horizontal centers the content and actions vertically side by side. An empty title leaves no blank line. ToastOptions.UI.Actions styles the action container, such as its spacing; style individual buttons with ButtonOptions.UI on each Actions item. Code that used UI.Actions to style the single compatibility Action button should switch to an Actions list with button UI.
+Each toast keeps a copy of the theme and options from when it was posted. To update a visible toast, post it again with the same ID.
 
-The queue stores OnAction, OnClose, and the ButtonOptions.Style of each action, so their closures should capture only the business model, data, or services. Do not capture Elements, Parts, or Contexts produced by a build; the elements Style receives are valid only during that build.
+##### Position, pausing, and limits
 
-##### Position, pausing, and style
+ToastViewport defaults to the bottom right and 384 DIP wide; it also supports bottom left and center, and the three top positions. Positions are physical and are not swapped in RTL. The newest toast is nearest the screen edge.
 
-ToastViewport defaults to the bottom right and a width of 384 DIP. It also supports bottom left, bottom center, top right, top left, and top center. These are physical positions and are not swapped in RTL. Top positions put the newest toast at the top, and bottom positions put it at the bottom. The width is further limited by the viewport's actual padding; an explicit PaddingX=0 removes that extra limit.
+`Limit` accepts 1–3 (default 3): at most 3 toasts show, and older ones keep counting down in the queue and can reappear when newer ones close. Nuxt UI instead defaults to 5 and discards the oldest.
 
-Limit accepts 1–3; 0 or an out-of-range value is treated as 3. MyGo shows at most the 3 newest toasts. Older queued toasts keep counting down and may reappear after newer ones close; Limit is not the queue capacity. Nuxt UI's max defaults to 5 and discards older toasts beyond the limit, so the rules differ.
+The timer pauses while the pointer is over the notifications, or while focus is in a toast and the window has focus. It keeps running while the window is in the background. A window out of sight draws no frames, so a toast that expires meanwhile closes, and runs OnClose, when the window shows again. Under reduced motion and at Off the countdown bar moves in 250 ms steps. Toasts fade and slide in over 200 ms (fade only under reduced motion, nothing at Off).
 
-The queue timer pauses while the pointer is over the notification area, or while focus is inside a toast and the window has focus. It keeps running while the window is in the background or hidden, even with focus left inside a toast. A window out of sight draws no frames (since MyGo v0.9.0 this includes a minimized window on Windows and on Linux under X11), so a toast whose time runs out meanwhile closes on the frame the window shows again, running its OnClose then, without showing. The default countdown bar pauses with it; hide it with `Progress: nui.Set(false)`. Persistent toasts have no countdown. Under reduced motion and at the Off motion level, the remaining time is still updated, but the bar shows it rounded to 250 ms steps, painted once per step, without interpolation. Toasts enter and exit with a 200 ms, 8 DIP fade and slide toward the matching screen edge; under reduced motion they fade in place, and at the Off motion level they switch immediately. An empty queue draws no panel.
-
-Toasts use RoleStatus, and the action and close buttons are keyboard accessible. Actual screen reader announcements have not been verified.
-
-Each toast stores a copy of the visual Theme and options at the time it was created, without the source form's disabled state or field-group information. If the global theme changes while a toast is visible, existing toasts keep their original theme; to update a toast, post it again with the same ID. Automatically generated close names still follow the current language, while explicit app text is updated by your app. Viewport.Decoration affects only Root; style each toast through ToastOptions.UI or the ComponentToast configuration at creation time.
-
-Updating with the same ID replaces the toast entirely: fields you do not pass again return to their defaults, the old OnClose is not called, and the timer restarts. There is no upstream duplicate-pulse effect, collapsed stacking, swipe to dismiss, arbitrary content slot, or foreground/background announcement policy.
+Toasts use RoleStatus, and their buttons are keyboard accessible; real screen reader announcements are unverified. There is no duplicate pulse, collapsed stacking, swipe to dismiss, or arbitrary content slot.
 
 #### Part index (excerpt)
 
-| Component constant suffix | Parts |
+| Component | Parts |
 | --- | --- |
-| Toast | Root (viewport only), Panel, Body, Leading, Label, Description, Actions, Close. ProgressOptions.UI uses Progress's Root and Indicator |
-
-Tabs, Stepper, and Timeline accept global and instance Color and Size; Banner and Toast accept Color. Color on menu items and Timeline items is a per-item setting. Other styles are configured through the parts listed above.
+| Toast | Root (viewport only), Panel, Body, Leading, Label, Description, Actions, Close. ProgressOptions.UI uses Progress's parts |
 
 ### Options and defaults
 
 #### Unset, zero, and default values (excerpt)
 
-For example, to hide the Toast close button, write `Close: nui.Set(false)`. To show no sibling pages in Pagination, write `SiblingCount: nui.Set(0)`. Writing only `Siblings: 0` uses the default of 2.
+For example, `Close: nui.Set(false)` hides the Toast close button, and `SiblingCount: nui.Set(0)` shows no sibling pages, whereas `Siblings: 0` means the default of 2.
+
+#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+
+| Component | Defaults |
+| --- | --- |
+| Popover / Toast | Dismissible=true / Close and Progress true |
 
 #### Common options by component › Overlays and notifications (excerpt)
 
 | Component | Common options and behavior |
 | --- | --- |
-| Toast | Close and Progress control visibility. CloseOptions, CloseIcon, Avatar, and ProgressOptions configure appearance. Stable IDs on Actions keep focus when actions are reordered. Close=false on an action keeps the toast open |
-
-By default, running a Toast action closes the toast; set `Close: nui.Set(false)` on that action to keep it. While hovering or focus pauses the toast, its countdown bar also stops. Persistent toasts have no countdown bar.
-
-#### Limitations (excerpt)
-
-FormField associates its label with this library's controls. If you use a custom MyGo control, your app must associate the label itself. Toast action callbacks and ButtonOptions.Style are stored with the toast, so their closures must not capture temporary Elements, Parts, or Contexts; the Style arguments are valid only during the build in which they are called.
+| Toast | Close and Progress toggle the close button and countdown bar. An action with `Close: nui.Set(false)` keeps the toast open |
 
 ### Themes and basic components
 
 #### App and theme › Create the config once, use it in the view (excerpt)
 
-`App` sets the current window's native theme from the config and the system preferences. Call it before any `Window` or `Themed` call in the same build so it can read the system appearance. You still create MyGo windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
+`App` sets the window's native theme from the config and the system preferences, so call it before any `Window` or `Themed` call in the same build. You still create windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
 
 ### Internationalization
 
 #### What gets translated › Text your app translates (excerpt)
 
-Text you pass explicitly, such as `Label`, `Description`, `Placeholder`, `ErrorMessage`, `EmptyText`, `ChooseLabel`, and `CloseLabel`, is displayed as is. Your app also translates business validation errors, server errors, Toast titles, menu items, table data, and Timeline dates.
+Text you pass, such as `Label`, `Description`, `Placeholder`, `ErrorMessage`, `EmptyText`, `ChooseLabel`, and `CloseLabel`, is shown as is. So are your validation and server errors, Toast titles, menu items, table data, and Timeline dates. An `UploadFile.Error` your app rewrites is treated as your text too.
 
 ## Complete example
 

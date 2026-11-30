@@ -58,29 +58,15 @@ From the library documentation. Links point to other component references in thi
 
 | Component | Purpose and main options | Parts |
 | --- | --- | --- |
-| User | An avatar, badge chip, name, and description. Supports Orientation/Vertical, Disabled, and OnActivate. Long text is truncated with an ellipsis | Root, Leading, Body, Label, Description |
+| User | Avatar, chip, name, and description. Orientation, Disabled, and OnActivate | Root, Leading, Body, Label, Description |
 
-If every field of User's `AvatarOptions` is empty, no avatar is shown. To show initials, set `Avatar: nui.AvatarOptions{Alt: name}` or `Text`. At size XS, the description appears on the same line as the name. User acts as a keyboard-activatable button only when you pass `OnActivate`.
-
-User.Size sets the size of the avatar and its chip, overriding the nested Avatar.Size and Chip.Size. Chip.Inset is always true; the other chip settings (position, color, text, and Hidden) are passed through. Without an avatar, no chip is shown. Leading replaces the default avatar area and Body replaces the name and description. Each region is built with a stable identity.
-
-An activatable User emphasizes its text and scales the avatar to 1.15× on hover or keyboard focus. The scale follows Motion.Transition; under reduced motion, at Off, or with a zero Transition the final scale shows at once. Disabling the User or a parent prevents activation. OnActivate does not route or open URLs; your app implements those actions.
-
-#### Components and parts › Images, avatars, and icons (excerpt)
-
-`Text` is shown as is, for example `+12`. Without Text, Avatar takes the first character of each of the first two space-separated words in Alt, preserving case; without Alt, it stays empty. The text shrinks to fit the circle, but a full Unicode grapheme-aware abbreviation algorithm is not implemented. User's Name is the avatar's default Alt.
-
-### Advanced interaction, charts, and layout
-
-#### NavigationMenu and Sidebar › What navigation and layout each handle (excerpt)
-
-NavigationState.Expanded exposes the vertical expansion state, and DefaultOpen only initializes new nodes. Single=true lets only one branch per level be open; with Single, Collapsible=false prevents collapsing the current branch. User changes fire OnExpandedChange; initialization and app changes are silent. When a branch collapses, focus on a hidden child moves to its parent. Removing a root item moves focus to an available root item, and switching Compact keeps the expansion and the active ID.
+User acts as a keyboard-activatable button only with `OnActivate`, and then scales its avatar on hover and focus. Without any `AvatarOptions` field set, no avatar is shown; set `Avatar: nui.AvatarOptions{Alt: name}` for initials. `User.Size` overrides the nested avatar and chip sizes. OnActivate does not route or open URLs.
 
 ### Inputs, selection, and fields
 
 #### Slider (excerpt)
 
-User actions snap to multiples of Step from Min, and floating-point noise is removed based on the decimal precision of Min and Step. For example, adding 0.1 to 0.2 shows 0.3. Disabling the slider or a parent cancels any drag in progress, and OnCommit does not fire.
+The accessible name is Label, then the FormField label, then a localized "Slider". The label is not drawn. User actions snap to multiples of Step from Min without floating-point noise, so 0.2 + 0.1 shows 0.3.
 
 ## Complete example
 

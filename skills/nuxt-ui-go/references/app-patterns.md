@@ -68,7 +68,7 @@ MyGo calls the view again after input, after `Window.Update`, and while somethin
 - Keep each window's editing and interaction state separate, and give every component instance its own state object. Do not copy a state value after a component has used it; pass pointers.
 - Components bind through pointers to model fields (`&a.Name`). Binding to a local variable loses edits, as does binding to the copy that `for _, item := range` makes.
 - Elements may be used right away in the same build, for example `.FillWidth()` or passing an anchor element to `nui.Popover` or `nui.Tooltip`, but they expire afterwards.
-- Hover, focus and row colors are immediate during an input build; they do not schedule fade builds. User/InputRating scale feedback uses native paint-only pose ticks, controlled by `Motion.Transition`. Nonpositive durations, Reduced and Off show the final scale immediately. Zero-build hover is deferred: native exit copies can retain a material beyond the lifetime of an Element captured inside it. Keep native theme copies isolated and never retain build-scoped values in material state. Popup/Slideover/Drawer presence and Switch/spinner/skeleton/toast/marquee behavior are unchanged.
+- Hover, focus and row-highlight colors fade over `Motion.Transition` (150 ms), and a fade rebuilds the view on each of its frames, about ten builds. For an expensive view, set `Motion.Transition` to 0 or turn animations off. The User and InputRating hover scale only repaints, without rebuilding.
 
 ## 3. Identity and lists
 

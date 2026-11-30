@@ -3,16 +3,284 @@ package nui_test
 import (
 	"context"
 	"fmt"
-	"image"
 	"image/color"
+	"math"
 	"runtime"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
+
+func BenchmarkCommandSearch100k(b *testing.B) {
+	actions := make([]nui.CommandAction, 100000)
+	for i := range actions {
+		actions[i] = nui.CommandAction{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace %06d", i)}
+	}
+	index := nui.NewCommandIndex(actions)
+	b.ResetTimer()
+	for b.Loop() {
+		index.Search(context.Background(), "ws123", "", 200)
+	}
+}
+
+func BenchmarkChartPrepare100k(b *testing.B) {
+	x, y := make([]float64, 100000), make([]float64, 100000)
+	for i := range x {
+		x[i] = float64(i)
+		y[i] = math.Sin(float64(i) / 25)
+	}
+	var s nui.ChartState
+	_ = s.SetData(x, []nui.ChartSeries{{ID: "a", Values: y}})
+	b.ResetTimer()
+	for b.Loop() {
+		s.Prepare(640)
+		s.Prepare(641)
+	}
+}
+
+func BenchmarkChartFrame(b *testing.B) {
+	for _, count := range []int{100, 10000, 100000} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			x, y := make([]float64, count), make([]float64, count)
+			for i := range x {
+				x[i], y[i] = float64(i), math.Sin(float64(i)/25)
+			}
+			var s nui.ChartState
+			if err := s.SetData(x, []nui.ChartSeries{{ID: "a", Label: "Signal", Values: y}}); err != nil {
+				b.Fatal(err)
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.AppConfig{})
+				nui.Chart(c, th, &s, nui.ChartOptions{Label: "Signal", Height: 240}).Width(640)
+			}, 700, 350)
+			tt.Move(690, 340)
+			tt.Frame()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestListboxSteadyFrameAllocations(t *testing.T) {
+	items := make([]nui.ListboxItem, 100000)
+	selected := make([]string, len(items))
+	for i := range items {
+		selected[i] = fmt.Sprint(i)
+		items[i] = nui.ListboxItem{ID: selected[i], Label: "Choice"}
+	}
+	var state nui.ListboxState
+	listSelection := chosenSelection(selected)
+	state.SetItems(items)
+	tt := ui.NewTester(func(c *ui.Context) {
+		nui.Listbox(c, nui.App(c, nui.AppConfig{}), listSelection, &state, nui.ListboxOptions{Height: 320}).Width(640)
+	}, 700, 400)
+	tt.Move(690, 390)
+	tt.Frame()
+	if allocations := testing.AllocsPerRun(5, tt.Frame); allocations > 256 {
+		t.Fatalf("unchanged data allocated per item: %.0f allocations/frame", allocations)
+	}
+}
+
+func TestSelectMenuCachesTrackLabelsAndFilterFields(t *testing.T) {
+	items := []nui.ListboxItem{{ID: "a", Label: "Alpha", Description: "One"}, {ID: "b", Label: "Beta", Description: "Two"}}
+	values := []string{"a"}
+	state := nui.SelectMenuState{}
+	fields := []string{"label"}
+	listSelection := chosenSelection(values)
+	state.SetItems(items)
+	tt := ui.NewTester(func(c *ui.Context) {
+		nui.SelectMenu(c, nui.App(c, nui.AppConfig{}), listSelection, &state, nui.SelectMenuOptions{Label: "Menu", FilterFields: fields}).Width(300)
+	}, 400, 350)
+	items[0].Label = "Renamed"
+	state.SetItems(items)
+	tt.Frame()
+	if !tt.HasText("Renamed") {
+		t.Fatal("cached label did not update")
+	}
+	items = items[1:]
+	state.SetItems(items)
+	tt.Frame()
+	if !tt.HasText("Renamed") {
+		t.Fatal("missing async option lost its last known label")
+	}
+	listSelection.Set([]string{"b"})
+	tt.Frame()
+	if !tt.HasText("Beta") || tt.HasText("Renamed") {
+		t.Fatal("submitted selection change was ignored")
+	}
+	click(t, tt, "Menu")
+	tt.Type("Two")
+	if !tt.HasText("No matching data") {
+		t.Fatalf("label-only filter: %v", tt.Texts())
+	}
+	fields[0] = "description"
+	tt.Frame()
+	if tt.HasText("No matching data") {
+		t.Fatal("filter field change did not invalidate the cached results")
+	}
+	items[0].Description = "Changed"
+	state.SetItems(items)
+	tt.Frame()
+	if !tt.HasText("No matching data") {
+		t.Fatal("in-place item edit did not invalidate filtering")
+	}
+}
+
+func BenchmarkDataComponents(b *testing.B) {
+	for _, kind := range []string{"Listbox", "HorizontalListbox", "SelectMenuClosed", "SelectOpen", "InputMenuOpen", "TreeCollapsed", "TreeExpanded", "TreeFlat"} {
+		for _, count := range []int{100, 10000, 100000} {
+			b.Run(fmt.Sprintf("%s/%d", kind, count), func(b *testing.B) {
+				var items []nui.ListboxItem
+				var options []nui.Option[string]
+				var nodes []nui.TreeNode
+				var values []string
+				switch kind {
+				case "Listbox", "HorizontalListbox", "SelectMenuClosed":
+					items = make([]nui.ListboxItem, count)
+					if kind == "SelectMenuClosed" {
+						values = make([]string, count)
+
+					}
+				case "SelectOpen", "InputMenuOpen":
+					options = make([]nui.Option[string], count)
+				default:
+					nodes = make([]nui.TreeNode, count)
+				}
+				for i := range count {
+					id, label := fmt.Sprint(i), fmt.Sprintf("Item %06d", i)
+					if items != nil {
+						items[i] = nui.ListboxItem{ID: id, Label: label}
+					}
+					if options != nil {
+						options[i] = nui.Option[string]{Value: id, Label: label}
+					}
+					if nodes != nil {
+						nodes[i] = nui.TreeNode{ID: id, Label: label}
+					}
+					if values != nil {
+						values[i] = id
+					}
+				}
+				var list nui.ListboxState
+				var menu nui.SelectMenuState
+				var search nui.SearchState
+				var tree nui.TreeState
+				var selected []string
+				single := "0"
+				builds := 0
+				switch kind {
+				case "TreeCollapsed", "TreeExpanded":
+					tree.SetNodes([]nui.TreeNode{{ID: "root", Label: "Root", Children: nodes}})
+					if kind == "TreeExpanded" {
+						tree.SetExpanded("root", true)
+					}
+				case "TreeFlat":
+					tree.SetNodes(nodes)
+				}
+				var selectState nui.SelectState[string]
+				if kind == "SelectOpen" {
+					selectState.SetOptions(options)
+				}
+				listSelection1 := chosenSelection(selected)
+				if kind == "Listbox" || kind == "HorizontalListbox" {
+					list.SetItems(items)
+				}
+				listSelection2 := chosenSelection(values)
+				if kind == "SelectMenuClosed" {
+					menu.SetItems(items)
+				}
+				if kind == "InputMenuOpen" {
+					search.SetOptions(options)
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					builds++
+					th := nui.App(c, nui.AppConfig{DisableAnimations: true})
+					switch kind {
+					case "Listbox", "HorizontalListbox":
+						o := nui.ListboxOptions{Label: "Choices", Height: 320}
+						if kind == "HorizontalListbox" {
+							o.Orientation = nui.Set(nui.Horizontal)
+						}
+						nui.Listbox(c, th, listSelection1, &list, o).Width(640)
+					case "SelectMenuClosed":
+						nui.SelectMenu(c, th, listSelection2, &menu, nui.SelectMenuOptions{Label: "Choices", Multiple: true}).Width(640)
+					case "SelectOpen":
+						nui.Select(c, th, &single, &selectState, nui.SelectOptions{Label: "Choices"}).Width(640)
+					case "InputMenuOpen":
+						nui.InputMenu(c, th, &search, nui.InputMenuOptions{Label: "Choices"}).Width(640)
+					default:
+						nui.Tree(c, th, &tree, nui.TreeOptions{Height: 320}).Width(640)
+					}
+				}, 700, 400)
+				if kind == "SelectOpen" || kind == "InputMenuOpen" {
+					tt.Key(0, ui.KeyTab)
+					tt.Key(0, ui.KeyDown)
+				}
+				tt.Move(690, 390)
+				tt.Frame()
+				before := builds
+				tt.Frame()
+				if builds-before != 1 {
+					b.Fatalf("settled Frame performed %d builds, want 1", builds-before)
+				}
+				builds = 0
+				b.ReportAllocs()
+				b.ResetTimer()
+				for b.Loop() {
+					tt.Frame()
+				}
+				b.ReportMetric(float64(builds)/float64(b.N), "builds/op")
+				if builds != b.N {
+					b.Fatalf("%d operations performed %d builds", b.N, builds)
+				}
+			})
+		}
+	}
+}
+
+// Motion is a separate workload. Frame delivers the controlled-open change at
+// a fixed clock; Advance then runs scheduled ticks at their simulated times.
+// These are software-rendered Tester operations, not GPU frames.
+func BenchmarkDataAnimations(b *testing.B) {
+	for _, reduced := range []bool{false, true} {
+		b.Run(fmt.Sprintf("SelectPopup/Reduced=%v", reduced), func(b *testing.B) {
+			open, builds := false, 0
+			value := "a"
+			options := []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}
+			selectState := submittedSelect(options)
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				nui.Select(c.Key("choices"), nui.App(c, nui.AppConfig{}), &value, selectState,
+					nui.SelectOptions{Label: "Choices", Open: &open}).Width(320)
+			}, 700, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			tt.Move(690, 390)
+			tt.Advance(time.Second)
+			inputBuilds, tickBuilds := 0, 0
+			b.ReportAllocs()
+			for b.Loop() {
+				for _, next := range []bool{true, false} {
+					open = next
+					before := builds
+					tt.Frame()
+					inputBuilds += builds - before
+					before = builds
+					tt.Advance(300 * time.Millisecond)
+					tickBuilds += builds - before
+				}
+			}
+			b.ReportMetric(float64(inputBuilds)/float64(b.N), "input-builds/op")
+			b.ReportMetric(float64(tickBuilds)/float64(b.N), "tick-builds/op")
+			b.ReportMetric(float64(600*time.Millisecond), "simulated-ns/op")
+		})
+	}
+}
 
 // Components that wait, or that are hidden, must not keep the window building:
 // every build runs the application's whole view. Steady frames must not copy
@@ -140,20 +408,6 @@ func TestTableCombinedNoticeKeepsOutsideEditsSilentWithoutCopying(t *testing.T) 
 	click(t, tt, "Row 00003")
 	if len(reported) != 1 || len(reported[0]) != 1 || reported[0][0] != "Row 00003" {
 		t.Fatalf("user choice after outside edits: %v", reported)
-	}
-}
-
-// awaitAdvancing waits for a worker without forcing frames: Advance builds
-// only when something asked for a frame, as a window does.
-func awaitAdvancing(t *testing.T, tt *ui.Tester, ready func() bool) {
-	t.Helper()
-	until := time.Now().Add(2 * time.Second)
-	for !ready() && time.Now().Before(until) {
-		time.Sleep(time.Millisecond)
-		tt.Advance(16 * time.Millisecond)
-	}
-	if !ready() {
-		t.Fatal("the worker's result did not reach a build")
 	}
 }
 
@@ -285,30 +539,6 @@ func TestToastCountdownPaintsWithoutBuilding(t *testing.T) {
 	}
 }
 
-// redEdges returns where red content starts along the middle of r, across
-// it, or down it when vertical.
-func redEdges(im *image.RGBA, r ui.Rect, vertical bool) []int {
-	var at []int
-	inside := false
-	n := int(r.W)
-	if vertical {
-		n = int(r.H)
-	}
-	for i := range n {
-		x, y := int(r.X)+i, int(r.Y+r.H/2)
-		if vertical {
-			x, y = int(r.X+r.W/2), int(r.Y)+i
-		}
-		p := im.RGBAAt(x, y)
-		red := p.R > 150 && p.G < 120
-		if red && !inside {
-			at = append(at, i)
-		}
-		inside = red
-	}
-	return at
-}
-
 func TestMarqueeMovesInFramesThatOnlyPaint(t *testing.T) {
 	for _, o := range []nui.MarqueeOptions{
 		{Label: "Logos", Overlay: nui.Set(false)},
@@ -406,13 +636,55 @@ func TestColorTransitionCost(t *testing.T) {
 			t.Fatalf("fade=%v: did not settle: %v pending=%v", fade, end, tt.FramePending())
 		}
 		if fade && (mid.R == 0 || mid.R == 255 || during < 4) {
-			t.Fatalf("the fade's colour %v and %d builds no longer match the recorded cost: update docs/compatibility.md (Theme and sizing), docs/foundations.md (When animations stop) and the skill's references/app-patterns.md", mid, during)
+			t.Fatalf("the fade's colour %v and %d builds no longer match the recorded cost: update docs/compatibility.md (Color transitions), docs/foundations.md (When animations stop) and the skill's references/app-patterns.md", mid, during)
 		}
 		if !fade && during != 0 {
 			t.Fatalf("an instant hover built the view %d times after the hover", during)
 		}
 		if n := buildsDuring(tt, &builds, time.Second); n != 0 || tt.FramePending() {
 			t.Fatalf("fade=%v: a settled hover built the view %d times", fade, n)
+		}
+	}
+}
+
+func BenchmarkTableSetRows(b *testing.B) {
+	for _, count := range []int{5000, 50000, 100000} {
+		for _, mode := range []string{"Stable", "Reorder", "Churn", "Grow", "FormatIDs"} {
+			b.Run(fmt.Sprintf("Rows%d/%s", count, mode), func(b *testing.B) {
+				rows := make([]tableSnapshotRow, count)
+				for i := range rows {
+					rows[i] = tableSnapshotRow{strconv.Itoa(i), i}
+				}
+				key := tableSnapshotKey
+				if mode == "FormatIDs" {
+					key = func(row tableSnapshotRow) string { return strconv.Itoa(row.value) }
+				}
+				var state nui.TableState[tableSnapshotRow]
+				state.SetRows(rows, key)
+				next := count
+				b.ReportAllocs()
+				for b.Loop() {
+					switch mode {
+					case "Stable":
+						rows[0].value++
+					case "Reorder":
+						rows[0], rows[count-1] = rows[count-1], rows[0]
+					case "Churn":
+						copy(rows, rows[100:])
+						for i := count - 100; i < count; i++ {
+							rows[i] = tableSnapshotRow{strconv.Itoa(next), next}
+							next++
+						}
+					case "Grow":
+						rows = append(rows, tableSnapshotRow{strconv.Itoa(next), next})
+						next++
+					}
+					state.SetRows(rows, key)
+				}
+				if state.Len() != len(rows) || state.Row(0) != rows[0] || state.Row(len(rows)-1) != rows[len(rows)-1] {
+					b.Fatal("latest snapshot was not applied")
+				}
+			})
 		}
 	}
 }

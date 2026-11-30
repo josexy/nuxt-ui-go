@@ -130,9 +130,9 @@ From the library documentation. Links point to other component references in thi
 
 ##### Register fields and submit
 
-Form manages field validation, error display, and focusing the first field with an error. FormState stores each field's initial value, whether it has changed (Dirty), whether the user has interacted with it (Touched), its visibility, its error, and its Handle.
+Form manages validation, error display, and focusing the first invalid field. FormState records each field's initial value, Dirty and Touched state, visibility, error, and Handle.
 
-Register a field through FormField's Name and Value. Within one form build, Name must be non-empty and unique, and Value is a string your app converts explicitly. Each field corresponds to one edited value.
+Register a field through FormField's Name and Value. Name must be non-empty and unique within the form, and Value is a string your app converts explicitly.
 
 ```go
 // form nui.FormState and name string are stored in the window model.
@@ -157,50 +157,37 @@ nui.Form(c, theme, &form, nui.FormOptions{
 })
 ```
 
-FormValues and FormErrors are both named `map[string]string` types. The form does not use reflection to derive a structure; cross-field validation reads the complete Values directly. In this example, your app provides `save`; run slow saves in the background.
+FormValues and FormErrors are `map[string]string` types, so cross-field validation reads Values directly. Your app provides `save`; run slow saves in the background.
 
-Errors for empty names or names that have not been registered also block submission. Read them with `form.Errors()` to display global errors. An invalid submission calls `OnError` once and a valid one calls `OnSubmit` once; each callback receives its own snapshot. Explicit Validate, SetErrors, and CompleteAsync calls do not trigger either callback.
+An invalid submission calls `OnError` once and a valid one `OnSubmit` once, each with its own snapshot. Errors for unregistered names also block submission; read them with `form.Errors()` to show global errors. Explicit Validate, SetErrors, and CompleteAsync calls trigger neither callback.
 
 ##### Validating, hiding, and resetting
 
 | Action or state | Behavior |
 | --- | --- |
-| First registration of a field | The current value becomes the initial value for Dirty comparisons |
-| Blur or `Touch(name)` | Marks the field as Touched |
-| `Submit()` / `Validate(...)` | Runs validation, marks the current fields as Touched, and focuses the first field with an error in build order |
-| Hidden or disabled field | Keeps its model, Dirty, Touched, and error, but is excluded from Values, submit validation, and error focus |
-| `Reset()` | Cancels pending requests, clears errors and interaction state, and uses the values from the next build as the new initial values. Does not change the data bound by your app |
-| `Errors()` / `SetErrors(errors)` | Gets a separate snapshot of the errors / replaces the validation errors. Invalid edit drafts still take precedence and block submission |
-| `ClearErrors(names...)` | Clears validation errors for the given names, or all errors if no names are passed. Does not make an invalid draft valid |
+| First registration | The current value becomes the initial value for Dirty |
+| Blur or `Touch(name)` | Marks the field Touched |
+| `Submit()` / `Validate(...)` | Validates, marks fields Touched, and focuses the first invalid field |
+| Hidden or disabled field | Keeps its state but is left out of Values, validation, and error focus |
+| `Reset()` | Cancels pending work, clears errors and interaction state, and takes the next build's values as the new baseline. It does not change your data |
+| `Errors()` / `SetErrors(errors)` / `ClearErrors(names...)` | Read a copy of, replace, or clear validation errors |
 
-Invalid number, date, or other edit drafts also block submission, so the last valid value is never submitted by mistake. Business validation runs on Submit or an explicit Validate, not automatically on every keystroke.
+Validation runs on Submit or an explicit Validate, not on every keystroke. An invalid number, date, or other draft always blocks submission, so a stale value is never submitted.
 
-When a hidden field reappears, its existing error is checked again. To restore the business's initial values, your app first restores the bound data and then resets the form state as needed; calling Reset alone does not restore the input contents.
-
-Dirty is cleared for the fields that can currently be submitted when a synchronous OnSubmit returns without starting async work, or when CompleteAsync succeeds. Touched means the field has lost focus or taken part in validation; this is not exactly the same set of events as in Nuxt UI. Nested Forms manage their own fields and are not automatically linked to the parent form's values and validation; your app coordinates submissions across forms.
+To restore initial values, restore your bound data first and then reset the form. Dirty clears when a synchronous OnSubmit returns without starting async work, or when CompleteAsync succeeds. Nested Forms are independent; your app coordinates them.
 
 ##### Async validation
 
-1. On the UI thread, call `ticket := form.BeginAsync()` to get a snapshot of the current fields.
-2. The background task reads only `ticket.Values` and performs validation.
-3. In a `Window.Update` callback, call `form.CompleteAsync(ticket, errors)`.
-4. A return value of true means the result is still current and has no errors; your app then saves.
+1. On the UI thread, call `ticket := form.BeginAsync()` to snapshot the fields.
+2. The background task reads only `ticket.Values`.
+3. In `Window.Update`, call `form.CompleteAsync(ticket, errors)`.
+4. A true result means the result is current and has no errors; your app then saves.
 
-CompleteAsync does not call OnSubmit again. A change to a field value, the raw edit text, or visibility invalidates the old ticket, as do Cancel and a new request. `Cancel()` only makes the form reject old results; your app must still cancel the context of any actual I/O.
+A change to a field, its draft, or its visibility invalidates the ticket, as do Cancel, Validate, SetErrors, ClearErrors, Reset, and a new request. `Cancel()` only makes the form reject old results; cancel the actual I/O yourself. Call Cancel before unmounting the form or closing the window.
 
-LoadingAuto defaults to true: after BeginAsync, inputs and buttons inside the form are disabled, and the field snapshot is kept. To allow editing while waiting, set `LoadingAuto: nui.Set(false)`; editing then invalidates the old ticket. Both modes ignore repeated Submit calls, and a submission made while disabled does not run after the form is re-enabled. Put cancel and finish buttons outside the Form.
+`LoadingAuto` defaults to true: after BeginAsync, controls inside the form are disabled. With `LoadingAuto: nui.Set(false)`, editing stays possible and invalidates the ticket. Repeated Submit calls are ignored while waiting. Put cancel buttons outside the Form.
 
-Validate, SetErrors, ClearErrors, and Reset cancel the old ticket so an older result cannot overwrite newer validation or manually set errors. Call Cancel before unmounting the component or closing the window; the state object cannot detect every unmount path on its own. Background work may only use ticket.Values, and results must be received in Window.Update.
-
-Root is the only style part, with a default vertical gap of 16 DIP; its font and text color are set before the body is built. There is no HTML form submission, schema conversion, automatic debounced validation, or Nuxt nested path handling.
-
-Built-in inputs, selects, and single-value toggles are automatically associated with the field Handle; in a composite group, only the first control is associated. For a custom control, bind `form.Field(name).Handle` to the actual focusable control.
-
-Its Confirm project button only simulates local confirmation and sends no network request.
-
-#### ColorPicker (excerpt)
-
-When Label is empty, it is inherited from FormField. Arrow keys adjust saturation and value in the SV area, the sliders keep their native keyboard behavior, and the internal names follow the window language. Each RGBA channel is an integer up to 255. HEX accepts 3-, 4-, 6-, or 8-digit forms. An invalid HEX value keeps the last valid color, and the canonical text is restored on blur following the underlying native rules. Form labels and error focus use the first RGBA number input; there is no public persistent Handle for the internal SV area or HEX field.
+Built-in inputs are associated with the field Handle automatically. For a custom control, bind `form.Field(name).Handle` to its focusable element. There is no HTML form submission, schema conversion, or automatic debounced validation.
 
 #### Style part index (excerpt)
 
@@ -208,17 +195,11 @@ When Label is empty, it is inherited from FormField. Arrow keys adjust saturatio
 | --- | --- |
 | Form | Root |
 
-### Options and defaults
-
-#### Common options by component (excerpt)
-
-FormOptions.LoadingAuto defaults to true: while an async operation runs, form controls are disabled and a snapshot of the fields is kept. Set it to `nui.Set(false)` to allow editing during the operation, which invalidates the earlier result. OnError is called once when submit validation fails, including global errors. For submit, cancel, and reset rules, see Form.
-
 ### Inputs, selection, and fields
 
 #### State, themes, and events › Focus and callbacks (excerpt)
 
-Since MyGo v0.9.0, focus moved by the keyboard or by a component scrolls the scroll containers around the newly focused control as little as needed to show it, as the web's `element.focus()` does. This covers roving focus in Tabs and menus, Form focusing its first invalid field, and focus returning to a trigger when Modal or DropdownMenu closes. A target that is already fully visible does not scroll. A control that a component keeps focused across builds does not undo the user's scrolling, and a pointer press focuses a control where it is without scrolling. To move focus from app code without scrolling, pass `ui.FocusOptions` to the element's Focus:
+Focus moved by the keyboard or by a component scrolls the surrounding scroll containers as little as needed to show the target, as the web's `element.focus()` does. This covers roving focus in Tabs and menus, Form focusing its first invalid field, and focus returning to a trigger when an overlay closes. A pointer press focuses a control without scrolling. To move focus from app code without scrolling, pass `ui.FocusOptions` to the element's Focus:
 
 ```go
 cell := ui.Box(c.Key(id)).Focusable()
@@ -229,9 +210,9 @@ if app.restoreFocus == id {
 
 #### FormField and FieldGroup › FormField: labels, descriptions, and errors (excerpt)
 
-`Required` shows a red asterisk and adds a "required" description to supported controls. **Your app or Form still performs the actual validation**; the underlying controls currently have no native required flag of their own.
+`Required` shows an asterisk and adds a "required" description to the control. **It does not validate**; your app or Form does.
 
-Error is a string and takes precedence over Help. When it is empty, the Form error for a touched field can be used instead. There is no equivalent of upstream `error=true` (highlight only), `error=false` (hide errors), `errorPattern` regex matching, or field-level deferred validation. Field names must match exactly, and Form.Validate or your app performs validation. In this native implementation, Hint can be shown without a Label.
+The label area (Label, Hint, Description) sits above the control, or beside it with `Orientation: nui.Set(nui.Horizontal)`. Help or Error appears below the control, and Error takes precedence. When Error is empty, a Form error for a touched field is shown instead.
 
 ## Complete example
 
