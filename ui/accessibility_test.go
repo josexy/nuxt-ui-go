@@ -230,12 +230,11 @@ func TestCommandPaletteMessagesAreReadOnceWhenTheyAppear(t *testing.T) {
 	if info := r.role(ui.RoleStatus, "Searching…"); info.Name != "Searching…" {
 		t.Fatalf("searching status %+v", info)
 	}
-	// The results list shows its own loading status meanwhile; a language
-	// change rewrites both texts, so each is read once.
+	// Searching stays accessible without replacing the results with a loader.
 	r.SetLocale("zh-Hans")
-	r.expectRead("the searching text changes while shown", "搜索中…", "加载中…")
+	r.expectRead("the searching text changes while shown", "搜索中…")
 	r.SetLocale("en")
-	r.expectRead("the searching text changes back", "Searching…", "Loading…")
+	r.expectRead("the searching text changes back", "Searching…")
 
 	if !state.Results.Complete(ticket, nil, errors.New("Network unavailable")) {
 		t.Fatal("the search ticket was rejected")

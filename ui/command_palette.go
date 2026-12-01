@@ -210,6 +210,8 @@ type CommandPaletteState struct {
 	index                                  *CommandIndex
 	level                                  []commandLevel
 	lastQuery, lastParent                  string
+	resultQuery                            string
+	resultVersion                          uint64
 	lastLimit                              int
 	lastFields                             commandFields
 	lastIgnore, lastExternal, lastDisabled bool
@@ -240,6 +242,7 @@ func (s *CommandPaletteState) SetIndex(index *CommandIndex) {
 func (s *CommandPaletteState) Refresh() {
 	s.Results.Cancel()
 	s.Results.Items = nil
+	s.resultQuery, s.resultVersion = "", 0
 	s.mailbox = nil
 	s.waiting = false
 	s.dirty = true
@@ -247,6 +250,13 @@ func (s *CommandPaletteState) Refresh() {
 
 // Searching includes the debounce interval before a worker request starts.
 func (s *CommandPaletteState) Searching() bool { return s.waiting || s.Results.Loading }
+
+// Input callbacks can cancel a request before the next build starts its
+// replacement. Retained rows must stay inert through that interval too.
+func (s *CommandPaletteState) searchPending() bool {
+	return s.Searching() || s.dirty || s.Query != s.lastQuery || s.parent() != s.lastParent
+}
+
 func (s *CommandPaletteState) Close() {
 	s.Open, s.wasOpen = false, false
 	s.Results.Cancel()
@@ -375,7 +385,12 @@ func CommandPalette(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPal
 	if !disabled && (s.dirty || s.Query != s.lastQuery || s.parent() != s.lastParent || limit != s.lastLimit || fields != s.lastFields || o.IgnoreFilter != s.lastIgnore || (o.Search != nil) != s.lastExternal) {
 		debounce := !s.dirty && s.parent() == s.lastParent && s.Query != s.lastQuery
 		s.Results.Cancel()
-		s.Results.Items = nil
+		// Query edits keep the last completed view until its replacement is
+		// ready. Index/level changes and explicit refreshes discard that view.
+		if !debounce || s.Results.Error != "" {
+			s.Results.Items = nil
+			s.resultQuery, s.resultVersion = "", 0
+		}
 		s.Results.Error = ""
 		s.mailbox = nil
 		s.waiting = true
@@ -387,9 +402,6 @@ func CommandPalette(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPal
 		s.lastQuery, s.lastParent = s.Query, s.parent()
 		s.lastLimit = limit
 		s.lastFields, s.lastIgnore, s.lastExternal = fields, o.IgnoreFilter, o.Search != nil
-		s.selected.Clear()
-		s.list.Active = ""
-		s.list.List.ScrollTo(0, ui.Start)
 	}
 	if s.waiting && wasWaiting && s.lastDelay != o.SearchDelay {
 		s.readyAt = c.Now().Add(o.SearchDelay)
@@ -428,12 +440,18 @@ func CommandPalette(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPal
 		default:
 		}
 	}
+	if !disabled && !s.searchPending() && s.resultVersion != s.Results.version {
+		s.resultQuery, s.resultVersion = s.Query, s.Results.version
+		s.selected.Clear()
+		s.list.Active = ""
+		s.list.List.ScrollTo(0, ui.Start)
+	}
 	title := o.Title
 	if title == "" {
 		title = message(c, "commandPalette")
 	}
 	activate := func(id string) bool {
-		if disabled || s.waiting || s.Results.Loading || s.Query != s.lastQuery || s.parent() != s.lastParent {
+		if disabled || s.searchPending() {
 			return false
 		}
 		for _, m := range s.Results.Items {
@@ -467,14 +485,20 @@ func CommandPalette(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPal
 	}
 	panel := ModalWithOptions(c.Key(identity), t, &s.Open, mo, func(t Theme) {
 		commandInput(c, t, s, o, title, disabled, config.Size, activate)
-		searching := message(c, "searching")
-		if announceShown(c, &shown.progress, s.Results.Loading || s.waiting, searching) {
-			statusText(c, "status-searching", searching).TextColor(t.Muted)
-		}
-		if announceShown(c, &shown.err, s.Results.Error != "", s.Results.Error) {
-			statusText(c, "status-error", s.Results.Error).TextColor(t.Error)
-		}
-		commandRows(c, t, s, o, title, disabled, config.Size, activate)
+		// Status changes share the results' space so the centered dialog and
+		// its editor stay put while a query is pending, empty or failed.
+		ui.Column(c.Key("results-region")).MinWidth(0).Height(commandResultsHeight).Gap(t.spacing(16)).Children(func() {
+			searching := message(c, "searching")
+			if announceShown(c, &shown.progress, s.Results.Loading || s.waiting, searching) {
+				// Keep the live status available to assistive technology without
+				// inserting a visual loading screen on each keystroke.
+				statusText(c, "status-searching", searching).Absolute().Size(0, 0).Opacity(0).IgnoreInput(true)
+			}
+			if announceShown(c, &shown.err, s.Results.Error != "", s.Results.Error) {
+				statusText(c, "status-error", s.Results.Error).TextColor(t.Error)
+			}
+			commandRows(c, t, s, o, title, disabled, config.Size, activate).MinHeight(0).Grow(1).Shrink(1)
+		})
 	})
 	if panel.Valid() {
 		finish(t, ComponentCommandPalette, Root, panel, PartStyle{}, o.Decoration)

@@ -118,7 +118,7 @@ func commandInput(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPalet
 		}
 	}
 	input.Disabled = input.Disabled || disabled
-	input.Loading = input.Loading || o.Loading || s.waiting || s.Results.Loading
+	input.Loading = input.Loading || o.Loading
 	if input.LoadingIcon == nil {
 		input.LoadingIcon = o.LoadingIcon
 	}
@@ -230,7 +230,13 @@ func commandItems(t Theme, s *CommandPaletteState, o CommandPaletteOptions) *com
 		if a.Active {
 			nodeUI = mergeStyles(mergeStyles(Styles{Item: {Background: Set(t.Elevated), Foreground: Set(t.Highlighted)}}, styles), a.UI)
 		}
-		item.Options = &ListboxItemOptions{OnSelect: func(*ListboxEvent) { s.previous = s.selected.Values() }, UI: commandListUI(nodeUI), Style: func(slot Slot, e ui.Element) {
+		item.Options = &ListboxItemOptions{OnSelect: func(e *ListboxEvent) {
+			if s.searchPending() {
+				e.PreventDefault()
+				return
+			}
+			s.previous = s.selected.Values()
+		}, UI: commandListUI(nodeUI), Style: func(slot Slot, e ui.Element) {
 			if a.Style != nil {
 				a.Style(commandSlot(slot), e)
 			}
@@ -242,21 +248,23 @@ func commandItems(t Theme, s *CommandPaletteState, o CommandPaletteOptions) *com
 	return r
 }
 
-func commandRows(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPaletteOptions, title string, disabled bool, size Size, activate func(string) bool) {
+const commandResultsHeight float32 = 280
+
+func commandRows(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPaletteOptions, title string, disabled bool, size Size, activate func(string) bool) ui.Element {
 	rows := commandItems(t, s, o)
 	items, matches := rows.items, rows.matches
-	pending := s.waiting || s.Results.Loading
-	if len(items) == 0 && !pending && s.Results.Error == "" && o.BuildEmpty != nil {
+	hasResult := s.resultVersion != 0
+	if len(items) == 0 && hasResult && s.Results.Error == "" && o.BuildEmpty != nil {
 		part := ui.Column(c.Key("empty")).FillWidth().MinWidth(0).Padding(t.spacing(24)).Role(ui.RoleStatus)
 		finish(t, ComponentCommandPalette, EmptySlot, part, PartStyle{Foreground: Set(t.Muted)}, o.Decoration)
-		part.Children(func() { o.BuildEmpty(c, t, s.Query) })
-		return
+		part.Children(func() { o.BuildEmpty(c, t, s.resultQuery) })
+		return part
 	}
 	empty := o.EmptyText
-	if empty == "" && strings.TrimSpace(s.Query) != "" {
+	if empty == "" && strings.TrimSpace(s.resultQuery) != "" {
 		empty = emptyMessage(c, "noMatch", "noResults")
 	}
-	Listbox(c.Key("results"), t, &s.selected, &s.list, ListboxOptions{Label: namedMessage(c, "resultsNamed", title), Size: size, Height: 280, Disabled: disabled, Loading: pending, LoadingIcon: o.LoadingIcon, EmptyText: empty, Loop: o.Loop, HighlightOnHover: o.HighlightOnHover, SelectionBehavior: SelectionReplace, SelectedIcon: o.SelectedIcon, OnSelect: func(id string) {
+	return Listbox(c.Key("results"), t, &s.selected, &s.list, ListboxOptions{Label: namedMessage(c, "resultsNamed", title), Size: size, Height: commandResultsHeight, Disabled: disabled, hideEmpty: !hasResult, EmptyText: empty, Loop: o.Loop, HighlightOnHover: o.HighlightOnHover, SelectionBehavior: SelectionReplace, SelectedIcon: o.SelectedIcon, OnSelect: func(id string) {
 		// The row's OnSelect kept the choice from before this selection.
 		previous := s.previous
 		s.previous = nil

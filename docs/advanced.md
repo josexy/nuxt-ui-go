@@ -58,7 +58,7 @@ IDs in the command tree must be unique and non-empty, up to 32 levels deep. NewC
 
 The scope where you call the component is the shortcut's scope; resolve conflicts with your own shortcuts. Search does not handle pinyin, word segmentation, or accent folding.
 
-In the input, Down moves into the list, and Enter activates. Enter never runs a stale result while a search is pending. OnSelectEvent runs before a leaf command and can PreventDefault it; then the action's OnSelect and the root OnSelect run, and the palette closes unless `CloseOnSelect` is false. Disabled blocks input, results, and shortcuts together.
+In the input, Down moves into the list, and Enter activates. OnSelectEvent runs before a leaf command and can PreventDefault it; then the action's OnSelect and the root OnSelect run, and the palette closes unless `CloseOnSelect` is false. Disabled blocks input, results, and shortcuts together.
 
 ### Background search and closing
 
@@ -66,7 +66,11 @@ The built-in search scans the immutable index in the background, keeps only the 
 
 To use your own search, provide `Search(ctx, ticket, query, parent)`, start the work yourself, and call `state.Results.Complete(ticket, matches, err)` in `Window.Update`. After replacing the Search closure, call Refresh. `Searching()` covers both the delay and a running request.
 
-The searching and error messages are polite status regions, read once when they appear or change. The query field is affected by the [IME cancel issue](compatibility.md#canceling-ime-composition).
+Query edits keep the last completed results or empty view visible until the next request completes, while blocking pointer and keyboard activation; `BuildEmpty` receives that completed result's query. Refresh, index replacement, and level changes clear the old view. Results, errors, and empty content share a 280 DIP region so searching does not shift the dialog.
+
+Typing does not show a loading icon or loading screen. Set `Loading` or `SearchInputOptions.Loading` explicitly for an input spinner; it does not hide results or block ready commands.
+
+The searching message (visually hidden) and errors (visible) are polite status regions, each read once when it appears or changes. The query field is affected by the [IME cancel issue](compatibility.md#canceling-ime-composition).
 
 ## NavigationMenu and Sidebar
 
@@ -354,7 +358,7 @@ Activating a link calls its OnSelect, which can PreventDefault the root OnNaviga
 
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
-| CommandPalette | CommandPaletteState, CommandIndex | Root (modal), Editor, BackSlot, Panel, List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator, EmptySlot, LoadingSlot, LoadingIconSlot |
+| CommandPalette | CommandPaletteState, CommandIndex | Root (modal), Editor, BackSlot, Panel, List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator, EmptySlot |
 | NavigationMenu | NavigationState, active ID `*string` | Root, List, Panel, Body, Label, Item, ItemLeadingSlot, ItemLabelSlot, Description, ItemTrailingSlot, Indicator |
 | Drawer | DrawerState | Backdrop, Panel, ContainerSlot, Thumb (handle area), Indicator (handle bar), Header, Label, Description, Body, Footer, Close |
 | FileUpload | FileUploadState | Root, Body, Leading, Label, Description, Trigger, List, Item, ItemLeadingSlot, ItemLabelSlot, StatusSlot, ErrorSlot, ItemTrailingSlot |

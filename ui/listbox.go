@@ -112,6 +112,8 @@ type ListboxOptions struct {
 	resetHighlight bool
 	previousActive string
 	heightSet      bool
+	// Composites can wait for their first result without flashing an empty state.
+	hideEmpty bool
 }
 
 func nextListIndex(items *listboxItems, at, delta int) int {
@@ -344,7 +346,7 @@ func listbox(c *ui.Context, t Theme, selected *SelectionState[string], s *Listbo
 		activity.searchChanged = false
 		if loading {
 			listboxLoading(c, t, config.Size, o)
-		} else if items.count() == 0 {
+		} else if items.count() == 0 && !o.hideEmpty {
 			text := o.EmptyText
 			if text == "" {
 				key := "noData"

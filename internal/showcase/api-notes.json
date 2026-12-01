@@ -4108,8 +4108,8 @@
     "en": "Selected-result indicator icon, inheriting Listbox’s Check default."
   },
   "CommandPaletteOptions.Loading": {
-    "zh": "额外显示搜索框加载外观，不禁用结果；实际搜索未完成时组件会阻止执行旧结果。",
-    "en": "Adds an input loading indicator without disabling results. Actual pending search prevents obsolete-result activation."
+    "zh": "显示搜索框加载图标，默认 false，不随输入或后台搜索自动开启；不隐藏结果，也不阻止执行就绪命令。",
+    "en": "Shows an input loading icon, default false (not auto-enabled while searching); does not hide results or block ready commands."
   },
   "CommandPaletteOptions.Loop": {
     "zh": "默认 false，结果列表方向键到边界后停止。",
@@ -4124,8 +4124,8 @@
     "en": "Empty-result text; defaults to the component message catalog."
   },
   "CommandPaletteOptions.BuildEmpty": {
-    "zh": "替换无结果且未加载、无错误时的内容；接收当前查询词。",
-    "en": "Replaces empty content when neither loading nor in error; receives the current query."
+    "zh": "无错误时替换已完成的空结果，接收该结果的查询词；新搜索等待期间保留当前空内容。",
+    "en": "Replaces a completed empty result when there is no error, receiving its query; stays visible while the next search is pending."
   },
   "CommandPaletteOptions.OnSearchTermChange": {
     "zh": "用户编辑或进入子级清空查询时触发；外部赋值和 SetIndex 不触发。",
@@ -4232,8 +4232,8 @@
     "en": "Current-level query; direct changes search on the next build without emitting an edit callback."
   },
   "CommandPaletteState.Results": {
-    "zh": "仅在 UI 线程更新；过期票据、关闭或返回后的完成结果会被拒绝。",
-    "en": "Update only on the UI thread; completions for obsolete, closed or exited-level tickets are rejected."
+    "zh": "仅在 UI 线程更新；编辑查询时保留已完成结果（等待期间不可执行），过期票据及关闭或返回后的结果会被拒绝。",
+    "en": "Update only on the UI thread; query edits retain completed results (inert while pending), and stale, closed, or exited-level completions are rejected."
   },
   "CommandEvent.ID": {
     "zh": "即将执行的叶命令 ID；PreventDefault 可取消执行。",

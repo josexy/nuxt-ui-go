@@ -2802,11 +2802,27 @@ func (c *client) checkCommandPaletteParity() {
 	c.press("RTL command palette")
 	c.theme("Dark")
 	c.press("Open contract commands")
+	c.press("Complete command search")
+	waitFor("File Create document Local")
 	c.press("Search Contract commands")
+	panelBounds := c.find("Contract commands").Bounds
+	editorBounds := c.find("Search Contract commands").Bounds
+	checkSearchBounds := func(step string) {
+		c.t.Helper()
+		if got := c.find("Contract commands").Bounds; got != panelBounds {
+			c.t.Fatalf("%s moved the command palette: got %+v, want %+v", step, got, panelBounds)
+		}
+		if got := c.find("Search Contract commands").Bounds; got != editorBounds {
+			c.t.Fatalf("%s moved the command input: got %+v, want %+v", step, got, editorBounds)
+		}
+	}
 	c.key("Ctrl+A")
 	c.call("input", map[string]any{"events": []any{map[string]any{"type": "text", "text": "no match"}}}, nil)
 	time.Sleep(175 * time.Millisecond)
 	c.idle()
+	checkSearchBounds("pending empty query")
+	c.find("File Create document Local")
+	c.capture("commands-contract-retained-results")
 	c.key("Ctrl+A")
 	c.call("input", map[string]any{"events": []any{map[string]any{"type": "text", "text": "Local"}}}, nil)
 	time.Sleep(175 * time.Millisecond)
@@ -2815,6 +2831,7 @@ func (c *client) checkCommandPaletteParity() {
 	c.find("Stale command result rejected · Requests: 3")
 	c.press("Complete command search")
 	waitFor("File Create document Local")
+	checkSearchBounds("completed search")
 	c.capture("commands-contract-remote-rtl-dark")
 	c.key("Escape")
 }
