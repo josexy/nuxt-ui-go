@@ -108,7 +108,7 @@ Run these commands from the **repository root**. First set `CGO_ENABLED` to `0`:
 | Switch languages, override built-in messages, or use icons | [Internationalization](docs/i18n.md), [Lucide icons](icons/lucide/README.md) |
 | Check platform support, known issues, and version changes | [Compatibility and known limitations](docs/compatibility.md), [Changelog](CHANGELOG.md) |
 
-The component website covers 73 components and layouts in English and Chinese, with live Go/WASM previews, option editors, and complete Go programs you can copy. To run it locally, install the dependencies as described in [Local development](website/README.md#local-development) and run `task website:dev`. The same document explains static builds and GitHub Pages publishing.
+The component website covers 75 components and layouts in English and Chinese, with live Go/WASM previews, option editors, and complete Go programs you can copy. To run it locally, install the dependencies as described in [Local development](website/README.md#local-development) and run `task website:dev`. The same document explains static builds and GitHub Pages publishing.
 
 ## Agent skill
 

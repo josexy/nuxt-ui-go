@@ -276,6 +276,8 @@ type Component string
 
 const (
 	ComponentButton         Component = "button"
+	ComponentToggle         Component = "toggle"
+	ComponentToggleGroup    Component = "toggle-group"
 	ComponentLink           Component = "link"
 	ComponentBadge          Component = "badge"
 	ComponentCard           Component = "card"

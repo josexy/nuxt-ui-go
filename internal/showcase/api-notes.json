@@ -4974,5 +4974,137 @@
   "FileUploadOptions.PreviewHeight": {
     "zh": "文件列表的滚动区域高度（DIP）。未设置为 320，0 隐藏列表；负数或非有限值会 panic。",
     "en": "Height of the scrolling file list in DIP. Unset is 320 and 0 hides the list; a negative or non-finite value panics."
+  },
+  "ToggleButtonOptions.Color": {
+    "zh": "未选中颜色，默认 Neutral。",
+    "en": "Inactive color; defaults to Neutral."
+  },
+  "ToggleButtonOptions.Variant": {
+    "zh": "未选中样式，默认 Ghost。支持 Solid、Outline、Soft、Subtle、Ghost 和 LinkVariant。",
+    "en": "Inactive appearance; defaults to Ghost. Supports Solid, Outline, Soft, Subtle, Ghost and LinkVariant."
+  },
+  "ToggleButtonOptions.ActiveColor": {
+    "zh": "选中颜色，默认 Primary。",
+    "en": "Pressed color; defaults to Primary."
+  },
+  "ToggleButtonOptions.ActiveVariant": {
+    "zh": "选中样式，默认 Soft，可选样式与 Button 相同。",
+    "en": "Pressed appearance; defaults to Soft, with the same variants as Button."
+  },
+  "ToggleButtonOptions.Size": {
+    "zh": "默认 MD；未设置时继承父级字段尺寸。",
+    "en": "Defaults to MD, inheriting parent field size when unset."
+  },
+  "ToggleButtonOptions.Animate": {
+    "zh": "未设置时遵循主题动画规则；false 停止颜色过渡和加载旋转。",
+    "en": "Follows the theme motion level when unset; false stops color transitions and loading rotation."
+  },
+  "ToggleButtonOptions.OnChange": {
+    "zh": "每次用户切换调用一次；程序修改状态不调用。",
+    "en": "Runs once per user toggle; programmatic changes do not invoke it."
+  },
+  "ToggleGroupOptions.Color": {
+    "zh": "未选中颜色，默认 Neutral。",
+    "en": "Inactive color; defaults to Neutral."
+  },
+  "ToggleGroupOptions.Variant": {
+    "zh": "未选中样式，默认 Ghost。支持 Solid、Outline、Soft、Subtle、Ghost 和 LinkVariant。",
+    "en": "Inactive appearance; defaults to Ghost. Supports Solid, Outline, Soft, Subtle, Ghost and LinkVariant."
+  },
+  "ToggleGroupOptions.ActiveColor": {
+    "zh": "选中颜色，默认 Primary。",
+    "en": "Pressed color; defaults to Primary."
+  },
+  "ToggleGroupOptions.ActiveVariant": {
+    "zh": "选中样式，默认 Soft，可选样式与 Button 相同。",
+    "en": "Pressed appearance; defaults to Soft, with the same variants as Button."
+  },
+  "ToggleGroupOptions.Size": {
+    "zh": "默认 MD；未设置时继承父级字段尺寸。",
+    "en": "Defaults to MD, inheriting parent field size when unset."
+  },
+  "ToggleGroupOptions.Animate": {
+    "zh": "未设置时遵循主题动画规则；false 停止颜色过渡和加载旋转。",
+    "en": "Follows the theme motion level when unset; false stops color transitions and loading rotation."
+  },
+  "ToggleGroupOptions.OnChange": {
+    "zh": "每次用户修改选中状态调用一次；程序修改不调用。",
+    "en": "Runs once per user selection change; programmatic changes do not invoke it."
+  },
+  "ToggleButtonOptions.Label": {
+    "zh": "按钮显示文字；为空时必须设置 AccessibleLabel。",
+    "en": "Visible button text; empty text requires AccessibleLabel."
+  },
+  "ToggleButtonOptions.Neutral": {
+    "zh": "使用未选中中性色（建议改用 Color: Neutral），不影响 ActiveColor。",
+    "en": "Selects the inactive neutral palette (prefer Color: Neutral); does not affect ActiveColor."
+  },
+  "ToggleButtonOptions.Loading": {
+    "zh": "显示加载图标并阻止点击和键盘激活。",
+    "en": "Shows a spinner and blocks pointer and keyboard activation."
+  },
+  "ToggleButtonOptions.Style": {
+    "zh": "同步回调，用于自定义 root、label、leading、trailing 部件。",
+    "en": "Synchronous callback for root, label, leading and trailing parts present in this build."
+  },
+  "ToggleGroupOptions.Label": {
+    "zh": "组的无障碍名称；各条目标签独立设置。",
+    "en": "Accessible name for the group; item labels remain independent."
+  },
+  "ToggleGroupOptions.Description": {
+    "zh": "组的无障碍说明。",
+    "en": "Accessible description for the group."
+  },
+  "ToggleGroupOptions.Orientation": {
+    "zh": "默认 Horizontal；Vertical 垂直排列并改用上下键导航。",
+    "en": "Horizontal by default; Vertical stacks items and uses Up/Down navigation."
+  },
+  "ToggleGroupOptions.RovingFocus": {
+    "zh": "默认 true：整组为一个 Tab 停靠点，用方向键与 Home/End 导航；false 恢复常规 Tab 顺序。",
+    "en": "Defaults to true: one Tab stop with arrow and Home/End navigation; false restores normal Tab order."
+  },
+  "ToggleGroupOptions.Loop": {
+    "zh": "默认 true；false 时方向键导航停在首尾可用条目。",
+    "en": "Defaults to true; false stops arrow navigation at the first and last enabled items."
+  },
+  "ToggleGroupOptions.PreventDeselect": {
+    "zh": "仅适用于 ToggleGroup：阻止取消当前选中项（ToggleGroupMultiple 会忽略）。未启用时取消单选写入 T 的零值。",
+    "en": "ToggleGroup only: keep the active item selected (ignored by ToggleGroupMultiple). Otherwise deselection writes the zero value of T."
+  },
+  "ToggleGroupOptions.UI": {
+    "zh": "Root 设置组容器，Item 设置按钮本身，Label/Leading/Trailing 设置内部部件；条目设置优先。",
+    "en": "Root styles the group, Item styles each toggle root, and Label/Leading/Trailing style item parts; item styles win."
+  },
+  "ToggleGroupOptions.Style": {
+    "zh": "同步样式回调，条目自身的 Style 随后执行。",
+    "en": "Synchronous group/part callback; item Style runs afterward."
+  },
+  "ToggleGroupItem.Value": {
+    "zh": "唯一业务键（不能为 NaN），重排或修改标签时保持稳定；可取消的单选组请使用非零键。",
+    "en": "Unique, reflexive business key kept stable across reordering and label edits; use nonzero keys for deselectable single groups."
+  },
+  "ToggleGroupItem.Square": {
+    "zh": "未设置时继承组值；Set(false) 显式取消方形内边距。",
+    "en": "Inherits the group value when unset; Set(false) explicitly disables square padding."
+  },
+  "ToggleGroupItem.Loading": {
+    "zh": "显示加载状态并禁用此条目，键盘导航会跳过它。",
+    "en": "Shows loading and blocks this item; keyboard navigation skips it."
+  },
+  "ToggleGroupItem.Color": {
+    "zh": "显式设置时覆盖对应的组级选项。",
+    "en": "Overrides the corresponding group option when specified."
+  },
+  "ToggleGroupItem.Variant": {
+    "zh": "显式设置时覆盖对应的组级选项。",
+    "en": "Overrides the corresponding group option when specified."
+  },
+  "ToggleGroupItem.ActiveColor": {
+    "zh": "显式设置时覆盖对应的组级选项。",
+    "en": "Overrides the corresponding group option when specified."
+  },
+  "ToggleGroupItem.ActiveVariant": {
+    "zh": "显式设置时覆盖对应的组级选项。",
+    "en": "Overrides the corresponding group option when specified."
   }
 }

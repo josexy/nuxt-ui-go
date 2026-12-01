@@ -14,7 +14,7 @@ import (
 
 func TestCatalogAndStandaloneCode(t *testing.T) {
 	demos := Catalog()
-	if len(demos) != 73 {
+	if len(demos) != 75 {
 		t.Fatalf("component coverage: %d", len(demos))
 	}
 	seen := map[string]bool{}

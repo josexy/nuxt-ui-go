@@ -344,7 +344,7 @@ func TestComponentDirectoryMatchesCatalog(t *testing.T) {
 			t.Fatalf("metadata mismatch: %s", d.ID)
 		}
 	}
-	if len(seen) != 76 {
+	if len(seen) != 78 {
 		t.Fatalf("directory: %d", len(seen))
 	}
 	a := newStaticGallery()

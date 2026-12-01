@@ -88,6 +88,7 @@ Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop 
 | Multi-select lists | MyGo exposes no complete multi-selection metadata |
 | Vertical Slider / RangeSlider | No orientation metadata |
 | InputRating | A single-focus slider role instead of the web's radio group |
+| Toggle / ToggleGroup | Enter activates unless a window or form shortcut claims it; no read-only mode (use Disabled) |
 | Marquee | How repeated content is read needs verification |
 | Tree | Tree roles, levels, selection, and the active item are exposed, but not `ui.Outline`'s expand and collapse actions |
 

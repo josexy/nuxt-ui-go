@@ -12,6 +12,48 @@ import (
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
+func TestToggleConfigurationContracts(t *testing.T) {
+	for _, id := range []string{"toggle", "toggle-group"} {
+		demo, _ := Find(id)
+		for _, b := range demo.Bindings() {
+			if b.Type != "nui.ToggleButtonOptions" && b.Type != "nui.ToggleGroupOptions" {
+				continue
+			}
+			for _, field := range []string{"Variant", "ActiveVariant"} {
+				for _, variant := range []string{"nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle", "nui.Ghost", "nui.LinkVariant"} {
+					if _, err := demo.Normalize(Config{Options: map[string]any{b.ID: map[string]any{field: variant}}}); err != nil {
+						t.Fatalf("%s %s: %v", id, field, err)
+					}
+				}
+				if _, err := demo.Normalize(Config{Options: map[string]any{b.ID: map[string]any{field: "nui.None"}}}); err == nil {
+					t.Fatalf("%s accepted None", b.ID)
+				}
+			}
+			if b.Type == "nui.ToggleGroupOptions" {
+				for _, f := range b.Fields {
+					if f.Name == "PreventDeselect" && f.Hint == nil {
+						t.Fatal("missing single-selection applicability hint")
+					}
+				}
+			}
+		}
+	}
+	for _, tc := range []struct {
+		id, binding string
+		patch       any
+	}{
+		{"toggle", "ToggleButtonOptions", map[string]any{"Label": "", "AccessibleLabel": ""}},
+		{"toggle-group", "ToggleGroupItems", []any{map[string]any{"Value": "one", "Label": "", "AccessibleLabel": ""}}},
+		{"toggle-group", "ToggleGroupItems", []any{map[string]any{"Value": "same", "Label": "One"}, map[string]any{"Value": "same", "Label": "Two"}}},
+		{"toggle-group", "ToggleGroupItems", []any{map[string]any{"Value": "one", "Label": "One", "ActiveVariant": "nui.None"}}},
+	} {
+		demo, _ := Find(tc.id)
+		if _, err := demo.Normalize(Config{Options: map[string]any{tc.binding: tc.patch}}); err == nil {
+			t.Fatalf("accepted invalid %s: %v", tc.binding, tc.patch)
+		}
+	}
+}
+
 func TestSharedOptionFieldsFollowCalledComponent(t *testing.T) {
 	// All five calls share only two underlying options types. The call site,
 	// rather than a type name or page ID, determines what their fields mean.

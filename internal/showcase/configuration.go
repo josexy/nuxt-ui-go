@@ -188,6 +188,12 @@ func validateResolved(t reflect.Type, spec any, path string) error {
 			return fallback
 		}
 		switch t.Name() {
+		case "ToggleButtonOptions", "ToggleGroupItem[string]":
+			label, _ := m["Label"].(string)
+			accessible, _ := m["AccessibleLabel"].(string)
+			if label == "" && accessible == "" {
+				return fmt.Errorf("%s.AccessibleLabel is required for an icon-only toggle", path)
+			}
 		case "DateStep", "TimeStep":
 			for key := range m {
 				if num(key, 0) < 0 {
@@ -290,7 +296,7 @@ func validateResolved(t reflect.Type, spec any, path string) error {
 					if name == "FieldGroupItem" && m["Build"] == nil {
 						return fmt.Errorf("%s: each field-group item requires Build", path)
 					}
-					if strings.HasPrefix(name, "Option[") {
+					if strings.HasPrefix(name, "Option[") || strings.HasPrefix(name, "ToggleGroupItem[") {
 						key := fmt.Sprint(m["Value"])
 						if values[key] {
 							return fmt.Errorf("%s: option values must be unique", path)

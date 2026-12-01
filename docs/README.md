@@ -79,11 +79,11 @@ options := nui.ModalOptions{
 
 ## Component catalog
 
-The 73 components and layouts are grouped by page. For a full signature, run `go doc ./ui Input` from the repository root.
+The 75 components and layouts are grouped by page. For a full signature, run `go doc ./ui Input` from the repository root.
 
 ### Themes and basic components
 
-[Themes and basic components](foundations.md): App, Theme, Container, Main, Icon, Button, Link, Badge, Card, Alert, Avatar, AvatarGroup, Chip, Separator, Kbd, Skeleton, Progress, ProgressGroup, Empty, User.
+[Themes and basic components](foundations.md): App, Theme, Container, Main, Icon, Button, Toggle, ToggleGroup, Link, Badge, Card, Alert, Avatar, AvatarGroup, Chip, Separator, Kbd, Skeleton, Progress, ProgressGroup, Empty, User.
 
 ### Inputs and selection
 
@@ -101,7 +101,7 @@ The 73 components and layouts are grouped by page. For a full signature, run `go
 
 [Advanced interaction, charts, and layout](advanced.md): CommandPalette, NavigationMenu, Drawer, FileUpload, Chart, Carousel, Marquee, Splitter, Sidebar, HeaderLayout, FooterLayout, FooterColumns.
 
-`Error` is a semantic color, so the error component is `ErrorView`; `Header` and `Footer` are part names, so the layouts are `HeaderLayout` and `FooterLayout`. Variants such as `CheckboxTri`, `RangeSlider`, `SelectMultiple`, and `InputDateRange` are covered next to their base components.
+`Error` is a semantic color, so the error component is `ErrorView`; `Header` and `Footer` are part names, so the layouts are `HeaderLayout` and `FooterLayout`. Variants such as `CheckboxTri`, `RangeSlider`, `ToggleGroupMultiple`, `SelectMultiple`, and `InputDateRange` are covered next to their base components.
 
 ## Other references
 

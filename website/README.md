@@ -1,6 +1,6 @@
 # NuxtUI Go website
 
-The bilingual component website is built with Nuxt 4, Nuxt UI 4, and Nuxt Content, and its live previews run this repository's Go components compiled to WASM. It has English and Chinese pages for 73 components and layouts, editors for every Options field, API tables, and complete Go examples you can copy.
+The bilingual component website is built with Nuxt 4, Nuxt UI 4, and Nuxt Content, and its live previews run this repository's Go components compiled to WASM. It has English and Chinese pages for 75 components and layouts, editors for every Options field, API tables, and complete Go examples you can copy.
 
 The output is a static site: neither visitors nor the host need Go or Node, and Go users install the library as usual.
 
@@ -34,7 +34,7 @@ pnpm --dir website generate
 pnpm --dir website preview
 ```
 
-- `check`: checks formatting, generated data, and WASM; type-checks TypeScript; compiles the 73 default examples; and type-checks the 3,000+ standalone examples generated from every field configuration with `go vet`, which is much faster than compiling them.
+- `check`: checks formatting, generated data, and WASM; type-checks TypeScript; compiles the 75 default examples; and type-checks the 3,000+ standalone examples generated from every field configuration with `go vet`, which is much faster than compiling them.
 - `generate`: writes `website/.output/public/`, which you can deploy to any static host.
 - `preview`: serves the static output at `http://127.0.0.1:4173/`.
 
