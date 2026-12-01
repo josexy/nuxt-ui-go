@@ -12,6 +12,26 @@ import (
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
+func TestGalleryToggleScenes(t *testing.T) {
+	a := newStaticGallery()
+	t.Cleanup(a.Dispose)
+	tt := sceneTester(t, a, "toggle", "usage")
+	press(t, tt, "Favorite")
+	requireText(t, tt, "Pressed: true · Changes: 1")
+	tt.Key(0, ui.KeySpace)
+	requireText(t, tt, "Pressed: false · Changes: 2")
+	tt = sceneTester(t, a, "toggle-group", "single")
+	press(t, tt, "Center")
+	press(t, tt, "Center")
+	requireText(t, tt, "Alignment: \"\" · Changes: 2")
+	tt = sceneTester(t, a, "toggle-group", "required")
+	press(t, tt, "Left")
+	requireText(t, tt, "Required alignment: left")
+	tt = sceneTester(t, a, "toggle-group", "multiple")
+	press(t, tt, "Underline")
+	requireText(t, tt, "Formats: [italic underline]")
+}
+
 func TestGalleryFilesAreIndependentAndRulesApply(t *testing.T) {
 	a, b := newStaticGallery(), newStaticGallery()
 	t.Cleanup(a.Dispose)

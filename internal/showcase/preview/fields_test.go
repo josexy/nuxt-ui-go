@@ -222,6 +222,11 @@ func TestClearedFieldSources(t *testing.T) {
 				for _, field := range binding.Fields {
 					fields[field.Name] = nil
 				}
+				// Toggle has its visible label in Options, so clearing every
+				// field must retain the required alternative accessible name.
+				if binding.Type == "nui.ToggleButtonOptions" {
+					fields["AccessibleLabel"] = "Cleared toggle"
+				}
 				options[binding.ID] = fields
 			}
 			_, source, err := demo.Source(showcase.Config{Options: options})

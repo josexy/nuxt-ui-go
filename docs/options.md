@@ -28,6 +28,7 @@ For example, `Close: nui.Set(false)` hides the Toast close button, and `SiblingC
 | Component | Defaults |
 | --- | --- |
 | Pagination | PageSize=10, Siblings=2, ShowEdges=false, ShowControls=true, Size=MD |
+| Toggle / ToggleGroup | Inactive Neutral/Ghost, active Primary/Soft, MD. Groups: Horizontal, 4 DIP gap, RovingFocus and Loop true, PreventDeselect=false |
 | InputTags / InputRating / Slider | AddOnPaste=false / Hoverable=false / Step=1 |
 | SelectMenu | SearchInput=true; the query resets after a selection and after closing |
 | Carousel / FileUpload | Arrows=false / Layout=UploadGrid; Dropzone, Interactive, FileDelete, and Preview true; PreviewHeight 320 DIP |
@@ -52,6 +53,7 @@ Use `nui.Horizontal` and `nui.Vertical`. Components that default to vertical tak
 | AlertOptions / ToastOptions | Optional; Vertical | The actions below or beside the body |
 | ListboxOptions | Optional; Vertical | A vertical list, or a horizontal one with a fixed ItemWidth |
 | InputNumberOptions | Orientation; Horizontal | Buttons on either side, or stacked to the right |
+| ToggleGroupOptions | Orientation; Horizontal | Button row or column and matching arrow keys |
 | InputRatingOptions / RangeSliderOptions | Orientation; Horizontal | The direction of the stars or slider and its arrow keys |
 | ProgressGroupOptions | Orientation; Horizontal | The track direction; vertical is 160 DIP tall |
 | CarouselOptions | Orientation; Horizontal | Layout, dragging, and arrow keys together |
@@ -80,6 +82,7 @@ Changing orientation keeps focus, drafts, and selections. Horizontal keys follow
 | Component or option | Behavior |
 | --- | --- |
 | `Select(*T)` / `SelectMultiple(*SelectionState[T])` | One value or a set, both reading options from a [SelectState](inputs.md#submitted-data-and-selectionstate) and sharing SelectOptions and ComponentSelect styles |
+| `ToggleGroup(*T)` / `ToggleGroupMultiple(*SelectionState[T])` | Single deselection writes the zero value of `T` unless `PreventDeselect: true` (ignored by multiple). Arrows move focus without selecting; `RovingFocus` and `Loop` default true |
 | `SelectionToggle` | Listbox's default: activating the current item again deselects it |
 | `SelectionReplace` | Activating an item replaces the selection; SelectMenu always uses it for single selection |
 | Multiple selection with replace | Shift+arrows, Home, and End extend a range; Ctrl/Cmd+A selects all available items |

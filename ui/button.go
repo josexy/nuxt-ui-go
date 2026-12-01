@@ -74,9 +74,15 @@ func button(c *ui.Context, t Theme, label string, opts ButtonOptions, chosen Opt
 	if chosen.Set {
 		e.Selected(chosen.Value)
 	}
+	return buttonPresentation(c, t, e, label, opts, ComponentButton, ComponentTheme{Color: Primary, Size: MD, Variant: Solid})
+}
+
+// buttonPresentation styles a current-build base without changing its input or
+// accessibility semantics. Button and Toggle share the same visual recipe.
+func buttonPresentation(c *ui.Context, t Theme, e ui.Element, label string, opts ButtonOptions, id Component, fallback ComponentTheme) ui.Element {
 	hover := !e.IsDisabled() && (e.Hovered() || e.Pressed())
 	focus := e.FocusVisible()
-	config, styles := resolve(t, ComponentButton, ComponentTheme{Color: Primary, Size: MD, Variant: Solid}, ComponentTheme{Color: opts.Color, Size: opts.Size, Variant: opts.Variant, UI: opts.UI}, func(v ComponentTheme) Styles {
+	config, styles := resolve(t, id, fallback, ComponentTheme{Color: opts.Color, Size: opts.Size, Variant: opts.Variant, UI: opts.UI}, func(v ComponentTheme) Styles {
 		m := buttonMetrics(t, v.Size)
 		root := mergeStyle(controlStyle(t, m), appearance(t, v.Color, v.Variant, hover, focus))
 		if opts.Square || label == "" {

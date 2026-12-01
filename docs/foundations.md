@@ -201,6 +201,8 @@ The part names below can be used in `UI`; parts that are not listed have no effe
 | Main | A flexible main content area and the window's main landmark. Wrap it in `ui.Scroll` to scroll | Root |
 | Icon | Displays a `*ui.SVG` with a size, color, and Label. Without a Label it is decorative | Root |
 | Button | Colors, variants, sizes, icons, an avatar, and loading and disabled states | Root, Label, Leading, Trailing |
+| Toggle | A bool-bound pressable button with separate inactive and active appearance | Root, Label, Leading, Trailing |
+| ToggleGroup / ToggleGroupMultiple | Single or multiple selection with orientation and roving keyboard focus | Root, Item, Label, Leading, Trailing |
 | Link | Opens a URL or runs app navigation. Supports Active, Color, and Disabled | Root, Label |
 
 Container's horizontal padding follows the window width: 16 DIP below 640, 24 DIP below 1024, and 32 DIP above, times Density. An explicit `Padding` is fixed, and `nui.Set(0)` removes it.
@@ -255,6 +257,32 @@ Button has six variants: `Solid`, `Outline`, `Soft`, `Subtle`, `Ghost`, and `Lin
 MyGo draws disabled controls at 50% opacity. A child with `Disabled: false` cannot re-enable itself under a disabled parent.
 
 When Link's URL is set, activation opens it through `Services.OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
+
+### Toggle and ToggleGroup
+
+`Toggle` binds a `*bool` using `ToggleButtonOptions` (separate from the legacy `ToggleOptions` alias behind `CheckboxOptions` and `SwitchOptions`). `ToggleGroup` binds a single `*T` and `ToggleGroupMultiple` binds `*SelectionState[T]`. Keep the bound state in your app model; icon-only toggles require `AccessibleLabel`.
+
+```go
+nui.Toggle(c.Key("favorite"), theme, &app.Favorite, nui.ToggleButtonOptions{
+    Label: "Favorite", Leading: lucide.Heart(),
+})
+
+items := []nui.ToggleGroupItem[string]{
+    {Value: "left", Label: "Left"},
+    {Value: "center", Label: "Center"},
+    {Value: "right", Label: "Right"},
+}
+nui.ToggleGroup(c.Key("alignment"), theme, &app.Alignment, items, nui.ToggleGroupOptions{})
+nui.ToggleGroupMultiple(c.Key("filters"), theme, &app.Filters, items, nui.ToggleGroupOptions{})
+```
+
+Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / `Soft`, at `MD` size (`ComponentToggle` / `ComponentToggleGroup`). Both controls accept Button's six variants, icons, avatars, loading, `Square`, `Block`, and `Animate: nui.Set(false)`. Unset size inherits from a parent field; standalone `Toggle` also joins `FieldGroup` corners and responds to a `FormField` label.
+
+In `ToggleGroup`, activating the active item clears `*value` to the zero value of `T` (**use nonzero keys** when empty is a distinct state). `PreventDeselect: true` keeps it selected and is ignored by `ToggleGroupMultiple`. Every item needs a unique, reflexive `Value` so selection and focus survive reordering.
+
+Groups default to `Horizontal` with a 4 DIP gap (`Orientation: nui.Vertical` stacks them) and act as one Tab stop (`RovingFocus` and `Loop` default to `true`). Arrows and Home/End move focus without selecting, skipping disabled and loading items; horizontal arrows mirror in RTL. Click, Space, or unclaimed Enter activates a toggle and runs `OnChange` once per user change (never for programmatic edits). There is no read-only mode; use `Disabled`.
+
+In groups, `Root` styles the container, `Item` styles each button, and `Label`, `Leading`, and `Trailing` style its parts. Per-item visual options and `Decoration` override group settings; item `Square` inherits unless set.
 
 ### Images, avatars, and icons
 

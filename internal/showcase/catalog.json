@@ -390,6 +390,643 @@
     "height": 210
   },
   {
+    "id": "toggle",
+    "name": "Toggle",
+    "category": "foundations",
+    "description": {
+      "zh": "切换布尔值的双态按钮。",
+      "en": "A pressable button that toggles a boolean value."
+    },
+    "guide": {
+      "zh": "### 基本用法\n\n在应用状态中保存 `bool` 值，传给 `nui.Toggle` 与 `ToggleButtonOptions`。未选中默认使用 Neutral/Ghost，选中默认使用 Primary/Soft。\n\n### 在预览中试一试\n\n1. 点击 Favorite，或在聚焦后按空格 / Enter 切换状态，确认每次操作只计一次变化。\n2. 修改选中颜色或样式，对比未选中与选中外观。\n3. 开启加载或禁用状态，确认值和变化次数保持不变。",
+      "en": "### Basic usage\n\nBind a persistent `bool` with `nui.Toggle` and `ToggleButtonOptions`. Inactive toggles default to Neutral/Ghost and pressed toggles use Primary/Soft.\n\n### Try the preview\n\n1. Click Favorite, then press Space or Enter while focused to confirm each activation counts once.\n2. Change the active color or variant to compare both states.\n3. Enable loading or disabled and confirm the value and change count stay fixed."
+    },
+    "note": {
+      "zh": "- `ToggleButtonOptions` 独立于 Checkbox 和 Switch 使用的 `ToggleOptions`。\n- `Label` 为空时必须设置 `AccessibleLabel`；程序直接修改值不会触发 `OnChange`。\n- 不支持只读模式，禁用交互请使用 `Disabled`；Enter 未被窗口或表单快捷键占用时可激活按钮。",
+      "en": "- `ToggleButtonOptions` is separate from `ToggleOptions` (used by Checkbox and Switch).\n- Empty `Label` requires `AccessibleLabel`. Programmatic updates do not call `OnChange`.\n- No read-only mode; use `Disabled`. Enter activates unless claimed by a window or form shortcut."
+    },
+    "symbols": [
+      "Toggle"
+    ],
+    "types": [
+      "ToggleButtonOptions"
+    ],
+    "controls": [
+      {
+        "key": "label",
+        "label": {
+          "zh": "文字",
+          "en": "Label"
+        },
+        "kind": "text",
+        "default": "Favorite"
+      },
+      {
+        "key": "color",
+        "label": {
+          "zh": "颜色",
+          "en": "Color"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Color",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.ColorDefault"
+          },
+          {
+            "value": "primary",
+            "go": "nui.Primary"
+          },
+          {
+            "value": "secondary",
+            "go": "nui.Secondary"
+          },
+          {
+            "value": "success",
+            "go": "nui.Success"
+          },
+          {
+            "value": "info",
+            "go": "nui.Info"
+          },
+          {
+            "value": "warning",
+            "go": "nui.Warning"
+          },
+          {
+            "value": "error",
+            "go": "nui.Error"
+          },
+          {
+            "value": "neutral",
+            "go": "nui.Neutral"
+          }
+        ]
+      },
+      {
+        "key": "variant",
+        "label": {
+          "zh": "样式",
+          "en": "Variant"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Variant",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.VariantDefault"
+          },
+          {
+            "value": "solid",
+            "go": "nui.Solid"
+          },
+          {
+            "value": "outline",
+            "go": "nui.Outline"
+          },
+          {
+            "value": "soft",
+            "go": "nui.Soft"
+          },
+          {
+            "value": "subtle",
+            "go": "nui.Subtle"
+          },
+          {
+            "value": "ghost",
+            "go": "nui.Ghost"
+          },
+          {
+            "value": "link",
+            "go": "nui.LinkVariant"
+          }
+        ]
+      },
+      {
+        "key": "activeColor",
+        "label": {
+          "zh": "选中颜色",
+          "en": "Active color"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Color",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.ColorDefault"
+          },
+          {
+            "value": "primary",
+            "go": "nui.Primary"
+          },
+          {
+            "value": "secondary",
+            "go": "nui.Secondary"
+          },
+          {
+            "value": "success",
+            "go": "nui.Success"
+          },
+          {
+            "value": "info",
+            "go": "nui.Info"
+          },
+          {
+            "value": "warning",
+            "go": "nui.Warning"
+          },
+          {
+            "value": "error",
+            "go": "nui.Error"
+          },
+          {
+            "value": "neutral",
+            "go": "nui.Neutral"
+          }
+        ]
+      },
+      {
+        "key": "activeVariant",
+        "label": {
+          "zh": "选中样式",
+          "en": "Active variant"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Variant",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.VariantDefault"
+          },
+          {
+            "value": "solid",
+            "go": "nui.Solid"
+          },
+          {
+            "value": "outline",
+            "go": "nui.Outline"
+          },
+          {
+            "value": "soft",
+            "go": "nui.Soft"
+          },
+          {
+            "value": "subtle",
+            "go": "nui.Subtle"
+          },
+          {
+            "value": "ghost",
+            "go": "nui.Ghost"
+          },
+          {
+            "value": "link",
+            "go": "nui.LinkVariant"
+          }
+        ]
+      },
+      {
+        "key": "size",
+        "label": {
+          "zh": "尺寸",
+          "en": "Size"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Size",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.SizeDefault"
+          },
+          {
+            "value": "xs",
+            "go": "nui.XS"
+          },
+          {
+            "value": "sm",
+            "go": "nui.SM"
+          },
+          {
+            "value": "md",
+            "go": "nui.MD"
+          },
+          {
+            "value": "lg",
+            "go": "nui.LG"
+          },
+          {
+            "value": "xl",
+            "go": "nui.XL"
+          }
+        ]
+      },
+      {
+        "key": "disabled",
+        "label": {
+          "zh": "禁用",
+          "en": "Disabled"
+        },
+        "kind": "boolean",
+        "default": false
+      },
+      {
+        "key": "loading",
+        "label": {
+          "zh": "加载中",
+          "en": "Loading"
+        },
+        "kind": "boolean",
+        "default": false
+      },
+      {
+        "key": "icon",
+        "label": {
+          "zh": "图标",
+          "en": "Icon"
+        },
+        "kind": "select",
+        "default": "none",
+        "goType": "*ui.SVG",
+        "choices": [
+          {
+            "value": "none",
+            "go": "nil"
+          },
+          {
+            "value": "check",
+            "go": "lucide.Check()"
+          },
+          {
+            "value": "plus",
+            "go": "lucide.Plus()"
+          },
+          {
+            "value": "search",
+            "go": "lucide.Search()"
+          },
+          {
+            "value": "settings",
+            "go": "lucide.Settings()"
+          }
+        ]
+      },
+      {
+        "key": "avatar",
+        "label": {
+          "zh": "前导头像",
+          "en": "Leading avatar"
+        },
+        "kind": "boolean",
+        "default": false
+      },
+      {
+        "key": "loadingTrailing",
+        "label": {
+          "zh": "尾部加载图标",
+          "en": "Trailing loader"
+        },
+        "kind": "boolean",
+        "default": false
+      },
+      {
+        "key": "square",
+        "label": {
+          "zh": "方形内边距",
+          "en": "Square padding"
+        },
+        "kind": "boolean",
+        "default": false
+      },
+      {
+        "key": "block",
+        "label": {
+          "zh": "填满宽度",
+          "en": "Full width"
+        },
+        "kind": "boolean",
+        "default": false
+      }
+    ],
+    "state": "Pressed bool; Changes int",
+    "setup": "",
+    "body": "var avatar *nui.AvatarOptions\nif {{avatar}} { avatar=&nui.AvatarOptions{Alt:\"Ada Lovelace\"} }\nnui.Toggle(c.Key(\"toggle\"),t,&s.Pressed,nui.ToggleButtonOptions{Label:{{label}},AccessibleLabel:cmp.Or({{label}},\"Favorite\"),Color:{{color}},Variant:{{variant}},ActiveColor:{{activeColor}},ActiveVariant:{{activeVariant}},Size:{{size}},Disabled:{{disabled}},Loading:{{loading}},Leading:{{icon}},Avatar:avatar,LoadingTrailing:{{loadingTrailing}},Square:{{square}},Block:{{block}},OnChange:func(bool){s.Changes++}})\nui.Textf(c,\"Pressed: %t · Changes: %d\",s.Pressed,s.Changes)",
+    "height": 240
+  },
+  {
+    "id": "toggle-group",
+    "name": "ToggleGroup",
+    "category": "foundations",
+    "description": {
+      "zh": "通过一组双态按钮进行单选或多选。",
+      "en": "Single or multiple selection with a group of toggle buttons."
+    },
+    "guide": {
+      "zh": "### 基本用法\n\n单选使用绑定持久 `*T` 的 `ToggleGroup`，多选使用绑定持久 `*SelectionState[T]` 的 `ToggleGroupMultiple`。每个条目需要唯一的业务 `Value`（不能为 NaN）以及 `Label` 或 `AccessibleLabel`。\n\n### 在预览中试一试\n\n1. 选中 Center 后再次点击即可清空单选；开启「禁止取消单选」以保持选中。\n2. 在多选组中分别切换 Italic 与 Underline。\n3. 使用方向键和 Home/End 移动焦点（不会改变选中值）；切换垂直排列、关闭循环导航或关闭组内焦点导航，观察键盘行为变化。\n4. 点击 Reverse items，确认选中状态跟随业务值保留。",
+      "en": "### Basic usage\n\nUse `ToggleGroup` with a persistent `*T` for single selection, or `ToggleGroupMultiple` with `*SelectionState[T]` for multiple selection. Give every item a unique, reflexive `Value` and a `Label` or `AccessibleLabel`.\n\n### Try the preview\n\n1. Select Center, then activate it again to clear the single selection. Enable Prevent single deselection to keep it active.\n2. Toggle Italic and Underline independently in the multiple group.\n3. Use arrow keys and Home/End to move focus without changing selection, then try vertical orientation, disabling loop navigation, or disabling roving focus.\n4. Click Reverse items to confirm selections stay with their values."
+    },
+    "note": {
+      "zh": "- 取消单选会写入 `T` 的零值（需要区分空选中时请使用非零键）；`PreventDeselect` 仅对 `ToggleGroup` 生效，`ToggleGroupMultiple` 会忽略它。\n- 默认外观为未选中 Neutral/Ghost、选中 Primary/Soft、MD、水平排列、4 DIP 间距，且默认开启 `RovingFocus` 与 `Loop`；条目级选项与 `Decoration` 优先于组设置。\n- `OnChange` 仅在用户操作改变选中状态时触发一次，程序修改不触发；禁用和加载中的条目不参与键盘导航。",
+      "en": "- Clearing a single selection writes the zero value of `T` (use nonzero keys when empty is a distinct state). `PreventDeselect` is a Go extension for `ToggleGroup` and is ignored by `ToggleGroupMultiple`.\n- Defaults: inactive Neutral/Ghost, active Primary/Soft, MD, Horizontal, 4 DIP gap, and `RovingFocus`/`Loop` enabled. Per-item options and `Decoration` override group settings.\n- `OnChange` runs once per user change, never for programmatic edits. Disabled and loading items are skipped during keyboard navigation."
+    },
+    "symbols": [
+      "ToggleGroup",
+      "ToggleGroupMultiple"
+    ],
+    "types": [
+      "ToggleGroupOptions",
+      "ToggleGroupItem"
+    ],
+    "controls": [
+      {
+        "key": "color",
+        "label": {
+          "zh": "颜色",
+          "en": "Color"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Color",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.ColorDefault"
+          },
+          {
+            "value": "primary",
+            "go": "nui.Primary"
+          },
+          {
+            "value": "secondary",
+            "go": "nui.Secondary"
+          },
+          {
+            "value": "success",
+            "go": "nui.Success"
+          },
+          {
+            "value": "info",
+            "go": "nui.Info"
+          },
+          {
+            "value": "warning",
+            "go": "nui.Warning"
+          },
+          {
+            "value": "error",
+            "go": "nui.Error"
+          },
+          {
+            "value": "neutral",
+            "go": "nui.Neutral"
+          }
+        ]
+      },
+      {
+        "key": "variant",
+        "label": {
+          "zh": "样式",
+          "en": "Variant"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Variant",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.VariantDefault"
+          },
+          {
+            "value": "solid",
+            "go": "nui.Solid"
+          },
+          {
+            "value": "outline",
+            "go": "nui.Outline"
+          },
+          {
+            "value": "soft",
+            "go": "nui.Soft"
+          },
+          {
+            "value": "subtle",
+            "go": "nui.Subtle"
+          },
+          {
+            "value": "ghost",
+            "go": "nui.Ghost"
+          },
+          {
+            "value": "link",
+            "go": "nui.LinkVariant"
+          }
+        ]
+      },
+      {
+        "key": "activeColor",
+        "label": {
+          "zh": "选中颜色",
+          "en": "Active color"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Color",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.ColorDefault"
+          },
+          {
+            "value": "primary",
+            "go": "nui.Primary"
+          },
+          {
+            "value": "secondary",
+            "go": "nui.Secondary"
+          },
+          {
+            "value": "success",
+            "go": "nui.Success"
+          },
+          {
+            "value": "info",
+            "go": "nui.Info"
+          },
+          {
+            "value": "warning",
+            "go": "nui.Warning"
+          },
+          {
+            "value": "error",
+            "go": "nui.Error"
+          },
+          {
+            "value": "neutral",
+            "go": "nui.Neutral"
+          }
+        ]
+      },
+      {
+        "key": "activeVariant",
+        "label": {
+          "zh": "选中样式",
+          "en": "Active variant"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Variant",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.VariantDefault"
+          },
+          {
+            "value": "solid",
+            "go": "nui.Solid"
+          },
+          {
+            "value": "outline",
+            "go": "nui.Outline"
+          },
+          {
+            "value": "soft",
+            "go": "nui.Soft"
+          },
+          {
+            "value": "subtle",
+            "go": "nui.Subtle"
+          },
+          {
+            "value": "ghost",
+            "go": "nui.Ghost"
+          },
+          {
+            "value": "link",
+            "go": "nui.LinkVariant"
+          }
+        ]
+      },
+      {
+        "key": "size",
+        "label": {
+          "zh": "尺寸",
+          "en": "Size"
+        },
+        "kind": "select",
+        "default": "default",
+        "goType": "nui.Size",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.SizeDefault"
+          },
+          {
+            "value": "xs",
+            "go": "nui.XS"
+          },
+          {
+            "value": "sm",
+            "go": "nui.SM"
+          },
+          {
+            "value": "md",
+            "go": "nui.MD"
+          },
+          {
+            "value": "lg",
+            "go": "nui.LG"
+          },
+          {
+            "value": "xl",
+            "go": "nui.XL"
+          }
+        ]
+      },
+      {
+        "key": "disabled",
+        "label": {
+          "zh": "禁用",
+          "en": "Disabled"
+        },
+        "kind": "boolean",
+        "default": false
+      },
+      {
+        "key": "orientation",
+        "label": {
+          "zh": "排列方向",
+          "en": "Orientation"
+        },
+        "kind": "select",
+        "default": "horizontal",
+        "goType": "nui.Orientation",
+        "choices": [
+          {
+            "value": "horizontal",
+            "go": "nui.Horizontal"
+          },
+          {
+            "value": "vertical",
+            "go": "nui.Vertical"
+          }
+        ]
+      },
+      {
+        "key": "rovingFocus",
+        "label": {
+          "zh": "组内焦点导航",
+          "en": "Roving focus"
+        },
+        "kind": "optionalBoolean",
+        "default": null
+      },
+      {
+        "key": "loop",
+        "label": {
+          "zh": "循环导航",
+          "en": "Loop navigation"
+        },
+        "kind": "optionalBoolean",
+        "default": null
+      },
+      {
+        "key": "preventDeselect",
+        "label": {
+          "zh": "禁止取消单选",
+          "en": "Prevent single deselection"
+        },
+        "kind": "boolean",
+        "default": false
+      },
+      {
+        "key": "block",
+        "label": {
+          "zh": "填满宽度",
+          "en": "Full width"
+        },
+        "kind": "boolean",
+        "default": false
+      },
+      {
+        "key": "square",
+        "label": {
+          "zh": "方形内边距",
+          "en": "Square padding"
+        },
+        "kind": "boolean",
+        "default": false
+      }
+    ],
+    "state": "Value string; Many nui.SelectionState[string]; Changes, ManyChanges int; Reverse bool",
+    "setup": "s.Value=\"left\"\ns.Many.Add(\"italic\")",
+    "body": "items:=[]nui.ToggleGroupItem[string]{{Value:\"left\",Label:\"Left\",AccessibleLabel:\"Left\",Leading:lucide.TextAlignStart()},{Value:\"center\",Label:\"Center\",AccessibleLabel:\"Center\",Leading:lucide.TextAlignCenter()},{Value:\"right\",Label:\"Right\",AccessibleLabel:\"Right\",Leading:lucide.TextAlignEnd()}}\nformats:=[]nui.ToggleGroupItem[string]{{Value:\"italic\",Label:\"Italic\",AccessibleLabel:\"Italic\",Leading:lucide.Italic()},{Value:\"underline\",Label:\"Underline\",AccessibleLabel:\"Underline\",Leading:lucide.Underline()},{Value:\"strike\",Label:\"Strike\",AccessibleLabel:\"Strike\",Disabled:true}}\nif s.Reverse {slices.Reverse(items);slices.Reverse(formats)}\nnui.ToggleGroup(c.Key(\"single\"),t,&s.Value,items,nui.ToggleGroupOptions{Label:\"Alignment\",Color:{{color}},Variant:{{variant}},ActiveColor:{{activeColor}},ActiveVariant:{{activeVariant}},Size:{{size}},Disabled:{{disabled}},Orientation:{{orientation}},RovingFocus:{{rovingFocus}},Loop:{{loop}},PreventDeselect:{{preventDeselect}},Block:{{block}},Square:{{square}},OnChange:func(){s.Changes++}})\nui.Textf(c,\"Single: %s · Changes: %d\",s.Value,s.Changes)\nnui.ToggleGroupMultiple(c.Key(\"multiple\"),t,&s.Many,formats,nui.ToggleGroupOptions{Label:\"Formatting\",Color:{{color}},Variant:{{variant}},ActiveColor:{{activeColor}},ActiveVariant:{{activeVariant}},Size:{{size}},Disabled:{{disabled}},Orientation:{{orientation}},RovingFocus:{{rovingFocus}},Loop:{{loop}},Block:{{block}},Square:{{square}},OnChange:func(){s.ManyChanges++}})\nui.Textf(c,\"Multiple: %v · Changes: %d\",s.Many.Values(),s.ManyChanges)\nnui.Button(c.Key(\"reverse\"),t,\"Reverse items\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){s.Reverse=!s.Reverse})",
+    "height": 600
+  },
+  {
     "id": "button",
     "name": "Button",
     "category": "foundations",

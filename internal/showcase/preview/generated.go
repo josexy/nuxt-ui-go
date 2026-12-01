@@ -105,6 +105,53 @@ func (s *iconExample) SetWindow(window *mygo.Window)       { s.Live.Window = win
 func (s *iconExample) Configure(cfg showcase.Config) error { return nil }
 func (s *iconExample) Dispose()                            {}
 
+type toggleExample struct {
+	Live    showcase.Runtime
+	Pressed bool
+	Changes int
+}
+
+func (s *toggleExample) View(c *ui.Context, t nui.Theme, cfg showcase.Config) {
+	s.Live.Begin(c, t, cfg)
+	var avatar *nui.AvatarOptions
+	if cfg.Bool("avatar") {
+		avatar = &nui.AvatarOptions{Alt: "Ada Lovelace"}
+	}
+	nui.Toggle(c.Key("toggle"), t, &s.Pressed, showcase.Options(cfg, "ToggleButtonOptions", nui.ToggleButtonOptions{Label: cfg.String("label"), AccessibleLabel: cmp.Or(cfg.String("label"), "Favorite"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "solid": nui.Solid, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "link": nui.LinkVariant}), ActiveColor: showcase.Select(cfg, "activeColor", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), ActiveVariant: showcase.Select(cfg, "activeVariant", map[string]nui.Variant{"default": nui.VariantDefault, "solid": nui.Solid, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "link": nui.LinkVariant}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Loading: cfg.Bool("loading"), Leading: showcase.Select(cfg, "icon", map[string]*ui.SVG{"none": nil, "check": lucide.Check(), "plus": lucide.Plus(), "search": lucide.Search(), "settings": lucide.Settings()}), Avatar: avatar, LoadingTrailing: cfg.Bool("loadingTrailing"), Square: cfg.Bool("square"), Block: cfg.Bool("block"), OnChange: func(bool) { s.Changes++ }}, c, t, &s.Live))
+	ui.Textf(c, "Pressed: %t · Changes: %d", s.Pressed, s.Changes)
+}
+func (s *toggleExample) SetReport(fn func(string, []string)) { s.Live.SetReport(fn) }
+func (s *toggleExample) SetWindow(window *mygo.Window)       { s.Live.Window = window }
+func (s *toggleExample) Configure(cfg showcase.Config) error { return nil }
+func (s *toggleExample) Dispose()                            {}
+
+type toggle_groupExample struct {
+	Live                 showcase.Runtime
+	Value                string
+	Many                 nui.SelectionState[string]
+	Changes, ManyChanges int
+	Reverse              bool
+}
+
+func (s *toggle_groupExample) View(c *ui.Context, t nui.Theme, cfg showcase.Config) {
+	s.Live.Begin(c, t, cfg)
+	items := showcase.Options(cfg, "ToggleGroupItems", []nui.ToggleGroupItem[string]{{Value: "left", Label: "Left", AccessibleLabel: "Left", Leading: lucide.TextAlignStart()}, {Value: "center", Label: "Center", AccessibleLabel: "Center", Leading: lucide.TextAlignCenter()}, {Value: "right", Label: "Right", AccessibleLabel: "Right", Leading: lucide.TextAlignEnd()}}, c, t, &s.Live)
+	formats := showcase.Options(cfg, "ToggleGroupMultipleItems", []nui.ToggleGroupItem[string]{{Value: "italic", Label: "Italic", AccessibleLabel: "Italic", Leading: lucide.Italic()}, {Value: "underline", Label: "Underline", AccessibleLabel: "Underline", Leading: lucide.Underline()}, {Value: "strike", Label: "Strike", AccessibleLabel: "Strike", Disabled: true}}, c, t, &s.Live)
+	if s.Reverse {
+		slices.Reverse(items)
+		slices.Reverse(formats)
+	}
+	nui.ToggleGroup(c.Key("single"), t, &s.Value, items, showcase.Options(cfg, "ToggleGroupOptions", nui.ToggleGroupOptions{Label: "Alignment", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "solid": nui.Solid, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "link": nui.LinkVariant}), ActiveColor: showcase.Select(cfg, "activeColor", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), ActiveVariant: showcase.Select(cfg, "activeVariant", map[string]nui.Variant{"default": nui.VariantDefault, "solid": nui.Solid, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "link": nui.LinkVariant}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Orientation: showcase.Select(cfg, "orientation", map[string]nui.Orientation{"horizontal": nui.Horizontal, "vertical": nui.Vertical}), RovingFocus: cfg.OptionalBool("rovingFocus"), Loop: cfg.OptionalBool("loop"), PreventDeselect: cfg.Bool("preventDeselect"), Block: cfg.Bool("block"), Square: cfg.Bool("square"), OnChange: func() { s.Changes++ }}, c, t, &s.Live))
+	ui.Textf(c, "Single: %s · Changes: %d", s.Value, s.Changes)
+	nui.ToggleGroupMultiple(c.Key("multiple"), t, &s.Many, formats, showcase.Options(cfg, "ToggleGroupOptions2", nui.ToggleGroupOptions{Label: "Formatting", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "solid": nui.Solid, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "link": nui.LinkVariant}), ActiveColor: showcase.Select(cfg, "activeColor", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), ActiveVariant: showcase.Select(cfg, "activeVariant", map[string]nui.Variant{"default": nui.VariantDefault, "solid": nui.Solid, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "link": nui.LinkVariant}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Orientation: showcase.Select(cfg, "orientation", map[string]nui.Orientation{"horizontal": nui.Horizontal, "vertical": nui.Vertical}), RovingFocus: cfg.OptionalBool("rovingFocus"), Loop: cfg.OptionalBool("loop"), Block: cfg.Bool("block"), Square: cfg.Bool("square"), OnChange: func() { s.ManyChanges++ }}, c, t, &s.Live))
+	ui.Textf(c, "Multiple: %v · Changes: %d", s.Many.Values(), s.ManyChanges)
+	nui.Button(c.Key("reverse"), t, "Reverse items", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Reverse = !s.Reverse })
+}
+func (s *toggle_groupExample) SetReport(fn func(string, []string)) { s.Live.SetReport(fn) }
+func (s *toggle_groupExample) SetWindow(window *mygo.Window)       { s.Live.Window = window }
+func (s *toggle_groupExample) Configure(cfg showcase.Config) error { return nil }
+func (s *toggle_groupExample) Dispose()                            {}
+
 type buttonExample struct {
 	Live   showcase.Runtime
 	Clicks int
@@ -2877,6 +2924,14 @@ func New(id string) (Example, error) {
 		return s, nil
 	case "icon":
 		s := &iconExample{}
+		return s, nil
+	case "toggle":
+		s := &toggleExample{}
+		return s, nil
+	case "toggle-group":
+		s := &toggle_groupExample{}
+		s.Value = "left"
+		s.Many.Add("italic")
 		return s, nil
 	case "button":
 		s := &buttonExample{}

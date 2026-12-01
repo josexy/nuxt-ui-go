@@ -313,6 +313,10 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Slots = []string{"root", "editor", "back", "panel", "list", "label", "item", "body", "itemLeading", "itemLabel", "itemLabelPrefix", "itemLabelSuffix", "description", "itemTrailing", "indicator", "empty", "loading", "loadingIcon"}
 			case reflect.TypeFor[nui.CommandAction]():
 				editor.Slots = []string{"item", "body", "itemLeading", "itemLabel", "itemLabelPrefix", "itemLabelSuffix", "description", "itemTrailing", "indicator"}
+			case reflect.TypeFor[nui.ToggleButtonOptions](), reflect.TypeFor[nui.ToggleGroupItem[string]]():
+				editor.Slots = []string{"root", "label", "leading", "trailing"}
+			case reflect.TypeFor[nui.ToggleGroupOptions]():
+				editor.Slots = []string{"root", "item", "label", "leading", "trailing"}
 			case reflect.TypeFor[nui.TreeOptions]():
 				editor.Slots = []string{"root", "list", "item", "leading", "label", "trailing", "indicator", "empty"}
 			case reflect.TypeFor[nui.TreeNode]():
@@ -456,6 +460,16 @@ func fieldSchemas(t reflect.Type) []ValueField {
 // field of that type is meaningful to every control using it.
 func componentFields(t reflect.Type, component string) []ValueField {
 	fields := fieldSchemas(t)
+	if t == reflect.TypeFor[nui.ToggleGroupOptions]() {
+		for i := range fields {
+			if fields[i].Name == "PreventDeselect" {
+				fields[i].Hint = &Text{ZH: "仅单选生效；原生扩展", EN: "Single selection only; native extension"}
+				if component == "ToggleGroupMultiple" {
+					fields[i].Hint = &Text{ZH: "多选不生效", EN: "Not used for multiple selection"}
+				}
+			}
+		}
+	}
 	if component == "ContextMenu" && t == reflect.TypeFor[nui.MenuOptions]() {
 		for i := range fields {
 			if slices.Contains([]string{"Filter", "FilterFields", "IgnoreFilter", "SearchTerm", "FilterInput", "OnSearchTermChange"}, fields[i].Name) {
@@ -520,7 +534,7 @@ func enumNames(t reflect.Type, owner, field string) []string {
 			allowed = []string{"nui.VariantDefault", "nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle"}
 		case "EmptyOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle", "nui.None"}
-		case "ButtonOptions", "ComponentTheme", "PaginationOptions":
+		case "ButtonOptions", "ToggleButtonOptions", "ToggleGroupOptions", "ToggleGroupItem[string]", "ComponentTheme", "PaginationOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle", "nui.Ghost", "nui.LinkVariant"}
 		}
 		if len(allowed) > 0 && (field == "Variant" || field == "ActiveVariant") {

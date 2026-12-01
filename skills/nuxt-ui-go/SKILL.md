@@ -1,6 +1,6 @@
 ---
 name: nuxt-ui-go
-description: Use NuxtUI Go (github.com/josexy/nuxt-ui-go/ui, Go package `nui`), a native MyGo component library styled after Nuxt UI v4. Use it whenever Go code calls or should call `nui.*` components (Button, Input, Select, SelectMenu, InputMenu, Modal, Toast, DropdownMenu, Tabs, Form, Table, Tree, Calendar, Sidebar, CommandPalette, Chart, FileUpload, …), when building screens, forms, dialogs or data views in a MyGo desktop app with this library, when choosing between similar components, and when theming or styling parts. It has one reference per component (73) with exact Go signatures, Options and state types, pitfalls and a runnable example. Use it even for small component tasks, because the Go API differs from Nuxt UI's Vue props and slots in ways memory gets wrong.
+description: Use NuxtUI Go (github.com/josexy/nuxt-ui-go/ui, Go package `nui`), a native MyGo component library styled after Nuxt UI v4. Use it whenever Go code calls or should call `nui.*` components (Button, Input, Select, SelectMenu, InputMenu, Modal, Toast, DropdownMenu, Tabs, Form, Table, Tree, Calendar, Sidebar, CommandPalette, Chart, FileUpload, …), when building screens, forms, dialogs or data views in a MyGo desktop app with this library, when choosing between similar components, and when theming or styling parts. It has one reference per component (75) with exact Go signatures, Options and state types, pitfalls and a runnable example. Use it even for small component tasks, because the Go API differs from Nuxt UI's Vue props and slots in ways memory gets wrong.
 ---
 
 # NuxtUI Go components
@@ -53,13 +53,13 @@ Reference file: `references/components/<id>.md`, where the id is the component n
 
 | Category | Components → reference id |
 | --- | --- |
-| Themes and basics | App `app` · Theme, palettes, styling `theme` · Container `container` · Main `main` · Icon `icon` · Button `button` · Link `link` · Badge `badge` · Card `card` · Alert `alert` · Avatar `avatar` · AvatarGroup `avatar-group` · Chip `chip` · Separator `separator` · Kbd `kbd` · Skeleton `skeleton` · Progress `progress` · ProgressGroup `progress-group` · Empty `empty` · User `user` |
+| Themes and basics | App `app` · Theme, palettes, styling `theme` · Container `container` · Main `main` · Icon `icon` · Button `button` · Toggle `toggle` · ToggleGroup `toggle-group` · Link `link` · Badge `badge` · Card `card` · Alert `alert` · Avatar `avatar` · AvatarGroup `avatar-group` · Chip `chip` · Separator `separator` · Kbd `kbd` · Skeleton `skeleton` · Progress `progress` · ProgressGroup `progress-group` · Empty `empty` · User `user` |
 | Inputs and selection | Input `input` · Textarea `textarea` · FormField `form-field` · FieldGroup `field-group` · Checkbox `checkbox` · Switch `switch` · CheckboxGroup `checkbox-group` · RadioGroup `radio-group` · Slider `slider` · Select `select` · InputMenu `input-menu` · Popover `popover` · ScrollArea `scroll-area` |
 | Overlays and navigation | Tooltip `tooltip` · Modal `modal` · Slideover `slideover` · Toast `toast` · DropdownMenu `dropdown-menu` · ContextMenu `context-menu` · Tabs `tabs` · Collapsible `collapsible` · Accordion `accordion` · Breadcrumb `breadcrumb` · Pagination `pagination` · Stepper `stepper` · Timeline `timeline` · Banner `banner` · ErrorView `error` |
 | Forms and data | Form `form` · InputNumber `input-number` · InputTags `input-tags` · PinInput `pin-input` · InputRating `input-rating` · Listbox `listbox` · SelectMenu `select-menu` · Calendar `calendar` · InputDate `input-date` · InputTime `input-time` · ColorPicker `color-picker` · Table `table` · Tree `tree` |
 | Advanced and layout | CommandPalette `command-palette` · NavigationMenu `navigation-menu` · Drawer `drawer` · FileUpload `file-upload` · Chart `chart` · Carousel `carousel` · Marquee `marquee` · Splitter `splitter` · Sidebar `sidebar` · HeaderLayout `header` · FooterLayout `footer` · FooterColumns `footer-columns` |
 
-Functions documented inside another component's reference: `CheckboxTri` → `checkbox`, `RangeSlider` → `slider`, `SelectMultiple` → `select`, `SearchSelect` → `input-menu`, `InputDateRange` → `input-date`, `ModalWithOptions` → `modal`, `ToastViewport` and `CloseToast` → `toast`, `ParseNumber` → `input-number`, `AddTags` → `input-tags`, `Initials` → `avatar`, `FormatKey` → `kbd`, `Window`, `Themed` and `SupportedLocales` → `app`, palettes and `NewTheme` → `theme`.
+Functions documented inside another component's reference: `CheckboxTri` → `checkbox`, `RangeSlider` → `slider`, `ToggleGroupMultiple` → `toggle-group`, `SelectMultiple` → `select`, `SearchSelect` → `input-menu`, `InputDateRange` → `input-date`, `ModalWithOptions` → `modal`, `ToastViewport` and `CloseToast` → `toast`, `ParseNumber` → `input-number`, `AddTags` → `input-tags`, `Initials` → `avatar`, `FormatKey` → `kbd`, `Window`, `Themed` and `SupportedLocales` → `app`, palettes and `NewTheme` → `theme`.
 
 ## Choosing between similar components
 
@@ -70,6 +70,8 @@ Functions documented inside another component's reference: `CheckboxTri` → `ch
 | A trigger with a search field in the popup, for large or async lists | `select-menu` (builds on `listbox`) |
 | An always-visible selectable list | `listbox` |
 | A single on/off value (`*bool`) | `checkbox` or `switch`. Tri-state: `CheckboxTri` in `checkbox` |
+| A pressable on/off button (`*bool`) | `toggle` (`ToggleButtonOptions`, separate from Checkbox/Switch's `ToggleOptions`) |
+| A group of single or multiple toggle buttons | `toggle-group` (`ToggleGroup` for `*T`, `ToggleGroupMultiple` for `*SelectionState[T]`) |
 | Several values from visible options (`*[]T`), or exactly one (`*T`) | `checkbox-group`, `radio-group` |
 | Numbers, ranges, stars, codes, tags | `input-number`, `slider` (`RangeSlider`), `input-rating`, `pin-input`, `input-tags` |
 | Dates and times | Click a date: `calendar`. Type a date or range: `input-date`. Type a time: `input-time` |

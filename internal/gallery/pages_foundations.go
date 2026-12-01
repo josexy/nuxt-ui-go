@@ -19,6 +19,56 @@ func (a *State) foundationPage(id string) *componentPage {
 		p.Scenes = append(p.Scenes, scene(id, title, description, build))
 	}
 	switch id {
+	case "toggle":
+		pressed, changes := false, 0
+		add("usage", "Pressed state", "Click, Space or Enter toggles the value once. The inactive Neutral/Ghost button becomes Primary/Soft when pressed.", func(c *ui.Context, t nui.Theme) {
+			nui.Toggle(c.Key("favorite"), t, &pressed, nui.ToggleButtonOptions{Label: "Favorite", Leading: lucide.Heart(), OnChange: func(bool) { changes++ }})
+			ui.Textf(c, "Pressed: %t · Changes: %d", pressed, changes)
+		})
+		states := [3]bool{true, false, false}
+		add("states", "Icons, disabled and loading", "Icon-only toggles need an accessible label. Disabled and loading controls cannot change their values.", func(c *ui.Context, t nui.Theme) {
+			comparison(c, func() {
+				nui.Toggle(c.Key("icon"), t, &states[0], nui.ToggleButtonOptions{AccessibleLabel: "Pin item", Leading: lucide.Pin(), Square: true})
+				nui.Toggle(c.Key("disabled"), t, &states[1], nui.ToggleButtonOptions{Label: "Unavailable", Disabled: true})
+				nui.Toggle(c.Key("loading"), t, &states[2], nui.ToggleButtonOptions{Label: "Syncing", Loading: true})
+			})
+		})
+		variants := make([]bool, len(buttonVariants))
+		add("variants", "Active variants", "Each toggle keeps a separate pressed value and uses its named variant while active.", func(c *ui.Context, t nui.Theme) {
+			comparison(c, func() {
+				for i, v := range buttonVariants {
+					nui.Toggle(c.Key(v.Name), t, &variants[i], nui.ToggleButtonOptions{Label: v.Name, ActiveVariant: v.Value})
+				}
+			})
+		})
+	case "toggle-group":
+		items := []nui.ToggleGroupItem[string]{
+			{Value: "left", Label: "Left", Leading: lucide.TextAlignStart()},
+			{Value: "center", Label: "Center", Leading: lucide.TextAlignCenter()},
+			{Value: "right", Label: "Right", Leading: lucide.TextAlignEnd()},
+		}
+		alignment, fixed, changes := "left", "left", 0
+		add("single", "Single selection", "Activate the current item again to clear it to the empty string. Arrows move focus without changing selection.", func(c *ui.Context, t nui.Theme) {
+			nui.ToggleGroup(c.Key("alignment"), t, &alignment, items, nui.ToggleGroupOptions{Label: "Alignment", OnChange: func() { changes++ }})
+			ui.Textf(c, "Alignment: %q · Changes: %d", alignment, changes)
+		})
+		add("required", "Keep one selection", "PreventDeselect leaves the active item pressed when activated again.", func(c *ui.Context, t nui.Theme) {
+			nui.ToggleGroup(c.Key("fixed"), t, &fixed, items, nui.ToggleGroupOptions{Label: "Required alignment", PreventDeselect: true})
+			ui.Textf(c, "Required alignment: %s", fixed)
+		})
+		var formats nui.SelectionState[string]
+		formats.Add("italic")
+		formatItems := []nui.ToggleGroupItem[string]{{Value: "italic", Label: "Italic", Leading: lucide.Italic()}, {Value: "underline", Label: "Underline", Leading: lucide.Underline()}, {Value: "strike", Label: "Strikethrough", Disabled: true}}
+		add("multiple", "Multiple selection", "Items independently toggle membership in SelectionState. The unavailable item is skipped by keyboard navigation.", func(c *ui.Context, t nui.Theme) {
+			nui.ToggleGroupMultiple(c.Key("formats"), t, &formats, formatItems, nui.ToggleGroupOptions{Label: "Formatting"})
+			ui.Textf(c, "Formats: %v", formats.Values())
+		})
+		vertical := "left"
+		verticalItems := slices.Clone(items)
+		verticalItems[1].Disabled = true
+		add("vertical", "Vertical with bounded focus", "Up/Down move between enabled items. Loop false keeps focus at the first and last item.", func(c *ui.Context, t nui.Theme) {
+			nui.ToggleGroup(c.Key("vertical"), t, &vertical, verticalItems, nui.ToggleGroupOptions{Label: "Vertical alignment", Orientation: nui.Vertical, Loop: nui.Set(false)})
+		})
 	case "app", "theme":
 		add("modes", "Light and dark", "App resolves a window theme once. These previews use local scopes and leave the Gallery theme intact.", func(c *ui.Context, t nui.Theme) {
 			for _, dark := range []bool{false, true} {

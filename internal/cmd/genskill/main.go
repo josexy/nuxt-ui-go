@@ -67,6 +67,7 @@ var (
 		"header": {"HeaderLayout"},
 		"footer": {"FooterLayout"},
 		"error":  {"ErrorView"},
+		"toggle": {"ToggleButtonOptions", "ComponentToggle"},
 	}
 	// extraSections includes "file.md#Heading" sections whose heading does not
 	// name the component.
@@ -75,6 +76,7 @@ var (
 		"link":   {"foundations.md#Buttons and links"},
 		"avatar": {"foundations.md#Images, avatars, and icons"},
 		"icon":   {"foundations.md#Images, avatars, and icons"},
+		"toggle": {"foundations.md#Toggle and ToggleGroup"},
 	}
 	// wholeSectionsOnly disables paragraph and table-row excerpts for
 	// components whose name appears in passing throughout docs/.
@@ -87,7 +89,7 @@ var (
 )
 
 // Stop words are catalog symbols that are too generic to find documentation.
-var stopNames = map[string]bool{"Set": true, "Light": true, "Dark": true}
+var stopNames = map[string]bool{"Set": true, "Light": true, "Dark": true, "Toggle": true}
 
 var categories = map[string]struct{ title, doc string }{
 	"foundations": {"Themes and basic components", "foundations.md"},

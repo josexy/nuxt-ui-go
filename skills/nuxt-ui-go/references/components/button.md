@@ -84,6 +84,10 @@ MyGo draws disabled controls at 50% opacity. A child with `Disabled: false` cann
 
 When Link's URL is set, activation opens it through `Services.OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
 
+#### Components and parts › Toggle and ToggleGroup (excerpt)
+
+Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / `Soft`, at `MD` size (`ComponentToggle` / `ComponentToggleGroup`). Both controls accept Button's six variants, icons, avatars, loading, `Square`, `Block`, and `Animate: nui.Set(false)`. Unset size inherits from a parent field; standalone `Toggle` also joins `FieldGroup` corners and responds to a `FormField` label.
+
 ### Inputs, selection, and fields
 
 #### State, themes, and events › Sizes, variants, and disabled state (excerpt)

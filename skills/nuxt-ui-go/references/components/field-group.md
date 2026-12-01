@@ -87,6 +87,10 @@ Disabled passes down to the items. Size comes from the instance, then the Compon
 
 An icon-only Badge gets equal padding on all sides. Inside a FieldGroup or FormField, a Badge inherits the size and joins the group's corners.
 
+#### Components and parts › Toggle and ToggleGroup (excerpt)
+
+Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / `Soft`, at `MD` size (`ComponentToggle` / `ComponentToggleGroup`). Both controls accept Button's six variants, icons, avatars, loading, `Square`, `Block`, and `Animate: nui.Set(false)`. Unset size inherits from a parent field; standalone `Toggle` also joins `FieldGroup` corners and responds to a `FormField` label.
+
 ## Complete example
 
 A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
