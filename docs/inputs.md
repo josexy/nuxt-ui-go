@@ -42,7 +42,7 @@ Fields show an accent border and focus ring while focused. Read-only fields can 
 
 `Changed` and `Submitted` report the input notifications of the current build, and `OnClick`, `OnChange`, and `OnSubmit` run after the build. Put business logic in these callbacks; `Build` and `Style` only describe the current UI.
 
-Focus moved by the keyboard or by a component scrolls the surrounding scroll containers as little as needed to show the target, as the web's `element.focus()` does. This covers roving focus in Tabs and menus, Form focusing its first invalid field, and focus returning to a trigger when an overlay closes. A pointer press focuses a control without scrolling. To move focus from app code without scrolling, pass `ui.FocusOptions` to the element's Focus:
+Focus moved by the keyboard or by a component scrolls the surrounding scroll containers as little as needed to show the target and its focus ring. If the viewport cannot fit the full ring, showing the control takes priority. This covers roving focus in Tabs and menus, Form focusing its first invalid field, and focus returning to a trigger when an overlay closes. A pointer press focuses a control without scrolling, and unchanged rebuilds preserve the user's scroll position. To move focus from app code without scrolling, pass `ui.FocusOptions` to the element's Focus:
 
 ```go
 cell := ui.Box(c.Key(id)).Focusable()
@@ -51,7 +51,16 @@ if app.restoreFocus == id {
 }
 ```
 
-`ui.Handle.Focus` takes no options; see [Compatibility](compatibility.md#accessibility-and-motion).
+For deferred actions, keep a `ui.Handle` in app state and bind it during each build. Call `FocusWith` on that persistent handle to preserve scrolling:
+
+```go
+// app.Target is a persistent ui.Handle.
+ui.Box(c.Key("target")).Focusable().Bind(&app.Target)
+nui.Button(c.Key("restore"), theme, "Restore focus", nui.ButtonOptions{}).
+	OnClick(func() { app.Target.FocusWith(ui.FocusOptions{PreventScroll: true}) })
+```
+
+Ordinary `ui.Handle.Focus` and component `ReturnFocus` options still reveal their target; the explicit app request above does not change those defaults. For Input or Textarea, bind the editor in `InputOptions.Style`, rather than the returned outer container. See [Compatibility](compatibility.md#accessibility-and-motion).
 
 ## Input and Textarea
 
@@ -347,9 +356,9 @@ Popover is non-modal: an outside click closes it and still reaches its target, E
 | Mode | PopoverClick, or PopoverHover with OpenDelay and CloseDelay |
 | Decoration | Style the panel through the Panel part |
 
-For top and bottom placements, start and end follow the text direction; side placements are physical. The panel stays inside the window and never covers its anchor, so content taller than the available room is cut off. The panel has 16 DIP of padding; set `UI[Panel]` padding to 0 for edge-to-edge content. Changing the anchor or panel size keeps the content's identity, drafts, and selection.
+For top and bottom placements, start and end follow the text direction; side placements are physical. The panel stays inside the window and never covers its anchor, so content taller than the available room is cut off. The panel has 16 DIP of padding; set `UI[Panel]` padding to 0 for edge-to-edge content. Changing the anchor or panel size keeps the content's identity, drafts, selection, and keyboard focus. Closing returns focus to the current anchor under the existing dismissal policy; an outside click keeps focus on its target.
 
-As in Nuxt UI, it fades in from 95% scale over 100 ms, scaling from the side nearest the anchor, and closes with the reverse through a copy that takes no input, so focus returns and clicks reach what is underneath at once. Under reduced motion it only fades; at Off it appears and disappears at once.
+As in Nuxt UI, it fades in from 95% scale over 100 ms, scaling from the side nearest the anchor, and closes with the reverse through a copy that takes no input, so focus returns and clicks reach what is underneath at once. Under reduced motion it only fades; at Off it appears and disappears at once. Switching motion Off during exit removes that popup's departing copy on the next frame, including accessible content, without cancelling unrelated motion. Restoring motion and reopening creates one interactive panel.
 
 ### ScrollArea: give content a scrolling region
 

@@ -186,14 +186,19 @@ func (p *popState) update(c *ui.Context, t Theme, open bool, key any) {
 	}
 }
 
-// popupBase assigns the key only when MyGo will construct a panel. A closed
+// popupBase restores the component's key before the native panel reads state
+// or builds content; MyGo initially keys the panel from its current anchor.
+// It assigns the key only when MyGo will construct a panel. A closed
 // PopoverBase constructs nothing, so passing c.Key to it would leak that key
 // into the next control built by the caller.
 func popupBase(c *ui.Context, key any, anchor ui.Element, open *bool, build func(ui.Element)) ui.Element {
 	if !*open {
 		return ui.Element{}
 	}
-	return ui.PopoverBase(c.Key(key), anchor, open, build)
+	return ui.PopoverBase(c.Key(key), anchor, open, func(panel ui.Element) {
+		panel.Key(key)
+		build(panel)
+	})
 }
 
 // note records whether the popup is open as a build starts or ends: the end
@@ -405,7 +410,7 @@ func popover(c *ui.Context, t Theme, anchor ui.Element, open *bool, opts Popover
 	inner.group = groupPart{}
 	var panel ui.Element
 	host.Children(func() {
-		panel = ui.PopoverBase(c.Key(identity.pop.key(identity)), anchor, open, func(panel ui.Element) {
+		panel = popupBase(c, identity.pop.key(identity), anchor, open, func(panel ui.Element) {
 			stylePanel(c, panel, anchor, t, opts, recipe, &identity.pop)
 			if content != nil {
 				content(inner)

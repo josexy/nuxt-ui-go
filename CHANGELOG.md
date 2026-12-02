@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Upgrade the MyGo runtime and bundled Go tool to v0.11.1, keeping the Go requirement and unrelated dependencies unchanged.
+- Preserve popup editor drafts, selections, and focus when changing anchors or sizing; keep menu and choice popup identities stable and cancel only their own exit animations when motion is disabled.
+- Native Button and Toggle show pressed feedback while Space is held and activate once on release. Unclaimed Enter still activates on key down. Keyboard focus reveal includes the focus ring when space permits; apps can explicitly preserve scrolling with `ui.Handle.FocusWith(ui.FocusOptions{PreventScroll: true})`. Component ReturnFocus defaults are unchanged.
+- Native Table selection uses inactive colors when the table loses focus, retaining selection and callback behavior. Gallery status cells follow native selection emphasis. Sortable headers accept Tab focus and Enter or Space sorting. Row layout checks distinguish complete rows from clipped accessibility bounds.
+- Synchronize bilingual component guidance, website previews, and generated skill references. The selected-text IME cancellation limitation remains; frozen columns and other optional runtime features are outside this upgrade.
+- Omit per-component version records from generated skill references, so version-only upgrades do not rewrite every reference. Use the consuming application's module selection and `go doc` to confirm API compatibility.
+
 ## v0.2.0 - 2026-11-28
 
 - Upgrade MyGo runtime and tools to v0.10.0. No other dependency moves, and the Go requirement stays 1.27.3. Re-verified the selected-text IME cancellation known issue under v0.10.0: it remains.

@@ -5,7 +5,6 @@
 Display a user's avatar, name, and short description.
 
 - Category: Themes and basic components
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `User`
 - Types: `UserOptions`
 - Theme key: `nui.ComponentUser` (for `Theme.WithComponent`)

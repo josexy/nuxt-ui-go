@@ -58,7 +58,7 @@ While text is composing, keys without Ctrl or Command, such as Enter, Escape, Ta
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
 | Calendar | Gregorian dates and ranges, day/month/year views, multi-month layout, range limits | No multi-date selection or separate year-month value. WeekStart defaults to Sunday; week numbers follow it, not locale rules |
-| Table / Tree | Virtual lists with stable IDs. Table: multi-column and manual sorting, change notifications, loading content. Tree: linked selection for loaded nodes | Table headers have no keyboard focus. No TanStack configuration, frozen columns, multi-level headers, grouping, or tree drag and drop |
+| Table / Tree | Virtual lists with stable IDs. Table: multi-column and manual sorting, keyboard-sortable headers, focus-dependent selection colors, change notifications, loading content. Tree: linked selection for loaded nodes | No TanStack configuration, nui frozen-column API, multi-level headers, grouping, or tree drag and drop. Default Table configuration builds all columns of visible rows |
 | Listbox / SelectMenu | String IDs, structural rows, filtering and ranking, cancellable item actions | No arbitrary objects or property paths. Case and diacritic folding, not full locale collation |
 | Chart | Six chart types; category, value, and time axes; stacking; interactive legends; RTL; selection | No arbitrary TanStack definitions, dual or logarithmic axes, or brush zoom |
 | FileUpload | Native selection and queue; type, size, and count rules; previews you supply; progress and cancel states | Your app handles upload, content validation, image loading, streams, and persistence. The website uses sample files |
@@ -92,6 +92,8 @@ Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop 
 | Marquee | How repeated content is read needs verification |
 | Tree | Tree roles, levels, selection, and the active item are exposed, but not `ui.Outline`'s expand and collapse actions |
 
-Programmatic focus scrolls the target into view as little as needed (see [Focus and callbacks](inputs.md#focus-and-callbacks)). `ui.Element.Focus` accepts `ui.FocusOptions{PreventScroll: true}`, but `ui.Handle.Focus` takes no options, so focus moved through a Handle, such as a Modal's or Sidebar's ReturnFocus, always reveals a target that is not fully visible.
+Programmatic focus reveals the target and its focus ring with the minimum scrolling that fits the viewport (see [Focus and callbacks](inputs.md#focus-and-callbacks)). Apps can preserve the current scroll offset with `ui.Element.Focus(ui.FocusOptions{PreventScroll: true})` or persistent `ui.Handle.FocusWith(ui.FocusOptions{PreventScroll: true})`. Ordinary `Handle.Focus` and component ReturnFocus options, including Modal and Sidebar, still reveal their target by default.
+
+Native Button and Toggle hold their pressed feedback during Space and activate once on release, ignoring repeated key downs. Unclaimed Enter activates on key down. Disabled or loading controls do not activate, including when that state begins during a hold. List-selection shortcuts retain their own behavior, and nui Tooltip remains suppressed on disabled anchors.
 
 When you supply custom content, keep control names, focus, and interaction semantics intact, and check the contrast of custom colors. Mouse, keyboard, and browser preview tests do not replace screen reader testing on the target system.

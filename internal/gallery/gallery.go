@@ -101,7 +101,7 @@ func (a *State) Table(c *ui.Context, s nui.Theme) ui.Element {
 			if record.Status == "Draft" {
 				color = t.Muted
 			}
-			if chosen {
+			if chosen && a.List.Emphasized(c) {
 				color = t.Inverted
 			}
 			ui.Text(c, record.Status).FontSize(12).TextColor(color).Background(color.Alpha(0.10)).Padding(2, 6).Radius(4)

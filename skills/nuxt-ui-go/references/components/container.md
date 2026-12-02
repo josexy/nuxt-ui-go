@@ -5,7 +5,6 @@
 Limit content width and add horizontal breathing room.
 
 - Category: Themes and basic components
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Container`
 - Types: `ContainerOptions`
 - Theme key: `nui.ComponentContainer` (for `Theme.WithComponent`)

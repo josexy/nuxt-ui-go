@@ -7,7 +7,6 @@ import (
 	"math"
 	"os"
 	"os/exec"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -777,6 +776,7 @@ func withinDIP(a, b float32) bool { return math.Abs(float64(a-b)) <= 1 }
 
 func TestTabsArrowKeysRevealTheNextTriggerMinimally(t *testing.T) {
 	value, width := "t1", float32(2000)
+	var ring float32
 	var scroll ui.ScrollState
 	items := make([]nui.TabItem, 10)
 	for i := range items {
@@ -784,6 +784,12 @@ func TestTabsArrowKeysRevealTheNextTriggerMinimally(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		th := nui.App(c, nui.AppConfig{})
+		native := th.Native()
+		ringWidth := native.FocusRingWidth
+		if ringWidth <= 0 {
+			ringWidth = 2
+		}
+		ring = max(float32(0), native.FocusRingOffset+ringWidth)
 		nui.ScrollArea(c.Key("strip"), th, nui.ScrollAreaOptions{Direction: nui.ScrollHorizontal, State: &scroll}, func() {
 			nui.Tabs(c.Key("tabs"), th, &value, items, nui.TabsOptions{Label: "Sections", Underline: true})
 		}).Width(width).Label("Strip")
@@ -810,13 +816,33 @@ func TestTabsArrowKeysRevealTheNextTriggerMinimally(t *testing.T) {
 	if !tt.Focused("Tab 5") {
 		t.Fatal("Right did not move focus to Tab 5")
 	}
-	want := fifth.X + fifth.W - origin - width
+	want := fifth.X + fifth.W + ring - origin - width
 	if !withinDIP(scroll.X, want) {
 		t.Fatalf("revealing Tab 5 scrolled to %v, want the minimum %v", scroll.X, want)
 	}
 	strip, tab := bounds(t, tt, "Strip"), bounds(t, tt, "Tab 5")
-	if tab.X < strip.X-1 || tab.X+tab.W > strip.X+strip.W+1 {
+	if tab.X-ring < strip.X-1 || tab.X+tab.W+ring > strip.X+strip.W+1 {
 		t.Fatalf("Tab 5 %v is not shown in %v", tab, strip)
+	}
+
+	// When the strip cannot fit the full ring, show the whole trigger and
+	// use only half the spare width on either side.
+	for _, spare := range []float32{0, ring} {
+		width, scroll.X, value = fifth.W+spare, 0, "t1"
+		tt.Frame()
+		tt.Key(0, ui.KeyHome)
+		for range 3 {
+			tt.Key(0, ui.KeyRight)
+		}
+		tt.Key(0, ui.KeyRight)
+		margin := min(ring, spare/2)
+		want = fifth.X + fifth.W + margin - origin - width
+		if !tt.Focused("Tab 5") || !withinDIP(scroll.X, want) {
+			t.Fatalf("spare width %v: offset %v, want %v including margin %v", spare, scroll.X, want, margin)
+		}
+		if tab := bounds(t, tt, "Tab 5"); !withinDIP(tab.W, fifth.W) {
+			t.Fatalf("small viewport clipped the control: %v, full width %v", tab, fifth.W)
+		}
 	}
 }
 
@@ -969,12 +995,35 @@ func TestFocusWithPreventScrollKeepsTheOffset(t *testing.T) {
 	}
 }
 
-// docs/inputs.md and docs/compatibility.md say that MyGo's ui.Handle.Focus
-// takes no options, so focus moved through a Handle always reveals its
-// target. This fails once Focus takes options; update the docs with it.
-func TestUpstreamHandleFocusTakesNoOptions(t *testing.T) {
-	got := reflect.TypeOf((*ui.Handle).Focus)
-	if want := reflect.TypeOf(func(*ui.Handle, ...*ui.Context) {}); got != want {
-		t.Fatalf("ui.Handle.Focus is now %v: update docs/inputs.md (Focus and callbacks) and docs/compatibility.md (Accessibility and motion)", got)
+// This is the persistent-handle example in docs/inputs.md. If native focus
+// behavior changes, update it and docs/compatibility.md together.
+func TestUpstreamHandleFocusWithAndOrdinaryReveal(t *testing.T) {
+	for _, prevent := range []bool{true, false} {
+		t.Run(fmt.Sprintf("prevent-scroll=%v", prevent), func(t *testing.T) {
+			var target ui.Handle
+			var scroll ui.ScrollState
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.AppConfig{})
+				nui.ScrollArea(c.Key("page"), th, nui.ScrollAreaOptions{State: &scroll}, func() {
+					ui.Box(c.Key("cell")).Height(40).Focusable().Label("Cell").Bind(&target)
+					ui.Box(c.Key("below")).Height(900)
+				}).Height(200).Width(300)
+			}, 400, 300)
+			scroll.Y = 300
+			tt.Frame()
+			if prevent {
+				target.FocusWith(ui.FocusOptions{PreventScroll: true})
+			} else {
+				target.Focus()
+			}
+			tt.Frame()
+			want := float32(0)
+			if prevent {
+				want = 300
+			}
+			if !tt.Focused("Cell") || scroll.Y != want {
+				t.Fatalf("persistent focus (PreventScroll=%v): focused=%v offset=%v, want %v; update docs/inputs.md and docs/compatibility.md if upstream behavior changed", prevent, tt.Focused("Cell"), scroll.Y, want)
+			}
+		})
 	}
 }

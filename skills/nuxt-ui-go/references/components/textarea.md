@@ -5,7 +5,6 @@
 Multiline text input that can grow automatically with content.
 
 - Category: Inputs and selection
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Textarea`
 - Types: `TextareaOptions`
 - Theme key: `nui.ComponentTextarea` (for `Theme.WithComponent`)
@@ -48,6 +47,10 @@ From the library documentation. Links point to other component references in thi
 #### State, themes, and events › Sizes, variants, and disabled state (excerpt)
 
 Input, Textarea, Select, and InputMenu support these variants:
+
+#### State, themes, and events › Focus and callbacks (excerpt)
+
+Ordinary `ui.Handle.Focus` and component `ReturnFocus` options still reveal their target; the explicit app request above does not change those defaults. For Input or Textarea, bind the editor in `InputOptions.Style`, rather than the returned outer container.
 
 #### Input and Textarea
 

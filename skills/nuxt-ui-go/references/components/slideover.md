@@ -5,7 +5,6 @@
 Slide a detail or editing panel in from a window edge.
 
 - Category: Overlays and navigation
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Slideover`
 - Types: `SlideoverOptions`
 - Theme key: `nui.ComponentSlideover` (for `Theme.WithComponent`)

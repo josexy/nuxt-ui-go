@@ -5,7 +5,6 @@
 Open an external URL or navigate within the app.
 
 - Category: Themes and basic components
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Link`
 - Types: `LinkOptions`
 - Theme key: `nui.ComponentLink` (for `Theme.WithComponent`)
@@ -54,6 +53,8 @@ From the library documentation. Links point to other component references in thi
 #### Components and parts › Buttons and links
 
 Button has six variants: `Solid`, `Outline`, `Soft`, `Subtle`, `Ghost`, and `LinkVariant`. Colors are `Primary`, `Secondary`, `Success`, `Info`, `Warning`, `Error`, and `Neutral` (the older `Neutral bool` field still works). Sizes XS–XL have base heights of 24, 28, 32, 36, and 40 DIP, and grow with taller fonts.
+
+A focused Button shows pressed feedback while Space is held and activates once on release; repeated key downs do not activate it. Unclaimed Enter activates on key down. Disabling the button or starting loading during a Space hold cancels the activation.
 
 `Block` fills the available width and `Square` makes the button square. **Icon-only and avatar-only buttons must set `AccessibleLabel`**, or they panic.
 

@@ -82,6 +82,13 @@ func (c *client) tree() tree { c.idle(); var tr tree; c.call("tree", nil, &tr); 
 func (c *client) find(label string) node {
 	c.t.Helper()
 	nodes := c.tree().Nodes
+	// Virtual menu rows and their interactive children share a label. Focus
+	// belongs to the menu item, not its listItem wrapper.
+	for _, n := range nodes {
+		if n.Label == label && strings.HasPrefix(n.Role, "menuItem") {
+			return n
+		}
+	}
 	for _, n := range nodes {
 		if n.Label == label && n.Role != "text" && n.Role != "group" {
 			return n
@@ -362,6 +369,12 @@ func (c *client) theme(mode string) {
 	c.press(mode)
 }
 
+func (c *client) revealMenuItem(label string) {
+	// Typeahead mounts and reveals virtual rows before accessibility lookup.
+	c.call("input", map[string]any{"events": []any{map[string]any{"type": "text", "text": label}}}, nil)
+	c.idle()
+}
+
 // Exercise the palette menus through native accessibility actions and rendering.
 func (c *client) checkThemePalettes() {
 	c.press("Theme")
@@ -370,13 +383,16 @@ func (c *client) checkThemePalettes() {
 		c.t.Fatalf("default primary selection: %+v", n)
 	}
 	c.capture("theme-primary-menu-light")
+	c.revealMenuItem("Violet")
 	c.press("Violet")
 	c.press("Theme")
 	c.press("Neutral palette")
+	c.revealMenuItem("Mauve")
 	c.press("Mauve")
 	c.theme("Dark")
 	c.press("Theme")
 	c.press("Neutral palette")
+	c.revealMenuItem("Mauve")
 	if n := c.find("Mauve"); n.Role != "menuItemRadio" || !slices.Contains(n.States, "checked") {
 		c.t.Fatalf("selected neutral after mode change: %+v", n)
 	}
@@ -384,9 +400,11 @@ func (c *client) checkThemePalettes() {
 	c.press("Mauve")
 	c.press("Theme")
 	c.press("Primary palette")
+	c.revealMenuItem("Violet")
 	if n := c.find("Violet"); !slices.Contains(n.States, "checked") {
 		c.t.Fatalf("primary lost after neutral/mode change: %+v", n)
 	}
+	c.revealMenuItem("Black")
 	c.press("Black")
 	c.capture("theme-black-dark")
 	c.theme("Light")
@@ -912,7 +930,12 @@ func (c *client) checkContainerPadding() {
 func (c *client) checkButtonAvatar() {
 	c.navigate("button", "Button")
 	c.press("Account with avatar")
-	c.key("Space")
+	for range 3 {
+		c.call("input", map[string]any{"events": []any{map[string]any{"type": "keyDown", "key": "Space"}}}, nil)
+		c.find("Avatar actions: 1")
+	}
+	c.capture("button-space-held")
+	c.call("input", map[string]any{"events": []any{map[string]any{"type": "keyUp", "key": "Space"}}}, nil)
 	if !c.has("Avatar actions: 2") {
 		c.t.Fatal("avatar button mouse/Space count")
 	}
@@ -930,6 +953,10 @@ func (c *client) checkButtonAvatar() {
 		c.t.Fatal("avatar-only action failed")
 	}
 	c.capture("button-avatar")
+	c.call("input", map[string]any{"events": []any{map[string]any{"type": "keyDown", "key": "Enter"}}}, nil)
+	c.find("Avatar actions: 4")
+	c.call("input", map[string]any{"events": []any{map[string]any{"type": "keyUp", "key": "Enter"}}}, nil)
+	c.find("Avatar actions: 4")
 	c.navigate("container", "Container")
 	c.navigate("button", "Button")
 }
@@ -1538,6 +1565,8 @@ func (c *client) checkInputMenuParity() {
 }
 
 func (c *client) checkPopoverParity() {
+	c.navigate("theme", "Theme")
+	c.press("Gallery animations")
 	c.navigate("popover", "Popover")
 	c.press("Style controlled popup")
 	c.press("Open controlled popup")
@@ -1564,6 +1593,27 @@ func (c *client) checkPopoverParity() {
 		c.t.Fatal("Escape did not restore the current anchor")
 	}
 	c.find("Controlled popup value: Moved draft")
+	c.press("Alternate popup anchor")
+	c.press("Close without motion")
+	if c.has("Controlled popup draft") || c.tree().Focus != c.find("Alternate popup anchor").ID {
+		c.t.Fatal("motion cancellation retained popup content or lost its current opener")
+	}
+	c.capture("popover-cancelled-exit")
+	c.press("Disable popup motion")
+	c.press("Alternate popup anchor")
+	editors := 0
+	for _, item := range c.tree().Nodes {
+		if item.Label == "Controlled popup draft" && item.Role == "textField" {
+			editors++
+		}
+	}
+	if editors != 1 || c.find("Controlled popup draft").Value != "Moved draft" {
+		c.t.Fatal("reopen after cancellation did not keep one editor and its draft")
+	}
+	c.capture("popover-reopened-after-cancellation")
+	c.press("Close controlled popup")
+	c.navigate("theme", "Theme")
+	c.press("Gallery animations")
 	c.navigate("button", "Button")
 }
 
@@ -1817,6 +1867,7 @@ func TestNativeGallery(t *testing.T) {
 	c.checkCalendarParity()
 	c.checkDateTimeInputParity()
 	c.checkColorPickerParity()
+	c.checkTableSelectionFocus()
 	c.checkTableParity()
 	c.checkTreeParity()
 	c.checkNestedSplitters()
@@ -2419,8 +2470,10 @@ func TestNativeGallery(t *testing.T) {
 	c.idle()
 	c.key("Enter")
 	tag, draft := c.find("Remove Beta"), c.find("Team search")
-	if tag.Bounds.X+tag.Bounds.Width > draft.Bounds.X {
-		t.Fatalf("native InputMenu tag is not before its draft: tag %+v, draft %+v", tag.Bounds, draft.Bounds)
+	// Selected tags occupy the bounded area above the editor, rather than
+	// sharing its horizontal line.
+	if tag.Bounds.Height <= 0 || tag.Bounds.Y+tag.Bounds.Height > draft.Bounds.Y+1 {
+		t.Fatalf("native InputMenu tag is not above its draft: tag %+v, draft %+v", tag.Bounds, draft.Bounds)
 	}
 	c.key("Escape")
 	c.capture("input-menu-multiple-light")
@@ -2468,7 +2521,8 @@ func (c *client) checkDropdownMenuParity() {
 	c.press("Reverse menu items")
 	c.key("Enter")
 	if c.tree().Focus != c.find("Reverse menu items").ID {
-		c.t.Fatal("native menu action lost identity during reorder")
+		c.capture("dropdown-reorder-focus-failure")
+		c.t.Fatalf("native menu action lost identity during reorder: focus=%s target=%s", c.tree().Focus, c.find("Reverse menu items").ID)
 	}
 	c.find("Menu actions: 2 · Checked: 1 · Open changes: 3 · Reorders: 2")
 	c.capture("dropdown-filter-avatar-checked")
@@ -2897,16 +2951,41 @@ func (c *client) checkTreeParity() {
 	c.theme("Light")
 }
 
+func (c *client) checkTableSelectionFocus() {
+	c.navigate("table", "Table")
+	c.press("Workspace 00001")
+	for _, mode := range []string{"Light", "Dark"} {
+		c.theme(mode)
+		table := c.find("Workspace table")
+		c.call("act", map[string]any{"id": table.ID, "action": "scrollIntoView"}, nil)
+		c.call("act", map[string]any{"id": table.ID, "action": "focus"}, nil)
+		c.find("Sort changes: 0 · Table changes: 1 · Activated: None")
+		c.capture("table-selected-active-" + strings.ToLower(mode))
+		c.press("Focus outside table")
+		if !slices.Contains(c.find("Workspace 00001").States, "checked") {
+			c.t.Fatal("focus loss cleared the selected Gallery row")
+		}
+		c.find("Sort changes: 0 · Table changes: 1 · Activated: None")
+		c.capture("table-selected-inactive-" + strings.ToLower(mode))
+		c.call("act", map[string]any{"id": table.ID, "action": "focus"}, nil)
+		c.find("Sort changes: 0 · Table changes: 1 · Activated: None")
+	}
+	c.theme("Light")
+	// The following probe navigates to Table; give the compact directory a
+	// real destination change so its modal sidebar closes on selection.
+	c.navigate("button", "Button")
+}
+
 func (c *client) checkTableParity() {
 	c.navigate("table", "Table")
 	c.press("Group")
-	c.find("First: A2 · Sort events: 1 · Selection events: 0 · Activated: None")
+	c.find("First: A2 · Sort events: 1 · Table changes: 1 · Activated: None")
 	c.press("Sort group then ID")
-	c.find("First: A1 · Sort events: 1 · Selection events: 0 · Activated: None")
+	c.find("First: A1 · Sort events: 1 · Table changes: 1 · Activated: None")
 	c.press("Restore input order")
 	c.press("Manual table sorting")
 	c.press("Group")
-	c.find("First: B2 · Sort events: 2 · Selection events: 0 · Activated: None")
+	c.find("First: B2 · Sort events: 2 · Table changes: 2 · Activated: None")
 	cell := c.find("B2")
 	c.call("act", map[string]any{"id": cell.ID, "action": "scrollIntoView"}, nil)
 	cell = c.find("B2")
@@ -2916,7 +2995,7 @@ func (c *client) checkTableParity() {
 	c.call("input", map[string]any{"events": []any{map[string]any{"type": "pointerUp", "x": x, "y": y}}}, nil)
 	c.idle()
 	c.key("Enter")
-	c.find("First: B2 · Sort events: 2 · Selection events: 1 · Activated: B2")
+	c.find("First: B2 · Sort events: 2 · Table changes: 3 · Activated: B2")
 	c.capture("table-contract")
 	c.press("Disable contract table")
 	if !slices.Contains(c.find("Contract table").States, "disabled") {

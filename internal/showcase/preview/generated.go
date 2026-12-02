@@ -914,13 +914,14 @@ func (s *input_menuExample) Configure(cfg showcase.Config) error {
 func (s *input_menuExample) Dispose() { s.Open = false; s.Search.Close() }
 
 type popoverExample struct {
-	Live  showcase.Runtime
-	Open  bool
-	Draft string
+	Live            showcase.Runtime
+	Open, MotionOff bool
+	Draft           string
 }
 
 func (s *popoverExample) View(c *ui.Context, t nui.Theme, cfg showcase.Config) {
 	s.Live.Begin(c, t, cfg)
+	t.Motion.Disabled = t.Motion.Disabled || s.MotionOff
 	t.Motion.Reduce = t.Motion.Reduce || cfg.Bool("reduced")
 	parts := nui.Styles{}
 	if cfg.Bool("styled") {
@@ -928,6 +929,7 @@ func (s *popoverExample) View(c *ui.Context, t nui.Theme, cfg showcase.Config) {
 	}
 	options := showcase.Options(cfg, "PopoverOptions", nui.PopoverOptions{Dismissible: cfg.OptionalBool("dismissible"), Width: nui.Set(float32(240)), Decoration: nui.Decoration{UI: parts}}, c, t, &s.Live)
 	ui.Column(c.Key("popover-stage")).Fill().Center().Children(func() {
+		nui.Switch(c.Key("motion"), t, &s.MotionOff, nui.SwitchOptions{Label: "Disable popup motion"})
 		var first, second ui.Element
 		ui.Row(c.Key("anchors")).Gap(8).Wrap().Children(func() {
 			first = nui.Button(c.Key("trigger"), t, cfg.String("label"), nui.ButtonOptions{AccessibleLabel: cmp.Or(cfg.String("label"), "Example action")}).OnClick(func() {
@@ -949,6 +951,7 @@ func (s *popoverExample) View(c *ui.Context, t nui.Theme, cfg showcase.Config) {
 			ui.Text(c, "Additional information")
 			nui.Input(c.Key("draft"), inner, &s.Draft, nui.InputOptions{Label: "Popover draft"}).FillWidth()
 			nui.Button(c.Key("close"), inner, "Close", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Open = false })
+			nui.Button(c.Key("close-off"), inner, "Close without motion", nui.ButtonOptions{Variant: nui.Soft}).OnClick(func() { s.Open = false; s.MotionOff = true })
 		})
 	})
 }
@@ -2200,6 +2203,7 @@ func (s *tableExample) View(c *ui.Context, t nui.Theme, cfg showcase.Config) {
 				s.Orders = []ui.SortOrder{s.Table.Sort}
 			}
 		})
+		nui.Button(c.Key("focus-outside"), t, "Focus outside table", nui.ButtonOptions{Variant: nui.Outline})
 		nui.Button(c.Key("restore"), t, "Restore input order", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Table.Sort = ui.SortOrder{}; s.Orders = nil })
 	})
 	ui.Column(c.Key("direction")).Direction(direction).Children(func() {

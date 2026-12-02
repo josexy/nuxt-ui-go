@@ -5,7 +5,6 @@
 Display chronological activity logs or project milestones.
 
 - Category: Overlays and navigation
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Timeline`
 - Types: `TimelineOptions`, `TimelineItem`
 - Theme key: `nui.ComponentTimeline` (for `Theme.WithComponent`)

@@ -187,7 +187,6 @@ type generator struct {
 	docs    []*mdFile
 	consts  map[string]string // Component value -> constant name
 	covered map[string]bool
-	version string // "nuxt-ui-go vX.Y.Z (MyGo vX.Y.Z)", from CHANGELOG.md and go.mod
 	// include maps "file.md#anchor" to the references that contain that
 	// documentation section in full, for resolving cross-references.
 	include map[string][]string
@@ -253,9 +252,6 @@ func newGenerator(root, skillDir string) (*generator, error) {
 			g.allName[n] = d.ID
 		}
 	}
-	if g.version, err = libraryVersion(root); err != nil {
-		return nil, err
-	}
 	docDir := filepath.Join(root, "docs")
 	docEntries, err := os.ReadDir(docDir)
 	if err != nil {
@@ -315,7 +311,6 @@ func (g *generator) reference(d showcase.Demo) (string, error) {
 	fmt.Fprintf(&b, "<!-- Generated from the nuxt-ui-go source. DO NOT EDIT. -->\n\n")
 	fmt.Fprintf(&b, "# %s\n\n%s\n\n", title, strings.TrimSpace(d.Description.EN))
 	fmt.Fprintf(&b, "- Category: %s\n", cat.title)
-	fmt.Fprintf(&b, "- Version: %s\n", g.version)
 	if len(symbols) > 0 {
 		fmt.Fprintf(&b, "- Functions: %s\n", codeList(symbols))
 	}
@@ -1169,29 +1164,6 @@ func splitSentences(text string) []string {
 		out = append(out, rest)
 	}
 	return out
-}
-
-// libraryVersion names the latest released version in CHANGELOG.md and the
-// MyGo version pinned in go.mod.
-func libraryVersion(root string) (string, error) {
-	changelog, err := os.ReadFile(filepath.Join(root, "CHANGELOG.md"))
-	if err != nil {
-		return "", err
-	}
-	mod, err := os.ReadFile(filepath.Join(root, "go.mod"))
-	if err != nil {
-		return "", err
-	}
-	release := regexp.MustCompile(`(?m)^## (v\d+\.\d+\.\d+)\b`).FindSubmatch(changelog)
-	mygo := regexp.MustCompile(`(?m)^\s*github\.com/egoist/mygo (v\S+)`).FindSubmatch(mod)
-	if release == nil || mygo == nil {
-		return "", fmt.Errorf("cannot read the library or MyGo version")
-	}
-	version := "nuxt-ui-go " + string(release[1])
-	if first := regexp.MustCompile(`(?m)^## (\S+)`).FindSubmatch(changelog); string(first[1]) != string(release[1]) {
-		version += " plus unreleased changes"
-	}
-	return version + " (MyGo " + string(mygo[1]) + ")", nil
 }
 
 // ---------------------------------------------------------------- example

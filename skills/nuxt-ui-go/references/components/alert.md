@@ -5,7 +5,6 @@
 Display an inline notice, warning, or error message.
 
 - Category: Themes and basic components
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Alert`
 - Types: `AlertOptions`
 - Theme key: `nui.ComponentAlert` (for `Theme.WithComponent`)

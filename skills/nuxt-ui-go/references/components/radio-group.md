@@ -5,7 +5,6 @@
 Select a single item from a visible group of options.
 
 - Category: Inputs and selection
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `RadioGroup`
 - Types: `RadioGroupOptions`
 - Theme key: `nui.ComponentRadioGroup` (for `Theme.WithComponent`)

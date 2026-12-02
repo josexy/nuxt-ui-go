@@ -368,6 +368,8 @@ Restore it by assigning the saved `ui.TableLayout` to `List.Columns` before the 
 
 Table sets List.Key, Selection, Sort, and Label itself; do not override them. Other List fields follow MyGo's rules, except that List.MoveAnimation is not supported through Table (nui's motion levels do not govern it). List.CellSelect and DragSelect cannot be combined with row reordering. With CellSelect, a column with `RowHeader: true` selects whole rows.
 
+Selected rows use the native accent while the table or an overlay it owns has keyboard focus. Otherwise they use an inactive background and the text's own color. Losing focus keeps the selection and active row and emits no change, sort, or activation callback. For custom accent-dependent text, use `selected && state.List.Emphasized(c)` before choosing inverted text; `TableCell.Selected` and the `Cell` boolean always describe actual selection. Explicit `List.KeepAccent`, selection colors, and cell decorations remain under app control.
+
 ### Borrowed rows and numeric identities
 
 Use `KeyedTableState[T, K]` and `KeyedTableOptions[K]` for string or integer IDs, including named types, zero, and the full uint64 range. Selection, RowID, and OnActivate use that key type.
@@ -406,9 +408,9 @@ To load more rows while scrolling, set `state.List.EndReached` (and `NearEnd`), 
 
 EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over the existing data (LoadingColor, and LoadingAnimation with Progress's presets); with no data, BuildLoading replaces the empty content. Caption describes the table to assistive technology, and BuildCaption shows a visible title. Height defaults to 320 DIP; the header stays fixed while the body scrolls.
 
-Rows are virtualized, but each visible row builds all of its cells, so wide tables cost more per row. Local sorting runs on the UI thread; for large data, sort in the background and use ManualSorting, as the [manual sorting example](../examples/table-manual-sorting/main.go) does. Plain Value columns without Item styling, Style, or custom cells draw their text directly, which is cheaper.
+The default configuration virtualizes rows but builds every column of each visible row, so wide tables cost more per row. The native runtime offers optional column virtualization; nui does not enable it by default or in these examples. Local sorting runs on the UI thread; for large data, sort in the background and use ManualSorting, as the [manual sorting example](../examples/table-manual-sorting/main.go) does. Plain Value columns without Item styling, Style, or custom cells draw their text directly, which is cheaper.
 
-`Fixed` **only prevents moving and resizing a column**; it does not freeze it while scrolling. There are no frozen columns, multi-level headers, expandable rows, or grouping. Headers have no keyboard focus, so provide buttons for keyboard sorting.
+`Fixed` **only prevents moving and resizing a column**; it does not freeze it while scrolling. The nui column API does not expose frozen columns, multi-level headers, expandable rows, or grouping. Tab reaches sortable headers, where Enter or Space sorts; Enter on a body row retains row activation.
 
 ## Tree
 

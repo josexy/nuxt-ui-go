@@ -460,12 +460,13 @@ func dataPage(id string) *componentPage {
 			loading := false
 			sortChanges, tableChanges := 0, 0
 			activated := "None"
-			description := "Click Workspace/Members to sort and drag a header boundary to resize. Selection follows record IDs, including after sorting. Wheel scrolls the bounded table; only visible cells build."
+			description := "Click Workspace/Members or Tab to a sortable header and press Enter/Space to sort. Select a row, then press Focus outside table and Tab back: selection and counts stay fixed while row and status colors follow focus. The default builds all columns of visible rows."
 			if sample.rows == 0 {
 				description = "This table initially has no records. Its column headers remain visible, and selecting the first record is disabled while empty. Add a sample record to compare the populated state."
 			}
 			add(sample.id, sample.title, description, func(c *ui.Context, t nui.Theme) {
 				ui.Row(c).Wrap().Gap(8).Children(func() {
+					nui.Button(c.Key("focus-outside"), t, "Focus outside table", nui.ButtonOptions{Variant: nui.Outline})
 					if sample.rows == 0 {
 						nui.Button(c, t, "Add sample record", nui.ButtonOptions{Disabled: len(model.Rows) != 0}).OnClick(func() { model.SetRows(1) })
 						nui.Button(c, t, "Remove sample record", nui.ButtonOptions{Variant: nui.Outline, Disabled: len(model.Rows) == 0}).OnClick(func() { model.SetRows(0); model.Selection.Clear() })
@@ -484,7 +485,7 @@ func dataPage(id string) *componentPage {
 				ui.Textf(c, "Sort changes: %d · Table changes: %d · Activated: %s", sortChanges, tableChanges, activated)
 			})
 		}
-		add("contract", "Sorting and loading", "Multi-column and manual sorting, stable IDs, column styles and loading content use the public Table component. Enter or double-click activates a row; sorting headers are mouse controls in MyGo.", tableParityExample())
+		add("contract", "Sorting and loading", "Multi-column and manual sorting, stable IDs, column styles and loading content use the public Table component. Enter or double-click activates a row; Tab reaches sortable headers, where Enter or Space sorts.", tableParityExample())
 	case "tree":
 		addTreeContract(p)
 		for _, kind := range []string{"nested", "linked", "lazy"} {

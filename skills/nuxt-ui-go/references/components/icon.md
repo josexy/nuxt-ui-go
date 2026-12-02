@@ -5,7 +5,6 @@
 Display a built-in Lucide vector icon.
 
 - Category: Themes and basic components
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Icon`
 - Types: `IconOptions`
 - Theme key: `nui.ComponentIcon` (for `Theme.WithComponent`)

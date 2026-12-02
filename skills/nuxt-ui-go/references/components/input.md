@@ -5,7 +5,6 @@
 Single-line text input with icons, clear button, read-only, and loading states.
 
 - Category: Inputs and selection
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Input`
 - Types: `InputOptions`
 - Theme key: `nui.ComponentInput` (for `Theme.WithComponent`)
@@ -64,6 +63,10 @@ From the library documentation. Links point to other component references in thi
 Input controls have sizes XS–XL (MD by default) with base single-line heights of 24, 28, 32, 36, and 40 DIP. Taller fonts make them taller; for example, Chinese fallback fonts on Linux can make an MD Input taller than 32 DIP.
 
 Input, Textarea, Select, and InputMenu support these variants:
+
+#### State, themes, and events › Focus and callbacks (excerpt)
+
+Ordinary `ui.Handle.Focus` and component `ReturnFocus` options still reveal their target; the explicit app request above does not change those defaults. For Input or Textarea, bind the editor in `InputOptions.Style`, rather than the returned outer container.
 
 #### Input and Textarea
 

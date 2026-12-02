@@ -603,6 +603,139 @@ func TestTablePreservesNativeHeaderAndCellMenus(t *testing.T) {
 	}
 }
 
+func TestTableSelectionEmphasisFollowsFocus(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dark=%v", dark), func(t *testing.T) {
+			var state nui.TableState[string]
+			state.SetRows([]string{"alpha", "bravo"}, func(v string) string { return v })
+			var table, outside ui.Handle
+			var counts tableCounts
+			var selected, buildSelected, emphasized bool
+			open, disabled, draft := false, false, ""
+			th := nui.Light()
+			if dark {
+				th = nui.Dark()
+			}
+			th.Motion.Disabled = true
+			marker := ui.RGB(206, 41, 159)
+			columns := []nui.TableColumn[string]{
+				{ID: "plain", Title: "Plain", Width: 130, Value: func(v string) string { return "Plain " + v }, Compare: strings.Compare},
+				{ID: "decorated", Title: "Decorated", Width: 150, Value: func(v string) string { return "Decorated " + v }, Decoration: nui.Decoration{UI: nui.Styles{nui.Item: {Background: nui.Set(marker)}, nui.Label: {Foreground: nui.Set(ui.RGB(255, 255, 255))}}}},
+				{ID: "custom", Title: "Custom", Width: 130, Cell: func(c *ui.Context, th nui.Theme, v string, chosen bool) {
+					if v == "alpha" {
+						selected = chosen
+					}
+					ui.Text(c, "Custom "+v)
+				}},
+				{ID: "build", Title: "Build", Width: 130, BuildCell: func(c *ui.Context, _ nui.Theme, _ ui.Element, cell nui.TableCell[string]) {
+					if cell.Value == "alpha" {
+						buildSelected = cell.Selected
+					}
+					ui.Text(c, "Build "+cell.Value)
+				}},
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				inner := nui.Window(c, th)
+				ui.Column(c).Gap(12).Children(func() {
+					ui.TextInput(c.Key("outside"), &draft).Label("Outside").Bind(&outside)
+					nui.Table(c.Key("table"), inner, &state, columns, nui.TableOptions{Label: "Rows", Height: 200, Disabled: disabled,
+						OnChange: func() { counts.change++ }, OnSortChange: func([]ui.SortOrder) { counts.sort++ }, OnActivate: func(string) { counts.activate++ },
+						Decoration: nui.Decoration{Style: func(slot nui.Slot, panel ui.Element) {
+							if slot == nui.Panel {
+								panel.Bind(&table)
+								nui.Popover(c.Key("owned-popup"), inner, panel, &open, nui.PopoverOptions{}, func(inner nui.Theme) {
+									nui.Button(c.Key("action"), inner, "Owned action", nui.ButtonOptions{}).AutoFocus()
+								})
+							}
+						}},
+					}).Width(560)
+				})
+				emphasized = state.List.Emphasized(c)
+			}, 650, 450)
+			click(t, tt, "Plain alpha")
+			tt.Move(640, 440)
+			initial := counts
+			active := *state.List.Selected
+			check := func(wantEmphasis bool) {
+				t.Helper()
+				if emphasized != wantEmphasis || !selected || !buildSelected || !state.Selection.Has("alpha") || *state.List.Selected != active || counts != initial {
+					t.Fatalf("focus changed model/callbacks: emphasis=%v selected=%v/%v active=%d counts=%+v, want %v/%d/%+v", emphasized, selected, buildSelected, *state.List.Selected, counts, wantEmphasis, active, initial)
+				}
+				wantText := th.Muted
+				if wantEmphasis {
+					wantText = th.Native().AccentText
+				}
+				if countWhere(tt.Image(), bounds(t, tt, "Plain alpha"), func(v color.RGBA) bool { return v == rgba(wantText) }) == 0 {
+					t.Fatalf("default cell did not use readable native text %v", wantText)
+				}
+				if countWhere(tt.Image(), bounds(t, tt, "Decorated alpha"), func(v color.RGBA) bool { return v == rgba(marker) }) == 0 {
+					t.Fatal("focus reset the explicit cell decoration")
+				}
+			}
+			check(true)
+			outside.Focus()
+			tt.Frame()
+			check(false)
+			table.Focus()
+			tt.Frame()
+			check(true)
+			open = true
+			tt.Frame()
+			if !tt.Focused("Owned action") {
+				t.Fatal("owned overlay did not take focus")
+			}
+			check(true)
+			open = false
+			tt.Frame()
+			outside.Focus()
+			tt.Frame()
+			check(false)
+			state.List.KeepAccent = true
+			tt.Frame()
+			check(true)
+			if !state.List.KeepAccent {
+				t.Fatal("rebuilding reset native presentation")
+			}
+			state.List.KeepAccent = false
+			state.List.SelectionColor, state.List.SelectionTextColor = ui.RGB(35, 86, 140), ui.RGB(255, 255, 255)
+			tt.Frame()
+			if !emphasized || state.List.SelectionColor != ui.RGB(35, 86, 140) || state.List.SelectionTextColor != ui.RGB(255, 255, 255) {
+				t.Fatal("native selection colors were reset")
+			}
+			state.List.SelectionColor, state.List.SelectionTextColor = ui.Transparent, ui.Transparent
+			disabled = true
+			tt.Frame()
+			click(t, tt, "Plain bravo")
+			tt.Key(0, ui.KeyEnter)
+			if counts != initial || !state.Selection.Has("alpha") || state.Selection.Has("bravo") || *state.List.Selected != active {
+				t.Fatalf("disabled table changed selection or emitted input: %+v", counts)
+			}
+		})
+	}
+}
+
+func TestTableSortableHeaderKeyboardActivation(t *testing.T) {
+	h := newPageTable(t, pageRows(20, true), 300, 24, false)
+	for range 4 {
+		info, _ := h.AccessByRole(ui.RoleColumnHeader, "Name")
+		if info.Focused {
+			break
+		}
+		h.Key(0, ui.KeyTab)
+	}
+	if info, ok := h.AccessByRole(ui.RoleColumnHeader, "Name"); !ok || !info.Focused {
+		t.Fatalf("Tab did not reach sortable header: %+v", info)
+	}
+	h.Key(0, ui.KeyEnter)
+	if h.state.Sort.Column != "name" || h.state.Sort.Descending || h.counts != (tableCounts{change: 1, sort: 1}) {
+		t.Fatalf("Enter on header: sort=%+v counts=%+v", h.state.Sort, h.counts)
+	}
+	h.Key(0, ui.KeySpace)
+	if !h.state.Sort.Descending || h.counts != (tableCounts{change: 2, sort: 2}) {
+		t.Fatalf("Space on header: sort=%+v counts=%+v", h.state.Sort, h.counts)
+	}
+}
+
 func TestPlainTableCellsMatchDecoratedRendering(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, scale := range []float32{1, 1.25, 2} {
@@ -799,16 +932,55 @@ func (h *pageTable) rows() []ui.AccessInfo {
 	return rows
 }
 
-// visible are the rows whose top is inside the table.
+// visible includes partially clipped edge rows, but not zero-area overscan.
 func (h *pageTable) visible() []ui.AccessInfo {
 	box := h.box()
 	var rows []ui.AccessInfo
 	for _, r := range h.rows() {
-		if r.Bounds.Y+r.Bounds.H > box.Y && r.Bounds.Y < box.Y+box.H {
+		if r.Bounds.W > 0 && r.Bounds.H > 0 && r.Bounds.Y+r.Bounds.H > box.Y && r.Bounds.Y < box.Y+box.H {
 			rows = append(rows, r)
 		}
 	}
 	return rows
+}
+
+// checkRowGeometry chooses interior rows by order in the visible viewport,
+// independently of their measured height. Accessibility clips the edge rows
+// and reports zero area for overscan, so neither measures full row layout.
+func (h *pageTable) checkRowGeometry(height float32) (clipped, offscreen int) {
+	h.t.Helper()
+	visible := h.visible()
+	if len(visible) < 4 {
+		h.t.Fatalf("only %d visible rows: need at least two complete interior rows", len(visible))
+	}
+	interior := visible[1 : len(visible)-1]
+	for i, row := range interior {
+		if row.Bounds.H != height {
+			h.t.Fatalf("interior %s is %v high, want %v", row.Name, row.Bounds.H, height)
+		}
+		if i > 0 && row.Bounds.Y-interior[i-1].Bounds.Y != height {
+			h.t.Fatalf("interior row spacing: %s follows %s by %v, want %v", row.Name, interior[i-1].Name, row.Bounds.Y-interior[i-1].Bounds.Y, height)
+		}
+	}
+	for _, row := range h.rows() {
+		if row.Offscreen {
+			offscreen++
+			if row.Bounds.W > 0 && row.Bounds.H > 0 {
+				h.t.Fatalf("offscreen %s has visible area: %v", row.Name, row.Bounds)
+			}
+			continue
+		}
+		if row.Bounds.H <= 0 || row.Bounds.H > height {
+			h.t.Fatalf("visible %s has invalid clipped height %v (full %v)", row.Name, row.Bounds.H, height)
+		}
+		if row.Bounds.H < height {
+			clipped++
+			if row.Name != visible[0].Name && row.Name != visible[len(visible)-1].Name {
+				h.t.Fatalf("non-edge row %s was clipped", row.Name)
+			}
+		}
+	}
+	return clipped, offscreen
 }
 
 // lastVisible is the index of the last row in view, as its name gives it.
@@ -858,18 +1030,13 @@ func TestTableRowHeightSizesBodyRows(t *testing.T) {
 	got := map[float32]layout{}
 	for _, height := range []float32{0, 24, 48} {
 		h := newPageTable(t, pageRows(50, false), 300, height, false)
-		rows := h.rows()
+		rows := h.visible()
 		want := height
 		if want == 0 {
 			want = rows[0].Bounds.H
 		}
-		for i, r := range rows {
-			if r.Bounds.H != want {
-				t.Fatalf("RowHeight %v: %s is %v high, want %v", height, r.Name, r.Bounds.H, want)
-			}
-			if i > 0 && r.Bounds.Y-rows[i-1].Bounds.Y != want {
-				t.Fatalf("RowHeight %v: %s is %v below the row above, want %v", height, r.Name, r.Bounds.Y-rows[i-1].Bounds.Y, want)
-			}
+		if clipped, offscreen := h.checkRowGeometry(want); clipped == 0 || offscreen == 0 {
+			t.Fatalf("RowHeight %v did not exercise clipped edges and overscan: clipped=%d offscreen=%d", height, clipped, offscreen)
 		}
 		// The cell holds its text in the middle of the row.
 		text, ok := h.Find(rows[0].Name)
@@ -908,10 +1075,8 @@ func TestTableRowHeightSortKeepsRowsAndCallbacks(t *testing.T) {
 	// The list keeps the row that was at its top in view, so check the order
 	// rather than which row comes first.
 	rows := h.rows()
+	h.checkRowGeometry(24)
 	for i, r := range rows {
-		if r.Bounds.H != 24 {
-			t.Fatalf("after sorting %s is %v high", r.Name, r.Bounds.H)
-		}
 		if i > 0 && r.Name <= rows[i-1].Name {
 			t.Fatalf("after sorting %s follows %s", r.Name, rows[i-1].Name)
 		}

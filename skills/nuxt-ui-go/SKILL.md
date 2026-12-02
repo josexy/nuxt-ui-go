@@ -20,10 +20,10 @@ NuxtUI Go is a native Go library built on MyGo (`github.com/egoist/mygo`). It bo
 3. **Wire the app correctly** with `references/app-patterns.md`: window setup, model and state ownership, keys in lists, callbacks versus builders, background work, overlays, styling and i18n.
 4. **Theming and per-part styling:** `references/components/theme.md` (palettes, `WithComponent`, `Styles`, `Slot`, `PartStyle`, override order) and `references/components/app.md`.
 
-## Setup and versions
+## Setup and API compatibility
 
 - Add the library with `go get github.com/josexy/nuxt-ui-go/ui@latest`, import it as `nui "github.com/josexy/nuxt-ui-go/ui"` together with `github.com/egoist/mygo` and `github.com/egoist/mygo/ui`, and build and run with `CGO_ENABLED=0`. A desktop graphics session is required to open windows.
-- Each reference has a **Version** line naming the nuxt-ui-go and MyGo versions it describes. If the app's `go.mod` pins other versions, confirm signatures and defaults with `go doc github.com/josexy/nuxt-ui-go/ui <Name>` before relying on them. When a reference and `go doc` disagree, `go doc` wins.
+- Component references describe the API without recording library or runtime versions. The app's `go.mod` determines its dependencies; confirm signatures and defaults against those dependencies with `go doc github.com/josexy/nuxt-ui-go/ui <Name>`. When a reference and `go doc` disagree, `go doc` wins.
 
 ## Rules that prevent most bugs
 

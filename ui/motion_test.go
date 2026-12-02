@@ -2114,7 +2114,7 @@ func TestCarouselJumpKeepsOutgoingPage(t *testing.T) {
 }
 
 func TestOffCancelsPopupExits(t *testing.T) {
-	for _, kind := range []string{"popover", "modal", "select", "select-menu", "menu", "tooltip"} {
+	for _, kind := range []string{"popover", "modal", "select", "select-menu", "input-menu", "menu", "tooltip"} {
 		for _, delay := range []time.Duration{0, 20 * time.Millisecond} {
 			t.Run(fmt.Sprintf("%s/%v", kind, delay), func(t *testing.T) {
 				open, off := false, false
@@ -2122,13 +2122,16 @@ func TestOffCancelsPopupExits(t *testing.T) {
 				var selected []string
 				var selectMenu nui.SelectMenuState
 				var menu nui.MenuState
+				var search nui.SearchState
+				search.SetOptions([]nui.Option[string]{{Value: "a", Label: "Alpha"}})
+				var anchorHandle ui.Handle
 				selectState := submittedSelect([]nui.Option[string]{{Value: "a", Label: "Alpha"}})
 				listSelection := chosenSelection(selected)
 				selectMenu.SetItems([]nui.ListboxItem{{ID: "a", Label: "Alpha"}})
 				menu.SetItems([]nui.MenuItem{{ID: "a", Label: "Alpha"}})
 				m := newMotionTester(motionFull, 700, 500, func(c *ui.Context, th nui.Theme) {
 					th.Motion.Disabled = off
-					a := nui.Button(c.Key("open"), th, "Open", nui.ButtonOptions{}).OnClick(func() { open = true })
+					a := nui.Button(c.Key("open"), th, "Open", nui.ButtonOptions{}).Bind(&anchorHandle).OnClick(func() { open = true })
 					switch kind {
 					case "popover":
 						nui.Popover(c, th, a, &open, nui.PopoverOptions{UI: redPanel}, func(nui.Theme) { ui.Box(c).Size(200, 100) })
@@ -2139,6 +2142,8 @@ func TestOffCancelsPopupExits(t *testing.T) {
 					case "select-menu":
 						selectMenu.Open = open
 						nui.SelectMenu(c, th, listSelection, &selectMenu, nui.SelectMenuOptions{Label: "Choice", Popup: nui.PopoverOptions{UI: redPanel}}).Width(240)
+					case "input-menu":
+						nui.InputMenu(c, th, &search, nui.InputMenuOptions{InputOptions: nui.InputOptions{Label: "Choice"}, Open: &open, Popup: nui.PopoverOptions{UI: redPanel}}).Width(240)
 					case "menu":
 						menu.Open = open
 						nui.DropdownMenu(c, th, a, &menu, nui.MenuOptions{UI: redPanel})
@@ -2164,6 +2169,12 @@ func TestOffCancelsPopupExits(t *testing.T) {
 				if redPixels(m.Image(), region) != 0 {
 					t.Fatal("Off kept the exit copy")
 				}
+				if kind == "input-menu" {
+					// Closing restores the editor. Stop its independent caret
+					// blink before measuring the cancelled popup's idle window.
+					anchorHandle.Focus()
+					m.Frame()
+				}
 				// Tooltip may request one cleanup build when its open state
 				// changes. No animation may remain after that build.
 				m.Advance(time.Millisecond)
@@ -2177,6 +2188,47 @@ func TestOffCancelsPopupExits(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestCancelledPopupIsInertAndReopensOneInputTarget(t *testing.T) {
+	open, off, calls := true, false, 0
+	m := newMotionTester(motionFull, 500, 350, func(c *ui.Context, th nui.Theme) {
+		th.Motion.Disabled = off
+		anchor := nui.Button(c.Key("anchor"), th, "Anchor", nui.ButtonOptions{})
+		nui.Popover(c.Key("panel"), th, anchor, &open, nui.PopoverOptions{}, func(inner nui.Theme) {
+			nui.Button(c.Key("action"), inner, "Popup action", nui.ButtonOptions{}).OnClick(func() { calls++ })
+		})
+	})
+	m.Advance(200 * time.Millisecond)
+	button := bounds(t, m.Tester, "Popup action")
+	open = false
+	m.Frame()
+	m.Advance(20 * time.Millisecond)
+	off = true
+	m.Frame()
+	if _, ok := m.AccessByRole(ui.RoleButton, "Popup action"); ok {
+		t.Fatal("cancelled content remains accessible")
+	}
+	m.ClickAt(button.X+button.W/2, button.Y+button.H/2)
+	if calls != 0 {
+		t.Fatal("cancelled content accepted input")
+	}
+	open, off = true, false
+	m.Frame()
+	m.Advance(200 * time.Millisecond)
+	count := 0
+	for _, info := range m.AccessAll() {
+		if info.Role == ui.RoleButton && info.Name == "Popup action" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("reopened popup has %d accessible input targets", count)
+	}
+	click(t, m.Tester, "Popup action")
+	if calls != 1 {
+		t.Fatalf("reopened popup invoked action %d times", calls)
 	}
 }
 
