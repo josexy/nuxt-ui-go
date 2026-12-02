@@ -1018,6 +1018,24 @@ func TestPopoverPreviewReanchorPreservesDraft(t *testing.T) {
 	if tester.Clipboard() != "Reanchored draft" {
 		t.Fatal("closing lost the persistent draft")
 	}
+	clickExample(t, tester, "Close without motion")
+	if tester.HasText("Additional information") || !tester.Focused("Alternate anchor") {
+		t.Fatal("motion-off close kept popup content or lost the current opener")
+	}
+	clickExample(t, tester, "Disable popup motion")
+	clickExample(t, tester, "Alternate anchor")
+	editors := 0
+	for _, info := range tester.AccessAll() {
+		if info.Role == ui.RoleTextField && info.Name == "Popover draft" {
+			editors++
+			if info.Value != "Reanchored draft" {
+				t.Fatalf("reopen after cancellation lost draft: %q", info.Value)
+			}
+		}
+	}
+	if editors != 1 {
+		t.Fatalf("reopened preview has %d editors", editors)
+	}
 }
 
 func TestProgressPreviewMaximumDirectionAndNeutral(t *testing.T) {

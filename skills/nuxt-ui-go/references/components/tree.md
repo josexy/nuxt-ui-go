@@ -5,7 +5,6 @@
 Display hierarchical tree data with expansion, lazy loading, and linked selection.
 
 - Category: Forms and data
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Tree`
 - Types: `TreeOptions`, `TreeNode`, `TreeState`, `TreeEvent`, `TreeItemState`
 - Theme key: `nui.ComponentTree` (for `Theme.WithComponent`)
@@ -203,7 +202,7 @@ Each node's UI and Style override the tree's Item, Leading, Label, and Trailing 
 
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
-| Table / Tree | Virtual lists with stable IDs. Table: multi-column and manual sorting, change notifications, loading content. Tree: linked selection for loaded nodes | Table headers have no keyboard focus. No TanStack configuration, frozen columns, multi-level headers, grouping, or tree drag and drop |
+| Table / Tree | Virtual lists with stable IDs. Table: multi-column and manual sorting, keyboard-sortable headers, focus-dependent selection colors, change notifications, loading content. Tree: linked selection for loaded nodes | No TanStack configuration, nui frozen-column API, multi-level headers, grouping, or tree drag and drop. Default Table configuration builds all columns of visible rows |
 
 #### Accessibility and motion (excerpt)
 

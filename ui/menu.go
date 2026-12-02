@@ -366,7 +366,7 @@ func menu(c *ui.Context, t Theme, anchor ui.Element, s *MenuState, o MenuOptions
 		})
 	}
 	s.activeLevels = s.activeLevels[:0]
-	panel := ui.PopoverBase(c.Key(s.pop.key(s)), target, &s.Open, func(panel ui.Element) {
+	panel := popupBase(c, s.pop.key(s), target, &s.Open, func(panel ui.Element) {
 		panel.Bind(&s.panel)
 		menuPanel(c, t, panel, target, s, o, id, "", 0, decorate)
 	})
@@ -679,7 +679,7 @@ func menuPanel(c *ui.Context, t Theme, panel, anchor ui.Element, s *MenuState, o
 		if childOpen {
 			childVisible := true
 			childOptions := submenuOptions(o, it)
-			child := ui.PopoverBase(c.Key(s.handles[it.ID]), row, &childVisible, func(child ui.Element) {
+			child := popupBase(c, s.handles[it.ID], row, &childVisible, func(child ui.Element) {
 				menuPanel(c, t, child, row, s, childOptions, id, it.ID, depth+1, decorate)
 			})
 			if child.Dismissed() && len(s.path) > depth {

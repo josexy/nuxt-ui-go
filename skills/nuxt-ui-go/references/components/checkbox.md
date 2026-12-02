@@ -5,7 +5,6 @@
 Toggle a single option, including an optional indeterminate (tri-state) mode.
 
 - Category: Inputs and selection
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Checkbox`, `CheckboxTri`
 - Types: `CheckboxOptions`, `CheckboxTriOptions`
 - Theme key: `nui.ComponentCheckbox` (for `Theme.WithComponent`)

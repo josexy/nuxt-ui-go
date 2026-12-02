@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -197,6 +198,91 @@ func TestTableVirtualizesSortsAndPreservesSelection(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTableStatusColorsFollowNativeSelectionEmphasis(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, row := range []int{0, 1} {
+			t.Run(fmt.Sprintf("dark=%v/row=%d", dark, row), func(t *testing.T) {
+				a := newStaticGallery()
+				t.Cleanup(a.Dispose)
+				a.SetRows(3)
+				th := nui.Light()
+				if dark {
+					th = nui.Dark()
+				}
+				th.Motion.Disabled = true
+				var table, outside ui.Handle
+				draft, changes, sorts, activations := "", 0, 0, 0
+				a.TableConfig = nui.TableOptions{OnChange: func() { changes++ }, OnSortChange: func([]ui.SortOrder) { sorts++ }, OnActivate: func(string) { activations++ }, Decoration: nui.Decoration{Style: func(slot nui.Slot, e ui.Element) {
+					if slot == nui.Panel {
+						e.Bind(&table)
+					}
+				}}}
+				tt := ui.NewTester(func(c *ui.Context) {
+					inner := nui.Window(c, th)
+					ui.Column(c).Gap(12).Children(func() {
+						ui.TextInput(c.Key("outside"), &draft).Label("Outside").Bind(&outside)
+						a.Table(c, inner)
+					})
+				}, 700, 450)
+				press(t, tt, a.Rows[row].Name)
+				tt.Move(690, 440)
+				initial, active := changes, *a.List.Selected
+				check := func(want ui.Color) {
+					t.Helper()
+					if changes != initial || sorts != 0 || activations != 0 || !a.Selection.Has(a.Rows[row].ID) || *a.List.Selected != active {
+						t.Fatal("focus changed table selection, cursor or callback counts")
+					}
+					r := galleryBounds(t, tt, a.Rows[row].Status)
+					im, pixels := tt.Image(), 0
+					for y := int(r.Y); y < int(r.Y+r.H); y++ {
+						for x := int(r.X); x < int(r.X+r.W); x++ {
+							if im.RGBAAt(x, y) == (color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}) {
+								pixels++
+							}
+						}
+					}
+					if pixels == 0 {
+						t.Fatalf("status %s did not render its expected foreground %v", a.Rows[row].Status, want)
+					}
+				}
+				check(th.Inverted)
+				captureGallery(t, tt, fmt.Sprintf("table-active-dark-%v-row-%d", dark, row))
+				outside.Focus()
+				tt.Frame()
+				want := th.Primary
+				if a.Rows[row].Status == "Draft" {
+					want = th.Muted
+				}
+				check(want)
+				captureGallery(t, tt, fmt.Sprintf("table-inactive-dark-%v-row-%d", dark, row))
+				table.Focus()
+				tt.Frame()
+				check(th.Inverted)
+			})
+		}
+	}
+}
+
+func TestFilteredMenuReorderKeepsFocus(t *testing.T) {
+	a := newStaticGallery()
+	t.Cleanup(a.Dispose)
+	tt := sceneTester(t, a, "dropdown-menu", "contract")
+	press(t, tt, "Filter menu actions")
+	press(t, tt, "Open contract menu")
+	press(t, tt, "Menu action search")
+	tt.Type("copy")
+	tt.Key(0, ui.KeyEnter)
+	press(t, tt, "Open contract menu")
+	tt.Key(0, ui.KeyEscape)
+	press(t, tt, "Pin contract project")
+	press(t, tt, "Reverse menu items")
+	tt.Key(0, ui.KeyEnter)
+	if !tt.Focused("Reverse menu items") {
+		t.Fatal("reordering a filtered menu lost the active action")
+	}
+	requireText(t, tt, "Menu actions: 2 · Checked: 1 · Open changes: 3 · Reorders: 2")
 }
 
 func TestDrawnMenuSubmenuAndRichComposition(t *testing.T) {

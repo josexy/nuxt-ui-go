@@ -5,7 +5,6 @@
 Show a short text and shortcut hint on hover or keyboard focus.
 
 - Category: Overlays and navigation
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Tooltip`
 - Types: `TooltipOptions`
 - Theme key: `nui.ComponentTooltip` (for `Theme.WithComponent`)
@@ -110,6 +109,12 @@ The defaults are Primary and Soft (pill); LinkVariant gives the link style. High
 #### Slider (excerpt)
 
 Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, hovering or focusing the thumb shows the value. `UI[Indicator].Background` sets the filled track and thumb border and `UI[Thumb].Background` the thumb fill; other Indicator and Thumb fields have no effect, and Style receives only Root. For vertical sliders and their accessibility limits, see [Sliders, tabs, and accordions](slider.md).
+
+### Compatibility and known limitations
+
+#### Accessibility and motion (excerpt)
+
+Native Button and Toggle hold their pressed feedback during Space and activate once on release, ignoring repeated key downs. Unclaimed Enter activates on key down. Disabled or loading controls do not activate, including when that state begins during a hold. List-selection shortcuts retain their own behavior, and nui Tooltip remains suppressed on disabled anchors.
 
 ## Complete example
 

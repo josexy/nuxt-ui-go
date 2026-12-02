@@ -5,7 +5,6 @@
 Show multiple progress segments together on one track.
 
 - Category: Themes and basic components
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `ProgressGroup`
 - Types: `ProgressGroupOptions`
 - Theme key: `nui.ComponentProgressGroup` (for `Theme.WithComponent`)

@@ -484,8 +484,8 @@
     "en": "Make the overlay fill the window."
   },
   "ReturnFocus": {
-    "zh": "关闭后将键盘焦点还给这个 Handle 绑定的控件；Handle 需要长期保存。",
-    "en": "Return keyboard focus to the control bound to this persistent Handle after closing."
+    "zh": "关闭后将键盘焦点还给这个 Handle 绑定的控件；Handle 需要长期保存。 此选项使用普通 Handle.Focus 并滚动显示目标。应用动作若需保留滚动位置，可显式调用 Handle.FocusWith(ui.FocusOptions{PreventScroll: true})；ReturnFocus 默认行为不变。",
+    "en": "Return keyboard focus to the control bound to this persistent Handle after closing. This uses ordinary Handle.Focus and reveals the target. To preserve scrolling in an app action, explicitly call Handle.FocusWith(ui.FocusOptions{PreventScroll: true}); this does not change ReturnFocus defaults."
   },
   "Header": {
     "zh": "在当前构建中创建标题区内容。",
@@ -4848,8 +4848,8 @@
     "en": "Synchronously configures actual parts after theme and instance UI; never retain Elements."
   },
   "SidebarOptions.ReturnFocus": {
-    "zh": "覆盖弹层关闭，以及零宽或跨断点移除聚焦内容后的焦点目标；完全隐藏内部入口时应提供外部按钮。",
-    "en": "Overrides return focus on overlay close and when zero-width or breakpoint changes remove focused content. Supply an external opener when hiding all internal controls."
+    "zh": "覆盖弹层关闭，以及零宽或跨断点移除聚焦内容后的焦点目标；完全隐藏内部入口时应提供外部按钮。 此选项使用普通 Handle.Focus 并滚动显示目标。应用动作若需保留滚动位置，可显式调用 Handle.FocusWith(ui.FocusOptions{PreventScroll: true})；ReturnFocus 默认行为不变。",
+    "en": "Overrides return focus on overlay close and when zero-width or breakpoint changes remove focused content. Supply an external opener when hiding all internal controls. This uses ordinary Handle.Focus and reveals the target. To preserve scrolling in an app action, explicitly call Handle.FocusWith(ui.FocusOptions{PreventScroll: true}); this does not change ReturnFocus defaults."
   },
   "SidebarOptions.HeaderContent": {
     "zh": "替换默认标题和描述；桌面 Toggle 与 Actions 仍由组件构建。优先于旧 Header。",
@@ -4936,8 +4936,8 @@
     "en": "On by default: animates desktop collapse/expand width over 200ms; false, reduced motion, or animations off switch immediately (drag resize and breakpoint switches are always immediate)."
   },
   "TableColumn.BuildCell": {
-    "en": "Builds a cell with its displayed index, row value, selected state, and existing styled container. Overrides Cell and Value. The Element is valid only during the synchronous callback.",
-    "zh": "使用显示行索引、行值、选择状态和现有样式容器构建单元格，优先于 Cell 和 Value。Element 仅在同步回调期间有效。"
+    "en": "Builds a cell with its displayed index, row value, selected state, and existing styled container. Overrides Cell and Value. The Element is valid only during the synchronous callback. Selected describes model selection, not native emphasis; focus-only changes do not emit selection callbacks.",
+    "zh": "使用显示行索引、行值、选择状态和现有样式容器构建单元格，优先于 Cell 和 Value。Element 仅在同步回调期间有效。 Selected 表示模型选择而非原生强调态；仅焦点变化不会发出选择回调。"
   },
   "TableCell.Index": {
     "en": "Displayed row index after sorting.",
@@ -4948,8 +4948,8 @@
     "zh": "当前行值。"
   },
   "TableCell.Selected": {
-    "en": "Whether this row is selected.",
-    "zh": "当前行是否已选中。"
+    "en": "Whether this row is selected, even when focus loss makes it visually inactive. For text on an emphasized selection, also check state.List.Emphasized(c).",
+    "zh": "当前行是否真实选中，失焦后外观变为非活动态时仍为 true。强调选中背景上的文字还应检查 state.List.Emphasized(c)。"
   },
   "InputMenuOptions.OnValuesChange": {
     "zh": "用户每次更改多选时触发一次，无参数；需要选中的 ID 时读取 SelectedValues.Values()。代码中的修改不触发。",

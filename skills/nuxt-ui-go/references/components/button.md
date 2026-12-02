@@ -5,7 +5,6 @@
 Trigger an action with icons, avatars, loading, and disabled states.
 
 - Category: Themes and basic components
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Button`
 - Types: `ButtonOptions`
 - Theme key: `nui.ComponentButton` (for `Theme.WithComponent`)
@@ -76,6 +75,8 @@ Button takes `Style(root, label, leading, trailing ui.Element)` and the text inp
 
 Button has six variants: `Solid`, `Outline`, `Soft`, `Subtle`, `Ghost`, and `LinkVariant`. Colors are `Primary`, `Secondary`, `Success`, `Info`, `Warning`, `Error`, and `Neutral` (the older `Neutral bool` field still works). Sizes XS–XL have base heights of 24, 28, 32, 36, and 40 DIP, and grow with taller fonts.
 
+A focused Button shows pressed feedback while Space is held and activates once on release; repeated key downs do not activate it. Unclaimed Enter activates on key down. Disabling the button or starting loading during a Space hold cancels the activation.
+
 `Block` fills the available width and `Square` makes the button square. **Icon-only and avatar-only buttons must set `AccessibleLabel`**, or they panic.
 
 `Loading` blocks clicks and keyboard activation and keeps the label. The spinner replaces the leading icon (or the avatar); `LoadingTrailing` moves it to the end, and `LoadingIcon` changes it. `Avatar` shows a leading avatar when there is no leading icon. `Active`, `ActiveColor`, and `ActiveVariant` style the active state.
@@ -97,6 +98,12 @@ Fields do not accept Button's Solid or LinkVariant. Color sets the focus and sel
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
 Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
+
+### Compatibility and known limitations
+
+#### Accessibility and motion (excerpt)
+
+Native Button and Toggle hold their pressed feedback during Space and activate once on release, ignoring repeated key downs. Unclaimed Enter activates on key down. Disabled or loading controls do not activate, including when that state begins during a hold. List-selection shortcuts retain their own behavior, and nui Tooltip remains suppressed on disabled anchors.
 
 ## Complete example
 

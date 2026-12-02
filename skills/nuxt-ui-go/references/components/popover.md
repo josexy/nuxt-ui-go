@@ -5,7 +5,6 @@
 Open a floating content panel anchored to a button or control.
 
 - Category: Inputs and selection
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Popover`
 - Types: `PopoverOptions`
 - Theme key: `nui.ComponentPopover` (for `Theme.WithComponent`)
@@ -20,6 +19,7 @@ Create an anchor control and pass it with a persistent `*bool` open state to `Po
 - Unset `Width` fits content; `MaxHeight` defaults to 320 DIP without automatic scrolling (wrap content in `ScrollArea` if needed).
 - Window edge collision uses a 4 DIP margin, and panel height is clipped to available space on the open side.
 - `modal`, `arrow`, `portal`, and virtual anchors are not supported. Clicking an outside button keeps focus on that button.
+- Motion Off removes a departing copy on the next frame, including its accessible content. The hidden copy accepts no input and cancelling it does not stop other components or scroll animations.
 
 ## API
 
@@ -113,9 +113,9 @@ Popover is non-modal: an outside click closes it and still reaches its target, E
 | Mode | PopoverClick, or PopoverHover with OpenDelay and CloseDelay |
 | Decoration | Style the panel through the Panel part |
 
-For top and bottom placements, start and end follow the text direction; side placements are physical. The panel stays inside the window and never covers its anchor, so content taller than the available room is cut off. The panel has 16 DIP of padding; set `UI[Panel]` padding to 0 for edge-to-edge content. Changing the anchor or panel size keeps the content's identity, drafts, and selection.
+For top and bottom placements, start and end follow the text direction; side placements are physical. The panel stays inside the window and never covers its anchor, so content taller than the available room is cut off. The panel has 16 DIP of padding; set `UI[Panel]` padding to 0 for edge-to-edge content. Changing the anchor or panel size keeps the content's identity, drafts, selection, and keyboard focus. Closing returns focus to the current anchor under the existing dismissal policy; an outside click keeps focus on its target.
 
-As in Nuxt UI, it fades in from 95% scale over 100 ms, scaling from the side nearest the anchor, and closes with the reverse through a copy that takes no input, so focus returns and clicks reach what is underneath at once. Under reduced motion it only fades; at Off it appears and disappears at once.
+As in Nuxt UI, it fades in from 95% scale over 100 ms, scaling from the side nearest the anchor, and closes with the reverse through a copy that takes no input, so focus returns and clicks reach what is underneath at once. Under reduced motion it only fades; at Off it appears and disappears at once. Switching motion Off during exit removes that popup's departing copy on the next frame, including accessible content, without cancelling unrelated motion. Restoring motion and reopening creates one interactive panel.
 
 ### Options and defaults
 
@@ -163,16 +163,18 @@ import (
 )
 
 type example struct {
-	Open  bool
-	Draft string
+	Open, MotionOff bool
+	Draft           string
 }
 
 func (s *example) view(c *ui.Context, t nui.Theme) {
+	t.Motion.Disabled = t.Motion.Disabled || s.MotionOff
 	t.Motion.Reduce = t.Motion.Reduce || false
 	parts := nui.Styles{}
 
 	options := nui.PopoverOptions{Width: nui.Set(float32(240)), Decoration: nui.Decoration{UI: parts}}
 	ui.Column(c.Key("popover-stage")).Fill().Center().Children(func() {
+		nui.Switch(c.Key("motion"), t, &s.MotionOff, nui.SwitchOptions{Label: "Disable popup motion"})
 		var first ui.Element
 		ui.Row(c.Key("anchors")).Gap(8).Wrap().Children(func() {
 			first = nui.Button(c.Key("trigger"), t, "Open details", nui.ButtonOptions{AccessibleLabel: "Open details"}).OnClick(func() {
@@ -192,6 +194,7 @@ func (s *example) view(c *ui.Context, t nui.Theme) {
 			ui.Text(c, "Additional information")
 			nui.Input(c.Key("draft"), inner, &s.Draft, nui.InputOptions{Label: "Popover draft"}).FillWidth()
 			nui.Button(c.Key("close"), inner, "Close", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Open = false })
+			nui.Button(c.Key("close-off"), inner, "Close without motion", nui.ButtonOptions{Variant: nui.Soft}).OnClick(func() { s.Open = false; s.MotionOff = true })
 		})
 	})
 }

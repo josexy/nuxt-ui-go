@@ -1543,6 +1543,75 @@ func TestPopoverInitialControlledOpenReturnsToAnchor(t *testing.T) {
 	}
 }
 
+func TestPopoverInstancesSharingAnchorKeepIndependentEditors(t *testing.T) {
+	open := [2]bool{true, true}
+	drafts := [2]string{"First draft", "Second draft"}
+	var editors [2]ui.Handle
+	var ids [2]uint64
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := nui.Window(c, nui.Light())
+		th.Motion.Disabled = true
+		anchor := nui.Button(c.Key("anchor"), th, "Anchor", nui.ButtonOptions{})
+		for i := range open {
+			nui.Popover(c.Key(i), th, anchor, &open[i], nui.PopoverOptions{Width: nui.Set(float32(200)), Offset: nui.Set(float32(i * 100))}, func(inner nui.Theme) {
+				nui.Input(c.Key("editor"), inner, &drafts[i], nui.InputOptions{Label: fmt.Sprintf("Draft %d", i), Style: func(_, editor, _, _ ui.Element) {
+					editor.Bind(&editors[i])
+					ids[i] = editor.ID()
+				}})
+			})
+		}
+	}, 600, 400)
+	if ids[0] == ids[1] {
+		t.Fatal("popups sharing an anchor share editor identity")
+	}
+	editors[1].Focus()
+	tt.Frame()
+	if !tt.Focused("Draft 1") {
+		t.Fatal("second editor did not take focus")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	open[0] = false
+	tt.Frame()
+	tt.Type("Second only")
+	if drafts != [2]string{"First draft", "Second only"} || !tt.Focused("Draft 1") {
+		t.Fatalf("closing the other popup changed the active editor: %v; focused first=%v second=%v anchor=%v", drafts, tt.Focused("Draft 0"), tt.Focused("Draft 1"), tt.Focused("Anchor"))
+	}
+	open[0] = true
+	tt.Frame()
+	if drafts[0] != "First draft" || !tt.Focused("Draft 1") {
+		t.Fatal("reopening the other instance stole focus or draft")
+	}
+}
+
+func TestMenuWindowsKeepIndependentNestedFocusAndCallbacks(t *testing.T) {
+	var menus [2]nui.MenuState
+	var calls [2]int
+	var windows [2]*ui.Tester
+	for i := range windows {
+		menus[i].SetItems([]nui.MenuItem{{ID: "export", Label: "Export", Children: []nui.MenuItem{{ID: "csv", Label: "CSV", OnSelect: func() { calls[i]++ }}}}})
+		windows[i] = ui.NewTester(func(c *ui.Context) {
+			th := nui.Window(c, nui.Light())
+			anchor := nui.Button(c.Key("anchor"), th, "Actions", nui.ButtonOptions{})
+			nui.DropdownMenu(c.Key("menu"), th, anchor, &menus[i], nui.MenuOptions{})
+		}, 500, 300)
+		click(t, windows[i], "Actions")
+		windows[i].Key(0, ui.KeyRight)
+		if !windows[i].Focused("CSV") {
+			t.Fatalf("window %d did not focus its submenu", i)
+		}
+	}
+	windows[0].Key(0, ui.KeyEscape)
+	windows[1].Frame()
+	if !menus[0].Open || !windows[0].Focused("Export") || !menus[1].Open || !windows[1].Focused("CSV") {
+		t.Fatal("submenu dismissal changed another window's binding")
+	}
+	windows[1].Key(0, ui.KeyEnter)
+	windows[0].Frame()
+	if calls != [2]int{0, 1} || menus[1].Open || !menus[0].Open || !windows[1].Focused("Actions") || !windows[0].Focused("Export") {
+		t.Fatalf("window activation leaked: calls=%v open=%v/%v", calls, menus[0].Open, menus[1].Open)
+	}
+}
+
 func TestPopoverPanelTypographyReachesPlainContent(t *testing.T) {
 	open := true
 	callback := false

@@ -5,7 +5,6 @@
 Switch between related content panels using tabs.
 
 - Category: Overlays and navigation
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Tabs`
 - Types: `TabsOptions`, `TabItem`
 - Theme key: `nui.ComponentTabs` (for `Theme.WithComponent`)
@@ -20,6 +19,7 @@ Each `TabItem` uses a unique `ID` for selection and widget identity, with a `Con
 - Empty, missing, or disabled selection IDs fall back to the first enabled tab without calling `OnChange`; if all tabs are disabled, the bound ID is kept.
 - Setting `Content: false` unmounts all panels even when `KeepMounted` is true.
 - When both `Icon` and `Avatar` are provided on a tab, `Icon` takes precedence.
+- In a ScrollArea, keyboard focus reveals the trigger and its focus ring with the minimum scrolling; a narrow viewport prioritizes the whole trigger. Pointer focus and unchanged rebuilds preserve user scrolling.
 
 ## API
 
@@ -130,7 +130,7 @@ Accordion and Collapsible triggers have no hover background. TrailingIcon defaul
 
 #### State, themes, and events › Focus and callbacks (excerpt)
 
-Focus moved by the keyboard or by a component scrolls the surrounding scroll containers as little as needed to show the target, as the web's `element.focus()` does. This covers roving focus in Tabs and menus, Form focusing its first invalid field, and focus returning to a trigger when an overlay closes. A pointer press focuses a control without scrolling. To move focus from app code without scrolling, pass `ui.FocusOptions` to the element's Focus:
+Focus moved by the keyboard or by a component scrolls the surrounding scroll containers as little as needed to show the target and its focus ring. If the viewport cannot fit the full ring, showing the control takes priority. This covers roving focus in Tabs and menus, Form focusing its first invalid field, and focus returning to a trigger when an overlay closes. A pointer press focuses a control without scrolling, and unchanged rebuilds preserve the user's scroll position. To move focus from app code without scrolling, pass `ui.FocusOptions` to the element's Focus:
 
 ```go
 cell := ui.Box(c.Key(id)).Focusable()

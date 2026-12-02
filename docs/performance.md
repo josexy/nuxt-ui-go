@@ -36,6 +36,8 @@ Compare the median and spread of the five samples, not a single run. Keep the ma
 
 Some benchmarks also report custom metrics, such as the rows or cells built per operation. Compare those only with the same benchmark: closed controls build no rows, and instrumented fixtures do more work than default ones.
 
+Table benchmarks use the default row virtualization and build all columns of each visible row. Their column-dependent cost describes that configuration; optional native column virtualization is not enabled. Large local sorts still run on the UI thread; use ManualSorting with background or remote ordering when needed.
+
 ## Reading the results
 
 `ns/op`, `B/op`, and `allocs/op` are Go benchmark measurements, not frame rates. Fixture setup and the first layout are not timed. `ui.Tester` keeps its clock still until `Advance`, so the steady-state benchmarks turn animations off and check that each operation takes exactly one build. Allocation per operation is not retained memory; measure retained heap separately with a forced GC before each snapshot.

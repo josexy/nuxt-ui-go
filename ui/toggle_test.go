@@ -22,6 +22,64 @@ func toggleChecked(t *testing.T, tt *ui.Tester, label string, want bool) {
 	}
 }
 
+func TestButtonAndToggleSpacePressRelease(t *testing.T) {
+	for _, kind := range []string{"Button", "Toggle"} {
+		for _, interrupt := range []string{"none", "disabled", "loading"} {
+			t.Run(kind+"/"+interrupt, func(t *testing.T) {
+				value, disabled, loading, pressed, calls := false, false, false, false, 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					th := nui.Window(c, nui.Light())
+					var control ui.Element
+					if kind == "Button" {
+						control = nui.Button(c.Key("control"), th, "Action", nui.ButtonOptions{Disabled: disabled, Loading: loading, Animate: nui.Set(false)}).OnClick(func() { calls++ })
+					} else {
+						control = nui.Toggle(c.Key("control"), th, &value, nui.ToggleButtonOptions{Label: "Action", Disabled: disabled, Loading: loading, Animate: nui.Set(false), OnChange: func(bool) { calls++ }})
+					}
+					pressed = control.Pressed()
+				}, 240, 100)
+				tt.Key(0, ui.KeyTab)
+				tt.KeyDown(ui.KeySpace)
+				if !pressed || calls != 0 || value {
+					t.Fatalf("Space down: pressed=%v calls=%d value=%v", pressed, calls, value)
+				}
+				for range 3 {
+					tt.KeyRepeat(0, ui.KeySpace)
+				}
+				if !pressed || calls != 0 || value {
+					t.Fatal("Space repeat activated or lost pressed feedback")
+				}
+				disabled, loading = interrupt == "disabled", interrupt == "loading"
+				tt.Frame()
+				tt.KeyUp(ui.KeySpace)
+				want := 1
+				if interrupt != "none" {
+					want = 0
+				}
+				if pressed || calls != want || value != (kind == "Toggle" && want == 1) {
+					t.Fatalf("Space release: pressed=%v calls=%d value=%v, want %d activations", pressed, calls, value, want)
+				}
+				if interrupt != "none" {
+					disabled, loading = false, false
+					tt.Frame()
+					focusLabel(t, tt, "Action")
+				}
+				tt.KeyDown(ui.KeyEnter)
+				if calls != want+1 {
+					t.Fatalf("unclaimed Enter down: %d activations, want %d", calls, want+1)
+				}
+				tt.KeyUp(ui.KeyEnter)
+				value = true
+				for range 3 {
+					tt.Frame()
+				}
+				if calls != want+1 {
+					t.Fatal("release, rebuild or programmatic update repeated activation")
+				}
+			})
+		}
+	}
+}
+
 func TestToggleActivationAndControlledState(t *testing.T) {
 	value, calls, changed := false, 0, 0
 	tt := ui.NewTester(func(c *ui.Context) {

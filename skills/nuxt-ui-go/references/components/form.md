@@ -5,7 +5,6 @@
 Validate multiple form fields together with synchronous or async submission.
 
 - Category: Forms and data
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Form`
 - Types: `FormOptions`, `FormState`
 - Theme key: `nui.ComponentForm` (for `Theme.WithComponent`)
@@ -199,7 +198,7 @@ Built-in inputs are associated with the field Handle automatically. For a custom
 
 #### State, themes, and events › Focus and callbacks (excerpt)
 
-Focus moved by the keyboard or by a component scrolls the surrounding scroll containers as little as needed to show the target, as the web's `element.focus()` does. This covers roving focus in Tabs and menus, Form focusing its first invalid field, and focus returning to a trigger when an overlay closes. A pointer press focuses a control without scrolling. To move focus from app code without scrolling, pass `ui.FocusOptions` to the element's Focus:
+Focus moved by the keyboard or by a component scrolls the surrounding scroll containers as little as needed to show the target and its focus ring. If the viewport cannot fit the full ring, showing the control takes priority. This covers roving focus in Tabs and menus, Form focusing its first invalid field, and focus returning to a trigger when an overlay closes. A pointer press focuses a control without scrolling, and unchanged rebuilds preserve the user's scroll position. To move focus from app code without scrolling, pass `ui.FocusOptions` to the element's Focus:
 
 ```go
 cell := ui.Box(c.Key(id)).Focusable()

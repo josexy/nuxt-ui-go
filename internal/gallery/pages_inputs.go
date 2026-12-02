@@ -432,10 +432,12 @@ func inputComponentsPage(id string) *componentPage {
 			})
 			p.Deactivate = append(p.Deactivate, func() { open = false })
 		}
-		controlledOpen, alternate, styled := false, false, false
+		controlledOpen, alternate, styled, motionOff := false, false, false, false
 		draft := "Keep this draft"
-		add("controlled", "Current anchor and panel styles", "Move the open panel to the other anchor while editing. Closing returns to that anchor. Panel typography and spacing apply to plain content without replacing the local native theme.", func(c *ui.Context, t nui.Theme) {
+		add("controlled", "Current anchor and panel styles", "Select text in the draft and move the open panel: draft, selection and editor focus remain. Closing returns to the current anchor. Close without motion cancels the departing copy; restore motion and reopen to keep editing. Panel typography and spacing apply to plain content.", func(c *ui.Context, t nui.Theme) {
+			t.Motion.Disabled = t.Motion.Disabled || motionOff
 			nui.Switch(c.Key("style"), t, &styled, nui.SwitchOptions{Label: "Style controlled popup"})
+			nui.Switch(c.Key("motion"), t, &motionOff, nui.SwitchOptions{Label: "Disable popup motion"})
 			var first, second ui.Element
 			ui.Row(c.Key("anchors")).Gap(12).Wrap().Children(func() {
 				first = nui.Button(c.Key("first"), t, "Open controlled popup", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { controlledOpen = !controlledOpen })
@@ -454,6 +456,7 @@ func inputComponentsPage(id string) *componentPage {
 				nui.Input(c.Key("draft"), inner, &draft, nui.InputOptions{Label: "Controlled popup draft"}).FillWidth()
 				nui.Button(c.Key("move"), inner, "Move popup anchor", nui.ButtonOptions{Variant: nui.Outline}).KeepFocus().OnClick(func() { alternate = !alternate })
 				nui.Button(c.Key("close"), inner, "Close controlled popup", nui.ButtonOptions{}).OnClick(func() { controlledOpen = false })
+				nui.Button(c.Key("close-off"), inner, "Close without motion", nui.ButtonOptions{Variant: nui.Soft}).OnClick(func() { controlledOpen, motionOff = false, true })
 			})
 			ui.Text(c, "Controlled popup value: "+draft).Role(ui.RoleStatus)
 		})

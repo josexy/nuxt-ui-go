@@ -5,7 +5,6 @@
 Application sidebar with desktop collapse, drag resizing, and narrow-window overlays.
 
 - Category: Advanced interaction and layout
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Sidebar`
 - Types: `SidebarOptions`, `SidebarState`, `SidebarScope`
 - Theme key: `nui.ComponentSidebar` (for `Theme.WithComponent`)
@@ -257,7 +256,7 @@ The panel slides over 200 ms; under reduced motion it fades in place, and at Off
 
 #### Accessibility and motion (excerpt)
 
-Programmatic focus scrolls the target into view as little as needed. `ui.Element.Focus` accepts `ui.FocusOptions{PreventScroll: true}`, but `ui.Handle.Focus` takes no options, so focus moved through a Handle, such as a Modal's or Sidebar's ReturnFocus, always reveals a target that is not fully visible.
+Programmatic focus reveals the target and its focus ring with the minimum scrolling that fits the viewport. Apps can preserve the current scroll offset with `ui.Element.Focus(ui.FocusOptions{PreventScroll: true})` or persistent `ui.Handle.FocusWith(ui.FocusOptions{PreventScroll: true})`. Ordinary `Handle.Focus` and component ReturnFocus options, including Modal and Sidebar, still reveal their target by default.
 
 ## Complete example
 

@@ -5,7 +5,6 @@
 Present an edit form, detail view, or confirmation in a centered modal dialog.
 
 - Category: Overlays and navigation
-- Version: nuxt-ui-go v0.2.0 (MyGo v0.10.0)
 - Functions: `Modal`, `ModalWithOptions`
 - Types: `ModalOptions`
 - Theme key: `nui.ComponentModal` (for `Theme.WithComponent`)
@@ -135,7 +134,7 @@ The panel fades in from 95% scale over 200 ms with its overlay (only a fade unde
 
 #### Accessibility and motion (excerpt)
 
-Programmatic focus scrolls the target into view as little as needed. `ui.Element.Focus` accepts `ui.FocusOptions{PreventScroll: true}`, but `ui.Handle.Focus` takes no options, so focus moved through a Handle, such as a Modal's or Sidebar's ReturnFocus, always reveals a target that is not fully visible.
+Programmatic focus reveals the target and its focus ring with the minimum scrolling that fits the viewport. Apps can preserve the current scroll offset with `ui.Element.Focus(ui.FocusOptions{PreventScroll: true})` or persistent `ui.Handle.FocusWith(ui.FocusOptions{PreventScroll: true})`. Ordinary `Handle.Focus` and component ReturnFocus options, including Modal and Sidebar, still reveal their target by default.
 
 ## Complete example
 
