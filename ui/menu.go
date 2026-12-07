@@ -362,7 +362,14 @@ func menu(c *ui.Context, t Theme, anchor ui.Element, s *MenuState, o MenuOptions
 	target := anchor
 	if context && s.point {
 		ui.Overlay(c.Key(&s.point), func() {
-			target = ui.Box(c).Absolute().Left(s.x).Top(s.y).Size(0, 0).IgnoreInput(true)
+			// Attach a viewport-sized scope to the trigger so the pointer
+			// anchor belongs to its modal. AttachTo keeps this viewport at
+			// the window origin, even when the trigger moves in this frame.
+			w, h := c.Size()
+			ui.Box(c).AttachTo(anchor, ui.AnchorTopLeft, ui.AnchorTopLeft).
+				AttachEdgeMargin(0).Size(w, h).IgnoreInput(true).AccessHidden(true).Children(func() {
+				target = ui.Box(c).Absolute().Left(s.x).Top(s.y).Size(0, 0).IgnoreInput(true)
+			})
 		})
 	}
 	s.activeLevels = s.activeLevels[:0]

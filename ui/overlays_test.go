@@ -574,6 +574,66 @@ func TestContextMenuPointerRepositionAndControlledReopen(t *testing.T) {
 	}
 }
 
+func TestContextMenuInModalRetainsHoverAndKeyboardFocus(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dark=%v", dark), func(t *testing.T) {
+			open, chosen := true, 0
+			var state nui.MenuState
+			state.SetItems([]nui.MenuItem{
+				{ID: "first", Label: "First"},
+				{ID: "second", Label: "Second", OnSelect: func() { chosen++ }},
+				{ID: "disabled", Label: "Disabled", Disabled: true},
+			})
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := nui.App(c, nui.DefaultApp())
+				th.Motion.Reduce = true
+				nui.Modal(c.Key("dialog"), th, &open, "Dialog", func(inner nui.Theme) {
+					target := nui.Button(c.Key("target"), inner, "Target", nui.ButtonOptions{}).Size(300, 100)
+					nui.ContextMenu(c.Key("menu"), inner, target, &state, nui.MenuOptions{Label: "Context panel"})
+				})
+			}, 700, 500)
+			tt.SetDark(dark)
+			tt.Advance(time.Second)
+			for range 2 {
+				if err := tt.RightClick("Target"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(time.Second)
+				if !tt.Focused("First") {
+					t.Fatal("context menu could not take focus inside the modal")
+				}
+				row := bounds(t, tt, "Second")
+				x, y := row.X+row.W-8, row.Y+row.H/2
+				before := tt.Image().RGBAAt(int(x), int(y))
+				tt.Move(x, y)
+				tt.Advance(time.Second)
+				if !tt.Focused("Second") || tt.Image().RGBAAt(int(x), int(y)) == before {
+					t.Fatal("hover did not focus and highlight the menu item")
+				}
+				tt.Key(0, ui.KeyUp)
+				if !tt.Focused("First") {
+					t.Fatal("menu lost keyboard navigation after hover")
+				}
+				tt.Key(0, ui.KeyEscape)
+				tt.Advance(time.Second)
+				if state.Open || !open || !tt.Focused("Target") || chosen != 0 {
+					t.Fatal("Escape did not close only the menu and restore its trigger's focus")
+				}
+			}
+			if err := tt.RightClick("Target"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyDown) // Disabled must not take focus.
+			tt.Key(0, ui.KeyEnter)
+			if chosen != 1 || state.Open || !open {
+				t.Fatal("keyboard selection did not run exactly once and keep the modal open")
+			}
+		})
+	}
+}
+
 func TestContextMenuDisabledPreservesTargetAction(t *testing.T) {
 	var state nui.MenuState
 	disabled, targetDisabled := true, false
