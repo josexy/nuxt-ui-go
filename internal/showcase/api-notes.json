@@ -5106,5 +5106,77 @@
   "ToggleGroupItem.ActiveVariant": {
     "zh": "显式设置时覆盖对应的组级选项。",
     "en": "Overrides the corresponding group option when specified."
+  },
+  "Slots": {
+    "en": "MyGo style attributes for the component's parts: a constant style wins in every state, one that changes applies at rest only.",
+    "zh": "按部件设置的 MyGo 样式属性：常量样式在所有状态下生效，会变化的样式只在静止状态生效。"
+  },
+  "Slots.Background": {
+    "en": "Background color: a hex color or a Tokens color.",
+    "zh": "背景色：十六进制颜色或主题令牌颜色。"
+  },
+  "Slots.BorderColor": {
+    "en": "Border color.",
+    "zh": "边框颜色。"
+  },
+  "Slots.BorderWidth": {
+    "en": "Border width in DIP.",
+    "zh": "边框宽度（DIP）。"
+  },
+  "Slots.FontSize": {
+    "en": "Font size in DIP.",
+    "zh": "字号（DIP）。"
+  },
+  "Slots.FontWeight": {
+    "en": "Font weight.",
+    "zh": "字重。"
+  },
+  "Slots.Gap": {
+    "en": "Gap between children in DIP.",
+    "zh": "子元素间距（DIP）。"
+  },
+  "Slots.LineHeight": {
+    "en": "Line height in DIP.",
+    "zh": "行高（DIP）。"
+  },
+  "Slots.Opacity": {
+    "en": "Opacity, from 0 to 1.",
+    "zh": "不透明度，0 到 1。"
+  },
+  "Slots.PaddingX": {
+    "en": "Horizontal padding in DIP.",
+    "zh": "水平内边距（DIP）。"
+  },
+  "Slots.PaddingY": {
+    "en": "Vertical padding in DIP.",
+    "zh": "垂直内边距（DIP）。"
+  },
+  "Slots.Radius": {
+    "en": "Corner radius in DIP.",
+    "zh": "圆角半径（DIP）。"
+  },
+  "Slots.Shadow": {
+    "en": "Shadow.",
+    "zh": "阴影。"
+  },
+  "Slots.Shadow.Blur": {
+    "en": "Blur radius in DIP.",
+    "zh": "模糊半径（DIP）。"
+  },
+  "Slots.Shadow.Color": {
+    "en": "Shadow color.",
+    "zh": "阴影颜色。"
+  },
+  "Slots.Shadow.X": {
+    "en": "Horizontal offset in DIP.",
+    "zh": "水平偏移（DIP）。"
+  },
+  "Slots.Shadow.Y": {
+    "en": "Vertical offset in DIP.",
+    "zh": "垂直偏移（DIP）。"
+  },
+  "Slots.TextColor": {
+    "en": "Text and icon color.",
+    "zh": "文字和图标颜色。"
   }
 }

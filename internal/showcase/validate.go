@@ -1,5 +1,3 @@
-//go:build nui_legacy
-
 package showcase
 
 import (
@@ -7,78 +5,14 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
-
-	nui "github.com/josexy/nuxt-ui-go/ui"
 )
-
-func (d Demo) Normalize(input Config) (Config, error) {
-	cfg, err := d.normalizeValues(input)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.Options = map[string]any{}
-	bindings := d.Bindings()
-	source := &valueSource{}
-	for _, id := range sortedKeys(input.Options) {
-		index := slices.IndexFunc(bindings, func(b Binding) bool { return b.ID == id })
-		if index < 0 {
-			return Config{}, fmt.Errorf("unknown options %s", id)
-		}
-		b := bindings[index]
-		patch := cloneJSON(input.Options[id])
-		if err := validateFields(b.typ, patch, id); err != nil {
-			return Config{}, err
-		}
-		target := reflect.New(b.typ).Elem()
-		if _, err := applyPatch(target, patch, id, nil, source, nil, nui.Theme{}); err != nil {
-			return Config{}, err
-		}
-		defaults := literalDefaults(b.literal, b.typ, cfg)
-		if d.ID == "button" && b.ID == "ButtonOptions" && cfg.String("label") == "" {
-			if m, ok := mergePatch(defaults, patch).(map[string]any); ok {
-				if label, _ := m["AccessibleLabel"].(string); label == "" {
-					return Config{}, fmt.Errorf("ButtonOptions.AccessibleLabel is required for an icon-only button")
-				}
-			}
-		}
-		if err := validateResolved(b.typ, mergePatch(defaults, patch), id); err != nil {
-			return Config{}, err
-		}
-		cfg.Options[id] = patch
-	}
-	cfg.focusTarget = source.focus
-	if err := d.validateData(cfg); err != nil {
-		return Config{}, err
-	}
-	if d.ID == "table" {
-		resolved := map[string]any{}
-		for _, b := range bindings {
-			resolved[b.ID] = literalDefaults(b.literal, b.typ, cfg)
-			if patch, ok := cfg.Options[b.ID]; ok {
-				resolved[b.ID] = mergePatch(resolved[b.ID], patch)
-			}
-		}
-		opts, _ := resolved["TableOptions"].(map[string]any)
-		if opts["ManualSorting"] != true {
-			columns, _ := resolved["TableItems"].([]any)
-			for i, item := range columns {
-				col, _ := item.(map[string]any)
-				if col["Sortable"] == true && col["Compare"] == nil {
-					return Config{}, fmt.Errorf("TableItems[%d]: Sortable requires Compare or TableOptions.ManualSorting", i)
-				}
-			}
-		}
-	}
-	return cfg, nil
-}
 
 // Reject unsupported enum combinations before a component can panic. More
 // specific numeric rules belong here instead of silently changing user input.
 func validateFields(t reflect.Type, spec any, path string) error {
-	if spec == nil {
-		return nil
+	if spec == nil || t == slotsType {
+		return nil // the slot editor's values are checked as they are read
 	}
 	if optional(t) {
 		return validateFields(t.Field(0).Type, spec, path)
@@ -109,7 +43,7 @@ func validateFields(t reflect.Type, spec any, path string) error {
 						}
 					}
 				}
-				if field.Type == reflect.TypeFor[nui.Variant]() && raw != nil {
+				if goType(field.Type) == "nui.Variant" && raw != nil {
 					v, ok := raw.(string)
 					if !ok || !slices.Contains(enumNames(field.Type, t.Name(), key), v) {
 						return fmt.Errorf("%s.%s: unsupported variant", path, key)
@@ -172,7 +106,7 @@ func mergePatch(base, patch any) any {
 }
 
 func validateResolved(t reflect.Type, spec any, path string) error {
-	if spec == nil {
+	if spec == nil || t == slotsType {
 		return nil
 	}
 	if optional(t) {
@@ -334,59 +268,4 @@ func validateTreeIDs(items []any, seen map[string]bool, depth int, path string) 
 		}
 	}
 	return nil
-}
-
-func overlayExpression(b Binding, original string, patch any, source *valueSource) (string, error) {
-	target := reflect.New(b.typ).Elem()
-	lines, err := applyPatch(target, patch, b.ID, nil, source, nil, nui.Theme{})
-	if err != nil {
-		return "", err
-	}
-
-	if len(lines) == 0 {
-		return original, nil
-	}
-	return "func() " + b.Type + " { o := " + original + "; " + strings.Join(lines, "; ") + "; return o }()", nil
-}
-
-func (d Demo) configuredBody(cfg Config, runtime bool, source *valueSource) (string, error) {
-	body := d.RenderBody(cfg, runtime)
-	bindings := d.bindingsFor(body)
-	slices.SortFunc(bindings, func(a, b Binding) int { return b.start - a.start })
-	for _, b := range bindings {
-		if b.start < 0 {
-			continue
-		}
-		original := body[b.start:b.end]
-		replacement := original
-		if runtime {
-			replacement = "showcase.Options(cfg, " + strconv.Quote(b.ID) + ", " + original + ", c, t, &s.Live)"
-		} else if patch, ok := cfg.Options[b.ID]; ok {
-			var err error
-			replacement, err = overlayExpression(b, original, patch, source)
-			if err != nil {
-				return "", err
-			}
-		}
-		body = body[:b.start] + replacement + body[b.end:]
-	}
-	if d.ID == "theme" {
-		if runtime {
-			body = "t = showcase.Options(cfg, \"Theme\", t, c, t, &s.Live)\n" + body
-		} else if patch, ok := cfg.Options["Theme"]; ok {
-			for _, b := range bindings {
-				if b.ID == "Theme" {
-					expr, err := overlayExpression(b, "t", patch, source)
-					if err != nil {
-						return "", err
-					}
-					body = "t = " + expr + "\n" + body
-				}
-			}
-		}
-	}
-	if runtime {
-		body = "s.Live.Begin(c, t, cfg)\n" + body
-	}
-	return body, nil
 }

@@ -148,78 +148,8 @@ func TestPopoverDurationUnitsMatchPreviewAndSource(t *testing.T) {
 	}
 }
 
-func TestEveryPublicOptionsFieldHasAnEditor(t *testing.T) {
-	schemas := Schemas()
-	for _, demo := range Catalog() {
-		bindings := demo.Bindings()
-		for _, name := range demo.Types {
-			if !strings.HasSuffix(name, "Options") {
-				continue
-			}
-			typ := optionTypes["nui."+name]
-			found := false
-			for _, binding := range bindings {
-				if configurationContainsType(binding.typ, typ, map[reflect.Type]bool{}) {
-					found = true
-					editors := binding.Fields
-					if binding.typ != typ {
-						editors = schemas[goType(typ)].Fields
-					}
-					for _, field := range publicFields(typ) {
-						matched := false
-						for _, editor := range editors {
-							if editor.Name == field.Name && editor.Type == goType(field.Type) {
-								matched = true
-								if _, ok := schemas[editor.Type]; !ok {
-									t.Errorf("%s.%s has no editor schema", name, field.Name)
-								}
-							}
-						}
-						if !matched {
-							t.Errorf("%s: %s.%s missing", demo.ID, name, field.Name)
-						}
-					}
-				}
-			}
-			if !found {
-				t.Errorf("%s: %s not connected to preview", demo.ID, name)
-			}
-		}
-	}
-	for name, schema := range schemas {
-		if schema.Kind == "object" {
-			for _, field := range schema.Fields {
-				if _, ok := schemas[field.Type]; !ok {
-					t.Errorf("%s.%s nested schema missing", name, field.Name)
-				}
-			}
-		}
-	}
-}
-
 // Related Options types can be edited through a bound object's pointer, list
 // or nested object; they do not need a separate function argument binding.
-func configurationContainsType(root, target reflect.Type, seen map[reflect.Type]bool) bool {
-	if root == target {
-		return true
-	}
-	if root == nil || seen[root] {
-		return false
-	}
-	seen[root] = true
-	switch root.Kind() {
-	case reflect.Pointer, reflect.Array, reflect.Slice, reflect.Map:
-		return configurationContainsType(root.Elem(), target, seen)
-	case reflect.Struct:
-		for _, field := range publicFields(root) {
-			if configurationContainsType(field.Type, target, seen) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func TestWorkerEventsAndCallbackResults(t *testing.T) {
 	runtime := &Runtime{}
 	var events atomic.Int64
@@ -337,16 +267,5 @@ func TestInvalidFieldsDoNotReachComponentBuild(t *testing.T) {
 		if (err == nil) != manual {
 			t.Fatalf("manual sorting=%v: %v", manual, err)
 		}
-	}
-}
-
-func TestClearedNestedStylesGenerateQualifiedTypes(t *testing.T) {
-	demo, _ := Find("button")
-	_, source, err := demo.Source(Config{Options: map[string]any{"ButtonOptions": map[string]any{"UI": map[string]any{"root": map[string]any{"Foreground": nil, "Radius": nil}}}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(source, "nui.Optional[ui.Color]{}") || !strings.Contains(source, "nui.Optional[float32]{}") {
-		t.Fatal("cleared optional style has the wrong Go type")
 	}
 }

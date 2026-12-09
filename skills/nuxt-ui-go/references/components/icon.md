@@ -12,7 +12,7 @@ Display a built-in Lucide vector icon.
 
 ## Usage
 
-Pick an icon from `icons/lucide` (such as `lucide.Check()`) and pass its SVG to `nui.Icon`. Use `Size` to set dimensions, and provide a `Label` for standalone icons that convey meaning to screen readers.
+Pick an icon from `icons/lucide` (such as `lucide.Check()`) and pass its SVG, or a function or signal returning one, to `nui.Icon`. Use `Size` to set dimensions, and provide a `Label` for standalone icons that convey meaning to screen readers.
 
 ## Things to know
 
@@ -21,7 +21,8 @@ Icon sizes are in DIP. Functions in `icons/lucide` return shared SVGs, so custom
 ## API
 
 ```go
-func Icon(c *ui.Context, t Theme, svg *ui.SVG, opts IconOptions) ui.Element
+// Icon shows svg, a 20 DIP icon by default in the text's colour.
+func Icon[V ui.SVGValue, P IconProps](t Theme, svg V, props P) ui.Element
 ```
 
 ### IconOptions
@@ -29,9 +30,19 @@ func Icon(c *ui.Context, t Theme, svg *ui.SVG, opts IconOptions) ui.Element
 ```go
 type IconOptions struct {
 	Size  Optional[float32]
-	Color Optional[ui.Color]
+	Color Optional[s.Color]
 	Label string
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// IconProps is what Icon takes for its options: options set once, or a
+// function giving them.
+type IconProps interface {
+	IconOptions | func() IconOptions
 }
 ```
 
@@ -91,7 +102,7 @@ FooterColumns takes columns with stable, non-empty IDs, and link IDs must be uni
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
-Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark. Each item can set UI, Style, and an OnSelect that can call PreventDefault to cancel the selection. Rows use the [option row style](select.md).
+Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark. Each item can set UI, Style, and an OnSelect that can call PreventDefault to cancel the selection. Rows use the option row style.
 
 #### Tree › Lazy loading (excerpt)
 
@@ -114,6 +125,14 @@ Select and InputMenu share `Option[T comparable]` with Value, Label, Description
 | Size | XS | SM | MD | LG | XL |
 | --- | --- | --- | --- | --- | --- |
 | Icon size (DIP) | 16 | 16 | 20 | 20 | 24 |
+
+### Migrating to the run-once API
+
+#### Components (excerpt)
+
+| Component | Changes |
+| --- | --- |
+| Icon | `Icon(theme, svg, props)`: `svg` an `*ui.SVG` or a function, signal or memo returning one |
 
 ### Overlays, menus, and navigation
 
@@ -157,7 +176,7 @@ An icon shows only when you pass Icon. The default retry button (LG Primary Soli
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -166,30 +185,32 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{}
+type model struct {
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Icon(c.Key("icon"), t, lucide.Check(), nui.IconOptions{Size: nui.Set(float32(40)), Label: "Example icon"}).AlignSelf(ui.Start)
+func (app *model) view(theme nui.Theme) {
+	nui.Icon(theme, lucide.Check(), nui.IconOptions{Size: nui.Set(float32(40)), Label: "Example icon"}).Style(s.AlignSelf(s.Start))
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Icon · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Icon · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

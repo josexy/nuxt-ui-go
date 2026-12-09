@@ -16,7 +16,7 @@ execFileSync('go', ['build', '-p', '2', './.work/website/snippets/...'], {
   env,
   stdio: 'inherit'
 })
-console.log('All 75 standalone examples compile against the public library')
+console.log('Every standalone example compiles against the public library')
 const work = path.join(root, '.work', 'website')
 mkdirSync(work, { recursive: true })
 const configured = mkdtempSync(path.join(work, 'configured-'))

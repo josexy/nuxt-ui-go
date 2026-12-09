@@ -1,4 +1,4 @@
-//go:build nui_legacy && !js
+//go:build !js
 
 package main
 

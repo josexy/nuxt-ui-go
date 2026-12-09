@@ -26,10 +26,12 @@ const entries = computed(() => (Array.isArray(current.value) ? current.value : [
 const available = computed(() =>
   props.choices?.length
     ? props.choices
-    : schema.value.kind === 'map' && props.slots?.length
+    : isMap.value && props.slots?.length
       ? props.slots
       : schema.value.choices || []
 )
+// A slots value edits like a map whose keys are the component's slots.
+const isMap = computed(() => schema.value.kind === 'map' || schema.value.kind === 'slots')
 const fieldList = computed(() =>
   (props.fields || schema.value.fields || []).filter(
     f => !props.filter || matchesField(f, props.filter)
@@ -68,6 +70,11 @@ function sample(type: string): JSONValue {
     return value
   }
   return JSON.parse(JSON.stringify(s.sample))
+}
+// A colour with token choices is a token name, which follows the theme, or
+// a hex colour.
+function isHex(v: JSONValue | undefined): boolean {
+  return typeof v === 'string' && v.startsWith('#')
 }
 function set(value: JSONValue | undefined) {
   emit('update:modelValue', value)
@@ -247,17 +254,37 @@ async function upload(event: Event) {
       v-else-if="schema.kind === 'color'"
       class="color-value"
     >
-      <input
-        type="color"
-        :aria-label="`${id} color`"
-        :value="String(current).slice(0, 7)"
-        @input="set(text($event))"
-      /><input
+      <select
+        v-if="schema.choices?.length"
         :id="id"
-        :value="current"
-        pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"
-        @change="set(text($event))"
-      />
+        :value="isHex(current) ? '' : String(current)"
+        @change="set(text($event) || '#000000')"
+      >
+        <option value="">
+          {{ t('customColor') }}
+        </option>
+        <option
+          v-for="token in schema.choices"
+          :key="token"
+          :value="token"
+        >
+          {{ token }}
+        </option>
+      </select>
+      <template v-if="!schema.choices?.length || isHex(current)">
+        <input
+          type="color"
+          :aria-label="`${id} color`"
+          :value="String(current).slice(0, 7)"
+          @input="set(text($event))"
+        /><input
+          :id="schema.choices?.length ? undefined : id"
+          :aria-label="schema.choices?.length ? `${id} hex` : undefined"
+          :value="current"
+          pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"
+          @change="set(text($event))"
+        />
+      </template>
     </div>
     <template v-else-if="schema.kind === 'icon'">
       <select
@@ -406,7 +433,7 @@ async function upload(event: Event) {
       </button>
     </details>
     <details
-      v-else-if="schema.kind === 'map'"
+      v-else-if="isMap"
       class="nested-fields"
     >
       <summary>{{ type.replace('nui.', '') }} · {{ Object.keys(object).length }}</summary>
@@ -454,11 +481,12 @@ async function upload(event: Event) {
             {{ key }}
           </option></select
         ><input
-          v-else
+          v-else-if="schema.kind === 'map'"
           v-model="newKey"
           :aria-label="`${id} ${t('field')}`"
           :placeholder="t('field')"
         /><button
+          v-if="available.length || schema.kind === 'map'"
           type="submit"
           :disabled="!newKey"
         >

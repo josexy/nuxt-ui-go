@@ -1,5 +1,3 @@
-//go:build nui_legacy
-
 package showcase
 
 import (
@@ -16,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
@@ -38,6 +37,7 @@ func iconNames() []string {
 	slices.Sort(names)
 	return names
 }
+
 func iconFunction(name string) string {
 	var parts []string
 	for p := range strings.SplitSeq(name, "-") {
@@ -51,20 +51,23 @@ type cachedValue struct {
 	value reflect.Value
 }
 
-// Runtime owns persistent pointers only; build-scoped Context/Element values
-// are never retained. Event sinks may be invoked from worker callbacks.
+// Runtime is an example's live state beside its model: values All fields
+// made that must keep their identity while the example runs (parsed icons
+// and decoded images), where events are reported, and the window. It keeps no
+// element and no Context.
 type Runtime struct {
-	values   map[string]cachedValue
-	Focus    ui.Handle
-	Commands *nui.CommandPaletteState
-	Tree     *nui.TreeState
 	Window   *mygo.Window
-	dataKey  string
+	theme    nui.Theme
+	values   map[string]cachedValue
 	mu       sync.Mutex
 	report   func(string, []string)
+	disposed bool
 }
 
+// SetReport sets where the example's events go; the default prints them.
+// Event functions may be called from worker goroutines.
 func (r *Runtime) SetReport(fn func(string, []string)) { r.mu.Lock(); r.report = fn; r.mu.Unlock() }
+
 func (r *Runtime) emit(name string, args []reflect.Value) {
 	values := make([]string, 0, len(args))
 	for _, arg := range args {
@@ -81,6 +84,28 @@ func (r *Runtime) emit(name string, args []reflect.Value) {
 		fmt.Println(name, strings.Join(values, ", "))
 	}
 }
+
+// Begin starts the example's view, which runs once: theme styles the slots
+// All fields sets from the tokens, and dispose stops the example's work when
+// the view goes.
+func (r *Runtime) Begin(theme nui.Theme, dispose func()) {
+	r.theme = theme
+	r.disposed = false
+	ui.OnCleanup(dispose)
+}
+
+// Dispose runs fn the first time it is called after Begin: an example's
+// Dispose may come from its host and from its view's cleanup.
+func (r *Runtime) Dispose(fn func()) {
+	if r.disposed {
+		return
+	}
+	r.disposed = true
+	if fn != nil {
+		fn()
+	}
+}
+
 func (r *Runtime) persistent(path string, spec any, create func() (reflect.Value, error)) (reflect.Value, error) {
 	data, _ := json.Marshal(spec)
 	key := string(data)
@@ -97,29 +122,26 @@ func (r *Runtime) persistent(path string, spec any, create func() (reflect.Value
 	return value, err
 }
 
-func (r *Runtime) Begin(c *ui.Context, t nui.Theme, cfg Config) {
-	if cfg.focusTarget {
-		nui.Button(c.Key("preview-return-focus"), t, "Focus target", nui.ButtonOptions{Variant: nui.Outline}).AlignSelf(ui.Start).Bind(&r.Focus)
-	}
-}
-
+// sourcePointer is a value the copied program makes once, in its model.
 type sourcePointer struct{ name, typ, init string }
+
+// valueSource collects what copied code needs beside the view.
 type valueSource struct {
 	pointers map[string]sourcePointer
-	focus    bool
 	window   bool
+	theme    bool
 }
 
-func (s *valueSource) pointer(path, typ, init string) string {
-	if s.pointers == nil {
-		s.pointers = map[string]sourcePointer{}
+func (v *valueSource) pointer(path, typ, init string) string {
+	if v.pointers == nil {
+		v.pointers = map[string]sourcePointer{}
 	}
-	name := "Option" + strconv.Itoa(len(s.pointers)+1)
-	if p, ok := s.pointers[path]; ok {
-		return "&s." + p.name
+	if p, ok := v.pointers[path]; ok {
+		return "app." + p.name
 	}
-	s.pointers[path] = sourcePointer{name, typ, init}
-	return "&s." + name
+	name := "Option" + strconv.Itoa(len(v.pointers)+1)
+	v.pointers[path] = sourcePointer{name, typ, init}
+	return "app." + name
 }
 
 func number(value any) (float64, bool) {
@@ -129,9 +151,16 @@ func number(value any) (float64, bool) {
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$`)
 
-// value converts the same JSON representation to a typed Go value and a Go
-// expression. Keeping both together makes preview and copied code agree.
-func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *valueSource, c *ui.Context, theme nui.Theme) (reflect.Value, string, error) {
+var (
+	colorType  = reflect.TypeFor[s.Color]()
+	slotsType  = reflect.TypeFor[nui.Slots]()
+	windowType = reflect.TypeFor[*mygo.Window]()
+)
+
+// value converts the JSON form of a value to a typed Go value and a Go
+// expression. Keeping both together makes the preview and copied code agree.
+// runtime is nil while validating, and source nil in the preview.
+func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {
 	zero := reflect.Zero(typ)
 	fail := func() (reflect.Value, string, error) {
 		return zero, "", fmt.Errorf("%s: invalid %s", path, goType(typ))
@@ -139,7 +168,8 @@ func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *va
 	if spec == nil {
 		return zero, zeroExpression(typ), nil
 	}
-	if typ == reflect.TypeFor[*mygo.Window]() {
+	switch {
+	case typ == windowType:
 		if spec != "current" {
 			return fail()
 		}
@@ -147,30 +177,18 @@ func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *va
 			source.window = true
 		}
 		if runtime == nil {
-			return reflect.Zero(typ), "s.Window", nil
+			return zero, "app.Window", nil
 		}
-		return reflect.ValueOf(runtime.Window), "s.Window", nil
-	}
-	if typ == reflect.TypeFor[ui.Color]() {
-		s, ok := spec.(string)
-		if !ok || !hexColor.MatchString(s) {
+		return reflect.ValueOf(runtime.Window), "app.Window", nil
+	case typ == colorType:
+		str, ok := spec.(string)
+		if !ok || !hexColor.MatchString(str) {
 			return fail()
 		}
-		return reflect.ValueOf(ui.Hex(s)), "ui.Hex(" + strconv.Quote(s) + ")", nil
-	}
-	if typ == reflect.TypeFor[nui.Date]() {
-		s, ok := spec.(string)
-		if !ok {
-			return fail()
-		}
-		date, err := time.Parse("2006-01-02", s)
-		if err != nil {
-			return fail()
-		}
-		d := nui.Date{Year: date.Year(), Month: date.Month(), Day: date.Day()}
-		return reflect.ValueOf(d), fmt.Sprintf("nui.Date{Year: %d, Month: time.Month(%d), Day: %d}", d.Year, d.Month, d.Day), nil
-	}
-	if typ == reflect.TypeFor[time.Duration]() {
+		return reflect.ValueOf(s.Hex(str)), "s.Hex(" + strconv.Quote(str) + ")", nil
+	case typ == slotsType:
+		return slotsValue(spec, path, runtime, source)
+	case typ == reflect.TypeFor[time.Duration]():
 		n, ok := number(spec)
 		if !ok || math.Abs(n) > float64(24*time.Hour/time.Millisecond)*365 {
 			return fail()
@@ -181,18 +199,16 @@ func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *va
 			code = fmt.Sprintf("%d * time.Millisecond", duration/time.Millisecond)
 		}
 		return reflect.ValueOf(duration), code, nil
-	}
-	if optional(typ) {
-		v, code, err := value(typ.Field(0).Type, spec, path, runtime, source, c, theme)
+	case optional(typ):
+		v, code, err := value(typ.Field(0).Type, spec, path, runtime, source)
 		if err != nil {
 			return zero, "", err
 		}
 		out := reflect.New(typ).Elem()
 		out.FieldByName("Value").Set(v)
 		out.FieldByName("Set").SetBool(true)
-		return out, "nui.Set(" + code + ")", nil
-	}
-	if typ == reflect.TypeFor[ui.Modifiers]() {
+		return out, "nui.Set(" + typedExpression(typ.Field(0).Type, code) + ")", nil
+	case typ == reflect.TypeFor[ui.Modifiers]():
 		items, ok := spec.([]any)
 		if !ok {
 			return fail()
@@ -214,146 +230,33 @@ func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *va
 			code = strings.Join(expr, " | ")
 		}
 		return reflect.ValueOf(mods), code, nil
-	}
-	if choices := enumValues[typ]; len(choices) > 0 {
-		s, ok := spec.(string)
+	case len(enumValues[typ]) > 0:
+		str, ok := spec.(string)
 		if !ok {
 			return fail()
 		}
-		for _, choice := range choices {
-			if choice.Name == s {
+		for _, choice := range enumValues[typ] {
+			if choice.Name == str {
 				return choice.Value, choice.Name, nil
 			}
 		}
 		return fail()
-	}
-	if typ == reflect.TypeFor[*ui.SVG]() {
-		s, ok := spec.(string)
-		if !ok {
-			return fail()
-		}
-		if s == "" || s == "none" {
-			return zero, "nil", nil
-		}
-		if icon, ok := icons[s]; ok {
-			return reflect.ValueOf(icon()), iconFunction(s), nil
-		}
-		if len(s) > 65536 || !strings.Contains(s, "<svg") {
-			return fail()
-		}
-		v, err := ui.ParseSVG([]byte(s))
-		if err != nil {
-			return zero, "", fmt.Errorf("%s: %w", path, err)
-		}
-		init := "func() *ui.SVG { icon, err := ui.ParseSVG([]byte(" + strconv.Quote(s) + ")); if err != nil { panic(err) }; return icon }()"
-		code := init
-		if source != nil {
-			code = "*" + source.pointer(path, "*ui.SVG", init)
-		}
-		if runtime != nil {
-			cached, err := runtime.persistent(path, s, func() (reflect.Value, error) { return reflect.ValueOf(v), nil })
-			return cached, code, err
-		}
-		return reflect.ValueOf(v), code, nil
-	}
-	if typ == reflect.TypeFor[*ui.Bitmap]() {
-		s, ok := spec.(string)
-		if !ok || len(s) > 3*1024*1024 {
-			return fail()
-		}
-		_, encoded, ok := strings.Cut(s, ",")
-		if !ok || !strings.HasPrefix(s, "data:image/") {
-			return fail()
-		}
-		bytes, err := base64.StdEncoding.DecodeString(encoded)
-		if err != nil {
-			return fail()
-		}
-		create := func() (reflect.Value, error) {
-			bitmap, err := ui.DecodeBitmap(bytes)
-			if err != nil {
-				return zero, err
-			}
-			w, h := bitmap.Size()
-			if w > 4096 || h > 4096 {
-				return zero, fmt.Errorf("image exceeds 4096 pixels")
-			}
-			return reflect.ValueOf(bitmap), nil
-		}
-		var image reflect.Value
-		if runtime != nil {
-			image, err = runtime.persistent(path, s, create)
-		} else {
-			image, err = create()
-		}
-		if err != nil {
-			return zero, "", fmt.Errorf("%s: %w", path, err)
-		}
-		init := "func() *ui.Bitmap { data, err := base64.StdEncoding.DecodeString(" + strconv.Quote(encoded) + "); if err != nil { panic(err) }; image, err := ui.DecodeBitmap(data); if err != nil { panic(err) }; return image }()"
-		code := init
-		if source != nil {
-			code = "*" + source.pointer(path, "*ui.Bitmap", init)
-		}
-		return image, code, nil
-	}
-	if typ == reflect.TypeFor[*ui.Handle]() {
-		if spec != "target" {
-			return fail()
-		}
-		if source != nil {
-			source.focus = true
-		}
-		if runtime == nil {
-			runtime = &Runtime{}
-		}
-		return reflect.ValueOf(&runtime.Focus), "&s.ReturnFocus", nil
-	}
-	if typ == reflect.TypeFor[*ui.ScrollState]() {
-		m, ok := spec.(map[string]any)
-		if !ok {
-			return fail()
-		}
-		x, y := float64(0), float64(0)
-		for key, raw := range m {
-			n, ok := number(raw)
-			if !ok || n < 0 {
-				return fail()
-			}
-			switch key {
-			case "X":
-				x = n
-			case "Y":
-				y = n
-			default:
-				return fail()
-			}
-		}
-		init := fmt.Sprintf("ui.ScrollState{X: %s, Y: %s}", strconv.FormatFloat(x, 'f', -1, 64), strconv.FormatFloat(y, 'f', -1, 64))
-		create := func() (reflect.Value, error) {
-			return reflect.ValueOf(&ui.ScrollState{X: float32(x), Y: float32(y)}), nil
-		}
-		v, err := create()
-		if runtime != nil {
-			v, err = runtime.persistent(path, spec, create)
-		}
-		code := "&" + init
-		if source != nil {
-			code = source.pointer(path, "ui.ScrollState", init)
-		}
-		return v, code, err
-	}
-	if typ.Kind() == reflect.Func {
-		return functionValue(typ, spec, path, runtime, source, c, theme)
+	case typ == reflect.TypeFor[*ui.SVG]():
+		return svgValue(spec, path, runtime, source)
+	case typ == reflect.TypeFor[*ui.Bitmap]():
+		return bitmapValue(spec, path, runtime, source)
+	case typ.Kind() == reflect.Func:
+		return functionValue(typ, spec, path, runtime, source)
 	}
 	switch typ.Kind() {
 	case reflect.String:
-		s, ok := spec.(string)
-		if !ok || len(s) > 65536 {
+		str, ok := spec.(string)
+		if !ok || len(str) > 65536 {
 			return fail()
 		}
 		v := reflect.New(typ).Elem()
-		v.SetString(s)
-		return v, typedExpression(typ, strconv.Quote(s)), nil
+		v.SetString(str)
+		return v, typedExpression(typ, strconv.Quote(str)), nil
 	case reflect.Bool:
 		b, ok := spec.(bool)
 		if !ok {
@@ -385,47 +288,38 @@ func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *va
 		v.SetFloat(n)
 		return v, typedExpression(typ, strconv.FormatFloat(n, 'f', -1, 64)), nil
 	case reflect.Pointer:
-		v, code, err := value(typ.Elem(), spec, path, runtime, source, c, theme)
+		v, code, err := value(typ.Elem(), spec, path, runtime, source)
 		if err != nil {
 			return zero, "", err
 		}
 		ptr := reflect.New(typ.Elem())
 		ptr.Elem().Set(v)
-		expr := "func() " + goType(typ) + " { v := " + typedExpression(typ.Elem(), code) + "; return &v }()"
-		if typ.Elem().Kind() == reflect.Bool {
-			if runtime != nil {
-				ptr, err = runtime.persistent(path, spec, func() (reflect.Value, error) { return ptr, nil })
-			}
-			if source != nil {
-				expr = source.pointer(path, goType(typ.Elem()), code)
-			}
+		if typ.Elem().Kind() == reflect.Struct && strings.HasPrefix(code, goType(typ.Elem())+"{") {
+			return ptr, "&" + code, nil
 		}
-		return ptr, expr, err
+		return ptr, "func() " + goType(typ) + " { v := " + typedExpression(typ.Elem(), code) + "; return &v }()", nil
 	case reflect.Struct:
 		m, ok := spec.(map[string]any)
 		if !ok {
 			return fail()
 		}
 		out := reflect.New(typ).Elem()
-		var assignments []string
-		keys := sortedKeys(m)
-		for _, key := range keys {
+		codes := map[string]string{}
+		for _, key := range sortedKeys(m) {
 			field, ok := typ.FieldByName(key)
 			if !ok || !field.IsExported() || field.Anonymous {
 				return fail()
 			}
-			v, code, err := value(field.Type, m[key], path+"."+key, runtime, source, c, theme)
+			v, code, err := value(field.Type, m[key], path+"."+key, runtime, source)
 			if err != nil {
 				return zero, "", err
 			}
 			out.FieldByIndex(field.Index).Set(v)
-			assignments = append(assignments, "v."+key+" = "+code)
+			if !v.IsZero() {
+				codes[key] = code
+			}
 		}
-		code := goType(typ) + "{}"
-		if len(assignments) > 0 {
-			code = "func() " + goType(typ) + " { v := " + goType(typ) + "{}; " + strings.Join(assignments, "; ") + "; return v }()"
-		}
-		return out, code, nil
+		return out, structLiteral(typ, codes), nil
 	case reflect.Array, reflect.Slice:
 		items, ok := spec.([]any)
 		if !ok || len(items) > 100 {
@@ -442,37 +336,144 @@ func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *va
 		}
 		codes := make([]string, len(items))
 		for i, item := range items {
-			v, code, err := value(typ.Elem(), item, fmt.Sprintf("%s[%d]", path, i), runtime, source, c, theme)
+			v, code, err := value(typ.Elem(), item, fmt.Sprintf("%s[%d]", path, i), runtime, source)
 			if err != nil {
 				return zero, "", err
 			}
 			out.Index(i).Set(v)
 			codes[i] = code
 		}
-		return out, goType(typ) + "{" + strings.Join(codes, ",") + "}", nil
+		return out, goType(typ) + "{" + strings.Join(codes, ", ") + "}", nil
 	case reflect.Map:
 		m, ok := spec.(map[string]any)
-		if !ok || len(m) > 100 {
+		if !ok || len(m) > 100 || typ.Key().Kind() != reflect.String {
 			return fail()
 		}
 		out := reflect.MakeMap(typ)
 		var codes []string
 		for _, key := range sortedKeys(m) {
-			if typ.Key().Kind() != reflect.String {
-				return fail()
-			}
 			k := reflect.New(typ.Key()).Elem()
 			k.SetString(key)
-			v, code, err := value(typ.Elem(), m[key], path+"."+key, runtime, source, c, theme)
+			v, code, err := value(typ.Elem(), m[key], path+"."+key, runtime, source)
 			if err != nil {
 				return zero, "", err
 			}
 			out.SetMapIndex(k, v)
-			codes = append(codes, typedExpression(typ.Key(), strconv.Quote(key))+":"+code)
+			codes = append(codes, typedExpression(typ.Key(), strconv.Quote(key))+": "+code)
 		}
-		return out, goType(typ) + "{" + strings.Join(codes, ",") + "}", nil
+		return out, goType(typ) + "{" + strings.Join(codes, ", ") + "}", nil
 	}
 	return fail()
+}
+
+func svgValue(spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {
+	typ := reflect.TypeFor[*ui.SVG]()
+	zero := reflect.Zero(typ)
+	str, ok := spec.(string)
+	if !ok {
+		return zero, "", fmt.Errorf("%s: invalid *ui.SVG", path)
+	}
+	if str == "" || str == "none" {
+		return zero, "nil", nil
+	}
+	if icon, ok := icons[str]; ok {
+		return reflect.ValueOf(icon()), iconFunction(str), nil
+	}
+	if len(str) > 65536 || !strings.Contains(str, "<svg") {
+		return zero, "", fmt.Errorf("%s: invalid *ui.SVG", path)
+	}
+	v, err := ui.ParseSVG([]byte(str))
+	if err != nil {
+		return zero, "", fmt.Errorf("%s: %w", path, err)
+	}
+	code := "func() *ui.SVG { icon, err := ui.ParseSVG([]byte(" + strconv.Quote(str) + ")); if err != nil { panic(err) }; return icon }()"
+	if source != nil {
+		code = source.pointer(path, "*ui.SVG", code)
+	}
+	if runtime != nil {
+		cached, err := runtime.persistent(path, str, func() (reflect.Value, error) { return reflect.ValueOf(v), nil })
+		return cached, code, err
+	}
+	return reflect.ValueOf(v), code, nil
+}
+
+func bitmapValue(spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {
+	typ := reflect.TypeFor[*ui.Bitmap]()
+	zero := reflect.Zero(typ)
+	fail := fmt.Errorf("%s: invalid *ui.Bitmap", path)
+	str, ok := spec.(string)
+	if !ok || len(str) > 3*1024*1024 {
+		return zero, "", fail
+	}
+	_, encoded, ok := strings.Cut(str, ",")
+	if !ok || !strings.HasPrefix(str, "data:image/") {
+		return zero, "", fail
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return zero, "", fail
+	}
+	create := func() (reflect.Value, error) {
+		bitmap, err := ui.DecodeBitmap(data)
+		if err != nil {
+			return zero, err
+		}
+		w, h := bitmap.Size()
+		if w > 4096 || h > 4096 {
+			return zero, fmt.Errorf("image exceeds 4096 pixels")
+		}
+		return reflect.ValueOf(bitmap), nil
+	}
+	var image reflect.Value
+	if runtime != nil {
+		image, err = runtime.persistent(path, str, create)
+	} else {
+		image, err = create()
+	}
+	if err != nil {
+		return zero, "", fmt.Errorf("%s: %w", path, err)
+	}
+	code := "func() *ui.Bitmap { data, err := base64.StdEncoding.DecodeString(" + strconv.Quote(encoded) + "); if err != nil { panic(err) }; image, err := ui.DecodeBitmap(data); if err != nil { panic(err) }; return image }()"
+	if source != nil {
+		code = source.pointer(path, "*ui.Bitmap", code)
+	}
+	return image, code, nil
+}
+
+// structLiteral writes a composite literal of typ setting the named fields,
+// nesting promoted fields under their embedded struct.
+func structLiteral(typ reflect.Type, codes map[string]string) string {
+	type entry struct {
+		name string
+		code string
+	}
+	var entries []entry
+	embedded := map[int]map[string]string{}
+	for _, f := range reflect.VisibleFields(typ) {
+		code, ok := codes[f.Name]
+		if !ok || f.Anonymous {
+			continue
+		}
+		if len(f.Index) > 1 {
+			if embedded[f.Index[0]] == nil {
+				embedded[f.Index[0]] = map[string]string{}
+			}
+			embedded[f.Index[0]][f.Name] = code
+			continue
+		}
+		entries = append(entries, entry{f.Name, code})
+	}
+	for i := range typ.NumField() {
+		if fields, ok := embedded[i]; ok {
+			f := typ.Field(i)
+			entries = append(entries, entry{f.Name, structLiteral(f.Type, fields)})
+		}
+	}
+	parts := make([]string, len(entries))
+	for i, e := range entries {
+		parts[i] = e.name + ": " + e.code
+	}
+	return goType(typ) + "{" + strings.Join(parts, ", ") + "}"
 }
 
 func sortedKeys(m map[string]any) []string {
@@ -483,6 +484,7 @@ func sortedKeys(m map[string]any) []string {
 	slices.Sort(keys)
 	return keys
 }
+
 func zeroExpression(t reflect.Type) string {
 	switch t.Kind() {
 	case reflect.Pointer, reflect.Slice, reflect.Map, reflect.Func, reflect.Interface:
@@ -497,59 +499,59 @@ func zeroExpression(t reflect.Type) string {
 		return typedExpression(t, "0")
 	}
 }
+
 func typedExpression(t reflect.Type, expr string) string {
 	if t == reflect.TypeFor[string]() || t == reflect.TypeFor[int]() {
 		return expr
 	}
 	switch t.Kind() {
 	case reflect.Float32, reflect.Float64, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.String:
-		if t.Name() != "" {
+		if _, err := strconv.ParseFloat(expr, 64); err == nil || strings.HasPrefix(expr, `"`) {
 			return goType(t) + "(" + expr + ")"
 		}
 	}
 	return expr
 }
 
-// Apply overlays only explicitly supplied fields. Nested objects preserve the
-// example's existing defaults; null and explicit false/zero remain distinct.
-func applyPatch(target reflect.Value, spec any, path string, runtime *Runtime, source *valueSource, c *ui.Context, theme nui.Theme) ([]string, error) {
-	return patchValue(target, spec, path, "o", runtime, source, c, theme)
-}
-
-func patchValue(target reflect.Value, spec any, path, expression string, runtime *Runtime, source *valueSource, c *ui.Context, theme nui.Theme) ([]string, error) {
-	if m, ok := spec.(map[string]any); ok && target.Kind() == reflect.Struct && !optional(target.Type()) && target.Type() != reflect.TypeFor[ui.Color]() && target.Type() != reflect.TypeFor[nui.Date]() {
-		var lines []string
+// applyPatch overlays the explicitly supplied fields of spec on target.
+// Nested objects keep the example's other values; null and explicit
+// false or zero stay distinct.
+func applyPatch(target reflect.Value, spec any, path string, runtime *Runtime) error {
+	if m, ok := spec.(map[string]any); ok && target.Kind() == reflect.Struct && !optional(target.Type()) && target.Type() != colorType {
 		for _, key := range sortedKeys(m) {
 			field, ok := target.Type().FieldByName(key)
 			if !ok || !field.IsExported() || field.Anonymous {
-				return nil, fmt.Errorf("%s.%s: unknown field", path, key)
+				return fmt.Errorf("%s.%s: unknown field", path, key)
 			}
-			child := target.FieldByIndex(field.Index)
-			statements, err := patchValue(child, m[key], path+"."+key, expression+"."+key, runtime, source, c, theme)
-			if err != nil {
-				return nil, err
+			if err := applyPatch(target.FieldByIndex(field.Index), m[key], path+"."+key, runtime); err != nil {
+				return err
 			}
-			lines = append(lines, statements...)
 		}
-		return lines, nil
+		return nil
+	}
+	if m, ok := spec.(map[string]any); ok && target.Kind() == reflect.Pointer && target.Type().Elem().Kind() == reflect.Struct && !target.IsNil() {
+		next := reflect.New(target.Type().Elem())
+		next.Elem().Set(target.Elem())
+		if err := applyPatch(next.Elem(), m, path, runtime); err != nil {
+			return err
+		}
+		target.Set(next)
+		return nil
 	}
 	if items, ok := spec.([]any); ok && target.Kind() == reflect.Slice && target.Type().Elem().Kind() == reflect.Struct {
 		if len(items) > 100 {
-			return nil, fmt.Errorf("%s: at most 100 items", path)
+			return fmt.Errorf("%s: at most 100 items", path)
 		}
 		result := reflect.MakeSlice(target.Type(), len(items), len(items))
-		var lines []string
-		lines = append(lines, fmt.Sprintf("result := make(%s, %d)", goType(target.Type()), len(items)))
 		_, hasID := target.Type().Elem().FieldByName("ID")
 		for i, item := range items {
 			itemPath := fmt.Sprintf("%s[%d]", path, i)
-			targetExpr := fmt.Sprintf("result[%d]", i)
-			// Keyed data inherits callbacks only from the same business item.
-			// A replacement at the same index must not activate the old item.
-			matchedID := false
+			// Keyed data inherits callbacks only from the same business item:
+			// a replacement at the same index must not activate the old item.
+			matched := false
 			if m, ok := item.(map[string]any); ok && hasID {
 				if id, ok := m["ID"].(string); ok && id != "" {
-					matchedID = true
+					matched = true
 					itemPath = path + "[" + id + "]"
 					for j := range target.Len() {
 						if target.Index(j).FieldByName("ID").String() == id {
@@ -557,31 +559,24 @@ func patchValue(target reflect.Value, spec any, path, expression string, runtime
 							break
 						}
 					}
-					lines = append(lines, "for _, previous := range base { if previous.ID == "+strconv.Quote(id)+" { "+targetExpr+" = previous; break } }")
 				}
 			}
-			if !matchedID {
-				lines = append(lines, fmt.Sprintf("if len(base) > %d { %s = base[%d] }", i, targetExpr, i))
-				if i < target.Len() {
-					result.Index(i).Set(target.Index(i))
-				}
+			if !matched && i < target.Len() {
+				result.Index(i).Set(target.Index(i))
 			}
-			statements, err := patchValue(result.Index(i), item, itemPath, targetExpr, runtime, source, c, theme)
-			if err != nil {
-				return nil, err
+			if err := applyPatch(result.Index(i), item, itemPath, runtime); err != nil {
+				return err
 			}
-			lines = append(lines, statements...)
 		}
 		target.Set(result)
-		code := "func(base " + goType(target.Type()) + ") " + goType(target.Type()) + " { " + strings.Join(lines, "; ") + "; return result }(" + expression + ")"
-		return []string{expression + " = " + code}, nil
+		return nil
 	}
 	if callback, ok := spec.(map[string]any); ok && target.Kind() == reflect.Func && callback["mode"] == "example" {
-		return nil, nil
+		return nil
 	}
-	v, code, err := value(target.Type(), spec, path, runtime, source, c, theme)
+	v, _, err := value(target.Type(), spec, path, runtime, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if callback, ok := spec.(map[string]any); ok && target.Kind() == reflect.Func && callback["mode"] == "record" {
 		previous := reflect.ValueOf(target.Interface())
@@ -592,21 +587,28 @@ func patchValue(target reflect.Value, spec any, path, expression string, runtime
 			}
 			return next.Call(args)
 		})
-		signature, args := functionSignature(target.Type())
-		code = "func(previous " + goType(target.Type()) + ") " + goType(target.Type()) + " { next := " + code + "; return " + signature + " { if previous != nil { previous(" + strings.Join(args, ", ") + ") }; next(" + strings.Join(args, ", ") + ") } }(" + expression + ")"
 	}
 	target.Set(v)
-	return []string{expression + " = " + code}, nil
+	return nil
 }
 
-func Options[T any](cfg Config, id string, base T, c *ui.Context, t nui.Theme, runtime *Runtime) T {
-	patch, ok := cfg.Options[id]
-	if !ok {
+// Options returns base with the All fields value of the binding id over it,
+// following the value: the preview passes it to the component as its options
+// function, so a change restyles the component in place.
+func Options[T any](cfg Config, id string, base T, runtime *Runtime) T {
+	patch := cfg.patch(id)
+	if patch == nil {
 		return base
 	}
 	value := reflect.ValueOf(&base).Elem()
-	if _, err := applyPatch(value, patch, id, runtime, nil, c, t); err != nil {
-		panic(err)
-	} // Normalize rejects invalid values before the UI thread.
+	if err := applyPatch(value, patch, id, runtime); err != nil {
+		panic(err) // Normalize rejects invalid values before they reach the view.
+	}
 	return base
+}
+
+// WithComponent is theme.WithComponent for the preview: it follows the
+// ComponentTheme that patch returns.
+func WithComponent(theme nui.Theme, component nui.Component, patch func() nui.ComponentTheme) nui.Theme {
+	return theme.Derive(func(t nui.Tokens) nui.Tokens { return t.WithComponent(component, patch()) })
 }

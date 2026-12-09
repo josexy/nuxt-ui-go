@@ -1,5 +1,3 @@
-//go:build nui_legacy
-
 // Genskill regenerates the component references of the nuxt-ui-go agent skill
 // (skills/nuxt-ui-go/references/components/*.md) from the Go API in
 // ui/, internal/showcase/catalog.json and docs/*.md. The output
@@ -23,11 +21,9 @@ import (
 	"fmt"
 	"go/ast"
 	"go/doc"
-	"go/format"
 	"go/parser"
 	"go/printer"
 	"go/token"
-	"go/types"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -38,6 +34,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/josexy/nuxt-ui-go/internal/apisource"
 	"github.com/josexy/nuxt-ui-go/internal/showcase"
 )
 
@@ -47,7 +44,7 @@ const modulePath = "github.com/josexy/nuxt-ui-go"
 var (
 	// extraSymbols assigns exported functions that the catalog does not list.
 	extraSymbols = map[string][]string{
-		"app":        {"Window", "Themed", "SupportedLocales"},
+		"app":        {"Themed", "SupportedLocales"},
 		"theme":      {"DefaultPalettes", "PaletteByName", "PrimaryPaletteNames", "NeutralPaletteNames"},
 		"kbd":        {"FormatKey"},
 		"avatar":     {"Initials"},
@@ -59,13 +56,14 @@ var (
 		"command-palette": {"CommandIndex"},
 		"listbox":         {"ListboxEvent"},
 		"file-upload":     {"UploadStatus"},
-		"theme": {"Color", "Size", "Variant", "ButtonVariant", "Orientation", "Slot", "Styles", "Component",
+		"separator":       {"SeparatorType"},
+		"theme": {"Color", "Size", "Variant", "ButtonVariant", "Orientation", "Slot", "Component",
 			"ShadowTokens", "Palette", "Palettes", "Mode", "MotionTokens"},
 	}
 	// matchNames replaces the names used to find documentation.
 	matchNames = map[string][]string{
 		"app":    {"App", "AppConfig", "DefaultApp"},
-		"theme":  {"Theme", "NewTheme", "WithComponent", "Themed"},
+		"theme":  {"Theme", "Tokens", "NewTokens", "Derive", "WithComponent", "Themed"},
 		"header": {"HeaderLayout"},
 		"footer": {"FooterLayout"},
 		"error":  {"ErrorView"},
@@ -133,13 +131,21 @@ func main() {
 		}
 		fmt.Fprintln(os.Stderr, "warning:", err)
 	}
-	stale := syncFiles(outDir, files, *check)
+	// References of components not migrated yet stay as they are.
+	keep := map[string]bool{}
+	for _, id := range showcase.Skipped() {
+		keep[id+".md"] = true
+	}
+	stale := syncFiles(outDir, files, keep, *check)
 	if *check && len(stale) > 0 {
 		fmt.Fprintf(os.Stderr, "stale references (run go run ./internal/cmd/genskill):\n  %s\n", strings.Join(stale, "\n  "))
 		os.Exit(1)
 	}
 	if !*check {
 		fmt.Printf("wrote %d references to %s (%d changed)\n", len(files), rel(root, outDir), len(stale))
+	}
+	if skipped := apisource.Skipped(showcase.Skipped()); skipped != "" {
+		fmt.Println(skipped)
 	}
 }
 
@@ -195,28 +201,19 @@ type generator struct {
 }
 
 func newGenerator(root, skillDir string) (*generator, error) {
-	g := &generator{root: root, skill: skillDir, fset: token.NewFileSet(), funcs: map[string]*doc.Func{}, types: map[string]*doc.Type{},
+	g := &generator{root: root, skill: skillDir, funcs: map[string]*doc.Func{}, types: map[string]*doc.Type{},
 		typeFns: map[string]string{}, owner: map[string][]string{}, allName: map[string]string{}, consts: map[string]string{},
 		covered: map[string]bool{}, demos: showcase.Catalog(), include: map[string][]string{}}
-	sourceDir := filepath.Join(root, "ui")
-	entries, err := os.ReadDir(sourceDir)
+	// The files the build includes: while components are being migrated,
+	// those in nui_legacy files are left out, with their references.
+	source, err := apisource.Load(root, parser.ParseComments)
 	if err != nil {
 		return nil, err
 	}
+	g.fset = source.Fset
 	var files []*ast.File
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") {
-			continue
-		}
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(g.fset, filepath.Join(sourceDir, name), nil, parser.ParseComments)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, f)
+	for _, path := range source.Paths {
+		files = append(files, source.Files[path])
 	}
 	g.pkg, err = doc.NewFromFiles(g.fset, files, modulePath+"/ui")
 	if err != nil {
@@ -350,7 +347,7 @@ func (g *generator) reference(d showcase.Demo) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	b.WriteString("## Complete example\n\nA runnable program. App state lives in `example`, outside the view, and the view only builds UI.\n\n```go\n" + example + "```\n\n")
+	b.WriteString("## Complete example\n\nA runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.\n\n```go\n" + example + "```\n\n")
 
 	result := strings.TrimRight(b.String(), "\n") + "\n"
 	if strings.ContainsFunc(result, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
@@ -598,14 +595,21 @@ func commentLines(text string) string {
 }
 
 func (g *generator) reportUncovered() {
+	// API assigned to a component not migrated yet waits for it.
+	waiting := map[string]bool{}
+	for _, id := range showcase.Skipped() {
+		for _, name := range append(slices.Clone(extraSymbols[id]), extraTypes[id]...) {
+			waiting[name] = true
+		}
+	}
 	var missing []string
 	for name := range g.funcs {
-		if ast.IsExported(name) && !g.covered[name] {
+		if ast.IsExported(name) && !g.covered[name] && !waiting[name] {
 			missing = append(missing, name+"()")
 		}
 	}
 	for name := range g.types {
-		if !g.covered[name] {
+		if !g.covered[name] && !waiting[name] {
 			missing = append(missing, name)
 		}
 	}
@@ -907,11 +911,7 @@ func (g *generator) partial(d showcase.Demo, f *mdFile, start, end int) string {
 	return strings.Join(out, "\n\n")
 }
 
-var (
-	blankBeforeClose = regexp.MustCompile(`\n[ \t]*\n([ \t]*[})])`)
-	blankAfterOpen   = regexp.MustCompile(`([{(]\n)[ \t]*\n`)
-	blankRuns        = regexp.MustCompile(`\n[ \t]*\n([ \t]*\n)+`)
-)
+var blankBeforeClose = regexp.MustCompile(`\n[ \t]*\n([ \t]*[})])`)
 
 var mdLink = regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)\)`)
 
@@ -1171,7 +1171,7 @@ func splitSentences(text string) []string {
 // ---------------------------------------------------------------- example
 
 func (g *generator) example(d showcase.Demo) (string, error) {
-	config := showcase.Config{Locale: "en"}
+	config := showcase.Settings{Locale: "en"}
 	// Use equivalent English sample text without changing the website demos.
 	switch d.ID {
 	case "footer":
@@ -1179,472 +1179,18 @@ func (g *generator) example(d showcase.Demo) (string, error) {
 	case "footer-columns":
 		d.Body = strings.ReplaceAll(d.Body, `"完整组件说明与使用指南"`, `"Complete component documentation and usage guide"`)
 	}
+	// Source gives the program cleaned of the preview's parameters.
 	_, full, err := d.Source(config)
-	if err != nil {
-		return "", err
-	}
-	return cleanExample(full)
-}
-
-// cleanExample removes the website's preview toggles from a generated
-// program: constant if-branches, cmp.Or with a literal first argument, and
-// struct fields set to their zero value.
-func cleanExample(src string) (string, error) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "example.go", src, 0)
-	if err != nil {
-		return "", err
-	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.BlockStmt:
-			n.List = cleanStmts(n.List)
-		case *ast.CaseClause:
-			n.Body = cleanStmts(n.Body)
-		case *ast.CommClause:
-			n.Body = cleanStmts(n.Body)
-		case *ast.CompositeLit:
-			elts := n.Elts[:0]
-			for _, e := range n.Elts {
-				if kv, ok := e.(*ast.KeyValueExpr); ok {
-					kv.Value = simplifyExpr(kv.Value)
-					if _, field := kv.Key.(*ast.Ident); field && isZeroLiteral(kv.Value) {
-						continue
-					}
-				}
-				elts = append(elts, e)
-			}
-			n.Elts = elts
-		case *ast.CallExpr:
-			for i, a := range n.Args {
-				n.Args[i] = simplifyExpr(a)
-			}
-		case *ast.AssignStmt:
-			for i, e := range n.Rhs {
-				n.Rhs[i] = simplifyExpr(e)
-			}
-		case *ast.ReturnStmt:
-			for i, e := range n.Results {
-				n.Results[i] = simplifyBool(e)
-			}
-		}
-		return true
-	})
-	dropSyncBlocks(f)
-	for _, decl := range f.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
-			dropZeroVars(fn.Body)
-			dropUnreadVars(fn.Body)
-		}
-	}
-	dropUnusedFields(f)
-	var body bytes.Buffer
-	for _, decl := range f.Decls {
-		if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok == token.IMPORT {
-			continue
-		}
-		if err := format.Node(&body, fset, decl); err != nil {
-			return "", err
-		}
-		body.WriteString("\n\n")
-	}
-	text := blankBeforeClose.ReplaceAllString(body.String(), "\n$1")
-	text = blankAfterOpen.ReplaceAllString(text, "$1")
-	text = blankRuns.ReplaceAllString(text, "\n\n")
-	return showcase.FormatSource("main", text)
-}
-
-// dropSyncBlocks removes `if s.X != zero { s.X = zero; ... }` blocks that
-// re-apply a preview control. With the default value and no other writes to
-// s.X, they never run.
-func dropSyncBlocks(f *ast.File) {
-	writes := map[string]int{}
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.AssignStmt:
-			for _, e := range n.Lhs {
-				writes[types.ExprString(e)]++
-			}
-		case *ast.IncDecStmt:
-			writes[types.ExprString(n.X)]++
-		case *ast.UnaryExpr:
-			if n.Op == token.AND {
-				writes[types.ExprString(n.X)]++
-			}
-		}
-		return true
-	})
-	isSync := func(s ast.Stmt) bool {
-		ifs, ok := s.(*ast.IfStmt)
-		if !ok || ifs.Init != nil || ifs.Else != nil || len(ifs.Body.List) == 0 {
-			return false
-		}
-		cond, ok := ifs.Cond.(*ast.BinaryExpr)
-		if !ok || cond.Op != token.NEQ || !isZeroLiteral(cond.Y) {
-			return false
-		}
-		if _, ok := cond.X.(*ast.SelectorExpr); !ok {
-			return false
-		}
-		first, ok := ifs.Body.List[0].(*ast.AssignStmt)
-		target := types.ExprString(cond.X)
-		return ok && first.Tok == token.ASSIGN && len(first.Lhs) == 1 && len(first.Rhs) == 1 &&
-			types.ExprString(first.Lhs[0]) == target && types.ExprString(first.Rhs[0]) == types.ExprString(cond.Y) &&
-			writes[target] == 1
-	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		if block, ok := n.(*ast.BlockStmt); ok {
-			block.List = slices.DeleteFunc(block.List, isSync)
-		}
-		return true
-	})
-}
-
-// dropUnusedFields removes fields of the example's state struct that no
-// remaining code reads or writes.
-func dropUnusedFields(f *ast.File) {
-	used := map[string]bool{}
-	ast.Inspect(f, func(n ast.Node) bool {
-		if sel, ok := n.(*ast.SelectorExpr); ok {
-			used[sel.Sel.Name] = true
-		}
-		return true
-	})
-	for _, decl := range f.Decls {
-		gd, ok := decl.(*ast.GenDecl)
-		if !ok || gd.Tok != token.TYPE {
-			continue
-		}
-		for _, spec := range gd.Specs {
-			ts := spec.(*ast.TypeSpec)
-			st, ok := ts.Type.(*ast.StructType)
-			if !ok || ts.Name.Name != "example" {
-				continue
-			}
-			st.Fields.List = slices.DeleteFunc(st.Fields.List, func(field *ast.Field) bool {
-				if len(field.Names) == 0 {
-					return false // embedded field
-				}
-				field.Names = slices.DeleteFunc(field.Names, func(id *ast.Ident) bool { return !used[id.Name] })
-				return len(field.Names) == 0
-			})
-		}
-	}
-}
-
-// dropZeroVars removes local variables that keep their zero value and are
-// only passed as struct fields, together with those fields.
-func dropZeroVars(body *ast.BlockStmt) {
-	for changed := true; changed; {
-		changed = false
-		ast.Inspect(body, func(n ast.Node) bool {
-			block, ok := n.(*ast.BlockStmt)
-			if !ok || changed {
-				return !changed
-			}
-			for i, stmt := range block.List {
-				for _, name := range zeroVars(stmt) {
-					uses, fields := 0, 0
-					ast.Inspect(body, func(n ast.Node) bool {
-						switch n := n.(type) {
-						case ast.Stmt:
-							if n == stmt {
-								return false
-							}
-						case *ast.KeyValueExpr:
-							if id, ok := n.Value.(*ast.Ident); ok && id.Name == name {
-								fields++
-							}
-						case *ast.Ident:
-							if n.Name == name {
-								uses++
-							}
-						}
-						return true
-					})
-					if uses == 0 || uses != fields {
-						continue
-					}
-					ast.Inspect(body, func(n ast.Node) bool {
-						if lit, ok := n.(*ast.CompositeLit); ok {
-							lit.Elts = slices.DeleteFunc(lit.Elts, func(e ast.Expr) bool {
-								kv, ok := e.(*ast.KeyValueExpr)
-								if !ok {
-									return false
-								}
-								id, ok := kv.Value.(*ast.Ident)
-								return ok && id.Name == name
-							})
-						}
-						return true
-					})
-					if !removeDeclaredName(stmt, name) {
-						block.List = slices.Delete(block.List, i, i+1)
-					}
-					changed = true
-					return false
-				}
-			}
-			return true
-		})
-	}
-}
-
-// removeDeclaredName drops name from a multi-name var declaration and
-// reports whether the statement still declares other names.
-func removeDeclaredName(stmt ast.Stmt, name string) bool {
-	ds, ok := stmt.(*ast.DeclStmt)
-	if !ok {
-		return false
-	}
-	vs := ds.Decl.(*ast.GenDecl).Specs[0].(*ast.ValueSpec)
-	vs.Names = slices.DeleteFunc(vs.Names, func(id *ast.Ident) bool { return id.Name == name })
-	return len(vs.Names) > 0
-}
-
-// dropUnreadVars removes local variables whose only reads were in removed
-// preview branches. Assignments from calls stay as call statements because the
-// calls build widgets.
-func dropUnreadVars(body *ast.BlockStmt) {
-	for changed := true; changed; {
-		changed = false
-		declared := map[string]bool{}
-		writes := map[*ast.Ident]bool{}
-		ast.Inspect(body, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.ValueSpec:
-				for _, id := range n.Names {
-					declared[id.Name] = true
-					writes[id] = true
-				}
-			case *ast.AssignStmt:
-				for _, e := range n.Lhs {
-					if id, ok := e.(*ast.Ident); ok {
-						if n.Tok == token.DEFINE {
-							declared[id.Name] = true
-						}
-						writes[id] = true
-					}
-				}
-			}
-			return true
-		})
-		reads := map[string]int{}
-		ast.Inspect(body, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok && !writes[id] {
-				reads[id.Name]++
-			}
-			return true
-		})
-		for name := range declared {
-			if name == "_" || reads[name] > 0 {
-				continue
-			}
-			changed = removeVar(body, name) || changed
-		}
-	}
-}
-
-func removeVar(body *ast.BlockStmt, name string) bool {
-	removed := false
-	rewrite := func(list []ast.Stmt) []ast.Stmt {
-		var out []ast.Stmt
-		for _, stmt := range list {
-			switch s := stmt.(type) {
-			case *ast.DeclStmt:
-				if gd, ok := s.Decl.(*ast.GenDecl); ok && gd.Tok == token.VAR && len(gd.Specs) == 1 {
-					vs := gd.Specs[0].(*ast.ValueSpec)
-					if len(vs.Values) == 0 && slices.ContainsFunc(vs.Names, func(id *ast.Ident) bool { return id.Name == name }) {
-						vs.Names = slices.DeleteFunc(vs.Names, func(id *ast.Ident) bool { return id.Name == name })
-						removed = true
-						if len(vs.Names) == 0 {
-							continue
-						}
-					}
-				}
-			case *ast.AssignStmt:
-				if len(s.Lhs) == 1 && len(s.Rhs) == 1 {
-					if id, ok := s.Lhs[0].(*ast.Ident); ok && id.Name == name {
-						removed = true
-						if call, ok := s.Rhs[0].(*ast.CallExpr); ok {
-							out = append(out, &ast.ExprStmt{X: call})
-						}
-						continue
-					}
-				}
-			}
-			out = append(out, stmt)
-		}
-		return out
-	}
-	ast.Inspect(body, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.BlockStmt:
-			n.List = rewrite(n.List)
-		case *ast.CaseClause:
-			n.Body = rewrite(n.Body)
-		}
-		return true
-	})
-	return removed
-}
-
-// zeroVars returns the names declared by `var x, y T` with a nilable T, or
-// by `x := <zero literal>`.
-func zeroVars(stmt ast.Stmt) []string {
-	switch s := stmt.(type) {
-	case *ast.DeclStmt:
-		gd, ok := s.Decl.(*ast.GenDecl)
-		if !ok || gd.Tok != token.VAR || len(gd.Specs) != 1 {
-			return nil
-		}
-		vs := gd.Specs[0].(*ast.ValueSpec)
-		if len(vs.Values) != 0 {
-			return nil
-		}
-		nilable := false
-		switch t := vs.Type.(type) {
-		case *ast.StarExpr, *ast.FuncType, *ast.MapType, *ast.InterfaceType:
-			nilable = true
-		case *ast.ArrayType:
-			nilable = t.Len == nil
-		}
-		if !nilable {
-			return nil
-		}
-		var names []string
-		for _, id := range vs.Names {
-			names = append(names, id.Name)
-		}
-		return names
-	case *ast.AssignStmt:
-		if s.Tok == token.DEFINE && len(s.Lhs) == 1 && len(s.Rhs) == 1 && isZeroLiteral(s.Rhs[0]) {
-			if id, ok := s.Lhs[0].(*ast.Ident); ok {
-				return []string{id.Name}
-			}
-		}
-	}
-	return nil
-}
-
-func cleanStmts(list []ast.Stmt) []ast.Stmt {
-	var out []ast.Stmt
-	for _, s := range list {
-		if ifs, ok := s.(*ast.IfStmt); ok && ifs.Init == nil {
-			ifs.Cond = simplifyBool(ifs.Cond)
-			if cond, ok := ifs.Cond.(*ast.Ident); ok && (cond.Name == "false" || cond.Name == "true") {
-				if cond.Name == "true" {
-					out = append(out, cleanStmts(ifs.Body.List)...)
-					continue
-				}
-				switch e := ifs.Else.(type) {
-				case *ast.BlockStmt:
-					out = append(out, cleanStmts(e.List)...)
-				case *ast.IfStmt:
-					out = append(out, cleanStmts([]ast.Stmt{e})...)
-				}
-				continue
-			}
-		}
-		out = append(out, s)
-	}
-	return out
-}
-
-// simplifyBool folds the literal true/false operands that preview toggles
-// leave in conditions, such as `false && x` or `false || x`.
-func simplifyBool(e ast.Expr) ast.Expr {
-	lit := func(e ast.Expr) string {
-		if id, ok := e.(*ast.Ident); ok && (id.Name == "true" || id.Name == "false") {
-			return id.Name
-		}
-		return ""
-	}
-	switch b := e.(type) {
-	case *ast.UnaryExpr:
-		if b.Op == token.NOT {
-			switch lit(simplifyBool(b.X)) {
-			case "true":
-				return ast.NewIdent("false")
-			case "false":
-				return ast.NewIdent("true")
-			}
-		}
-	case *ast.ParenExpr:
-		inner := simplifyBool(b.X)
-		if lit(inner) != "" {
-			return inner
-		}
-		b.X = inner
-	case *ast.BinaryExpr:
-		if b.Op != token.LAND && b.Op != token.LOR {
-			return e
-		}
-		b.X, b.Y = simplifyBool(b.X), simplifyBool(b.Y)
-		for _, pair := range [][2]ast.Expr{{b.X, b.Y}, {b.Y, b.X}} {
-			switch v := lit(pair[0]); {
-			case v == "false" && b.Op == token.LAND, v == "true" && b.Op == token.LOR:
-				return pair[0]
-			case v == "true" && b.Op == token.LAND, v == "false" && b.Op == token.LOR:
-				return pair[1]
-			}
-		}
-	}
-	return e
-}
-
-func simplifyExpr(e ast.Expr) ast.Expr {
-	call, ok := e.(*ast.CallExpr)
-	if !ok || len(call.Args) == 0 {
-		return e
-	}
-	if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
-		if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "cmp" && sel.Sel.Name == "Or" {
-			if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING && lit.Value != `""` && lit.Value != "``" {
-				return lit
-			}
-		}
-	}
-	return e
-}
-
-func isZeroLiteral(e ast.Expr) bool {
-	switch e := e.(type) {
-	case *ast.Ident:
-		return e.Name == "false" || e.Name == "nil"
-	case *ast.BasicLit:
-		switch e.Kind {
-		case token.STRING:
-			return e.Value == `""` || e.Value == "``"
-		case token.INT, token.FLOAT:
-			v, err := strconv.ParseFloat(e.Value, 64)
-			return err == nil && v == 0
-		}
-	case *ast.SelectorExpr:
-		if pkg, ok := e.X.(*ast.Ident); ok && pkg.Name == "nui" {
-			switch e.Sel.Name {
-			case "ColorDefault", "SizeDefault", "VariantDefault":
-				return true
-			}
-		}
-	case *ast.CompositeLit:
-		// nui.Optional[T]{} means "unset".
-		if idx, ok := e.Type.(*ast.IndexExpr); ok && len(e.Elts) == 0 {
-			if sel, ok := idx.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "Optional" {
-				return true
-			}
-		}
-	}
-	return false
+	return full, err
 }
 
 // ---------------------------------------------------------------- output
 
-func syncFiles(dir string, files map[string][]byte, check bool) []string {
+func syncFiles(dir string, files map[string][]byte, keep map[string]bool, check bool) []string {
 	var changed []string
 	existing, _ := filepath.Glob(filepath.Join(dir, "*.md"))
 	for _, p := range existing {
-		if _, ok := files[filepath.Base(p)]; !ok {
+		if _, ok := files[filepath.Base(p)]; !ok && !keep[filepath.Base(p)] {
 			changed = append(changed, filepath.Base(p)+" (obsolete)")
 			if !check {
 				if err := os.Remove(p); err != nil {

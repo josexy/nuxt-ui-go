@@ -1,5 +1,3 @@
-//go:build nui_legacy
-
 package preview
 
 import (
@@ -11,28 +9,27 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/internal/showcase"
-	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-func editorSample(schemas map[string]showcase.ValueSchema, typ, name string, choices []string) any {
+// editorSample is a value the All fields editor of typ can send. slots are
+// the slots a Slots field offers.
+func editorSample(schemas map[string]showcase.ValueSchema, typ, name string, choices, slots []string) any {
 	s := schemas[typ]
 	switch s.Kind {
 	case "optional", "pointer":
-		return editorSample(schemas, s.Item, name, nil)
+		return editorSample(schemas, s.Item, name, nil, nil)
 	case "object":
 		return map[string]any{}
 	case "array":
 		items := []any{}
 		for range s.Length {
-			items = append(items, editorSample(schemas, s.Item, "", nil))
+			items = append(items, editorSample(schemas, s.Item, "", nil, nil))
 		}
 		return items
+	case "slots":
+		return map[string]any{slots[0]: map[string]any{"Radius": float64(4), "TextColor": "Info", "Background": "#15803d"}}
 	case "map":
-		if typ == "nui.Styles" {
-			return map[string]any{"root": map[string]any{"Radius": float64(4), "Foreground": "#15803d"}}
-		}
 		return map[string]any{}
 	case "boolean":
 		return true
@@ -55,13 +52,10 @@ func editorSample(schemas map[string]showcase.ValueSchema, typ, name string, cho
 		if len(choices) > 0 {
 			modes = choices
 		}
-		mode := modes[0]
-		result := map[string]any{"mode": mode}
-		switch mode {
+		result := map[string]any{"mode": modes[0]}
+		switch modes[0] {
 		case "content":
 			result["text"] = "Configured content"
-		case "style":
-			result["parts"] = map[string]any{"root": map[string]any{"Radius": float64(4)}}
 		case "format":
 			result["text"] = "% "
 			result["precision"] = float64(1)
@@ -71,7 +65,7 @@ func editorSample(schemas map[string]showcase.ValueSchema, typ, name string, cho
 				if r == "error" {
 					values = append(values, "")
 				} else {
-					values = append(values, editorSample(schemas, r, "", nil))
+					values = append(values, editorSample(schemas, r, "", nil, nil))
 				}
 			}
 			result["results"] = values
@@ -81,29 +75,53 @@ func editorSample(schemas map[string]showcase.ValueSchema, typ, name string, cho
 	return s.Sample
 }
 
+// writeSource saves a configured program for the website check, which
+// type-checks them all.
+func writeSource(t *testing.T, parts []string, source string) {
+	t.Helper()
+	directory := os.Getenv("SHOWCASE_SNIPPETS_DIR")
+	if directory == "" {
+		return
+	}
+	target := filepath.Join(append([]string{directory}, append(parts, "main.go")...)...)
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Every All fields editor reaches the running view, in place, and gives a
+// standalone program.
 func TestAllFieldEditorsUpdateRealViews(t *testing.T) {
 	schemas := showcase.Schemas()
-	directory := os.Getenv("SHOWCASE_SNIPPETS_DIR")
 	count := 0
 	for _, demo := range showcase.Catalog() {
 		t.Run(demo.ID, func(t *testing.T) {
-			example, err := New(demo.ID)
-			if err != nil {
-				t.Fatal(err)
+			r := start(t, demo.ID, nil)
+			defaults := r.cfg.Settings()
+			apply := func(t *testing.T, options map[string]any) {
+				t.Helper()
+				next, err := demo.Normalize(showcase.Settings{Options: options, Locale: "en"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, source, err := demo.Source(next)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(source, "nuxt-ui-go/internal/") {
+					t.Fatal("the standalone program imports internal code")
+				}
+				writeSource(t, []string{demo.ID, fmt.Sprintf("field_%03d", count)}, source)
+				count++
+				r.cfg.Set(next)
+				r.tt.Frame()
+				_ = r.tt.Image()
+				r.cfg.Set(defaults)
+				r.tt.Frame()
 			}
-			defer example.Dispose()
-			cfg, err := demo.Normalize(showcase.Config{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			tester := ui.NewTester(func(c *ui.Context) {
-				theme := cfg.Theme()
-				theme.Light.Motion.Reduce = true
-				theme.Dark.Motion.Reduce = true
-				t := nui.App(c, theme)
-				ui.Column(c.Key("preview")).Fill().Padding(24).Children(func() { example.View(c, t, cfg) })
-			}, 760, demo.Height)
-			tester.Frame()
 			for _, binding := range demo.Bindings() {
 				if len(binding.Fields) == 0 && strings.HasPrefix(binding.Type, "[]") {
 					t.Run(binding.ID, func(t *testing.T) {
@@ -116,103 +134,30 @@ func TestAllFieldEditorsUpdateRealViews(t *testing.T) {
 							return
 						}
 						if item, ok := items[0].(map[string]any); ok {
-							if _, ok := item["Label"]; ok {
-								item["Label"] = "Configured item"
-							} else if _, ok := item["Title"]; ok {
-								item["Title"] = "Configured item"
+							for _, key := range []string{"Label", "Title"} {
+								if _, ok := item[key]; ok {
+									item[key] = "Configured item"
+									break
+								}
 							}
 						}
-						next, err := demo.Normalize(showcase.Config{Options: map[string]any{binding.ID: items}})
-						if err != nil {
-							t.Fatal(err)
-						}
-						_, source, err := demo.Source(next)
-						if err != nil {
-							t.Fatal(err)
-						}
-						if directory != "" {
-							target := filepath.Join(directory, demo.ID, "data_"+binding.ID, "main.go")
-							if err = os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-								t.Fatal(err)
-							}
-							if err = os.WriteFile(target, []byte(source), 0644); err != nil {
-								t.Fatal(err)
-							}
-						}
-						if err = example.Configure(next); err != nil {
-							t.Fatal(err)
-						}
-						cfg = next
-						tester.Frame()
-						_ = tester.Image()
-						cfg, err = demo.Normalize(showcase.Config{})
-						if err != nil {
-							t.Fatal(err)
-						}
-						if err = example.Configure(cfg); err != nil {
-							t.Fatal(err)
-						}
-						tester.Frame()
+						apply(t, map[string]any{binding.ID: items})
 					})
 				}
 				for _, field := range binding.Fields {
-					name := binding.ID + "." + field.Name
-					t.Run(name, func(t *testing.T) {
-						raw := editorSample(schemas, field.Type, field.Name, field.Choices)
-						if binding.ID == "SplitterOptions" && field.Name == "Max" {
-							raw = float64(90) // Keep the sample above this demo's 30% minimum.
-						}
-						if binding.ID == "SidebarOptions" {
-							switch field.Name {
-							case "MinWidth":
-								raw = float64(160)
-							case "MaxWidth":
-								raw = float64(480)
-							case "CollapsedWidth":
-								raw = float64(64)
-							}
-						}
-						input := showcase.Config{Options: map[string]any{binding.ID: map[string]any{field.Name: raw}}}
-						next, err := demo.Normalize(input)
-						if err != nil {
-							t.Fatal(err)
-						}
-						_, source, err := demo.Source(next)
-						if err != nil {
-							t.Fatal(err)
-						}
-						if strings.Contains(source, "nuxt-ui-go/internal/") {
-							t.Fatal("standalone source imports internal code")
-						}
-						if directory != "" {
-							target := filepath.Join(directory, demo.ID, fmt.Sprintf("field_%03d", count), "main.go")
-							if err = os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-								t.Fatal(err)
-							}
-							if err = os.WriteFile(target, []byte(source), 0644); err != nil {
-								t.Fatal(err)
-							}
-						}
-						count++
-						cfg = next
-						tester.Frame()
-						tester.Frame()
-						_ = tester.Image()
-						cfg, err = demo.Normalize(showcase.Config{})
-						if err != nil {
-							t.Fatal(err)
-						}
-						tester.Frame()
+					t.Run(binding.ID+"."+field.Name, func(t *testing.T) {
+						apply(t, map[string]any{binding.ID: map[string]any{field.Name: editorSample(schemas, field.Type, field.Name, field.Choices, field.Slots)}})
 					})
 				}
 			}
+			clean(t, r.tt)
 		})
 	}
 	t.Logf("Verified %d public field editors against compiled Go views", count)
 }
 
+// Clearing every field gives a program that builds.
 func TestClearedFieldSources(t *testing.T) {
-	directory := os.Getenv("SHOWCASE_SNIPPETS_DIR")
 	for _, demo := range showcase.Catalog() {
 		t.Run(demo.ID, func(t *testing.T) {
 			options := map[string]any{}
@@ -224,72 +169,57 @@ func TestClearedFieldSources(t *testing.T) {
 				for _, field := range binding.Fields {
 					fields[field.Name] = nil
 				}
-				// Toggle has its visible label in Options, so clearing every
-				// field must retain the required alternative accessible name.
-				if binding.Type == "nui.ToggleButtonOptions" {
-					fields["AccessibleLabel"] = "Cleared toggle"
-				}
 				options[binding.ID] = fields
 			}
-			_, source, err := demo.Source(showcase.Config{Options: options})
+			// An icon-only button needs its accessible name.
+			if b, ok := options["ButtonOptions"].(map[string]any); ok {
+				b["AccessibleLabel"] = "Cleared button"
+			}
+			_, source, err := demo.Source(showcase.Settings{Options: options})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if directory != "" {
-				target := filepath.Join(directory, demo.ID, "cleared", "main.go")
-				if err = os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-					t.Fatal(err)
-				}
-				if err = os.WriteFile(target, []byte(source), 0644); err != nil {
-					t.Fatal(err)
-				}
-			}
+			writeSource(t, []string{demo.ID, "cleared"}, source)
 		})
 	}
 }
 
+// Each field nested in an object or a slot gives a program that builds.
 func TestNestedFieldSources(t *testing.T) {
 	schemas := showcase.Schemas()
-	directory := os.Getenv("SHOWCASE_SNIPPETS_DIR")
 	count := 0
 	for _, demo := range showcase.Catalog() {
 		for _, binding := range demo.Bindings() {
 			for _, field := range binding.Fields {
-				if schemas[field.Type].Kind != "object" && field.Type != "nui.Styles" {
+				if kind := schemas[field.Type].Kind; kind != "object" && kind != "slots" {
 					continue
 				}
 				var visit func(string, []string)
 				visit = func(typ string, path []string) {
 					schema := schemas[typ]
-					if schema.Kind == "object" {
+					switch schema.Kind {
+					case "object":
 						for _, nested := range schema.Fields {
-							visit(nested.Type, append(append([]string{}, path...), nested.Name))
+							visit(nested.Type, append(slices.Clone(path), nested.Name))
 						}
 						return
-					}
-					if schema.Kind == "map" && typ == "nui.Styles" {
-						visit(schema.Item, append(path, "root"))
+					case "slots":
+						for _, slot := range field.Slots {
+							visit(schema.Item, append(slices.Clone(path), slot))
+						}
 						return
 					}
 					name := strings.Join(path, ".")
 					t.Run(demo.ID+"/"+binding.ID+"/"+name, func(t *testing.T) {
-						patch := editorSample(schemas, typ, path[len(path)-1], nil)
+						patch := editorSample(schemas, typ, path[len(path)-1], nil, nil)
 						for _, p := range slices.Backward(path) {
 							patch = map[string]any{p: patch}
 						}
-						_, source, err := demo.Source(showcase.Config{Options: map[string]any{binding.ID: patch}})
+						_, source, err := demo.Source(showcase.Settings{Options: map[string]any{binding.ID: patch}})
 						if err != nil {
 							t.Fatal(err)
 						}
-						if directory != "" {
-							target := filepath.Join(directory, demo.ID, fmt.Sprintf("nested_%04d", count), "main.go")
-							if err = os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-								t.Fatal(err)
-							}
-							if err = os.WriteFile(target, []byte(source), 0644); err != nil {
-								t.Fatal(err)
-							}
-						}
+						writeSource(t, []string{demo.ID, fmt.Sprintf("nested_%04d", count)}, source)
 						count++
 					})
 				}
@@ -298,4 +228,36 @@ func TestNestedFieldSources(t *testing.T) {
 		}
 	}
 	t.Logf("Verified %d nested field source configurations", count)
+}
+
+// The editors offer each migrated component's slots, and no others.
+func TestSlotFieldsListTheComponentsSlots(t *testing.T) {
+	want := map[string][]string{
+		"ButtonOptions": showcase.SlotsOf("ButtonOptions"),
+		"LinkOptions":   showcase.SlotsOf("LinkOptions"),
+		"IconOptions":   showcase.SlotsOf("IconOptions"),
+	}
+	seen := 0
+	for _, demo := range showcase.Catalog() {
+		for _, binding := range demo.Bindings() {
+			name := strings.TrimPrefix(binding.Type, "nui.")
+			for _, field := range binding.Fields {
+				if field.Type != "nui.Slots" {
+					continue
+				}
+				if w, ok := want[name]; ok {
+					seen++
+					if !slices.Equal(field.Slots, w) {
+						t.Errorf("%s %s.Slots offers %v, want %v", demo.ID, name, field.Slots, w)
+					}
+				}
+				if len(field.Slots) == 0 {
+					t.Errorf("%s %s.Slots offers no slot", demo.ID, name)
+				}
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no Slots field found")
+	}
 }

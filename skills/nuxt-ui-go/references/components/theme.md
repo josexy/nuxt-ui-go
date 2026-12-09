@@ -5,18 +5,19 @@
 Manage shared colors, sizes, and component defaults.
 
 - Category: Themes and basic components
-- Functions: `Light`, `Dark`, `NewTheme`, `Set`, `DefaultPalettes`, `PaletteByName`, `PrimaryPaletteNames`, `NeutralPaletteNames`
-- Types: `Theme`, `ComponentTheme`, `PartStyle`, `Decoration`, `Optional`, `Color`, `Size`, `Variant`, `ButtonVariant`, `Orientation`, `Slot`, `Styles`, `Component`, `ShadowTokens`, `Palette`, `Palettes`, `Mode`, `MotionTokens`
+- Functions: `Light`, `Dark`, `NewTokens`, `Set`, `DefaultPalettes`, `PaletteByName`, `PrimaryPaletteNames`, `NeutralPaletteNames`
+- Types: `Theme`, `Tokens`, `ComponentTheme`, `Decoration`, `Slots`, `Optional`, `Color`, `Size`, `Variant`, `ButtonVariant`, `Orientation`, `Slot`, `Component`, `ShadowTokens`, `Palette`, `Palettes`, `Mode`, `MotionTokens`
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
 ## Usage
 
-`Theme` stores colors, typography, spacing, and component defaults. Use `WithComponent` to set defaults for a component type, override them on individual instances with Options, and style specific parts with `UI`.
+`Theme` follows the tokens (`Tokens`): colors, typography, spacing, and component defaults. Use `WithComponent` to set defaults for a component type, override them on individual instances with Options, and style specific parts with `Slots`, MyGo style attributes for each part.
 
 ## Things to know
 
-- Apply `WithBlackPrimary()` to both light and dark themes for a black primary in light mode and white in dark mode.
-- `ComponentTheme` sets defaults for `Color`, `Size`, `Variant`, and `UI`; configure other options on each component.
+- Apply `WithBlackPrimary()` to both light and dark tokens for a black primary in light mode and white in dark mode.
+- `ComponentTheme` sets defaults for `Color`, `Size`, `Variant`, and `Slots`; configure other options on each component.
+- A constant slot style wins in every state; one that changes (a function, `s.When`, `theme.Style`) applies at rest only.
 
 ## API
 
@@ -33,13 +34,69 @@ func NeutralPaletteNames() []string
 ### Theme
 
 ```go
-// Theme is a value snapshot. The private component table is immutable; WithComponent copies it.
+// Theme follows the tokens that a window, or a part of it, shows. Components
+// take a Theme and read it in their bindings, so that a change of mode,
+// configuration or desktop preference restyles them in place, without
+// making them anew. App returns the window's Theme.
+//
+// Read it with Get in a binding, a memo or an effect, which then follows it,
+// or with Peek in a handler. Read in a component's body, Get reads once.
 type Theme struct {
+	// contains filtered or unexported fields
+}
+
+// App gives the window the theme of config and returns the Theme its
+// components take. Call it once, at the top of the window's view. It
+// follows config, the system's appearance and the desktop's preferences,
+// and gives MyGo's own widgets and s.Palette the same colours.
+func App[V AppConfigValue](config V) Theme
+
+// Fixed is a Theme of tokens that never change. Unlike the Theme App
+// returns, it does not follow the appearance or the desktop's preferences:
+// for a part of a window that always shows one look (Themed), tests and
+// previews.
+func Fixed(t Tokens) Theme
+
+// Derive returns a Theme whose tokens are fn of t's, following t: a part of
+// a window with its motion off, or its own palette, that still follows the
+// appearance.
+//
+// 	quiet := theme.Derive(func(t nui.Tokens) nui.Tokens { t.Motion.Disabled = true; return t })
+func (t Theme) Derive(fn func(Tokens) Tokens) Theme
+
+// Get returns the current tokens, followed by the binding, memo or effect
+// that calls it. The zero Theme gives Light().
+func (t Theme) Get() Tokens
+
+// Peek returns the current tokens without following them, for handlers.
+func (t Theme) Peek() Tokens
+
+// Style is a style attribute that follows the tokens, for an app's own
+// elements and for Slots:
+//
+// 	ui.Text("Saved").Style(theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Muted) }))
+func (t Theme) Style(fn func(Tokens) s.Attr) s.Attr
+
+// WithComponent returns a Theme whose tokens have patch over the component's
+// defaults (Tokens.WithComponent), following t.
+func (t Theme) WithComponent(component Component, patch ComponentTheme) Theme
+```
+
+### Tokens
+
+```go
+// Tokens is a snapshot of the design tokens: colours, metrics, fonts,
+// motion and per-component defaults. It is plain data; the private
+// component table is immutable and WithComponent copies it.
+//
+// Components do not take Tokens but a Theme, which follows the tokens as the
+// configuration, the appearance and the desktop's preferences change.
+type Tokens struct {
 	Dark                                                                bool
-	Background, MutedBackground, Elevated, Accented, InvertedBackground ui.Color
-	Dimmed, Muted, Toned, Text, Highlighted, Inverted                   ui.Color
-	Border, BorderMuted, BorderAccented, BorderInverted                 ui.Color
-	Primary, Secondary, Success, Info, Warning, Error                   ui.Color
+	Background, MutedBackground, Elevated, Accented, InvertedBackground s.Color
+	Dimmed, Muted, Toned, Text, Highlighted, Inverted                   s.Color
+	Border, BorderMuted, BorderAccented, BorderInverted                 s.Color
+	Primary, Secondary, Success, Info, Warning, Error                   s.Color
 	Radius, FontSize, Density, TextScale, ContainerWidth                float32
 	Font, MonoFont                                                      string
 	Motion                                                              MotionTokens
@@ -49,69 +106,77 @@ type Theme struct {
 	// contains filtered or unexported fields
 }
 
-// App must be called at the start of a view, before Window or Themed replace the system theme.
-func App(c *ui.Context, config AppConfig) Theme
+func Dark() Tokens
 
-func Dark() Theme
+func Light() Tokens
 
-func Light() Theme
+func NewTokens(dark bool, p Palettes) Tokens
 
-func NewTheme(dark bool, p Palettes) Theme
+// Component returns the theme-wide defaults of component.
+func (t Tokens) Component(component Component) ComponentTheme
 
-// Window applies a value snapshot to this window for the current build.
-// Pass the returned theme and the live Context explicitly to constructors.
-func Window(c *ui.Context, theme Theme) Theme
+// FollowPreferences applies desktop accessibility preferences once to an
+// unscaled snapshot.
+func (t Tokens) FollowPreferences(p ui.Preferences) Tokens
 
-func (t Theme) Component(component Component) ComponentTheme
-
-// FollowPreferences applies desktop accessibility preferences once to an unscaled snapshot.
-func (t Theme) FollowPreferences(p ui.Preferences) Theme
-
-func (t Theme) Native() *ui.Theme
+// Native is the MyGo theme of the tokens, for MyGo's own widgets and the
+// s.Palette colours used in the window.
+func (t Tokens) Native() *ui.Theme
 
 // WithBlackPrimary returns a copy with a black primary in light mode and a white
 // primary in dark mode. It also updates the primary palette so high contrast and
 // components that use individual shades retain the monochrome primary.
-// Apply it to both AppConfig snapshots after constructing their themes.
-func (t Theme) WithBlackPrimary() Theme
+// Apply it to both AppConfig snapshots after constructing their tokens.
+func (t Tokens) WithBlackPrimary() Tokens
 
-// WithComponent returns an isolated theme snapshot. Caller maps are copied.
-func (t Theme) WithComponent(component Component, patch ComponentTheme) Theme
+// WithComponent returns isolated tokens with patch over the component's
+// defaults: its colour, size and variant where set, and its Slots after the
+// ones it had. Caller maps are copied.
+func (t Tokens) WithComponent(component Component, patch ComponentTheme) Tokens
 ```
 
 ### ComponentTheme
 
 ```go
+// ComponentTheme holds a component's theme-wide defaults (Theme.WithComponent).
 type ComponentTheme struct {
 	Color   Color
 	Size    Size
 	Variant Variant
-	UI      Styles
-}
-```
-
-### PartStyle
-
-```go
-// PartStyle contains appearance and spacing only. It cannot remove roles or input behavior.
-type PartStyle struct {
-	Background, Foreground, BorderColor           Optional[ui.Color]
-	Radius, BorderWidth, Opacity                  Optional[float32]
-	FontSize, LineHeight, PaddingX, PaddingY, Gap Optional[float32]
-	Font                                          Optional[string]
-	Weight                                        Optional[int]
-	Shadow                                        Optional[ShadowTokens]
+	// Slots style the component's parts wherever the theme shows it, under
+	// each instance's own Slots.
+	Slots Slots
 }
 ```
 
 ### Decoration
 
 ```go
-// Decoration is shared by components with several synchronous styling slots.
+// Decoration is shared by components with named parts.
 type Decoration struct {
-	UI    Styles
-	Style func(Slot, ui.Element)
+	// Slots style the component's parts, over the theme's (ComponentTheme.Slots).
+	Slots Slots
 }
+```
+
+### Slots
+
+```go
+// Slots are MyGo style attributes for a component's named parts, applied
+// over nui's look for each part, as Nuxt UI's ui prop:
+//
+// 	nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Of(s.Background(s.Palette.Warning), s.Radius(0))}}}
+//
+// A slot made of constant properties holds in every state: nui repeats it in
+// each state look it gives the part (hover, pressed, keyboard focus,
+// checked, invalid). A slot holding states of its own wins in those states.
+// A slot holding values that change (a function, signal or memo, s.When,
+// s.Dynamic or Theme.Style) applies over nui's look at rest and follows
+// what it reads; give it the states whose look it should keep, as MyGo's
+// state styles win over plain ones. Slots a component does not have are
+// ignored, and no slot removes a part's role, name, focus or keyboard
+// handling.
+type Slots map[Slot]s.Attr
 ```
 
 ### Optional
@@ -122,13 +187,6 @@ type Optional[T any] struct {
 	Value T
 	Set   bool
 }
-
-func ParseClockTime(text string, twelve, seconds bool) (Optional[ClockTime], bool)
-
-func ParseDate(text string) (Optional[Date], bool)
-
-// ParseNumber accepts empty input and finite numbers; AllowInvalid bypasses bounds.
-func ParseNumber(text string, o InputNumberOptions) (Optional[float64], bool)
 
 func Set[T any](v T) Optional[T]
 ```
@@ -262,12 +320,6 @@ const (
 )
 ```
 
-### Styles
-
-```go
-type Styles map[Slot]PartStyle
-```
-
 ### Component
 
 ```go
@@ -354,7 +406,7 @@ const (
 
 ```go
 type ShadowTokens struct {
-	Color         ui.Color
+	Color         s.Color
 	Blur, OffsetY float32
 }
 ```
@@ -363,7 +415,7 @@ type ShadowTokens struct {
 
 ```go
 // Palette stores shades 50,100,200,...,900,950 in that order.
-type Palette [11]ui.Color
+type Palette [11]s.Color
 
 func AmberPalette() Palette
 
@@ -421,7 +473,7 @@ func YellowPalette() Palette
 
 func ZincPalette() Palette
 
-func (p Palette) Shade(shade int) ui.Color
+func (p Palette) Shade(shade int) s.Color
 ```
 
 ### Palettes
@@ -449,7 +501,8 @@ const (
 ```go
 // MotionTokens set how much nui's components animate, and for how long.
 //
-// Components animate at one of three levels, resolved for each build:
+// Components animate at one of three levels, which they take from the
+// theme at each moment:
 //   - Off, when Disabled is set: nothing animates, transitions, pulses or
 //     spins, and no component asks for frames to animate.
 //   - Reduced, when Reduce is set or the desktop asks for reduced motion:
@@ -457,7 +510,8 @@ const (
 //     transitions, loading spinners and pulses go on.
 //   - Full otherwise.
 //
-// A component's own Animate or Transition option can turn its animation down,
+// App folds the desktop's preference into Reduce (FollowPreferences). A
+// component's own Animate or Transition option can turn its animation down,
 // never up past the level.
 type MotionTokens struct {
 	// Reduce asks for reduced motion, as the desktop's preference does.
@@ -475,36 +529,14 @@ type MotionTokens struct {
 ### Related types
 
 ```go
-// ClockTime is a wall-clock value, not an instant. Conversion to a timezone is application-owned.
-type ClockTime struct{ Hour, Minute, Second int }
-
-func (v ClockTime) String() string
-
-func (v ClockTime) Valid() bool
-```
-
-```go
-// Date is a civil Gregorian date; it has no timezone or time of day.
-type Date struct {
-	Year  int
-	Month time.Month
-	Day   int
+// AppConfigValue is what App takes: a configuration, or a function or a
+// signal giving one, which App follows.
+type AppConfigValue interface {
+	AppConfig | func() AppConfig | *ui.Signal[AppConfig]
 }
-
-func DateFromTime(v time.Time) Date
-
-func (d Date) AddDays(n int) Date
-
-func (d Date) AddMonths(n int) Date
-
-func (d Date) Compare(other Date) int
-
-func (d Date) String() string
-
-func (d Date) Valid() bool
 ```
 
-Types documented in other references: `AppConfig` → [app.md](app.md), `InputNumberOptions` → [input-number.md](input-number.md).
+Types documented in other references: `AppConfig` → [app.md](app.md).
 
 ## Documentation excerpts
 
@@ -514,42 +546,9 @@ From the library documentation. Links point to other component references in thi
 
 #### App and theme
 
-##### Create the config once, use it in the view
+##### Common token fields
 
-Create the config when you create the window and keep it in your app model. This example sets the primary color to blue and the neutral color to zinc:
-
-```go
-config := nui.DefaultApp()
-config.Mode = nui.SystemMode // or LightMode / DarkMode
-
-palettes := nui.DefaultPalettes()
-palettes.Primary = nui.BluePalette()
-palettes.Neutral = nui.ZincPalette()
-config.Light = nui.NewTheme(false, palettes)
-config.Dark = nui.NewTheme(true, palettes)
-config.Light.Radius, config.Dark.Radius = 8, 8
-config.Light.Density, config.Dark.Density = .9, .9
-```
-
-Call `App` at the start of the view on every build, but do not repeat the setup above there, or you overwrite changes made at runtime:
-
-```go
-theme := nui.App(c, config)
-nui.Button(c.Key("save"), theme, "Save", nui.ButtonOptions{
-    Color: nui.Primary,
-    Variant: nui.Solid,
-    Size: nui.MD,
-    Leading: lucide.Check(),
-}).OnClick(save)
-```
-
-`App` sets the window's native theme from the config and the system preferences, so call it before any `Window` or `Themed` call in the same build. You still create windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
-
-The returned theme already includes the system preferences. **Do not write it back to `config.Light` or `config.Dark`**, or text scaling is applied twice. For full control, use the lower-level `Window(c, theme)`, which applies no system preferences.
-
-##### Common theme fields
-
-`NewTheme` derives every color role from a complete `Palettes` set. After changing a palette, regenerate both themes; assigning `Theme.Primary` directly changes only that field.
+`NewTokens` derives every color role from a complete `Palettes` set. After changing a palette, make both token sets again; assigning `Tokens.Primary` directly changes only that field.
 
 | Field | Default and purpose |
 | --- | --- |
@@ -558,7 +557,7 @@ The returned theme already includes the system preferences. **Do not write it ba
 | `Density` | 1. Scales spacing and padding without shrinking text; 0 or less means 1 |
 | `Radius` | 6 DIP base corner radius; 0 gives square corners |
 | `ContainerWidth` | Maximum content width, 1280 DIP |
-| `Shadow` | `ShadowTokens{Color, Blur, OffsetY}`; apply it to a part with `Shadow: nui.Set(theme.Shadow)` |
+| `Shadow` | `ShadowTokens{Color, Blur, OffsetY}`; apply it to a part through its slot with `s.Shadow` |
 | `Motion` | `Transition` (150 ms) times color fades and hover scaling, `Spin` a spinner turn (1 s), `Pulse` a Skeleton pulse (2 s). `Reduce` and `Disabled` set the motion level |
 
 Windows uses Segoe UI and Consolas by default; other platforms use system-ui and monospace. The library bundles no fonts, and fallback fonts can make controls taller.
@@ -587,11 +586,11 @@ Every component resolves one of three motion levels from the theme it receives:
 | Reduced | `Motion.Reduce` is set, or the system asks for reduced motion | Nothing moves, scales, slides, or rotates, and expanding content shows at once. Fades, color transitions, spinners, and the Skeleton pulse continue, as in Nuxt UI: a popup fades in without scaling |
 | Off | `Motion.Disabled` is set | Nothing animates and no component requests animation frames |
 
-`AppConfig.DisableAnimations` sets `Motion.Disabled` in both themes. It can change at runtime: the next build uses the new level without remounting, so focus, drafts, and selections stay. To turn motion off for part of a window, pass a theme with `Motion.Disabled` to those components, for example through `Themed`.
+`AppConfig.DisableAnimations` sets `Motion.Disabled` in both token sets. It can change at runtime, when `App` follows a configuration function or signal: components take the new level in place, so focus, drafts, and selections stay. To turn motion off for part of a window, give those components a derived theme, `theme.Derive(func(t nui.Tokens) nui.Tokens { t.Motion.Disabled = true; return t })`.
 
 A component's `Animate` or `Transition` option can only turn its own animation down: `nui.Set(false)` stops it at any level, `nui.Set(true)` cannot turn it on at Off, and at Reduced it plays the reduced form.
 
-These levels cover nui's animation. MyGo's own motion, such as scroll glide and the caret blink, follows only the system preference; call `c.DisableAnimations()` in the view to stop it too.
+These levels cover nui's animation. MyGo's own motion, such as scroll glide and the caret blink, follows only the system preference; call `ui.Current().DisableAnimations()` in the view to stop it too.
 
 ##### Palettes and runtime switching
 
@@ -604,13 +603,24 @@ Call functions such as `OrangePalette()` directly, or look one up with `PaletteB
 | `PrimaryPaletteNames()` | red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet, purple, fuchsia, pink, rose |
 | `NeutralPaletteNames()` | slate, gray, zinc, neutral, stone, taupe, mauve, mist, olive |
 
-The groups only help users pick; any palette can go in any field. Note that `NeutralPalette()` returns the gray palette named "neutral", while `Palettes.Neutral` is the theme field.
+The groups only help users pick; any palette can go in any field. Note that `NeutralPalette()` returns the gray palette named "neutral", while `Palettes.Neutral` is the token field.
 
-To switch colors at runtime, store the user's choice, regenerate `config.Light` and `config.Dark` from it, and keep calling `App(c, config)`.
+To switch colors at runtime, keep the user's choice in a signal and give `App` a function that makes the configuration from it. `App` follows the function, and every component restyles in place:
+
+```go
+primary := ui.NewSignal("green") // in the app model
+theme := nui.App(func() nui.AppConfig {
+	palettes := nui.DefaultPalettes()
+	palettes.Primary, _ = nui.PaletteByName(primary.Get())
+	return nui.AppConfig{Mode: nui.SystemMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+})
+```
+
+A menu's handler then calls `primary.Set("violet")`.
 
 ##### Black and white primary color
 
-`WithBlackPrimary()` returns a theme whose primary color is black in light mode and white in dark mode, with nothing else changed. Call it on both themes:
+`WithBlackPrimary()` returns tokens whose primary color is black in light mode and white in dark mode, with nothing else changed. Call it on both token sets:
 
 ```go
 config := nui.DefaultApp()
@@ -618,81 +628,84 @@ config.Light = config.Light.WithBlackPrimary()
 config.Dark = config.Dark.WithBlackPrimary()
 ```
 
-Black has no 11-shade palette, so it is not in `PrimaryPaletteNames()` and `PaletteByName("black")` finds nothing. To switch back, regenerate both themes from a palette.
+Black has no 11-shade palette, so it is not in `PrimaryPaletteNames()` and `PaletteByName("black")` finds nothing. To switch back, make both token sets from a palette again.
 
 #### Style overrides
 
 ##### Choose the scope
 
-To change one component, set its color, size, or `UI` in that call's options. To style a group of components, create a local theme with `WithComponent` and apply it with `Themed`:
+To change one component, set its color, size, variant, or `Slots` in that call's options. To style every component of a kind in part of a window, derive a theme with `WithComponent` and give it to those components:
 
 ```go
 local := theme.WithComponent(nui.ComponentButton, nui.ComponentTheme{
-    Color: nui.Secondary,
-    Variant: nui.Soft,
-    UI: nui.Styles{nui.Root: {Radius: nui.Set(float32(999))}},
+	Color:   nui.Secondary,
+	Variant: nui.Soft,
+	Slots:   nui.Slots{nui.Root: s.Radius(999)},
 })
-nui.Themed(c, local, func(inner nui.Theme) {
-    nui.Button(c, inner, "Local default", nui.ButtonOptions{})
-    nui.Button(c, inner, "Square corners", nui.ButtonOptions{
-        Color: nui.Error,
-        Variant: nui.Outline,
-        UI: nui.Styles{nui.Root: {
-            Radius: nui.Set(float32(0)),
-            PaddingX: nui.Set(float32(0)),
-        }},
-    })
+nui.Button(local, "Local default", nui.ButtonOptions{})
+nui.Button(local, "Square corners", nui.ButtonOptions{
+	Color:   nui.Error,
+	Variant: nui.Outline,
+	Decoration: nui.Decoration{Slots: nui.Slots{
+		nui.Root: s.Of(s.Radius(0), s.PaddingX(0)),
+	}},
 })
 ```
 
-`WithComponent` and `Component` copy the configuration, so a local theme never affects other regions or windows. `Themed` creates a Column with a background, which you can configure further, and restores the outer native theme afterwards.
+A derived theme never affects other regions or windows, and it follows its parent's changes, such as the appearance. To give MyGo's own widgets and `s.Palette` in a region the derived tokens too, show the region with `nui.Themed(local, func() { … })`, which makes a Column with the theme's background.
 
-Unlike Nuxt UI's `Theme.props`, `ComponentTheme` holds only Color, Size, Variant, and UI. Set behavior such as loading, disabled, and delays through each component's Options or your own builder functions.
+Unlike Nuxt UI's `Theme.props`, `ComponentTheme` holds only Color, Size, Variant, and Slots. Set behavior such as loading, disabled, and delays through each component's Options or your own builder functions.
 
 ##### Override order
 
-Each later setting overrides the same field from earlier ones:
+Each later setting overrides the same property from earlier ones:
 
 ```text
 Built-in component style
-  → Component defaults and UI from the window or local theme
+  → Component defaults and slots from the theme
   → Color / Variant / Size set on the instance
-  → The instance's UI
-  → The synchronous Style callback
-  → Later changes on the returned element
+  → The instance's Slots
+  → Style attributes added to the returned element
 ```
 
-`Color` and `Variant` set backgrounds, foregrounds, and borders; `Size` sets font size, line height, weight, radius, padding, and gaps. Each overrides only those fields. Set the overall width and height through options or on the returned element.
+`Color` and `Variant` set backgrounds, foregrounds, and borders; `Size` sets font size, line height, weight, radius, padding, and gaps. Each overrides only those properties. Set the overall width and height on the returned element, for example `.Style(s.Width(s.Fill))`.
 
-`PartStyle` covers foreground, background, border, radius, opacity, font, font size and weight, line height, padding, gap, and shadow. `Optional[T]{}` is unset, while `Set(0)`, `Set(false)`, and `Set(ui.Transparent)` are real overrides. In enums, Default usually means inherit.
+A slot takes any MyGo style attribute: `s.Background`, `s.TextColor`, `s.BorderColor`, `s.BorderWidth`, `s.Radius`, `s.Padding`, `s.Gap`, `s.FontSize`, `s.FontWeight`, `s.LineHeight`, `s.Opacity`, `s.Shadow`, and the rest, combined with `s.Of`. Fields of type `Optional[T]` tell unset from a value: `Optional[T]{}` is unset, while `Set(0)` and `Set(false)` are real values. In enums, Default usually means inherit.
 
 ##### Styling a single part
 
-Most components take part styles through `Decoration{UI, Style}`. `UI` sets properties by part name; `Style` configures the MyGo element directly:
+Every component with named parts takes `Decoration{Slots}` in its Options; the table below lists each component's parts:
 
 ```go
-nui.Card(c, theme, nui.CardOptions{
-    Title: "Project",
-    Decoration: nui.Decoration{
-        UI: nui.Styles{nui.Body: {PaddingY: nui.Set(float32(12))}},
-        Style: func(slot nui.Slot, part ui.Element) {
-            if slot == nui.Footer {
-                part.Wrap()
-            }
-        },
-    },
-}, func() {
-    ui.Text(c, "Project description")
+nui.Button(theme, "Export", nui.ButtonOptions{
+	Leading: lucide.Download(),
+	Decoration: nui.Decoration{Slots: nui.Slots{
+		nui.Label:   s.FontWeight(s.Semibold),
+		nui.Leading: theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Info) }),
+	}},
 })
 ```
 
-Button takes `Style(root, label, leading, trailing ui.Element)` and the text inputs `Style(root, editor, leading, trailing)` instead; parts that were not created arrive as zero Elements. Style configures only the current build, so never keep the Elements, parts, or Context. If you customize interaction, keep the control's name, role, and focus behavior.
+Slots a component does not have are ignored. Custom-drawn parts take their color from their slot too: a Button's loading spinner takes the `TextColor` of its `Leading` slot, or of `Trailing` with `LoadingTrailing`. If you customize interaction through the returned element, keep the control's name, role, and focus behavior.
 
-Custom-drawn parts, such as loading spinners and the Skeleton pulse, take their color from `UI` (for example `UI[Leading].Foreground`); a `TextColor` or `Background` set in Style does not change it.
+### Options and defaults
+
+#### Theme-wide defaults
+
+`Theme.WithComponent` derives a theme that gives every component of a kind shown with it a default colour, size, variant and slots. An option set on an instance still wins over the default, and the instance's slots apply over the theme's, property by property. A derived theme follows its parent's changes, such as the appearance.
+
+```go
+large := theme.WithComponent(nui.ComponentButton, nui.ComponentTheme{
+	Size:  nui.LG,
+	Slots: nui.Slots{nui.Root: s.Radius(0)},
+})
+nui.Button(large, "Large", nui.ButtonOptions{})
+nui.Button(large, "Small", nui.ButtonOptions{Size: nui.XS})
+```
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -701,32 +714,34 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{}
+type model struct {
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	local := t.WithComponent(nui.ComponentButton, nui.ComponentTheme{})
-	nui.Button(c.Key("local"), local, "Local theme", nui.ButtonOptions{})
-	nui.Button(c.Key("override"), local, "Instance override", nui.ButtonOptions{Color: nui.Warning})
-	nui.Button(c.Key("parts"), t, "Part style override", nui.ButtonOptions{UI: nui.Styles{nui.Root: {Radius: nui.Set(float32(999)), PaddingX: nui.Set(float32(24))}}}).AlignSelf(ui.Start)
+func (app *model) view(theme nui.Theme) {
+	local := theme.WithComponent(nui.ComponentButton, nui.ComponentTheme{})
+	nui.Button(local, "Local theme", nui.ButtonOptions{})
+	nui.Button(local, "Instance override", nui.ButtonOptions{Color: nui.Warning})
+	nui.Button(theme, "Part style override", nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Of(s.Radius(999), s.PaddingX(24))}}}).Style(s.AlignSelf(s.Start))
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Theme · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Theme · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -1,14 +1,20 @@
-//go:build nui_legacy
-
-// Package showcase owns the website's examples, configurable values and code.
-// Templates are compiled into preview views by internal/cmd/genwebsite.
+// Package showcase owns the website's examples: their templates, quick
+// parameters and All fields editors, the copyable Go code made from them, and
+// the views internal/cmd/genwebsite compiles them into for the live previews.
+//
+// A template is the body of a view, run once as every MyGo view is. Its
+// {{param}} placeholders become the parameters' values in the copied code. In
+// the preview they become reads of the example's Config, which the template
+// may make only where MyGo follows them: inside a bound Options literal (the
+// preview passes it as a function), as a whole call argument (passed as a
+// function returning it), or inside a function literal that returns a value,
+// such as a Derive or a binding.
 package showcase
 
 import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +28,8 @@ var catalogJSON []byte
 //go:embed api-notes.json
 var notesJSON []byte
 
+// APINotes are the bilingual descriptions of Options fields, keyed by field
+// name or by "Type.Field".
 func APINotes() map[string]Text {
 	var notes map[string]Text
 	if err := json.Unmarshal(notesJSON, &notes); err != nil {
@@ -35,6 +43,8 @@ type Text struct {
 	EN string `json:"en"`
 }
 
+// Choice is one value of a select control, or of a boolean control that maps
+// its two values ("false" and "true") to Go expressions.
 type Choice struct {
 	Value string `json:"value"`
 	Go    string `json:"go"`
@@ -49,8 +59,15 @@ type Control struct {
 	GoType  string   `json:"goType,omitempty"`
 	Min     float64  `json:"min,omitempty"`
 	Max     float64  `json:"max,omitempty"`
+	// AppConfig names the AppConfig field the parameter sets, for one that
+	// configures the window rather than a value in the view.
+	AppConfig string `json:"appConfig,omitempty"`
 }
 
+// Demo is one catalog entry. State lists the fields of the example's model,
+// Setup fills them once before the view is made, Data makes the example's
+// collections (rerun only when their All fields value changes), and Body is
+// the view.
 type Demo struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -63,16 +80,35 @@ type Demo struct {
 	Controls    []Control `json:"controls"`
 	State       string    `json:"state"`
 	Setup       string    `json:"setup"`
+	Data        string    `json:"data,omitempty"`
 	Body        string    `json:"body"`
 	Height      int       `json:"height"`
 }
 
-func Catalog() []Demo {
+func all() []Demo {
 	var demos []Demo
 	if err := json.Unmarshal(catalogJSON, &demos); err != nil {
 		panic(err)
 	}
 	return demos
+}
+
+// Catalog returns the entries whose components the build includes, in
+// catalog order. Entries of components not yet migrated to MyGo 1.0 are
+// left out (Skipped).
+func Catalog() []Demo {
+	return slices.DeleteFunc(all(), func(d Demo) bool { return !slices.Contains(activeDemos, d.ID) })
+}
+
+// Skipped returns the IDs of the entries Catalog leaves out.
+func Skipped() []string {
+	var out []string
+	for _, d := range all() {
+		if !slices.Contains(activeDemos, d.ID) {
+			out = append(out, d.ID)
+		}
+	}
+	return out
 }
 
 func Find(id string) (Demo, bool) {
@@ -84,120 +120,29 @@ func Find(id string) (Demo, bool) {
 	return Demo{}, false
 }
 
-type Config struct {
-	Values      map[string]any `json:"values"`
-	Options     map[string]any `json:"options,omitempty"`
-	Primary     string         `json:"primary"`
-	Neutral     string         `json:"neutral"`
-	Mode        string         `json:"mode"`
-	Locale      string         `json:"locale"`
-	focusTarget bool
-}
-
 // PrimaryColors includes the mode-dependent Black option before the color ramps.
 func PrimaryColors() []string {
 	return append([]string{"black"}, nui.PrimaryPaletteNames()...)
 }
 
-// Normalize validates external messages before they reach component APIs.
-// Nil optional values mean inheritance; false and zero remain explicit values.
-func (d Demo) normalizeValues(input Config) (Config, error) {
-	cfg := input
-	cfg.Values = make(map[string]any, len(d.Controls))
-	if cfg.Primary == "" {
-		cfg.Primary = "green"
-	}
-	if cfg.Neutral == "" {
-		cfg.Neutral = "slate"
-	}
-	if cfg.Mode == "" {
-		cfg.Mode = "light"
-	}
-	if cfg.Locale == "" {
-		cfg.Locale = "zh-Hans"
-	}
-	if !slices.Contains(PrimaryColors(), cfg.Primary) || !slices.Contains(nui.NeutralPaletteNames(), cfg.Neutral) {
-		return Config{}, fmt.Errorf("unknown palette")
-	}
-	if !slices.Contains([]string{"light", "dark", "system"}, cfg.Mode) || !slices.Contains(nui.SupportedLocales(), cfg.Locale) {
-		return Config{}, fmt.Errorf("unknown appearance or locale")
-	}
-	for _, control := range d.Controls {
-		value, exists := input.Values[control.Key]
-		if !exists {
-			value = control.Default
-		}
-		valid := false
-		switch control.Kind {
-		case "text":
-			s, ok := value.(string)
-			valid = ok && len(s) <= 2000
-		case "boolean":
-			_, valid = value.(bool)
-		case "optionalBoolean":
-			_, valid = value.(bool)
-			valid = valid || value == nil
-		case "number", "integer":
-			n, ok := value.(float64)
-			valid = ok && !math.IsNaN(n) && !math.IsInf(n, 0) && n >= control.Min && n <= control.Max
-			if control.Kind == "integer" {
-				valid = valid && math.Trunc(n) == n
-			}
-		case "select":
-			s, ok := value.(string)
-			valid = ok && slices.ContainsFunc(control.Choices, func(c Choice) bool { return c.Value == s })
-		}
-		if !valid {
-			return Config{}, fmt.Errorf("invalid value for %s", control.Key)
-		}
-		cfg.Values[control.Key] = value
-	}
-	for key := range input.Values {
-		if _, ok := cfg.Values[key]; !ok {
-			return Config{}, fmt.Errorf("unknown parameter %s", key)
-		}
-	}
-	return cfg, nil
+// Select keeps the runtime and copied expressions of a select control, or of
+// a boolean control with choices, in the same descriptor.
+func Select[T any](cfg Config, key string, choices map[string]T) T {
+	return choices[fmt.Sprint(cfg.value(key))]
 }
 
-func (c Config) String(key string) string  { value, _ := c.Values[key].(string); return value }
-func (c Config) Bool(key string) bool      { value, _ := c.Values[key].(bool); return value }
-func (c Config) Number(key string) float64 { value, _ := c.Values[key].(float64); return value }
-func (c Config) Int(key string) int        { return int(c.Number(key)) }
-func (c Config) OptionalBool(key string) nui.Optional[bool] {
-	if c.Values[key] == nil {
-		return nui.Optional[bool]{}
-	}
-	return nui.Set(c.Bool(key))
-}
-
-func (c Config) Theme() nui.AppConfig {
-	palettes := nui.DefaultPalettes()
-	if c.Primary != "black" {
-		palettes.Primary, _ = nui.PaletteByName(c.Primary)
-	}
-	palettes.Neutral, _ = nui.PaletteByName(c.Neutral)
-	mode := nui.LightMode
-	if c.Mode == "dark" {
-		mode = nui.DarkMode
-	}
-	if c.Mode == "system" {
-		mode = nui.SystemMode
-	}
-	base := nui.AppConfig{Mode: mode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
-	if c.Primary == "black" {
-		base.Light = base.Light.WithBlackPrimary()
-		base.Dark = base.Dark.WithBlackPrimary()
-	}
-	return Options(c, "AppConfig", base, nil, base.Light, nil)
-}
-
-// Select keeps the runtime and copied enum expressions in the same descriptor.
-func Select[T any](cfg Config, key string, choices map[string]T) T { return choices[cfg.String(key)] }
-
-func (c Control) expression(cfg Config, runtime bool) string {
+// expression is a control's value as Go: a read of cfg in the preview
+// (runtime), its literal value in copied code.
+func (c Control) expression(values map[string]any, runtime bool) string {
 	key := strconv.Quote(c.Key)
 	if runtime {
+		if len(c.Choices) > 0 {
+			var entries []string
+			for _, choice := range c.Choices {
+				entries = append(entries, strconv.Quote(choice.Value)+":"+choice.Go)
+			}
+			return "showcase.Select(cfg, " + key + ", map[string]" + c.GoType + "{" + strings.Join(entries, ",") + "})"
+		}
 		switch c.Kind {
 		case "text":
 			return "cfg.String(" + key + ")"
@@ -209,15 +154,16 @@ func (c Control) expression(cfg Config, runtime bool) string {
 			return "cfg.Number(" + key + ")"
 		case "integer":
 			return "cfg.Int(" + key + ")"
-		case "select":
-			var entries []string
-			for _, choice := range c.Choices {
-				entries = append(entries, strconv.Quote(choice.Value)+":"+choice.Go)
-			}
-			return "showcase.Select(cfg, " + key + ", map[string]" + c.GoType + "{" + strings.Join(entries, ",") + "})"
 		}
 	}
-	value := cfg.Values[c.Key]
+	value := values[c.Key]
+	if len(c.Choices) > 0 {
+		for _, choice := range c.Choices {
+			if choice.Value == fmt.Sprint(value) {
+				return choice.Go
+			}
+		}
+	}
 	switch c.Kind {
 	case "text":
 		return strconv.Quote(value.(string))
@@ -230,22 +176,24 @@ func (c Control) expression(cfg Config, runtime bool) string {
 		return "nui.Set(" + strconv.FormatBool(value.(bool)) + ")"
 	case "number", "integer":
 		return strconv.FormatFloat(value.(float64), 'f', -1, 64)
-	case "select":
-		for _, choice := range c.Choices {
-			if choice.Value == value {
-				return choice.Go
-			}
-		}
 	}
 	panic("unvalidated showcase configuration")
 }
 
-func (d Demo) RenderBody(cfg Config, runtime bool) string {
-	pairs := make([]string, 0, len(d.Controls)*2)
-	for _, control := range d.Controls {
-		pairs = append(pairs, "{{"+control.Key+"}}", control.expression(cfg, runtime))
+// goType is the Go type of a control's value.
+func (c Control) goType() string {
+	if c.GoType != "" {
+		return c.GoType
 	}
-	// Replace only tokens from the template, never token-like text entered by
-	// the user inside an already quoted Go string.
-	return strings.NewReplacer(pairs...).Replace(d.Body)
+	switch c.Kind {
+	case "text":
+		return "string"
+	case "boolean":
+		return "bool"
+	case "optionalBoolean":
+		return "nui.Optional[bool]"
+	case "integer":
+		return "int"
+	}
+	return "float64"
 }

@@ -8,12 +8,12 @@
       "en": "Configure the window theme and pass it to components."
     },
     "guide": {
-      "zh": "### 基本用法\n\n在视图函数开头调用 `nui.App(c, config)`，并将返回的主题传给按钮、卡片等组件。`config` 用于保存明暗模式和色板，建议在创建窗口时初始化。窗口创建与语言配置可参考下方「完整程序」。\n\n### 在预览中试一试\n\n1. 修改按钮文字和颜色，查看卡片内按钮的变化。\n2. 切换页面右上角的明暗模式，对比浅色与深色配色。\n3. 开启「关闭动画」后切换开关，观察滑块和按钮悬停效果是否立即响应。",
-      "en": "### Basic usage\n\nCall `nui.App(c, config)` at the start of your view and pass the returned theme to buttons, cards, and other components. Initialize `config` when creating the window to keep appearance and palette settings. See the complete program for window and language setup.\n\n### Try the preview\n\n1. Change the button text and color inside the card.\n2. Switch light and dark mode from the site header to compare palettes.\n3. Enable Disable animations and toggle the switch to see instant transitions."
+      "zh": "### 基本用法\n\n在视图函数开头调用一次 `nui.App(config)`，并将返回的主题传给按钮、链接等组件。`config` 可以是 `AppConfig`、返回它的函数，或应用模型中的 `*ui.Signal[nui.AppConfig]`：设置该信号即可在运行时切换明暗模式和色板，焦点和输入内容都会保留。窗口创建与语言配置可参考下方「完整程序」。\n\n### 在预览中试一试\n\n1. 修改按钮文字和颜色，查看面板内按钮的变化。\n2. 切换页面右上角的明暗模式，对比浅色与深色配色；MyGo 自带的开关也会跟随主题。\n3. 开启「关闭动画」后悬停按钮，颜色会立即切换。",
+      "en": "### Basic usage\n\nCall `nui.App(config)` once at the top of your view and pass the returned theme to buttons, links, and other components. `config` is an `AppConfig`, a function returning one, or a `*ui.Signal[nui.AppConfig]` in the app model: set the signal to change the appearance or palette while the app runs, keeping focus and drafts. See the complete program for window and language setup.\n\n### Try the preview\n\n1. Change the button text and color inside the panel.\n2. Switch light and dark mode from the site header to compare palettes; MyGo's own switch follows the theme too.\n3. Enable Disable animations and hover the button to see its colors change at once."
     },
     "note": {
-      "zh": "- `App` 仅配置当前窗口的主题，创建窗口仍需调用 `mygo.NewWindow`。\n- 语言通过 `mygo.App.SetLocale` 全局设置，`AppConfig` 不提供单窗口语言选项。\n- `AppConfig.DisableAnimations` 会关闭浅色与深色主题下的全部组件动画；系统的「减少动态效果」仅停用位移、缩放和旋转，保留淡入淡出、颜色过渡和加载旋转。",
-      "en": "- `App` configures only the current window's theme; create windows with `mygo.NewWindow`.\n- Set the app language globally with `mygo.App.SetLocale`; `AppConfig` has no per-window locale option.\n- `AppConfig.DisableAnimations` turns off all component animation in both light and dark themes. System reduced motion only disables movement, scaling, and rotation while keeping fades, color transitions, and spinners."
+      "zh": "- `App` 仅配置当前窗口的主题，创建窗口仍需调用 `mygo.NewWindow`。\n- 语言通过 `mygo.App.SetLocale` 全局设置，`AppConfig` 不提供单窗口语言选项。\n- `AppConfig.DisableAnimations` 会关闭浅色与深色主题下 nui 组件的全部动画；MyGo 自身的动效（如滚动）跟随系统设置。系统的「减少动态效果」仅停用位移、缩放和旋转，保留淡入淡出、颜色过渡和加载旋转。",
+      "en": "- `App` configures only the current window's theme; create windows with `mygo.NewWindow`.\n- Set the app language globally with `mygo.App.SetLocale`; `AppConfig` has no per-window locale option.\n- `AppConfig.DisableAnimations` turns off all nui animation in both light and dark themes; MyGo's own motion, such as scrolling, follows the desktop's setting. System reduced motion only disables movement, scaling, and rotation while keeping fades, color transitions, and spinners."
     },
     "symbols": ["App", "DefaultApp"],
     "types": ["AppConfig"],
@@ -78,12 +78,13 @@
           "en": "Disable animations"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "appConfig": "DisableAnimations"
       }
     ],
-    "state": "Notify bool",
-    "setup": "",
-    "body": "if {{disableAnimations}} { t.Motion.Disabled = true }\nnui.Card(c.Key(\"card\"), t, nui.CardOptions{Title: \"NuxtUI Go\", Description: \"Window theme and component defaults\"}, func() {\n\tnui.Button(c.Key(\"save\"), t, {{label}}, nui.ButtonOptions{AccessibleLabel: cmp.Or({{label}}, \"Example action\"), Color: {{color}}})\n\tnui.Switch(c.Key(\"notify\"), t, &s.Notify, nui.SwitchOptions{Label: \"Notifications\"})\n})",
+    "state": "Notify *ui.Signal[bool]",
+    "setup": "app.Notify = ui.NewSignal(false)",
+    "body": "ui.Column().Style(s.Padding(20), s.Gap(12), s.Radius(8), s.BorderWidth(1), theme.Style(func(t nui.Tokens) s.Attr {\n\treturn s.Of(s.Background(t.Background), s.BorderColor(t.Border))\n})).Children(func() {\n\tui.Text(\"NuxtUI Go\").Style(s.FontWeight(s.Semibold), theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Highlighted) }))\n\tui.Text(\"Window theme and component defaults\").Style(theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Muted) }))\n\tnui.Button(theme, {{label}}, nui.ButtonOptions{AccessibleLabel: cmp.Or({{label}}, \"Example action\"), Color: {{color}}})\n\tui.Switch(app.Notify, \"Notifications\")\n})",
     "height": 360
   },
   {
@@ -95,15 +96,15 @@
       "en": "Manage shared colors, sizes, and component defaults."
     },
     "guide": {
-      "zh": "### 基本用法\n\n`Theme` 集中保存颜色、字体、间距和组件默认样式。用 `WithComponent` 可统一设置某类组件的默认值，单个组件传入的 Options 会覆盖默认值，`UI` 则用于细调圆角、间距等局部样式。\n\n### 在预览中试一试\n\n1. 调整颜色、尺寸和样式：第一个按钮跟随主题默认值，第二个保持 `Warning` 颜色，第三个展示自定义圆角。\n2. 将主色选为 `black`，再切换明暗模式，查看黑白主色的自动适配效果。",
-      "en": "### Basic usage\n\n`Theme` stores colors, typography, spacing, and component defaults. Use `WithComponent` to set defaults for a component type, override them on individual instances with Options, and style specific parts with `UI`.\n\n### Try the preview\n\n1. Adjust color, size, and variant: the first button uses local defaults, the second keeps its `Warning` color, and the third shows custom corners.\n2. Select `black` as the primary color and switch between light and dark mode."
+      "zh": "### 基本用法\n\n`Theme` 跟随主题令牌（`Tokens`）：颜色、字体、间距和组件默认样式。用 `WithComponent` 可统一设置某类组件的默认值，单个组件传入的 Options 会覆盖默认值，`Slots` 则以 MyGo 样式属性细调各部件的圆角、间距等。\n\n### 在预览中试一试\n\n1. 调整颜色、尺寸和样式：第一个按钮跟随主题默认值，第二个保持 `Warning` 颜色，第三个通过根部件 Slot 展示自定义圆角。\n2. 将主色选为 `black`，再切换明暗模式，查看黑白主色的自动适配效果。",
+      "en": "### Basic usage\n\n`Theme` follows the tokens (`Tokens`): colors, typography, spacing, and component defaults. Use `WithComponent` to set defaults for a component type, override them on individual instances with Options, and style specific parts with `Slots`, MyGo style attributes for each part.\n\n### Try the preview\n\n1. Adjust color, size, and variant: the first button uses local defaults, the second keeps its `Warning` color, and the third shows custom corners from its root slot.\n2. Select `black` as the primary color and switch between light and dark mode."
     },
     "note": {
-      "zh": "- 调用 `WithBlackPrimary()` 可启用黑白主色（浅色为黑、深色为白），需分别应用到浅色和深色主题。\n- `ComponentTheme` 支持统一设置 `Color`、`Size`、`Variant` 和 `UI`，其余参数请在具体组件的 Options 中配置。",
-      "en": "- Apply `WithBlackPrimary()` to both light and dark themes for a black primary in light mode and white in dark mode.\n- `ComponentTheme` sets defaults for `Color`, `Size`, `Variant`, and `UI`; configure other options on each component."
+      "zh": "- 调用 `WithBlackPrimary()` 可启用黑白主色（浅色为黑、深色为白），需分别应用到浅色和深色令牌。\n- `ComponentTheme` 支持统一设置 `Color`、`Size`、`Variant` 和 `Slots`，其余参数请在具体组件的 Options 中配置。\n- Slot 中的常量样式在所有状态下生效；会变化的样式（函数、`s.When`、`theme.Style`）只在静止状态生效。",
+      "en": "- Apply `WithBlackPrimary()` to both light and dark tokens for a black primary in light mode and white in dark mode.\n- `ComponentTheme` sets defaults for `Color`, `Size`, `Variant`, and `Slots`; configure other options on each component.\n- A constant slot style wins in every state; one that changes (a function, `s.When`, `theme.Style`) applies at rest only."
     },
-    "symbols": ["Light", "Dark", "NewTheme", "Set"],
-    "types": ["Theme", "ComponentTheme", "PartStyle", "Decoration", "Optional"],
+    "symbols": ["Light", "Dark", "NewTokens", "Set"],
+    "types": ["Theme", "Tokens", "ComponentTheme", "Decoration", "Slots", "Optional"],
     "controls": [
       {
         "key": "color",
@@ -228,7 +229,7 @@
     ],
     "state": "",
     "setup": "",
-    "body": "local := t.WithComponent(nui.ComponentButton, nui.ComponentTheme{Color: {{color}}, Size: {{size}}, Variant: {{variant}}})\nnui.Button(c.Key(\"local\"), local, \"Local theme\", nui.ButtonOptions{})\nnui.Button(c.Key(\"override\"), local, \"Instance override\", nui.ButtonOptions{Color: nui.Warning})\nnui.Button(c.Key(\"parts\"), t, \"Part style override\", nui.ButtonOptions{UI:nui.Styles{nui.Root:{Radius:nui.Set(float32(999)),PaddingX:nui.Set(float32(24))}}}).AlignSelf(ui.Start)",
+    "body": "local := theme.WithComponent(nui.ComponentButton, nui.ComponentTheme{Color: {{color}}, Size: {{size}}, Variant: {{variant}}})\nnui.Button(local, \"Local theme\", nui.ButtonOptions{})\nnui.Button(local, \"Instance override\", nui.ButtonOptions{Color: nui.Warning})\nnui.Button(theme, \"Part style override\", nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Of(s.Radius(999), s.PaddingX(24))}}}).Style(s.AlignSelf(s.Start))",
     "height": 360
   },
   {
@@ -330,8 +331,8 @@
       "en": "Display a built-in Lucide vector icon."
     },
     "guide": {
-      "zh": "### 基本用法\n\n从 `icons/lucide` 包中选用图标函数（如 `lucide.Check()`），把返回的 SVG 传给 `nui.Icon`。通过 `Size` 调整图标大小；当图标独立表达含义时，请设置 `Label` 方便屏幕阅读器识别。\n\n### 在预览中试一试\n\n1. 切换不同图标，查看矢量显示效果。\n2. 调整图标大小，观察矢量缩放在不同尺寸下的清晰度。",
-      "en": "### Basic usage\n\nPick an icon from `icons/lucide` (such as `lucide.Check()`) and pass its SVG to `nui.Icon`. Use `Size` to set dimensions, and provide a `Label` for standalone icons that convey meaning to screen readers.\n\n### Try the preview\n\n1. Switch between icons to preview different shapes.\n2. Resize the icon to see crisp vector scaling."
+      "zh": "### 基本用法\n\n从 `icons/lucide` 包中选用图标函数（如 `lucide.Check()`），把返回的 SVG（或返回 SVG 的函数、信号）传给 `nui.Icon`。通过 `Size` 调整图标大小；当图标独立表达含义时，请设置 `Label` 方便屏幕阅读器识别。\n\n### 在预览中试一试\n\n1. 切换不同图标，查看矢量显示效果。\n2. 调整图标大小，观察矢量缩放在不同尺寸下的清晰度。",
+      "en": "### Basic usage\n\nPick an icon from `icons/lucide` (such as `lucide.Check()`) and pass its SVG, or a function or signal returning one, to `nui.Icon`. Use `Size` to set dimensions, and provide a `Label` for standalone icons that convey meaning to screen readers.\n\n### Try the preview\n\n1. Switch between icons to preview different shapes.\n2. Resize the icon to see crisp vector scaling."
     },
     "note": {
       "zh": "图标尺寸单位为 DIP。`icons/lucide` 返回的是共享 SVG 实例，颜色和大小请通过组件选项配置，不要直接修改 SVG 对象。",
@@ -386,7 +387,7 @@
     ],
     "state": "",
     "setup": "",
-    "body": "nui.Icon(c.Key(\"icon\"), t, {{icon}}, nui.IconOptions{Size:nui.Set(float32({{pixels}})),Label:\"Example icon\"}).AlignSelf(ui.Start)",
+    "body": "nui.Icon(theme, {{icon}}, nui.IconOptions{Size: nui.Set(float32({{pixels}})), Label: \"Example icon\"}).Style(s.AlignSelf(s.Start))",
     "height": 210
   },
   {
@@ -1035,12 +1036,12 @@
       "en": "Trigger an action with icons, avatars, loading, and disabled states."
     },
     "guide": {
-      "zh": "### 基本用法\n\n调用 `nui.Button` 设置文字和样式，并在返回元素上通过 `.OnClick(...)` 绑定点击处理。点击计数等业务状态请保存在视图函数外；`Loading` 和 `Disabled` 状态都会阻止点击触发。\n\n### 在预览中试一试\n\n1. 点击按钮查看计数变化；开启加载或禁用后再次点击，确认操作已被阻止。\n2. 切换颜色、尺寸、样式和图标，观察外观变化（已有计数会保留）。\n3. 开启「前导头像」，再搭配前导图标或尾部加载图标，观察图标与头像的显示优先级。\n\n聚焦按钮后按住空格：按钮保持按下反馈，仅在松开时计一次变化，重复按下不会触发。未被快捷键占用的 Enter 在按下时激活；按住期间进入加载或禁用状态会取消激活。",
-      "en": "### Basic usage\n\nConfigure button text and appearance with `nui.Button`, then attach `.OnClick(...)` to handle clicks. Keep state such as click counts outside the view function. Both `Loading` and `Disabled` block activation.\n\n### Try the preview\n\n1. Click the button to watch the count rise, then enable loading or disabled to confirm clicks are blocked.\n2. Change color, size, variant, and icon while keeping the existing count.\n3. Enable Leading avatar alongside a leading icon or trailing loader to see how priority works.\n\nHold Space on a focused button: it stays pressed and the count changes once on release, not on repeats. Unclaimed Enter activates on key down. Loading or disabling during the hold cancels activation."
+      "zh": "### 基本用法\n\n调用 `nui.Button` 设置文字和样式，可传入 `ButtonOptions` 或返回它的函数，按钮会跟随函数读取的信号更新；并在返回元素上通过 `.OnClick(...)` 绑定点击处理。点击计数等业务状态请保存在应用模型的信号中；`Loading` 和 `Disabled` 状态都会阻止点击触发。\n\n### 在预览中试一试\n\n1. 点击按钮查看计数变化；开启加载或禁用后再次点击，确认操作已被阻止。\n2. 切换颜色、尺寸、样式和图标，观察外观变化（已有计数会保留）。\n3. 开启「前导头像」，再搭配前导图标或尾部加载图标，观察图标与头像的显示优先级。\n\n聚焦按钮后按住空格：按钮保持按下反馈，仅在松开时计一次变化，重复按下不会触发。未被快捷键占用的 Enter 在按下时激活；按住期间进入加载或禁用状态会取消激活。",
+      "en": "### Basic usage\n\nConfigure button text and appearance with `nui.Button`, passing `ButtonOptions` or a function returning them, which the button follows as the signals it reads change. Attach `.OnClick(...)` to handle clicks. Keep state such as click counts in signals in the app model. Both `Loading` and `Disabled` block activation.\n\n### Try the preview\n\n1. Click the button to watch the count rise, then enable loading or disabled to confirm clicks are blocked.\n2. Change color, size, variant, and icon while keeping the existing count.\n3. Enable Leading avatar alongside a leading icon or trailing loader to see how priority works.\n\nHold Space on a focused button: it stays pressed and the count changes once on release, not on repeats. Unclaimed Enter activates on key down. Loading or disabling during the hold cancels activation."
     },
     "note": {
-      "zh": "- 纯图标或纯头像按钮必须设置 `AccessibleLabel`，以便屏幕阅读器说明按钮用途。\n- 前导图标和前导加载图标的优先级高于 `Avatar`；若想在加载时保留头像，可开启 `LoadingTrailing`。\n- 修改加载图标颜色请使用 `UI[Leading].Foreground` 或 `UI[Trailing].Foreground`，`Style` 中的 `TextColor` 不生效。",
-      "en": "- Icon-only and avatar-only buttons require `AccessibleLabel` for screen readers.\n- Leading icons and leading loaders replace `Avatar`; use `LoadingTrailing` to keep the avatar visible while loading.\n- Set loader colors via `UI[Leading].Foreground` or `UI[Trailing].Foreground`; `Style`'s `TextColor` does not affect custom-drawn loaders."
+      "zh": "- 纯图标或纯头像按钮必须设置 `AccessibleLabel`，以便屏幕阅读器说明按钮用途。\n- 前导图标和前导加载图标的优先级高于 `Avatar`；若想在加载时保留头像，可开启 `LoadingTrailing`。\n- 修改加载图标颜色请在 `Leading` 或 `Trailing` 部件的 Slot 中设置 `s.TextColor`。",
+      "en": "- Icon-only and avatar-only buttons require `AccessibleLabel` for screen readers.\n- Leading icons and leading loaders replace `Avatar`; use `LoadingTrailing` to keep the avatar visible while loading.\n- Set loader colors with `s.TextColor` in the `Leading` or `Trailing` slot."
     },
     "symbols": ["Button"],
     "types": ["ButtonOptions"],
@@ -1231,7 +1232,18 @@
           "en": "Leading avatar"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.AvatarOptions{Alt: \"Ada Lovelace\"}"
+          }
+        ],
+        "goType": "*nui.AvatarOptions"
       },
       {
         "key": "loadingTrailing",
@@ -1261,9 +1273,9 @@
         "default": false
       }
     ],
-    "state": "Clicks int",
-    "setup": "",
-    "body": "if {{reduceMotion}} { t.Motion.Reduce = true }\nif {{customNeutral}} {t.InvertedBackground=ui.Hex(\"#7e22ce\");if t.Dark {t.InvertedBackground=ui.Hex(\"#c084fc\")}}\nvar avatar *nui.AvatarOptions\nif {{avatar}} {avatar=&nui.AvatarOptions{Alt:\"Ada Lovelace\"}}\nnui.Button(c.Key(\"button\"), t, {{label}}, nui.ButtonOptions{AccessibleLabel: cmp.Or({{label}}, \"Example action\"), Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Disabled: {{disabled}}, Loading: {{loading}}, Leading: {{icon}}, Avatar: avatar, LoadingTrailing: {{loadingTrailing}}}).AlignSelf(ui.Start).OnClick(func(){s.Clicks++})\nui.Textf(c,\"Clicked %d times\",s.Clicks)",
+    "state": "Clicks *ui.Signal[int]",
+    "setup": "app.Clicks = ui.NewSignal(0)",
+    "body": "buttonTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{reduceMotion}} {\n\t\tt.Motion.Reduce = true\n\t}\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Button(buttonTheme, {{label}}, nui.ButtonOptions{AccessibleLabel: cmp.Or({{label}}, \"Example action\"), Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Disabled: {{disabled}}, Loading: {{loading}}, Leading: {{icon}}, Avatar: {{avatar}}, LoadingTrailing: {{loadingTrailing}}}).Style(s.AlignSelf(s.Start)).OnClick(func() { app.Clicks.Set(app.Clicks.Peek() + 1) })\nui.Textf(\"Clicked %d times\", app.Clicks)",
     "height": 210
   },
   {
@@ -1275,8 +1287,8 @@
       "en": "Open an external URL or navigate within the app."
     },
     "guide": {
-      "zh": "### 基本用法\n\n打开外部网页时设置 `URL`；应用内页面跳转则通过返回元素的 `.OnClick(...)` 处理。`Active` 用于高亮当前所在页面，`Disabled` 可禁止点击。\n\n### 在预览中试一试\n\n1. 点击链接，查看下方触发次数的变化。\n2. 切换「激活」和「禁用」状态，对比外观与点击响应。",
-      "en": "### Basic usage\n\nSet `URL` to open an external address, or handle `.OnClick(...)` on the returned element for in-app navigation. `Active` highlights the current destination, and `Disabled` blocks clicks.\n\n### Try the preview\n\n1. Click the link and watch the activation count increase.\n2. Toggle active and disabled states to compare styling and behavior."
+      "zh": "### 基本用法\n\n打开外部网页时设置 `URL`；应用内页面跳转则通过返回元素的 `.OnClick(...)` 处理，它会取代打开 `URL` 的默认行为。`Active` 用于高亮当前所在页面，`Disabled` 可禁止点击。\n\n### 在预览中试一试\n\n1. 点击链接，查看下方触发次数的变化。\n2. 切换「激活」和「禁用」状态，对比外观与点击响应。",
+      "en": "### Basic usage\n\nSet `URL` to open an external address, or handle `.OnClick(...)` on the returned element for in-app navigation; the handler takes the place of opening `URL`. `Active` highlights the current destination, and `Disabled` blocks clicks.\n\n### Try the preview\n\n1. Click the link and watch the activation count increase.\n2. Toggle active and disabled states to compare styling and behavior."
     },
     "note": {
       "zh": "`Color` 控制激活文字和焦点框颜色；未激活时使用次要文字色（`Muted`），悬停时切换为正文色（`Text`）。预览中仅累加计数，不会打开网页。",
@@ -1357,9 +1369,9 @@
         "default": false
       }
     ],
-    "state": "Clicks int",
-    "setup": "",
-    "body": "nui.Link(c.Key(\"link\"), t, {{label}}, nui.LinkOptions{Color: {{color}}, Disabled: {{disabled}}, Active: {{active}}}).OnClick(func(){s.Clicks++})\nui.Textf(c,\"Activated %d times\",s.Clicks)",
+    "state": "Clicks *ui.Signal[int]",
+    "setup": "app.Clicks = ui.NewSignal(0)",
+    "body": "nui.Link(theme, {{label}}, nui.LinkOptions{Color: {{color}}, Disabled: {{disabled}}, Active: {{active}}}).OnClick(func() { app.Clicks.Set(app.Clicks.Peek() + 1) })\nui.Textf(\"Activated %d times\", app.Clicks)",
     "height": 210
   },
   {

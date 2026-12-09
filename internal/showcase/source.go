@@ -1,5 +1,3 @@
-//go:build nui_legacy
-
 package showcase
 
 import (
@@ -9,22 +7,24 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"reflect"
 	"slices"
-	"strconv"
 	"strings"
+
+	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-const nuiPackagePath = "github.com/josexy/nuxt-ui-go/ui"
+var reflectTypeOfAppConfig = reflect.TypeFor[nui.AppConfig]()
 
 var imports = map[string]string{
 	"fmt": "fmt", "time": "time", "strings": "strings", "slices": "slices", "cmp": "cmp", "context": "context", "log": "log",
 	"base64": "encoding/base64", "errors": "errors",
-	"mygo": "github.com/egoist/mygo", "ui": "github.com/egoist/mygo/ui",
+	"mygo": "github.com/egoist/mygo", "ui": "github.com/egoist/mygo/ui", "s": "github.com/egoist/mygo/style",
 	"nui": nuiPackagePath, "lucide": "github.com/josexy/nuxt-ui-go/icons/lucide",
 	"showcase": "github.com/josexy/nuxt-ui-go/internal/showcase",
 }
 
-// FormatSource resolves imports from the example's own Go syntax.
+// FormatSource resolves imports from the code's own Go syntax.
 func FormatSource(pkg, body string) (string, error) {
 	f, err := parser.ParseFile(token.NewFileSet(), "example.go", "package "+pkg+"\n"+body, 0)
 	if err != nil {
@@ -62,8 +62,8 @@ func FormatSource(pkg, body string) (string, error) {
 			out.WriteByte('\n')
 		}
 		previousExternal = external
-		if name == "nui" {
-			fmt.Fprintf(&out, "nui %q\n", imports[name])
+		if name == "nui" || name == "s" {
+			fmt.Fprintf(&out, "%s %q\n", name, imports[name])
 		} else {
 			fmt.Fprintf(&out, "%q\n", imports[name])
 		}
@@ -73,162 +73,171 @@ func FormatSource(pkg, body string) (string, error) {
 	return string(formatted), err
 }
 
-func (d Demo) Source(input Config) (string, string, error) {
+// Source returns the copyable code of the example for input: the view's
+// statements, and a complete program.
+func (d Demo) Source(input Settings) (string, string, error) {
 	cfg, err := d.Normalize(input)
 	if err != nil {
 		return "", "", err
 	}
-	values := &valueSource{}
-	body, err := d.configuredBody(cfg, false, values)
+	source := &valueSource{}
+	body, err := d.codeView(cfg, source)
 	if err != nil {
 		return "", "", err
 	}
-	appConfig := "config"
-	if patch, ok := cfg.Options["AppConfig"]; ok {
-		for _, b := range d.Bindings() {
-			if b.ID == "AppConfig" {
-				appConfig, err = overlayExpression(b, "config", patch, values)
-				if err != nil {
-					return "", "", err
-				}
+	var configLines []string
+	for _, patch := range []any{d.appFields(func(key string) any { return cfg.Values[key] }), cfg.Options["AppConfig"]} {
+		if m, ok := patch.(map[string]any); ok && len(m) > 0 {
+			lines, err := assignments(reflectTypeOfAppConfig, m, "config", "AppConfig", source)
+			if err != nil {
+				return "", "", err
 			}
+			configLines = append(configLines, lines...)
 		}
 	}
-	var state strings.Builder
-	state.WriteString(d.State)
-	configuredSetup, err := d.configuredSetup(cfg, false, values)
-	if err != nil {
-		return "", "", err
+	state := strings.TrimSpace(d.State)
+	setup := strings.TrimSpace(d.Setup)
+	keys := make([]string, 0, len(source.pointers))
+	for key := range source.pointers {
+		keys = append(keys, key)
 	}
-	var setup strings.Builder
-	for _, path := range sortedPointerKeys(values.pointers) {
-		p := values.pointers[path]
-		state.WriteString("\n" + p.name + " " + p.typ)
-		setup.WriteString("\ns." + p.name + " = " + p.init)
+	slices.Sort(keys)
+	for _, key := range keys {
+		p := source.pointers[key]
+		state += "\n" + p.name + " " + p.typ
+		setup += "\napp." + p.name + " = " + p.init
 	}
-	setup.WriteString("\n" + configuredSetup)
-	windowAssignment := ""
-	if values.window {
-		state.WriteString("\nWindow *mygo.Window")
-		windowAssignment = "s.Window = "
-	}
-	if values.focus {
-		state.WriteString("\nReturnFocus ui.Handle")
-		body = "nui.Button(c.Key(\"preview-return-focus\"), t, \"Focus target\", nui.ButtonOptions{Variant: nui.Outline}).AlignSelf(ui.Start).Bind(&s.ReturnFocus)\n" + body
-	}
-	formattedBody, err := format.Source([]byte(body))
-	if err != nil {
-		return "", "", err
-	}
-	body = string(formattedBody)
-	if cleanup := d.disposeBody(); cleanup != "" {
-		if strings.Contains(cleanup, ";") {
-			cleanup = "func() { " + cleanup + " }()"
-		}
-		setup.WriteString("\ndefer " + cleanup)
+	window := ""
+	if source.window {
+		state += "\nWindow *mygo.Window"
+		window = "app.Window = "
 	}
 	mode := map[string]string{"light": "LightMode", "dark": "DarkMode", "system": "SystemMode"}[cfg.Mode]
 	primaryPalette := fmt.Sprintf("palettes.Primary, _ = nui.PaletteByName(%q)", cfg.Primary)
-	primaryTheme := ""
+	black := ""
 	if cfg.Primary == "black" {
 		primaryPalette = ""
-		primaryTheme = ".WithBlackPrimary()"
+		black = ".WithBlackPrimary()"
 	}
-	code := fmt.Sprintf(`type example struct { %s }
+	// main makes the model, then the window's configuration.
+	var mainLines []string
+	for _, block := range []string{
+		"app := &model{}\n" + setup,
+		"palettes := nui.DefaultPalettes()\n" + primaryPalette + "\n" + fmt.Sprintf("palettes.Neutral, _ = nui.PaletteByName(%q)", cfg.Neutral) + "\n" +
+			fmt.Sprintf("config := nui.AppConfig{Mode: nui.%s, Light: nui.NewTokens(false, palettes)%s, Dark: nui.NewTokens(true, palettes)%s}", mode, black, black) + "\n" +
+			strings.Join(configLines, "\n"),
+	} {
+		for line := range strings.SplitSeq(block, "\n") {
+			if strings.TrimSpace(line) != "" {
+				mainLines = append(mainLines, line)
+			}
+		}
+	}
+	code := fmt.Sprintf(`type model struct {
+%s
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
+func (app *model) view(theme nui.Theme) {
 %s
 }
 
 func main() {
- s := &example{}
- %s
- palettes := nui.DefaultPalettes()
- %s
- palettes.Neutral, _ = nui.PaletteByName(%s)
- config := nui.AppConfig{Mode: nui.%s, Light: nui.NewTheme(false, palettes)%s, Dark: nui.NewTheme(true, palettes)%s}
- mygo.App.SetLanguages(nui.SupportedLocales()...)
- mygo.App.WhenReady(func() {
-  mygo.App.SetLocale(%s)
-  %smygo.NewWindow(mygo.WindowOptions{Title: %s, Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-   t := nui.App(c, %s)
-   ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
-  })})
- })
- if err := mygo.App.Run(); err != nil { log.Fatal(err) }
+	%s
+
+	mygo.App.SetLanguages(nui.SupportedLocales()...)
+	mygo.App.WhenReady(func() {
+		mygo.App.SetLocale(%q)
+		%smygo.NewWindow(mygo.WindowOptions{Title: %q, Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
+		})})
+	})
+	if err := mygo.App.Run(); err != nil {
+		log.Fatal(err)
+	}
 }
-`, state.String(), body, setup.String(), primaryPalette, strconv.Quote(cfg.Neutral), mode, primaryTheme, primaryTheme, strconv.Quote(cfg.Locale), windowAssignment, strconv.Quote(d.Name+" · NuxtUI Go"), appConfig)
+`, state, body, strings.Join(mainLines, "\n"), cfg.Locale, window, d.Name+" · NuxtUI Go")
 	full, err := FormatSource("main", code)
+	if err != nil {
+		return "", "", fmt.Errorf("%s: %w\n%s", d.ID, err, code)
+	}
+	full, err = clean(full)
 	if err != nil {
 		return "", "", err
 	}
-	fragment := "// Inside a view; c is *ui.Context, t is nui.Theme.\n"
-	if state.String() != "" {
-		fragment += "// Keep s (example state) outside the view. See the complete example.\n"
+	view, err := viewBody(full)
+	if err != nil {
+		return "", "", err
 	}
-	return fragment + body, full, nil
+	fragment := "// Inside a view; theme is the nui.Theme that nui.App returned.\n"
+	if strings.Contains(view, "app.") {
+		fragment += "// app is the example's model, made outside the view: see the complete program.\n"
+	}
+	return fragment + view, full, nil
 }
 
-func (d Demo) disposeBody() string {
-	switch d.ID {
-	case "form":
-		return "s.Form.Cancel()"
-	case "command-palette":
-		return "s.Commands.Close()"
-	case "tree":
-		return "s.Tree.Close()"
-	case "file-upload":
-		return "s.Files.Dispose()"
-	case "select-menu":
-		return "s.Results.Cancel(); s.Menu.Close(); s.Remote.Close()"
-	case "input-menu":
-		return "s.Open = false; s.Search.Close()"
-	case "listbox":
-		return "s.List.Close()"
-	case "dropdown-menu", "context-menu":
-		return "s.Menu.Close()"
-	default:
-		return ""
+// viewBody returns the statements of the program's view method.
+func viewBody(full string) (string, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "main.go", full, 0)
+	if err != nil {
+		return "", err
 	}
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == "view" && fn.Body != nil {
+			start, end := fset.Position(fn.Body.Lbrace).Offset+1, fset.Position(fn.Body.Rbrace).Offset
+			var lines []string
+			for line := range strings.SplitSeq(strings.Trim(full[start:end], "\n"), "\n") {
+				lines = append(lines, strings.TrimPrefix(line, "\t"))
+			}
+			return strings.Join(lines, "\n") + "\n", nil
+		}
+	}
+	return "", fmt.Errorf("the program has no view")
 }
 
-// PreviewSource compiles the exact displayed templates into native/WASM views.
+// PreviewSource compiles the catalog's templates into the views the website
+// previews run, natively and in WebAssembly.
 func PreviewSource() (string, error) {
 	var body, cases strings.Builder
-	body.WriteString("type Example interface { View(*ui.Context, nui.Theme, showcase.Config); Configure(showcase.Config) error; Dispose(); SetReport(func(string, []string)); SetWindow(*mygo.Window) }\n")
+	body.WriteString(`// Example is a running example: its view follows the showcase.Config it is
+// given, and Dispose stops its work.
+type Example interface {
+	View(nui.Theme, showcase.Config)
+	Dispose()
+	SetReport(func(string, []string))
+	SetWindow(*mygo.Window)
+}
+`)
 	for _, demo := range Catalog() {
 		name := strings.ReplaceAll(demo.ID, "-", "_") + "Example"
-		view, err := demo.configuredBody(Config{}, true, nil)
+		view, err := demo.previewView()
 		if err != nil {
 			return "", err
 		}
-		if demo.ID == "tree" {
-			view = "s.Live.Tree = &s.Tree\n" + view
-		}
-		if demo.ID == "command-palette" {
-			view = "s.Live.Commands = &s.Commands\n" + view
-		}
-		fmt.Fprintf(&body, "type %s struct { Live showcase.Runtime; %s }\nfunc(s *%s) View(c *ui.Context,t nui.Theme,cfg showcase.Config){\n%s\n}\n", name, demo.State, name, view)
-		fmt.Fprintf(&body, "func(s *%s) SetReport(fn func(string, []string)){ s.Live.SetReport(fn) }\n", name)
-		fmt.Fprintf(&body, "func(s *%s) SetWindow(window *mygo.Window){ s.Live.Window = window }\n", name)
-		configure, err := demo.configureMethod(name)
-		if err != nil {
-			return "", err
-		}
-		body.WriteString(configure)
-		fmt.Fprintf(&body, "func(s *%s) Dispose(){%s}\n", name, demo.disposeBody())
-		fmt.Fprintf(&cases, "case %q: s:= &%s{}; %s; return s,nil\n", demo.ID, name, demo.Setup)
+		fmt.Fprintf(&body, "type %s struct {\nLive showcase.Runtime\n%s\n}\n", name, demo.State)
+		fmt.Fprintf(&body, "func (app *%s) View(theme nui.Theme, cfg showcase.Config) {\n%s\n}\n", name, view)
+		fmt.Fprintf(&body, "func (app *%s) SetReport(fn func(string, []string)) { app.Live.SetReport(fn) }\n", name)
+		fmt.Fprintf(&body, "func (app *%s) SetWindow(window *mygo.Window) { app.Live.Window = window }\n", name)
+		fmt.Fprintf(&body, "func (app *%s) Dispose() { app.Live.Dispose(%s) }\n", name, demo.disposeBody())
+		fmt.Fprintf(&cases, "case %q:\napp := &%s{}\n%s\nreturn app, nil\n", demo.ID, name, demo.Setup)
 	}
-	fmt.Fprintf(&body, "func New(id string)(Example,error){ switch id { %s }; return nil,fmt.Errorf(\"unknown example %%s\",id) }", cases.String())
+	fmt.Fprintf(&body, "// New returns a new example of the catalog entry id.\nfunc New(id string) (Example, error) {\nswitch id {\n%s}\nreturn nil, fmt.Errorf(\"unknown example %%s\", id)\n}\n", cases.String())
 	source, err := FormatSource("preview", body.String())
-	return "// Code generated by go run ./internal/cmd/genwebsite; DO NOT EDIT.\n\n" + source, err
+	if err != nil {
+		return "", fmt.Errorf("%w\n%s", err, body.String())
+	}
+	return "// Code generated by go run ./internal/cmd/genwebsite; DO NOT EDIT.\n\n" + source, nil
 }
 
-func sortedPointerKeys(pointers map[string]sourcePointer) []string {
-	keys := make([]string, 0, len(pointers))
-	for key := range pointers {
-		keys = append(keys, key)
+// disposers stop an example's background work, by catalog ID, as Go
+// function literals. Components with jobs add theirs as they are migrated.
+var disposers = map[string]string{}
+
+// disposeBody is what stops an example's background work, or nil.
+func (d Demo) disposeBody() string {
+	if body, ok := disposers[d.ID]; ok {
+		return body
 	}
-	slices.Sort(keys)
-	return keys
+	return "nil"
 }

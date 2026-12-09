@@ -12,9 +12,9 @@ Call `App` to set up the window's theme, then pass the returned `Theme` to each 
 
 ## App and theme
 
-### Create the config once, use it in the view
+### Create the config once, give it to App
 
-Create the config when you create the window and keep it in your app model. This example sets the primary color to blue and the neutral color to zinc:
+Make the configuration outside the view, when you create the window, and keep it in your app model. This example sets the primary color to blue and the neutral color to zinc:
 
 ```go
 config := nui.DefaultApp()
@@ -23,31 +23,31 @@ config.Mode = nui.SystemMode // or LightMode / DarkMode
 palettes := nui.DefaultPalettes()
 palettes.Primary = nui.BluePalette()
 palettes.Neutral = nui.ZincPalette()
-config.Light = nui.NewTheme(false, palettes)
-config.Dark = nui.NewTheme(true, palettes)
+config.Light = nui.NewTokens(false, palettes)
+config.Dark = nui.NewTokens(true, palettes)
 config.Light.Radius, config.Dark.Radius = 8, 8
 config.Light.Density, config.Dark.Density = .9, .9
 ```
 
-Call `App` at the start of the view on every build, but do not repeat the setup above there, or you overwrite changes made at runtime:
+Call `App` once, at the top of the window's view, and pass the `Theme` it returns to each component:
 
 ```go
-theme := nui.App(c, config)
-nui.Button(c.Key("save"), theme, "Save", nui.ButtonOptions{
-    Color: nui.Primary,
-    Variant: nui.Solid,
-    Size: nui.MD,
-    Leading: lucide.Check(),
+theme := nui.App(config)
+nui.Button(theme, "Save", nui.ButtonOptions{
+	Color:   nui.Primary,
+	Variant: nui.Solid,
+	Size:    nui.MD,
+	Leading: lucide.Check(),
 }).OnClick(save)
 ```
 
-`App` sets the window's native theme from the config and the system preferences, so call it before any `Window` or `Themed` call in the same build. You still create windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
+`App` sets the window's native theme from the configuration and the desktop's preferences, so MyGo's own widgets and `s.Palette` take the same colors. You still create windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
 
-The returned theme already includes the system preferences. **Do not write it back to `config.Light` or `config.Dark`**, or text scaling is applied twice. For full control, use the lower-level `Window(c, theme)`, which applies no system preferences.
+`Theme` is a handle, not a snapshot: it follows the configuration, the system's appearance and the desktop's preferences, and the components given it restyle in place when they change, keeping focus, drafts and selection. Read its tokens where MyGo follows the read, with `theme.Style(func(t nui.Tokens) s.Attr { … })` on an element or `theme.Get()` inside a binding; `theme.Peek()` reads them in a handler. The tokens already include the desktop's preferences: **do not write them back to `config.Light` or `config.Dark`**, or text scaling is applied twice. `AppConfig.Resolve(systemDark, prefs)` gives the tokens a configuration shows, for tests and tools.
 
-### Common theme fields
+### Common token fields
 
-`NewTheme` derives every color role from a complete `Palettes` set. After changing a palette, regenerate both themes; assigning `Theme.Primary` directly changes only that field.
+`NewTokens` derives every color role from a complete `Palettes` set. After changing a palette, make both token sets again; assigning `Tokens.Primary` directly changes only that field.
 
 | Field | Default and purpose |
 | --- | --- |
@@ -56,7 +56,7 @@ The returned theme already includes the system preferences. **Do not write it ba
 | `Density` | 1. Scales spacing and padding without shrinking text; 0 or less means 1 |
 | `Radius` | 6 DIP base corner radius; 0 gives square corners |
 | `ContainerWidth` | Maximum content width, 1280 DIP |
-| `Shadow` | `ShadowTokens{Color, Blur, OffsetY}`; apply it to a part with `Shadow: nui.Set(theme.Shadow)` |
+| `Shadow` | `ShadowTokens{Color, Blur, OffsetY}`; apply it to a part through its slot with `s.Shadow` |
 | `Motion` | `Transition` (150 ms) times color fades and hover scaling, `Spin` a spinner turn (1 s), `Pulse` a Skeleton pulse (2 s). `Reduce` and `Disabled` set the [motion level](#motion-levels) |
 
 Windows uses Segoe UI and Consolas by default; other platforms use system-ui and monospace. The library bundles no fonts, and fallback fonts can make controls taller.
@@ -85,11 +85,11 @@ Every component resolves one of three motion levels from the theme it receives:
 | Reduced | `Motion.Reduce` is set, or the system asks for reduced motion | Nothing moves, scales, slides, or rotates, and expanding content shows at once. Fades, color transitions, spinners, and the Skeleton pulse continue, as in Nuxt UI: a popup fades in without scaling |
 | Off | `Motion.Disabled` is set | Nothing animates and no component requests animation frames |
 
-`AppConfig.DisableAnimations` sets `Motion.Disabled` in both themes. It can change at runtime: the next build uses the new level without remounting, so focus, drafts, and selections stay. To turn motion off for part of a window, pass a theme with `Motion.Disabled` to those components, for example through `Themed`.
+`AppConfig.DisableAnimations` sets `Motion.Disabled` in both token sets. It can change at runtime, when `App` follows a configuration function or signal: components take the new level in place, so focus, drafts, and selections stay. To turn motion off for part of a window, give those components a derived theme, `theme.Derive(func(t nui.Tokens) nui.Tokens { t.Motion.Disabled = true; return t })`.
 
 A component's `Animate` or `Transition` option can only turn its own animation down: `nui.Set(false)` stops it at any level, `nui.Set(true)` cannot turn it on at Off, and at Reduced it plays the reduced form.
 
-These levels cover nui's animation. MyGo's own motion, such as scroll glide and the caret blink, follows only the system preference; call `c.DisableAnimations()` in the view to stop it too.
+These levels cover nui's animation. MyGo's own motion, such as scroll glide and the caret blink, follows only the system preference; call `ui.Current().DisableAnimations()` in the view to stop it too.
 
 ### Palettes and runtime switching
 
@@ -102,13 +102,24 @@ Call functions such as `OrangePalette()` directly, or look one up with `PaletteB
 | `PrimaryPaletteNames()` | red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet, purple, fuchsia, pink, rose |
 | `NeutralPaletteNames()` | slate, gray, zinc, neutral, stone, taupe, mauve, mist, olive |
 
-The groups only help users pick; any palette can go in any field. Note that `NeutralPalette()` returns the gray palette named "neutral", while `Palettes.Neutral` is the theme field.
+The groups only help users pick; any palette can go in any field. Note that `NeutralPalette()` returns the gray palette named "neutral", while `Palettes.Neutral` is the token field.
 
-To switch colors at runtime, store the user's choice, regenerate `config.Light` and `config.Dark` from it, and keep calling `App(c, config)`. The Gallery's **Theme** menus show a complete example.
+To switch colors at runtime, keep the user's choice in a signal and give `App` a function that makes the configuration from it. `App` follows the function, and every component restyles in place:
+
+```go
+primary := ui.NewSignal("green") // in the app model
+theme := nui.App(func() nui.AppConfig {
+	palettes := nui.DefaultPalettes()
+	palettes.Primary, _ = nui.PaletteByName(primary.Get())
+	return nui.AppConfig{Mode: nui.SystemMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+})
+```
+
+A menu's handler then calls `primary.Set("violet")`. The Gallery's **Theme** menus show a complete example.
 
 ### Black and white primary color
 
-`WithBlackPrimary()` returns a theme whose primary color is black in light mode and white in dark mode, with nothing else changed. Call it on both themes:
+`WithBlackPrimary()` returns tokens whose primary color is black in light mode and white in dark mode, with nothing else changed. Call it on both token sets:
 
 ```go
 config := nui.DefaultApp()
@@ -116,87 +127,75 @@ config.Light = config.Light.WithBlackPrimary()
 config.Dark = config.Dark.WithBlackPrimary()
 ```
 
-Black has no 11-shade palette, so it is not in `PrimaryPaletteNames()` and `PaletteByName("black")` finds nothing. To switch back, regenerate both themes from a palette.
+Black has no 11-shade palette, so it is not in `PrimaryPaletteNames()` and `PaletteByName("black")` finds nothing. To switch back, make both token sets from a palette again.
 
 ## Style overrides
 
 ### Choose the scope
 
-To change one component, set its color, size, or `UI` in that call's options. To style a group of components, create a local theme with `WithComponent` and apply it with `Themed`:
+To change one component, set its color, size, variant, or `Slots` in that call's options. To style every component of a kind in part of a window, derive a theme with `WithComponent` and give it to those components:
 
 ```go
 local := theme.WithComponent(nui.ComponentButton, nui.ComponentTheme{
-    Color: nui.Secondary,
-    Variant: nui.Soft,
-    UI: nui.Styles{nui.Root: {Radius: nui.Set(float32(999))}},
+	Color:   nui.Secondary,
+	Variant: nui.Soft,
+	Slots:   nui.Slots{nui.Root: s.Radius(999)},
 })
-nui.Themed(c, local, func(inner nui.Theme) {
-    nui.Button(c, inner, "Local default", nui.ButtonOptions{})
-    nui.Button(c, inner, "Square corners", nui.ButtonOptions{
-        Color: nui.Error,
-        Variant: nui.Outline,
-        UI: nui.Styles{nui.Root: {
-            Radius: nui.Set(float32(0)),
-            PaddingX: nui.Set(float32(0)),
-        }},
-    })
+nui.Button(local, "Local default", nui.ButtonOptions{})
+nui.Button(local, "Square corners", nui.ButtonOptions{
+	Color:   nui.Error,
+	Variant: nui.Outline,
+	Decoration: nui.Decoration{Slots: nui.Slots{
+		nui.Root: s.Of(s.Radius(0), s.PaddingX(0)),
+	}},
 })
 ```
 
-`WithComponent` and `Component` copy the configuration, so a local theme never affects other regions or windows. `Themed` creates a Column with a background, which you can configure further, and restores the outer native theme afterwards.
+A derived theme never affects other regions or windows, and it follows its parent's changes, such as the appearance. To give MyGo's own widgets and `s.Palette` in a region the derived tokens too, show the region with `nui.Themed(local, func() { … })`, which makes a Column with the theme's background.
 
-Unlike Nuxt UI's `Theme.props`, `ComponentTheme` holds only Color, Size, Variant, and UI. Set behavior such as loading, disabled, and delays through each component's Options or your own builder functions.
+Unlike Nuxt UI's `Theme.props`, `ComponentTheme` holds only Color, Size, Variant, and Slots. Set behavior such as loading, disabled, and delays through each component's Options or your own builder functions.
 
 ### Override order
 
-Each later setting overrides the same field from earlier ones:
+Each later setting overrides the same property from earlier ones:
 
 ```text
 Built-in component style
-  → Component defaults and UI from the window or local theme
+  → Component defaults and slots from the theme
   → Color / Variant / Size set on the instance
-  → The instance's UI
-  → The synchronous Style callback
-  → Later changes on the returned element
+  → The instance's Slots
+  → Style attributes added to the returned element
 ```
 
-`Color` and `Variant` set backgrounds, foregrounds, and borders; `Size` sets font size, line height, weight, radius, padding, and gaps. Each overrides only those fields. Set the overall width and height through options or on the returned element.
+`Color` and `Variant` set backgrounds, foregrounds, and borders; `Size` sets font size, line height, weight, radius, padding, and gaps. Each overrides only those properties. Set the overall width and height on the returned element, for example `.Style(s.Width(s.Fill))`.
 
-`PartStyle` covers foreground, background, border, radius, opacity, font, font size and weight, line height, padding, gap, and shadow. `Optional[T]{}` is unset, while `Set(0)`, `Set(false)`, and `Set(ui.Transparent)` are real overrides. In enums, Default usually means inherit.
+A slot takes any MyGo style attribute: `s.Background`, `s.TextColor`, `s.BorderColor`, `s.BorderWidth`, `s.Radius`, `s.Padding`, `s.Gap`, `s.FontSize`, `s.FontWeight`, `s.LineHeight`, `s.Opacity`, `s.Shadow`, and the rest, combined with `s.Of`. Fields of type `Optional[T]` tell unset from a value: `Optional[T]{}` is unset, while `Set(0)` and `Set(false)` are real values. In enums, Default usually means inherit. See [Restyling parts with Slots](options.md#restyling-parts-with-slots) for slots that follow the theme or change.
 
 ### Styling a single part
 
-Most components take part styles through `Decoration{UI, Style}`. `UI` sets properties by part name; `Style` configures the MyGo element directly:
+Every component with named parts takes `Decoration{Slots}` in its Options; the [table below](#components-and-parts) lists each component's parts:
 
 ```go
-nui.Card(c, theme, nui.CardOptions{
-    Title: "Project",
-    Decoration: nui.Decoration{
-        UI: nui.Styles{nui.Body: {PaddingY: nui.Set(float32(12))}},
-        Style: func(slot nui.Slot, part ui.Element) {
-            if slot == nui.Footer {
-                part.Wrap()
-            }
-        },
-    },
-}, func() {
-    ui.Text(c, "Project description")
+nui.Button(theme, "Export", nui.ButtonOptions{
+	Leading: lucide.Download(),
+	Decoration: nui.Decoration{Slots: nui.Slots{
+		nui.Label:   s.FontWeight(s.Semibold),
+		nui.Leading: theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Info) }),
+	}},
 })
 ```
 
-Button takes `Style(root, label, leading, trailing ui.Element)` and the text inputs `Style(root, editor, leading, trailing)` instead; parts that were not created arrive as zero Elements. Style configures only the current build, so never keep the Elements, parts, or Context. If you customize interaction, keep the control's name, role, and focus behavior.
-
-Custom-drawn parts, such as loading spinners and the Skeleton pulse, take their color from `UI` (for example `UI[Leading].Foreground`); a `TextColor` or `Background` set in Style does not change it.
+Slots a component does not have are ignored. Custom-drawn parts take their color from their slot too: a Button's loading spinner takes the `TextColor` of its `Leading` slot, or of `Trailing` with `LoadingTrailing`. If you customize interaction through the returned element, keep the control's name, role, and focus behavior.
 
 ## Components and parts
 
-The part names below can be used in `UI`; parts that are not listed have no effect.
+The part names below are the keys of a component's `Slots`; parts that are not listed have no effect.
 
 ### Page structure and actions
 
 | Component | Purpose and main options | Parts |
 | --- | --- | --- |
-| App / Theme | `AppConfig` manages light/dark mode; `Theme` holds colors, sizes, and component defaults | Configured per component |
+| App / Theme | `AppConfig` manages light/dark mode; `Theme` follows the tokens of colors and sizes, and component defaults | Configured per component |
 | Container | Centers content and limits its width. `MaxWidth` and `Padding` are `Optional[float32]` | Root |
 | Main | A flexible main content area and the window's main landmark. Wrap it in `ui.Scroll` to scroll | Root |
 | Icon | Displays a `*ui.SVG` with a size, color, and Label. Without a Label it is decorative | Root |
@@ -258,7 +257,7 @@ A focused Button shows pressed feedback while Space is held and activates once o
 
 MyGo draws disabled controls at 50% opacity. A child with `Disabled: false` cannot re-enable itself under a disabled parent.
 
-When Link's URL is set, activation opens it through `Services.OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
+When Link's URL is set, activation opens it with the window's `OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
 
 ### Toggle and ToggleGroup
 

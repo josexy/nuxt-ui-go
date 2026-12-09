@@ -11,6 +11,8 @@ export interface Control {
   min?: number
   max?: number
   goType?: string
+  // The AppConfig field a window-level parameter sets.
+  appConfig?: string
 }
 export interface API {
   name: string
