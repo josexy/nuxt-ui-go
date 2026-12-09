@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Genwebsite extracts public Go APIs and builds the website's example sources.
 package main
 

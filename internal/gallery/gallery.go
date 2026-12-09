@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Package gallery provides component examples for native windows and automated tests.
 package gallery
 

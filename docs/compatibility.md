@@ -8,12 +8,14 @@ NuxtUI Go uses MyGo for native layout, input, and drawing, and follows the visua
 
 You need Go **1.27.3 or later** and build with `CGO_ENABLED=0`. The MyGo version is pinned in [go.mod](../go.mod). Native apps need a desktop graphics session, but no Node.js, Vue, or WebView.
 
+On Linux, MyGo loads the system's GTK 4 at run time, without cgo: apps need **GTK 4.14 or later** (Ubuntu 24.04, Debian 13, Fedora 40 and later). WebKitGTK 6.0 is needed only by windows that show web pages; an app whose windows all show native content, as nui's do, never loads it.
+
 Platforms have not all been verified to the same depth:
 
 | Platform | Verified | Not yet verified |
 | --- | --- | --- |
-| Windows amd64 | Builds, automated component tests, real Gallery window | Full system IME workflows, DPI changes across monitors, screen readers, touchscreen scrolling and pinching |
-| Linux amd64 | Builds, automated component tests, first frame of a hidden native window on WSL Ubuntu 22.04 | Full desktop interaction, system IME, other distributions |
+| Windows amd64 | Builds, automated component tests | Native windows with the pinned MyGo version, full system IME workflows, DPI changes across monitors, screen readers, touchscreen scrolling and pinching |
+| Linux amd64 | Builds, automated component tests | Native windows on GTK 4.14 or later, full desktop interaction, system IME, distributions other than those listed above |
 | macOS arm64 | Cross-compilation | Running and interacting on the desktop |
 | Browser WASM preview | The [website previews and checks](../website/README.md) | Native file dialogs and the full assistive technology experience |
 | Phones (iOS, Android) | Not supported | MyGo builds these targets with cgo, through Xcode or the Android NDK |

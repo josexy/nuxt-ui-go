@@ -2,7 +2,11 @@ package nui
 
 import (
 	"maps"
+	"strings"
+	"sync"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -211,27 +215,134 @@ const (
 	WeekNumberSlot      Slot = "weekNumber"
 )
 
-// PartStyle contains appearance and spacing only. It cannot remove roles or input behavior.
-type PartStyle struct {
-	Background, Foreground, BorderColor           Optional[ui.Color]
+// Slots are MyGo style attributes for a component's named parts, applied
+// over nui's look for each part, as Nuxt UI's ui prop:
+//
+//	nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Of(s.Background(s.Palette.Warning), s.Radius(0))}}}
+//
+// A slot made of constant properties holds in every state: nui repeats it in
+// each state look it gives the part (hover, pressed, keyboard focus,
+// checked, invalid). A slot holding states of its own wins in those states.
+// A slot holding values that change (a function, signal or memo, s.When,
+// s.Dynamic or Theme.Style) applies over nui's look at rest and follows
+// what it reads; give it the states whose look it should keep, as MyGo's
+// state styles win over plain ones. Slots a component does not have are
+// ignored, and no slot removes a part's role, name, focus or keyboard
+// handling.
+type Slots map[Slot]s.Attr
+
+// ComponentTheme holds a component's theme-wide defaults (Theme.WithComponent).
+type ComponentTheme struct {
+	Color   Color
+	Size    Size
+	Variant Variant
+	// Slots style the component's parts wherever the theme shows it, under
+	// each instance's own Slots.
+	Slots Slots
+}
+
+// Decoration is shared by components with named parts.
+type Decoration struct {
+	// Slots style the component's parts, over the theme's (ComponentTheme.Slots).
+	Slots Slots
+}
+
+func cloneSlots(src Slots) Slots {
+	if src == nil {
+		return nil
+	}
+	out := make(Slots, len(src))
+	maps.Copy(out, src)
+	return out
+}
+
+// mergeSlots returns over's attributes after base's, slot by slot, without
+// changing either.
+func mergeSlots(base, over Slots) Slots {
+	if len(over) == 0 {
+		return base
+	}
+	out := make(Slots, len(base)+len(over))
+	maps.Copy(out, base)
+	for slot, a := range over {
+		if b, ok := out[slot]; ok {
+			a = s.Of(b, a)
+		}
+		out[slot] = a
+	}
+	return out
+}
+
+// WithComponent returns isolated tokens with patch over the component's
+// defaults: its colour, size and variant where set, and its Slots after the
+// ones it had. Caller maps are copied.
+func (t Tokens) WithComponent(component Component, patch ComponentTheme) Tokens {
+	out := make(map[Component]ComponentTheme, len(t.components)+1)
+	maps.Copy(out, t.components)
+	base := out[component]
+	if patch.Color != ColorDefault {
+		base.Color = patch.Color
+	}
+	if patch.Size != SizeDefault {
+		base.Size = patch.Size
+	}
+	if patch.Variant != VariantDefault {
+		base.Variant = patch.Variant
+	}
+	base.Slots = mergeSlots(cloneSlots(base.Slots), patch.Slots)
+	out[component] = base
+	t.components = out
+	return t
+}
+
+// Component returns the theme-wide defaults of component.
+func (t Tokens) Component(component Component) ComponentTheme {
+	v := t.components[component]
+	v.Slots = cloneSlots(v.Slots)
+	return v
+}
+
+func sizeIndex(size Size) int {
+	if size < XS || size > XL {
+		return 2
+	}
+	return int(size - XS)
+}
+
+// configure returns the colour, size and variant a component shows: the
+// instance's where set, else the theme's default for it, else fallback.
+func configure(t Tokens, id Component, fallback, instance ComponentTheme) ComponentTheme {
+	global := t.components[id]
+	for _, v := range [2]ComponentTheme{global, instance} {
+		if v.Color != ColorDefault {
+			fallback.Color = v.Color
+		}
+		if v.Size != SizeDefault {
+			fallback.Size = v.Size
+		}
+		if v.Variant != VariantDefault {
+			fallback.Variant = v.Variant
+		}
+	}
+	fallback.Slots = nil
+	return fallback
+}
+
+// part is nui's look of a component's part: the values a recipe computes,
+// which the looks of its states are compared by. It sets appearance and
+// spacing only.
+type part struct {
+	Background, Foreground, BorderColor           Optional[s.Color]
 	Radius, BorderWidth, Opacity                  Optional[float32]
 	FontSize, LineHeight, PaddingX, PaddingY, Gap Optional[float32]
 	Font                                          Optional[string]
 	Weight                                        Optional[int]
 	Shadow                                        Optional[ShadowTokens]
-}
-type Styles map[Slot]PartStyle
-type ComponentTheme struct {
-	Color   Color
-	Size    Size
-	Variant Variant
-	UI      Styles
-}
-
-// Decoration is shared by components with several synchronous styling slots.
-type Decoration struct {
-	UI    Styles
-	Style func(Slot, ui.Element)
+	// ring is a focus ring drawn around the part.
+	ring Optional[s.Color]
+	// corners replaces Radius with one radius per corner (top left, top
+	// right, bottom right, bottom left), as in a FieldGroup.
+	corners Optional[[4]float32]
 }
 
 func mergeValue[T any](a, b Optional[T]) Optional[T] {
@@ -240,7 +351,8 @@ func mergeValue[T any](a, b Optional[T]) Optional[T] {
 	}
 	return a
 }
-func mergeStyle(a, b PartStyle) PartStyle {
+
+func mergePart(a, b part) part {
 	a.Background = mergeValue(a.Background, b.Background)
 	a.Foreground = mergeValue(a.Foreground, b.Foreground)
 	a.BorderColor = mergeValue(a.BorderColor, b.BorderColor)
@@ -255,290 +367,373 @@ func mergeStyle(a, b PartStyle) PartStyle {
 	a.Font = mergeValue(a.Font, b.Font)
 	a.Weight = mergeValue(a.Weight, b.Weight)
 	a.Shadow = mergeValue(a.Shadow, b.Shadow)
+	a.ring = mergeValue(a.ring, b.ring)
+	a.corners = mergeValue(a.corners, b.corners)
 	return a
 }
-func (s PartStyle) apply(e ui.Element) {
-	if !e.Valid() {
-		return
-	}
-	if s.Background.Set {
-		e.Background(s.Background.Value)
-	}
-	if s.Foreground.Set {
-		e.TextColor(s.Foreground.Value)
-	}
-	if s.Radius.Set {
-		e.Radius(s.Radius.Value)
-	}
-	if s.Opacity.Set {
-		e.Opacity(s.Opacity.Value)
-	}
-	if s.Font.Set {
-		e.Font(s.Font.Value)
-	}
-	if s.FontSize.Set {
-		e.FontSize(s.FontSize.Value)
-	}
-	if s.LineHeight.Set {
-		e.LineHeight(s.LineHeight.Value)
-	}
-	if s.Weight.Set {
-		e.FontWeight(s.Weight.Value)
-	}
-	if s.PaddingX.Set {
-		e.PaddingX(s.PaddingX.Value)
-	}
-	if s.PaddingY.Set {
-		e.PaddingY(s.PaddingY.Value)
-	}
-	if s.Gap.Set {
-		e.Gap(s.Gap.Value)
-	}
-	if s.Shadow.Set {
-		v := s.Shadow.Value
-		e.Shadow(0, v.OffsetY, v.Blur, 0, v.Color)
-	}
-	if s.BorderWidth.Set && s.BorderWidth.Value > 0 {
-		color := ui.Transparent
-		if s.BorderColor.Set {
-			color = s.BorderColor.Value
-		}
-		e.InsetShadow(0, 0, 0, s.BorderWidth.Value, color)
-	}
-}
-func cloneStyles(src Styles) Styles {
-	out := make(Styles, len(src))
-	maps.Copy(out, src)
-	return out
-}
 
-// mergeStyles overlays individual parts without mutating either input map.
-func mergeStyles(base, overrides Styles) Styles {
-	if len(overrides) == 0 {
-		return base
+// shadows is the part's shadow list: its shadow, the border drawn as an
+// inset shadow (Nuxt's ring-inset, which takes no room in the layout), and
+// the focus ring outside it.
+func (p part) shadows() []s.BoxShadow {
+	var out []s.BoxShadow
+	if p.Shadow.Set {
+		v := p.Shadow.Value
+		out = append(out, s.BoxShadow{Y: v.OffsetY, Blur: v.Blur, Color: v.Color})
 	}
-	out := cloneStyles(base)
-	for slot, style := range overrides {
-		out[slot] = mergeStyle(out[slot], style)
+	if p.BorderWidth.Set && p.BorderWidth.Value > 0 {
+		color := s.Transparent
+		if p.BorderColor.Set {
+			color = p.BorderColor.Value
+		}
+		out = append(out, s.BoxShadow{Spread: p.BorderWidth.Value, Color: color, Inset: true})
+	}
+	if p.ring.Set {
+		out = append(out, s.BoxShadow{Spread: 3, Color: p.ring.Value})
 	}
 	return out
 }
 
-// WithComponent returns an isolated theme snapshot. Caller maps are copied.
-func (t Theme) WithComponent(component Component, patch ComponentTheme) Theme {
-	out := make(map[Component]ComponentTheme, len(t.components)+1)
-	maps.Copy(out, t.components)
-	base := out[component]
-	if patch.Color != ColorDefault {
-		base.Color = patch.Color
-	}
-	if patch.Size != SizeDefault {
-		base.Size = patch.Size
-	}
-	if patch.Variant != VariantDefault {
-		base.Variant = patch.Variant
-	}
-	base.UI = cloneStyles(base.UI)
-	for slot, style := range patch.UI {
-		base.UI[slot] = mergeStyle(base.UI[slot], style)
-	}
-	out[component] = base
-	t.components = out
-	return t
-}
-func (t Theme) Component(component Component) ComponentTheme {
-	v := t.components[component]
-	v.UI = cloneStyles(v.UI)
-	return v
-}
-func sizeIndex(size Size) int {
-	if size < XS || size > XL {
-		return 2
-	}
-	return int(size - XS)
-}
-func defaults(t Theme, id Component, fallback ComponentTheme) ComponentTheme {
-	global := t.components[id]
-	if global.Color != ColorDefault {
-		fallback.Color = global.Color
-	}
-	if global.Size != SizeDefault {
-		fallback.Size = global.Size
-	}
-	if global.Variant != VariantDefault {
-		fallback.Variant = global.Variant
-	}
-	return fallback
-}
-func selected(base, instance ComponentTheme) ComponentTheme {
-	if instance.Color != ColorDefault {
-		base.Color = instance.Color
-	}
-	if instance.Size != SizeDefault {
-		base.Size = instance.Size
-	}
-	if instance.Variant != VariantDefault {
-		base.Variant = instance.Variant
-	}
-	return base
+func (p part) shadowed() bool {
+	return p.Shadow.Set || p.BorderWidth.Set || p.BorderColor.Set || p.ring.Set
 }
 
-// resolve applies global parts before explicit instance semantics and final instance parts.
-func resolve(t Theme, id Component, fallback, instance ComponentTheme, recipe func(ComponentTheme) Styles) (ComponentTheme, Styles) {
-	base := defaults(t, id, fallback)
-	actual := selected(base, instance)
-	styles := recipe(base)
-	for slot, style := range t.components[id].UI {
-		styles[slot] = mergeStyle(styles[slot], style)
+// attr is the part's style attributes, for the properties it sets.
+func (p part) attr() s.Attr {
+	var a []s.Attr
+	if p.Background.Set {
+		a = append(a, s.Background(p.Background.Value))
 	}
-	if instance.Color != ColorDefault || instance.Variant != VariantDefault || instance.Size != SizeDefault {
-		for slot, style := range recipe(actual) {
-			var overlay PartStyle
-			if instance.Color != ColorDefault || instance.Variant != VariantDefault {
-				overlay.Background = style.Background
-				overlay.Foreground = style.Foreground
-				overlay.BorderColor = style.BorderColor
-				overlay.BorderWidth = style.BorderWidth
-			}
-			if instance.Size != SizeDefault {
-				overlay.FontSize = style.FontSize
-				overlay.LineHeight = style.LineHeight
-				overlay.Weight = style.Weight
-				overlay.Radius = style.Radius
-				overlay.PaddingX = style.PaddingX
-				overlay.PaddingY = style.PaddingY
-				overlay.Gap = style.Gap
-			}
-			styles[slot] = mergeStyle(styles[slot], overlay)
+	if p.Foreground.Set {
+		a = append(a, s.TextColor(p.Foreground.Value))
+	}
+	if p.corners.Set {
+		c := p.corners.Value
+		a = append(a, s.Radius(c[0], c[1], c[2], c[3]))
+	} else if p.Radius.Set {
+		a = append(a, s.Radius(p.Radius.Value))
+	}
+	if p.Opacity.Set {
+		a = append(a, s.Opacity(p.Opacity.Value))
+	}
+	if p.Font.Set {
+		a = append(a, s.Font(p.Font.Value))
+	}
+	if p.FontSize.Set {
+		a = append(a, s.FontSize(p.FontSize.Value))
+	}
+	if p.LineHeight.Set {
+		a = append(a, s.LineHeight(p.LineHeight.Value))
+	}
+	if p.Weight.Set {
+		a = append(a, s.FontWeight(s.Weight(p.Weight.Value)))
+	}
+	if p.PaddingX.Set {
+		a = append(a, s.PaddingX(p.PaddingX.Value))
+	}
+	if p.PaddingY.Set {
+		a = append(a, s.PaddingY(p.PaddingY.Value))
+	}
+	if p.Gap.Set {
+		a = append(a, s.Gap(p.Gap.Value))
+	}
+	if p.shadowed() {
+		a = append(a, s.Shadow(p.shadows()))
+	}
+	return s.Of(a...)
+}
+
+// diff is what over changes of base: the properties it sets to another
+// value. The shadow list is one property: any change of what makes it
+// carries all of it.
+func diff(base, over part) part {
+	var d part
+	pick := func(b, o Optional[s.Color], dst *Optional[s.Color]) {
+		if o.Set && o != b {
+			*dst = o
 		}
 	}
-	for slot, style := range instance.UI {
-		styles[slot] = mergeStyle(styles[slot], style)
+	pickF := func(b, o Optional[float32], dst *Optional[float32]) {
+		if o.Set && o != b {
+			*dst = o
+		}
 	}
-	return actual, styles
-}
-func finish(t Theme, id Component, slot Slot, e ui.Element, base PartStyle, d Decoration) {
-	base = mergeStyle(base, t.components[id].UI[slot])
-	base = mergeStyle(base, d.UI[slot])
-	base.apply(e)
-	if d.Style != nil {
-		d.Style(slot, e)
+	pick(base.Background, over.Background, &d.Background)
+	pick(base.Foreground, over.Foreground, &d.Foreground)
+	pickF(base.Radius, over.Radius, &d.Radius)
+	pickF(base.Opacity, over.Opacity, &d.Opacity)
+	pickF(base.FontSize, over.FontSize, &d.FontSize)
+	pickF(base.LineHeight, over.LineHeight, &d.LineHeight)
+	pickF(base.PaddingX, over.PaddingX, &d.PaddingX)
+	pickF(base.PaddingY, over.PaddingY, &d.PaddingY)
+	pickF(base.Gap, over.Gap, &d.Gap)
+	if over.Font.Set && over.Font != base.Font {
+		d.Font = over.Font
 	}
-}
-func decorated(slot Slot, e ui.Element, styles Styles, callback func(Slot, ui.Element)) {
-	styles[slot].apply(e)
-	if callback != nil {
-		callback(slot, e)
+	if over.Weight.Set && over.Weight != base.Weight {
+		d.Weight = over.Weight
 	}
-}
-func (t Theme) color(c Color) ui.Color {
-	switch c {
-	case Secondary:
-		return t.Secondary
-	case Success:
-		return t.Success
-	case Info:
-		return t.Info
-	case Warning:
-		return t.Warning
-	case Error:
-		return t.Error
-	case Neutral:
-		return t.Highlighted
-	default:
-		return t.Primary
+	if over.corners.Set && over.corners != base.corners {
+		d.corners = over.corners
 	}
+	if over.Shadow != base.Shadow || over.BorderWidth != base.BorderWidth || over.BorderColor != base.BorderColor || over.ring != base.ring {
+		d.Shadow, d.BorderWidth, d.BorderColor, d.ring = over.Shadow, over.BorderWidth, over.BorderColor, over.ring
+		if !d.shadowed() {
+			// Nothing over a shadow the base has: an empty list clears it.
+			d.Shadow = Set(ShadowTokens{Color: s.Transparent})
+		}
+	}
+	return d
 }
 
-func appearance(t Theme, color Color, variant Variant, hover, focus bool) PartStyle {
+func (p part) empty() bool { return p == part{} }
+
+// state is what a recipe styles a part for.
+type state struct{ hover, focus bool }
+
+// layer is a MyGo state a part's look has, and the state its recipe styles
+// for it.
+type layer struct {
+	attr func(...s.Attr) s.Attr
+	at   state
+}
+
+// interactive are the layers of a control whose look changes on hover and
+// keyboard focus: pressing looks as hovering does.
+var interactive = []layer{
+	{s.Hover, state{hover: true}},
+	{s.Pressed, state{hover: true}},
+	{s.FocusVisible, state{focus: true}},
+}
+
+// parts are nui's looks of a component's parts for one state.
+type parts map[Slot]part
+
+// look is a part's look at rest and in each of its layers.
+type look struct {
+	base   part
+	layers []layer
+	states []part
+}
+
+// looks are the looks of a component's parts.
+type looks map[Slot]look
+
+// resolve returns the colour, size and variant a component shows, and the
+// looks of its parts, from recipe, run at rest and once for each of the
+// states of layers.
+func resolve(t Tokens, id Component, fallback, instance ComponentTheme, layers []layer, recipe func(ComponentTheme, state) parts) (ComponentTheme, looks) {
+	config := configure(t, id, fallback, instance)
+	rest := recipe(config, state{})
+	out := make(looks, len(rest))
+	runs := map[state]parts{}
+	for slot, p := range rest {
+		l := look{base: p, layers: layers, states: make([]part, len(layers))}
+		for i, ly := range layers {
+			r, ok := runs[ly.at]
+			if !ok {
+				r = recipe(config, ly.at)
+				runs[ly.at] = r
+			}
+			l.states[i] = r[slot]
+		}
+		out[slot] = l
+	}
+	return config, out
+}
+
+// attr is the look as attributes, with over, the slot's overrides, after
+// it: the base, then each state as what it changes of the base, so that
+// states combine, with over repeated in each state where MyGo takes it
+// there, so that it wins in every state.
+func (l look) attr(over s.Attr) s.Attr {
+	a := make([]s.Attr, 0, 2+2*len(l.layers))
+	a = append(a, l.base.attr())
+	var used []func(...s.Attr) s.Attr
+	for i, ly := range l.layers {
+		if d := diff(l.base, mergePart(l.base, l.states[i])); !d.empty() {
+			a = append(a, ly.attr(d.attr()))
+			used = append(used, ly.attr)
+		}
+	}
+	if over == (s.Attr{}) {
+		return s.Of(a...)
+	}
+	a = append(a, over)
+	if len(used) > 0 && constant(over) {
+		for _, st := range used {
+			a = append(a, st(over))
+		}
+	}
+	return s.Of(a...)
+}
+
+// constant reports whether x can be the attributes of a state: it holds
+// neither states nor values that change. MyGo panics on those inside a
+// state, and offers no other test.
+func constant(x s.Attr) (ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if msg, isStyle := r.(string); !isStyle || !strings.HasPrefix(msg, "style:") {
+				panic(r)
+			}
+			ok = false
+		}
+	}()
+	s.Resolve(x) // panics on values that change
+	s.Hover(x)   // panics on states
+	return true
+}
+
+// style is a part's style attribute: nui's look, which follows the theme
+// and the options, with extra attributes of nui's own before it (a
+// transition, layout the states do not change), and the theme's and the
+// instance's slots over it. look runs in the part's one binding.
+func (d Decoration) style(t Theme, id Component, slot Slot, look func() (look, s.Attr)) s.Attr {
+	slots := d.Slots
+	return partStyle(t, id, slot, func() Slots { return slots }, look)
+}
+
+// partStyle is Decoration.style with the instance's slots read from slots,
+// in the binding: options given as a function restyle the part in place
+// when the slots they return change.
+func partStyle(t Theme, id Component, slot Slot, slots func() Slots, look func() (look, s.Attr)) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		l, extra := look()
+		over := slots()[slot]
+		if global, ok := t.Get().components[id].Slots[slot]; ok {
+			over = s.Of(global, over)
+		}
+		return s.Of(extra, l.attr(over))
+	})
+}
+
+func appearance(t Tokens, color Color, variant Variant, st state) part {
+	hover, focus := st.hover, st.focus
 	c := t.color(color)
 	if color == Neutral && variant == Solid {
 		c = t.InvertedBackground
 	}
-	s := PartStyle{Background: Set(ui.Transparent), Foreground: Set(c), BorderWidth: Set(float32(0)), BorderColor: Set(ui.Transparent)}
+	p := part{Background: Set(s.Transparent), Foreground: Set(c), BorderWidth: Set(float32(0)), BorderColor: Set(s.Transparent)}
 	switch variant {
 	case Solid:
-		s.Background = Set(c)
-		s.Foreground = Set(t.Inverted)
+		p.Background = Set(c)
+		p.Foreground = Set(t.Inverted)
 		if hover {
 			if color == Neutral {
-				s.Background = Set(c.Alpha(.90))
+				p.Background = Set(c.Alpha(.90))
 			} else {
-				s.Background = Set(c.Alpha(.75))
+				p.Background = Set(c.Alpha(.75))
 			}
 		}
 	case Outline:
-		s.BorderWidth = Set(float32(1))
-		s.BorderColor = Set(c.Alpha(.5))
+		p.BorderWidth = Set(float32(1))
+		p.BorderColor = Set(c.Alpha(.5))
 		if focus {
-			s.BorderColor = Set(c)
+			p.BorderColor = Set(c)
 		}
 		if color == Neutral {
-			s.Background = Set(t.Background)
-			s.Foreground = Set(t.Text)
-			s.BorderColor = Set(t.BorderAccented)
+			p.Background = Set(t.Background)
+			p.Foreground = Set(t.Text)
+			p.BorderColor = Set(t.BorderAccented)
 			if focus {
-				s.BorderColor = Set(t.Highlighted)
+				p.BorderColor = Set(t.Highlighted)
 			}
 		}
 		if hover {
 			if color == Neutral {
-				s.Background = Set(t.Elevated)
+				p.Background = Set(t.Elevated)
 			} else {
-				s.Background = Set(c.Alpha(.10))
+				p.Background = Set(c.Alpha(.10))
 			}
 		}
 	case Soft, Subtle:
-		s.Background = Set(c.Alpha(.10))
+		p.Background = Set(c.Alpha(.10))
 		if hover {
-			s.Background = Set(c.Alpha(.15))
+			p.Background = Set(c.Alpha(.15))
 		}
 		if color == Neutral {
-			s.Background = Set(t.Elevated)
-			s.Foreground = Set(t.Text)
+			p.Background = Set(t.Elevated)
+			p.Foreground = Set(t.Text)
 			if hover {
-				s.Background = Set(t.Accented.Alpha(.75))
+				p.Background = Set(t.Accented.Alpha(.75))
 			}
 		}
 		if variant == Subtle {
-			s.BorderWidth = Set(float32(1))
-			s.BorderColor = Set(c.Alpha(.25))
+			p.BorderWidth = Set(float32(1))
+			p.BorderColor = Set(c.Alpha(.25))
 			if color == Neutral {
-				s.BorderColor = Set(t.BorderAccented)
+				p.BorderColor = Set(t.BorderAccented)
 			}
 			if focus {
-				s.BorderColor = Set(c)
+				p.BorderColor = Set(c)
 			}
 		}
 	case Ghost:
 		if color == Neutral {
-			s.Foreground = Set(t.Text)
+			p.Foreground = Set(t.Text)
 		}
 		if hover {
 			if color == Neutral {
-				s.Background = Set(t.Elevated)
+				p.Background = Set(t.Elevated)
 			} else {
-				s.Background = Set(c.Alpha(.10))
+				p.Background = Set(c.Alpha(.10))
 			}
 		}
 	case LinkVariant:
 		if color == Neutral {
-			s.Foreground = Set(t.Muted)
+			p.Foreground = Set(t.Muted)
 		}
 		if hover {
-			s.Foreground = Set(c.Alpha(.75))
+			p.Foreground = Set(c.Alpha(.75))
 			if color == Neutral {
-				s.Foreground = Set(t.Text)
+				p.Foreground = Set(t.Text)
 			}
 		}
 	}
 	if t.HighContrast {
 		if variant == Solid {
-			s.Background = Set(c)
+			p.Background = Set(c)
 		}
-		if s.BorderWidth.Value > 0 {
-			s.BorderColor = Set(c)
+		if p.BorderWidth.Value > 0 {
+			p.BorderColor = Set(c)
 		}
 	}
-	return s
+	return p
+}
+
+// transitionKey names a cached transition.
+type transitionKey struct {
+	d    time.Duration
+	kind uint8
+}
+
+const (
+	transitionColors uint8 = iota // background, border, text and shadow colours
+)
+
+// transitions keeps one Transition per duration and kind: ui.Animate takes
+// a pointer, which a style compares, so that a restyle with the same timing
+// is no change.
+var transitions sync.Map // map[transitionKey]*ui.Transition
+
+func cachedTransition(k transitionKey, make func() *ui.Transition) *ui.Transition {
+	if tr, ok := transitions.Load(k); ok {
+		return tr.(*ui.Transition)
+	}
+	tr, _ := transitions.LoadOrStore(k, make())
+	return tr.(*ui.Transition)
+}
+
+// fadeColors is Nuxt's transition-colors for a surface with these tokens:
+// nothing where colour changes are immediate, at Off or when
+// Motion.Transition is not positive.
+func (t Tokens) fadeColors() s.Attr {
+	d := t.Motion.Transition
+	if d <= 0 || !t.fades() {
+		return s.Attr{}
+	}
+	return ui.Animate(cachedTransition(transitionKey{d, transitionColors}, func() *ui.Transition {
+		return &ui.Transition{Colors: true, Shadow: true, Animation: ui.Animation{Duration: d, Ease: ui.EaseOut}}
+	}))
 }

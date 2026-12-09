@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Package showcase owns the website's examples, configurable values and code.
 // Templates are compiled into preview views by internal/cmd/genwebsite.
 package showcase

@@ -111,5 +111,6 @@ The 75 components and layouts are grouped by page. For a full signature, run `go
 | Lucide icon names and usage | [Icon docs](../icons/lucide/README.md) |
 | Platform support, differences from Nuxt UI, IME, and accessibility limits | [Compatibility and known limitations](compatibility.md) |
 | Runnable examples and development checks | [Run the examples](../README.md#run-the-examples), [Taskfile.yml](../Taskfile.yml) |
-| Benchmarks and how to compare performance | [Performance benchmarks](performance.md) |
+| What a change costs, and benchmarks | [Performance](performance.md) |
+| Moving an app from the 0.x API to the run-once API | [Migration guide](migration.md) |
 | Version changes and migration notes | [Changelog](../CHANGELOG.md) |

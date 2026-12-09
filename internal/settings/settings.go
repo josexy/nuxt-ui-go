@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Package settings composes forms, menus and dialogs around an application-owned model.
 package settings
 

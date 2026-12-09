@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Minimal demonstrates creating a window, applying a theme, and handling a button click.
 package main
 

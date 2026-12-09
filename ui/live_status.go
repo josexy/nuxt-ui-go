@@ -1,43 +1,47 @@
 package nui
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-// statusText builds text as a polite live status (ui.RoleStatus) under a
-// fixed key. MyGo tells a status from the last frame's by its element, so
-// the key keeps siblings that come and go before it from turning it into
-// another status, whose text change would be read out. A status reads its
-// whole text when it changes, and nothing when it first shows or clears.
-func statusText(c *ui.Context, key, text string) ui.Element {
-	return ui.Text(c.Key(key), text).Role(ui.RoleStatus)
+// statusText makes text a polite live status (ui.RoleStatus). Elements
+// last as long as their component, so the status keeps its identity while
+// siblings come and go before it: a status reads its whole text when it
+// changes, and nothing when it first shows or clears.
+func statusText(text func() string) ui.Element {
+	return ui.Text(text).Role(ui.RoleStatus)
 }
+
+// hiddenStatus is a status that takes no room and no input while text is
+// empty.
+var hiddenStatus = s.Of(s.Position(s.Absolute), s.Width(0), s.Height(0))
 
 // persistentStatusText keeps an empty live region in the accessibility tree
 // without taking layout space. Adding a message is then a native status change,
 // so MyGo filters hidden/inaccessible parents before deciding what to read.
 // A newly mounted or newly exposed region keeps native status semantics: its
 // existing text is accessible, but is not announced as a change.
-func persistentStatusText(c *ui.Context, key, text string) ui.Element {
-	e := statusText(c, key, text)
-	if text == "" {
-		e.Absolute().Size(0, 0).IgnoreInput(true)
-	}
-	return e
+func persistentStatusText(text func() string) ui.Element {
+	empty := func() bool { return text() == "" }
+	return statusText(text).Style(s.When(empty, hiddenStatus)).IgnoreInput(empty)
 }
 
-// shownMessages remembers which transient messages a command palette
-// showed in its last build: its progress message and its error.
-type shownMessages struct{ progress, err bool }
-
-// announceShown reports whether a transient message shows in this build,
-// and announces its text on the build where it starts showing, which its
-// status does not read. *shown holds whether it showed in the last build;
-// keep it in the component's ui.Local memory so it follows the instance and
-// a second build pass of the same frame does not announce again.
-func announceShown(c *ui.Context, shown *bool, show bool, text string) bool {
-	show = show && text != ""
-	if show && !*shown {
-		c.Announce(text)
+// announceShown announces a transient message each time it starts showing,
+// which its status does not read: while show is true and text is not
+// empty. A change of its text while it shows is the status's to read, and
+// nothing is read as it clears. It returns whether the message shows.
+func announceShown(show func() bool, text func() string) func() bool {
+	shown := func() string {
+		if show() {
+			return text()
+		}
+		return ""
 	}
-	*shown = show
-	return show
+	ui.Watch(shown, func(v, prev string) {
+		if v != "" && prev == "" {
+			ui.Current().Announce(v)
+		}
+	})
+	return func() bool { return shown() != "" }
 }

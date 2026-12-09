@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 package nui
 
 import "github.com/egoist/mygo/ui"
@@ -150,13 +152,7 @@ const (
 	SeparatorEnd
 )
 
-type SeparatorType uint8
-
-const (
-	SeparatorSolid SeparatorType = iota
-	SeparatorDashed
-	SeparatorDotted
-)
+// SeparatorType moved to line.go with the line helpers (MyGo 1.0 migration).
 
 type SeparatorOptions struct {
 	Label       string

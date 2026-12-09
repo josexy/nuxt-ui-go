@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -52,18 +53,19 @@ func TestEveryIconRenders(t *testing.T) {
 	rows := (len(generatedIconCases) + columns - 1) / columns
 	for _, dark := range []bool{false, true} {
 		name := "light"
-		foreground, background := ui.RGB(0, 0, 0), ui.RGB(255, 255, 255)
+		foreground, background := s.RGB(0, 0, 0), s.RGB(255, 255, 255)
 		if dark {
 			name, foreground, background = "dark", background, foreground
 		}
 		t.Run(name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Fill().Background(background).Children(func() {
+			tt := ui.NewTester(func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(background)).Children(func() {
 					for i, icon := range generatedIconCases {
-						ui.Icon(c.Key(icon.name), icon.get()).Absolute().Left(float32(i%columns*cell+8)).Top(float32(i/columns*cell+8)).Size(size, size).TextColor(foreground)
+						ui.Icon(icon.get()).Style(s.Position(s.Absolute), s.Left(float32(i%columns*cell+8)), s.Top(float32(i/columns*cell+8)), s.Width(size), s.Height(size), s.TextColor(foreground))
 					}
 				})
-			}, columns*cell, rows*cell)
+			}, columns*cell, float32(rows*cell))
+			t.Cleanup(tt.Close)
 			im := tt.Image()
 			for i, icon := range generatedIconCases {
 				ink := 0

@@ -3,7 +3,7 @@ module github.com/josexy/nuxt-ui-go
 go 1.27.3
 
 require (
-	github.com/egoist/mygo v0.11.1
+	github.com/egoist/mygo v1.0.0-beta.8
 	golang.org/x/text v0.43.0
 )
 

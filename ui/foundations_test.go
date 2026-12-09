@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 package nui_test
 
 import (
@@ -19,38 +21,6 @@ import (
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
-
-func TestButtonLoadingPartsAndSquareOverrides(t *testing.T) {
-	for _, trailing := range []bool{false, true} {
-		var hasLeading, hasTrailing bool
-		clicks := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			th := nui.App(c, nui.AppConfig{})
-			ui.Column(c).AlignItems(ui.Start).Children(func() {
-				nui.Button(c, th, "Saving", nui.ButtonOptions{Loading: true, LoadingTrailing: trailing, LoadingIcon: lucide.RefreshCw(), Animate: nui.Set(false), Style: func(root, text, before, after ui.Element) {
-					text.Label("Loading label")
-					hasLeading = before.Valid()
-					hasTrailing = after.Valid()
-				}}).OnClick(func() { clicks++ })
-				nui.Button(c, th, "", nui.ButtonOptions{AccessibleLabel: "Icon", Leading: lucide.Check()})
-				nui.Button(c, th, "", nui.ButtonOptions{AccessibleLabel: "Wide icon", Leading: lucide.Check(), Square: true, UI: nui.Styles{nui.Root: {PaddingX: nui.Set(float32(20))}}})
-			})
-		}, 400, 160)
-		if r := bounds(t, tt, "Icon"); r.W != r.H {
-			t.Fatalf("icon-only button is not square: %v", r)
-		}
-		if r := bounds(t, tt, "Wide icon"); r.W != 60 {
-			t.Fatalf("square overrode instance padding: %v", r)
-		}
-		click(t, tt, "Saving")
-		if clicks != 0 || bounds(t, tt, "Loading label").W == 0 {
-			t.Fatal("loading lost label or accepted activation")
-		}
-		if trailing && (!hasTrailing || hasLeading) || !trailing && !hasLeading {
-			t.Fatal("loading icon on wrong side")
-		}
-	}
-}
 
 func TestSeparatorContentAndPosition(t *testing.T) {
 	for _, position := range []nui.SeparatorPosition{nui.SeparatorStart, nui.SeparatorCenter, nui.SeparatorEnd} {
@@ -175,68 +145,6 @@ func TestAvatarLiteralAltAndGroupInheritance(t *testing.T) {
 		}
 	}
 	bounds(t, tt, "+4")
-}
-
-func TestButtonActionsStatesAndParts(t *testing.T) {
-	var clicks, blocked int
-	tt := ui.NewTester(func(c *ui.Context) {
-		s := nui.Window(c, nui.Light())
-		ui.Column(c).Padding(12).Gap(12).Children(func() {
-			nui.Button(c.Key("save"), s, "Save", nui.ButtonOptions{Leading: lucide.Check(), Style: func(root, label, leading, trailing ui.Element) { label.FontWeight(700) }}).Width(170).OnClick(func() { clicks++ })
-			nui.Button(c.Key("disabled"), s, "Disabled", nui.ButtonOptions{Disabled: true}).OnClick(func() { blocked++ })
-			nui.Button(c.Key("loading"), s, "Loading", nui.ButtonOptions{Loading: true, Animate: nui.Set(false)}).OnClick(func() { blocked++ })
-		})
-	}, 400, 240)
-	click(t, tt, "Save")
-	tt.Frame()
-	tt.Frame()
-	if clicks != 1 {
-		t.Fatalf("one click delivered %d actions", clicks)
-	}
-	click(t, tt, "Disabled")
-	click(t, tt, "Loading")
-	if blocked != 0 {
-		t.Fatalf("blocked buttons activated %d times", blocked)
-	}
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	if clicks != 2 {
-		t.Fatalf("keyboard activation: clicks=%d", clicks)
-	}
-	tt.Advance(300 * time.Millisecond)
-	if tt.FramePending() {
-		t.Fatal("static loading indicator should settle")
-	}
-}
-
-func TestThemeScopesRestoreAndWindowsStayIndependent(t *testing.T) {
-	light, dark := nui.Light(), nui.Dark()
-	var inside, after ui.Color
-	newView := func(theme nui.Theme) *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) {
-			nui.Window(c, theme)
-			ui.Column(c).Padding(10).Gap(12).Children(func() {
-				nui.Themed(c, dark, func(inner nui.Theme) {
-					inside = c.Theme().Background
-					nui.Button(c, inner, "Local", nui.ButtonOptions{})
-				}).Padding(12)
-				after = c.Theme().Background
-				ui.Text(c, "Window")
-			})
-		}, 340, 200)
-	}
-	first := newView(light)
-	if inside != dark.Background || after != light.Background {
-		t.Fatal("subtree theme leaked")
-	}
-	second := newView(dark)
-	first.Frame()
-	if after != light.Background {
-		t.Fatal("another window replaced the first theme")
-	}
-	if first.Image().RGBAAt(0, 0) == second.Image().RGBAAt(0, 0) {
-		t.Fatal("independent windows have same background")
-	}
 }
 
 func TestAvatarImageFillsStyledRootAndExposesPart(t *testing.T) {
@@ -1391,56 +1299,6 @@ func TestBlackPrimaryTheme(t *testing.T) {
 	}
 }
 
-func TestButtonSizesDensityAndLoadingGeometry(t *testing.T) {
-	for i, wantHeight := range []float32{24, 28, 32, 36, 40} {
-		for _, icons := range []int{0, 1, 2, 3} {
-			t.Run(fmt.Sprintf("size-%d-icons-%d", i, icons), func(t *testing.T) {
-				loading := false
-				clicks := 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-					ui.Column(c).AlignItems(ui.Start).Children(func() {
-						o := nui.ButtonOptions{Size: nui.Size(i + 1), Loading: loading, Animate: nui.Set(false)}
-						if icons&1 != 0 {
-							o.Leading = lucide.Check()
-						}
-						if icons&2 != 0 {
-							o.Trailing = lucide.ArrowRight()
-						}
-						nui.Button(c, theme, "Save changes", o).OnClick(func() { clicks++ })
-					})
-				}, 400, 100)
-				before := bounds(t, tt, "Save changes")
-				if before.H != wantHeight {
-					t.Fatalf("height=%g want=%g", before.H, wantHeight)
-				}
-				loading = true
-				tt.Frame()
-				after := bounds(t, tt, "Save changes")
-				if before.H != after.H || (icons&1 != 0 && before.W != after.W) || (icons&1 == 0 && before.W >= after.W) {
-					t.Fatalf("loading must replace a leading icon or add one beside the visible label: %v -> %v", before, after)
-				}
-				click(t, tt, "Save changes")
-				if clicks != 0 {
-					t.Fatal("loading activated")
-				}
-				loading = false
-				tt.Frame()
-				click(t, tt, "Save changes")
-				if clicks != 1 {
-					t.Fatal("activation after loading")
-				}
-			})
-		}
-	}
-	theme := nui.Light()
-	theme.Density = .5
-	tt := ui.NewTester(func(c *ui.Context) { nui.Window(c, theme); nui.Button(c, theme, "Compact", nui.ButtonOptions{}) }, 240, 80)
-	if bounds(t, tt, "Compact").H != 26 {
-		t.Fatal("density should scale padding, not font")
-	}
-}
-
 func TestAnimationLifecycle(t *testing.T) {
 	for _, kind := range []string{"button", "skeleton", "progress", "empty", "input"} {
 		t.Run(kind, func(t *testing.T) {
@@ -1635,121 +1493,6 @@ func TestIdentityAndProgressEdgeCases(t *testing.T) {
 		if im.At(int(r.X+30), int(r.Y+4)) == im.At(int(r.X+150), int(r.Y+4)) {
 			t.Fatal("large values lost distinct segments")
 		}
-	}
-}
-
-func TestButtonRestoringMotionKeepsCurrentColor(t *testing.T) {
-	color, reduce := nui.Primary, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		th.Motion.Disabled = reduce
-		ui.Column(c).Padding(16).Children(func() { nui.Button(c, th, "Motion button", nui.ButtonOptions{Color: color}).Width(160) })
-	}, 220, 90)
-	color, reduce = nui.Error, true
-	tt.Frame()
-	r := bounds(t, tt, "Motion button")
-	before := tt.Image().RGBAAt(int(r.X)+2, int(r.Y+r.H/2))
-	if before != rgba(nui.Light().Error) {
-		t.Fatal("disabled animations did not show the current button color immediately")
-	}
-	reduce = false
-	tt.Frame()
-	if after := tt.Image().RGBAAt(int(r.X)+2, int(r.Y+r.H/2)); after != before {
-		t.Fatalf("restoring motion reverted the current button color: %v -> %v", before, after)
-	}
-}
-
-func TestButtonLoadingIconUsesPartForeground(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		nui.Button(c, th, "Loading", nui.ButtonOptions{Loading: true, Animate: nui.Set(false), UI: nui.Styles{nui.Leading: {Foreground: nui.Set(ui.RGB(255, 0, 255))}}, Style: func(root, label, leading, trailing ui.Element) {
-			leading.Label("Loading icon")
-		}})
-	}, 240, 100)
-	r := bounds(t, tt, "Loading icon")
-	if countWhere(tt.Image(), r, func(c color.RGBA) bool { return int(c.R) > int(c.G)+20 && int(c.B) > int(c.G)+20 }) == 0 {
-		t.Fatal("part foreground was ignored by the loading icon")
-	}
-}
-
-func TestButtonAvatarDimensionsAndPriority(t *testing.T) {
-	for i, size := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL} {
-		avatar := nui.AvatarOptions{Text: "AL", Alt: "Ada Lovelace"}
-		opts := nui.ButtonOptions{Size: size, Avatar: &avatar, Animate: nui.Set(false)}
-		calls := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			th := nui.App(c, nui.AppConfig{})
-			nui.Button(c.Key("account"), th, "Account", opts).OnClick(func() { calls++ })
-		}, 320, 120)
-		want := []float32{16, 16, 20, 20, 24}[i]
-		r := bounds(t, tt, "Ada Lovelace")
-		if r.W != want || r.H != want {
-			t.Fatalf("size=%v avatar=%+v, want %g", size, r, want)
-		}
-		click(t, tt, "Account")
-		if calls != 1 {
-			t.Fatal("avatar button did not activate once")
-		}
-		opts.Leading = lucide.Check()
-		tt.Frame()
-		if tt.HasText("Ada Lovelace") || tt.HasText("AL") || calls != 1 || !tt.Focused("Account") {
-			t.Fatal("leading icon did not replace avatar while preserving state")
-		}
-		opts.Leading = nil
-		opts.Loading = true
-		tt.Frame()
-		if tt.HasText("Ada Lovelace") {
-			t.Fatal("leading loader did not replace avatar")
-		}
-		click(t, tt, "Account")
-		tt.Key(0, ui.KeySpace)
-		if calls != 1 {
-			t.Fatal("loading avatar button activated")
-		}
-		opts.LoadingTrailing = true
-		tt.Frame()
-		if !tt.HasText("Ada Lovelace") {
-			t.Fatal("trailing loader hid the leading avatar")
-		}
-		opts.Loading = false
-		avatar.Size = nui.XS
-		tt.Frame()
-		if r = bounds(t, tt, "Ada Lovelace"); r.W != 24 || r.H != 24 {
-			t.Fatalf("explicit avatar size was overridden: %+v", r)
-		}
-		if avatar.Size != nui.XS || avatar.Text != "AL" {
-			t.Fatal("button mutated avatar options")
-		}
-	}
-}
-
-func TestButtonAvatarOnlyRTLAndPartStyles(t *testing.T) {
-	avatar := nui.AvatarOptions{Icon: lucide.User(), Alt: "Account image"}
-	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		ui.Row(c).Gap(12).Children(func() {
-			nui.Button(c.Key("only"), th, "", nui.ButtonOptions{Avatar: &avatar, AccessibleLabel: "Account", Style: func(root, label, leading, trailing ui.Element) { leading.Label("Styled avatar") }}).OnClick(func() { calls++ })
-			nui.Button(c.Key("both"), th, "Profile", nui.ButtonOptions{Avatar: &avatar, Trailing: lucide.ChevronDown(), Style: func(root, label, leading, trailing ui.Element) {
-				leading.Label("Leading avatar")
-				trailing.Label("Trailing icon")
-			}})
-		})
-	}, 400, 120)
-	if r := bounds(t, tt, "Account"); r.W != r.H {
-		t.Fatalf("avatar-only button not square: %+v", r)
-	}
-	if bounds(t, tt, "Leading avatar").X >= bounds(t, tt, "Trailing icon").X {
-		t.Fatal("LTR avatar order")
-	}
-	tt.SetDirection(ui.RightToLeft)
-	if bounds(t, tt, "Leading avatar").X <= bounds(t, tt, "Trailing icon").X {
-		t.Fatal("RTL avatar order")
-	}
-	click(t, tt, "Account")
-	tt.Key(0, ui.KeySpace)
-	if calls != 2 || !tt.Focused("Account") {
-		t.Fatal("avatar-only mouse/Space activation or focus")
 	}
 }
 
@@ -2159,31 +1902,6 @@ func TestTitlesUseNuxtsPageSize(t *testing.T) {
 	tt2.Advance(time.Second)
 	if h := bounds(t, tt2, "Drawer heading").H; h != 24 {
 		t.Errorf("Drawer title line is %v DIPs, want 24", h)
-	}
-}
-
-func TestButtonLinkAndBlockRecipe(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		ui.Column(c).Padding(20).Gap(12).Children(func() {
-			nui.Button(c, th, "Docs", nui.ButtonOptions{Variant: nui.LinkVariant})
-			nui.Button(c, th, "Continue", nui.ButtonOptions{Block: true, Trailing: lucide.ArrowRight(), AccessibleLabel: "Wide"}).Width(300)
-		})
-	}, 400, 200)
-	r := bounds(t, tt, "Docs")
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Advance(time.Second)
-	// The hover color changes, but no underline appears below the text.
-	text := bounds(t, tt, "Docs")
-	under := ui.Rect{X: text.X, Y: text.Y + text.H - 3, W: text.W, H: 3}
-	if countWhere(tt.Image(), under, func(c color.RGBA) bool { return c.R < 200 }) != 0 {
-		t.Fatal("the link button is underlined on hover")
-	}
-	wide, label := bounds(t, tt, "Wide"), bounds(t, tt, "Continue")
-	// Label centered in the remaining space; the icon pinned to the end padding.
-	icon := ui.Rect{X: wide.X + wide.W - 10 - 20, Y: wide.Y + 6, W: 20, H: 20}
-	if countWhere(tt.Image(), icon, func(c color.RGBA) bool { return c.R > 200 && c.G > 200 && c.B > 200 && c != rgba(nui.Light().Primary) }) == 0 || label.X+label.W > icon.X-20 {
-		t.Fatalf("block trailing icon is not at the end: button %v label %v", wide, label)
 	}
 }
 

@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 package nui_test
 
 import (
@@ -509,52 +511,6 @@ func labelRoot(name string) func(root, _, _, _ ui.Element) {
 	return func(root, _, _, _ ui.Element) { root.Label(name) }
 }
 
-func TestButtonColorTransitionDurationAndCancellation(t *testing.T) {
-	for _, level := range motionLevels {
-		for _, duration := range []time.Duration{400 * time.Millisecond, 0, -time.Millisecond} {
-			t.Run(fmt.Sprintf("%s/%s", level.name, duration), func(t *testing.T) {
-				off := false
-				m := newMotionTester(level, 300, 120, func(c *ui.Context, th nui.Theme) {
-					th.Motion.Transition = duration
-					th.Motion.Disabled = th.Motion.Disabled || off
-					nui.Button(c.Key("action"), th, "Save", nui.ButtonOptions{}).Width(180)
-				})
-				m.Advance(time.Second)
-				r := bounds(t, m.Tester, "Save")
-				x, y := r.X+2, r.Y+r.H/2
-				idle := m.at(x, y)
-				m.Move(r.X+r.W/2, y)
-				first := m.at(x, y)
-				m.Advance(200 * time.Millisecond)
-				mid := m.at(x, y)
-				m.Advance(200 * time.Millisecond)
-				final := m.at(x, y)
-				if final == idle {
-					t.Fatal("hover did not change the button color")
-				}
-				if duration > 0 && !level.off {
-					if first != idle || !between(mid, idle, final) {
-						t.Fatalf("400 ms fade lost its intermediate frame: idle %v, first %v, mid %v, final %v", idle, first, mid, final)
-					}
-				} else if first != final || mid != final {
-					t.Fatal("Off or a nonpositive duration did not show the hover color immediately")
-				}
-				// Consume the native transition's completion frame at its deadline.
-				m.Advance(20 * time.Millisecond)
-				m.idle(t, time.Second, "settled button color")
-				m.Move(295, 115)
-				m.Advance(75 * time.Millisecond)
-				off = true
-				m.Frame()
-				if got := m.at(x, y); got != idle {
-					t.Fatalf("turning animations off retained an intermediate color: %v, want %v", got, idle)
-				}
-				m.idle(t, time.Second, "cancelled button color")
-			})
-		}
-	}
-}
-
 func TestInputBorderFadesOnFocus(t *testing.T) {
 	for _, l := range motionLevels {
 		t.Run(l.name, func(t *testing.T) {
@@ -851,21 +807,6 @@ func TestSidebarRailFadesOnHover(t *testing.T) {
 	}
 }
 
-func TestLinkHoverShowsAtOnce(t *testing.T) {
-	m := newMotionTester(motionFull, 300, 100, func(c *ui.Context, th nui.Theme) {
-		nui.Link(c, th, "Documentation", nui.LinkOptions{})
-	})
-	r := bounds(t, m.Tester, "Documentation")
-	m.Advance(300 * time.Millisecond)
-	before := clone(m)
-	m.Move(r.X+r.W/2, r.Y+r.H/2)
-	first := clone(m)
-	m.idle(t, time.Second, "a hovered Link")
-	if changed, share := arrivedShare(before, first, clone(m)); changed == 0 || share != 1 {
-		t.Fatalf("the Link's text colour did not change in the next frame: %d changed, %.0f%% there", changed, share*100)
-	}
-}
-
 // Hover changes that change only text or icon colours show at once at every
 // level, as MyGo's transitions do not reach text colour.
 func TestTextOnlyHoverShowsAtOnce(t *testing.T) {
@@ -1082,24 +1023,6 @@ func (m *motionTester) idle(t *testing.T, d time.Duration, what string) {
 func between(v, a, b color.RGBA) bool {
 	in := func(v, a, b uint8) bool { return min(a, b) <= v && v <= max(a, b) }
 	return v != a && v != b && in(v.R, a.R, b.R) && in(v.G, a.G, b.G) && in(v.B, a.B, b.B)
-}
-
-func TestMotionTesterButtonHoverAtOff(t *testing.T) {
-	m := newMotionTester(motionOff, 300, 120, func(c *ui.Context, th nui.Theme) {
-		nui.Button(c, th, "Hover me", nui.ButtonOptions{})
-	})
-	r := bounds(t, m.Tester, "Hover me")
-	x, y := r.X+3, r.Y+r.H/2
-	idle := m.at(x, y)
-	m.Move(r.X+r.W/2, y)
-	hover := m.at(x, y)
-	if hover == idle {
-		t.Fatalf("the hover colour did not show in the next frame: %v", hover)
-	}
-	m.idle(t, time.Second, "a hovered Button at Off")
-	if got := m.at(x, y); got != hover {
-		t.Fatalf("the hover colour changed after its frame: %v -> %v", hover, got)
-	}
 }
 
 // offIdleView builds every continuous activity indicator.

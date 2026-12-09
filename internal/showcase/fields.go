@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 package showcase
 
 //go:generate go run ../cmd/genshowcase -root ../..

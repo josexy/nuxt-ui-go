@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Package databrowser demonstrates caller-owned filtering, paging and editing by stable ID.
 package databrowser
 

@@ -48,36 +48,61 @@ var bundledMessages = sync.OnceValue(func() *i18n.Catalog {
 	return catalog
 })
 
-// emptyMessage is key, Nuxt's "noData" or "noMatch", unless the application
-// overrides legacy, the key the component used before, which it keeps.
-func emptyMessage(c *ui.Context, key, legacy string) string {
-	if text := message(c, legacy); text != bundledMessages().Format(c.Locale(), legacy, nil) {
-		return text
+// The lookups below return a function saying a message in the window's
+// language, for a binding: it reads the language, so the binding says the
+// message again when the language changes, without making anything anew.
+// Call them while a view is made or in a handler; a message read in a view's
+// body would be said once.
+
+// message says key.
+func message(key string) func() string {
+	c := ui.Current()
+	return func() string { return componentMessages().Format(c.Locale(), key, nil) }
+}
+
+// formatMessage says key with the arguments args gives, which may follow
+// signals.
+func formatMessage(key string, args func() map[string]any) func() string {
+	c := ui.Current()
+	return func() string { return componentMessages().Format(c.Locale(), key, args()) }
+}
+
+// namedMessage says key with a {name} argument, which may follow signals.
+func namedMessage(key string, name func() string) func() string {
+	c := ui.Current()
+	return func() string {
+		return strings.TrimSpace(componentMessages().Format(c.Locale(), key, map[string]any{"name": name()}))
 	}
-	return message(c, key)
+}
+
+// emptyMessage says key, Nuxt's "noData" or "noMatch", unless the
+// application overrides legacy, the key the component used before, which it
+// keeps.
+func emptyMessage(key, legacy string) func() string {
+	c := ui.Current()
+	return func() string {
+		locale := c.Locale()
+		if text := componentMessages().Format(locale, legacy, nil); text != bundledMessages().Format(locale, legacy, nil) {
+			return text
+		}
+		return componentMessages().Format(locale, key, nil)
+	}
 }
 
 // tabPanelName names a tab panel after its tab, as ARIA's Tabs pattern
 // does, unless the application overrides "contentNamed", the "{name}
 // content" name panels had before, which it keeps.
-func tabPanelName(c *ui.Context, label string) string {
-	bundled := strings.TrimSpace(bundledMessages().Format(c.Locale(), "contentNamed", map[string]any{"name": label}))
-	if text := namedMessage(c, "contentNamed", label); text != bundled {
-		return text
+func tabPanelName(label func() string) func() string {
+	c := ui.Current()
+	return func() string {
+		locale, name := c.Locale(), label()
+		args := map[string]any{"name": name}
+		bundled := strings.TrimSpace(bundledMessages().Format(locale, "contentNamed", args))
+		if text := strings.TrimSpace(componentMessages().Format(locale, "contentNamed", args)); text != bundled {
+			return text
+		}
+		return name
 	}
-	return label
-}
-
-func message(c *ui.Context, key string) string {
-	return componentMessages().Format(c.Locale(), key, nil)
-}
-
-func formatMessage(c *ui.Context, key string, args map[string]any) string {
-	return componentMessages().Format(c.Locale(), key, args)
-}
-
-func namedMessage(c *ui.Context, key, name string) string {
-	return strings.TrimSpace(formatMessage(c, key, map[string]any{"name": name}))
 }
 
 // Keep the identity of built-in errors so a language change can reformat an

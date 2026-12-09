@@ -3,195 +3,111 @@ package nui_test
 import (
 	"image"
 	"image/color"
-	"image/png"
-	"math"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-func inside(inner, outer ui.Rect) bool {
-	return inner.W > 0 && inner.H > 0 && inner.X >= outer.X && inner.Y >= outer.Y && inner.X+inner.W <= outer.X+outer.W && inner.Y+inner.H <= outer.Y+outer.H
-}
-
-func awaitCommandResults(t *testing.T, tt *ui.Tester, ready func() bool) {
+// tester makes a Tester of view, w by h DIPs, closed as t ends. The view
+// runs once: make nui.App and the components inside it.
+func tester(t testing.TB, view func(), w, h float32, o ...ui.TesterOptions) *ui.Tester {
 	t.Helper()
-	until := time.Now().Add(2 * time.Second)
-	for !ready() && time.Now().Before(until) {
-		time.Sleep(time.Millisecond)
-		tt.Frame()
+	var tt *ui.Tester
+	if len(o) > 0 {
+		tt = ui.NewTesterWith(view, w, h, o[0])
+	} else {
+		tt = ui.NewTester(view, w, h)
 	}
-	if !ready() {
-		t.Fatal("worker did not publish")
+	t.Cleanup(tt.Close)
+	return tt
+}
+
+// clean fails t for the mistakes MyGo 1.0 reports: signals read once in a
+// view's body, writes to signals outside handlers, and effects that read
+// nothing and never run again. Call it at the end of each UI test.
+func clean(t testing.TB, tt *ui.Tester) {
+	t.Helper()
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
+	}
+	if w := tt.OwnedWrites(); len(w) > 0 {
+		t.Errorf("owned writes: %v", w)
+	}
+	if e := tt.StaticEffects(); len(e) > 0 {
+		t.Errorf("static effects: %v", e)
 	}
 }
 
-func click(t *testing.T, tt *ui.Tester, label string) {
+// made returns how many nodes fn made in tt: fn's changes, then a frame.
+func made(tt *ui.Tester, fn func()) int {
+	before := tt.Stats().Made
+	fn()
+	tt.Frame()
+	return tt.Stats().Made - before
+}
+
+func click(t testing.TB, tt *ui.Tester, label string) {
 	t.Helper()
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// clickOver clicks the center of label's box for whatever covers it there.
-// Click requires label itself to take the press; use this only where another
-// element deliberately receives it: a modal backdrop, a splitter's grip, the
-// PIN slots drawn over their hidden editor, or decoration passing the press
-// through to its control.
-func clickOver(t *testing.T, tt *ui.Tester, label string) {
+// bounds is the box of what assistive technology knows as label, such as
+// a button named by its text, else of the element labeled or showing it.
+func bounds(t testing.TB, tt *ui.Tester, label string) ui.Rect {
 	t.Helper()
-	r := bounds(t, tt, label)
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-}
-
-// These helpers run in fixture setup, before the view is mounted.
-func submittedSelect[T comparable](options []nui.Option[T]) *nui.SelectState[T] {
-	s := &nui.SelectState[T]{}
-	s.SetOptions(options)
-	return s
-}
-
-func chosenSelection[T comparable](values []T) *nui.SelectionState[T] {
-	s := &nui.SelectionState[T]{}
-	s.Set(values)
-	return s
-}
-
-// Count the colored pixels across a stroke, including its immediate neighbors.
-// Bounds are window DIPs (already zoomed); the image uses device pixels.
-func strokePixels(im *image.RGBA, r ui.Rect, scale float32, vertical bool, ink color.RGBA) int {
-	x, y := int((r.X+r.W/2)*scale), int((r.Y+r.H/2)*scale)
-	lo, hi := int(math.Floor(float64(r.Y*scale)))-3, int(math.Ceil(float64((r.Y+r.H)*scale)))+3
-	if vertical {
-		lo, hi = int(math.Floor(float64(r.X*scale)))-3, int(math.Ceil(float64((r.X+r.W)*scale)))+3
+	if a, ok := tt.AccessNamed(label); ok {
+		return a.Bounds
 	}
-	n := 0
-	for at := lo; at <= hi; at++ {
-		px, py := x, at
-		if vertical {
-			px, py = at, y
-		}
-		if im.RGBAAt(px, py) == ink {
-			n++
-		}
-	}
-	return n
-}
-
-func bounds(t *testing.T, tt *ui.Tester, label string) ui.Rect {
-	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok {
-		t.Fatal("missing", label)
+		t.Fatalf("missing %q; texts %q", label, tt.Texts())
 	}
 	return r
 }
 
-// awaitAdvancing waits for a worker without forcing frames: Advance builds
-// only when something asked for a frame, as a window does.
-func awaitAdvancing(t *testing.T, tt *ui.Tester, ready func() bool) {
-	t.Helper()
-	until := time.Now().Add(2 * time.Second)
-	for !ready() && time.Now().Before(until) {
-		time.Sleep(time.Millisecond)
-		tt.Advance(16 * time.Millisecond)
-	}
-	if !ready() {
-		t.Fatal("the worker's result did not reach a build")
-	}
-}
-
-// redEdges returns where red content starts along the middle of r, across
-// it, or down it when vertical.
-func redEdges(im *image.RGBA, r ui.Rect, vertical bool) []int {
-	var at []int
-	inside := false
-	n := int(r.W)
-	if vertical {
-		n = int(r.H)
-	}
-	for i := range n {
-		x, y := int(r.X)+i, int(r.Y+r.H/2)
-		if vertical {
-			x, y = int(r.X+r.W/2), int(r.Y)+i
-		}
-		p := im.RGBAAt(x, y)
-		red := p.R > 150 && p.G < 120
-		if red && !inside {
-			at = append(at, i)
-		}
-		inside = red
-	}
-	return at
-}
-
-// Sample away from text and rounded corners, including the outside focus ring.
-func fieldPixels(t *testing.T, tt *ui.Tester, label string) [2]color.RGBA {
+// edge is a point inside the element named label, clear of its text: 3 DIPs
+// in from its start, halfway down.
+func edge(t testing.TB, tt *ui.Tester, label string) ui.Point {
 	t.Helper()
 	r := bounds(t, tt, label)
-	x, y := int(r.X+r.W/2), int(r.Y)
-	return [2]color.RGBA{tt.Image().RGBAAt(x, y), tt.Image().RGBAAt(x, y-2)}
+	return ui.Point{X: r.X + 3, Y: r.Y + r.H/2}
 }
 
-// redPixels counts the pixels of r tinted red, as a red panel fading out
-// over a white window leaves them.
-func redPixels(im *image.RGBA, r ui.Rect) int {
-	n := 0
-	for y := int(r.Y); y < int(r.Y+r.H); y++ {
-		for x := int(r.X); x < int(r.X+r.W); x++ {
-			if redSurfacePixel(im, x, y) {
-				n++
-			}
-		}
-	}
-	return n
+// pixel is the colour the last frame shows at p, in DIPs of a Tester at
+// scale 1.
+func pixel(tt *ui.Tester, p ui.Point) color.RGBA {
+	return tt.Image().RGBAAt(int(p.X), int(p.Y))
 }
 
-// A solid panel tints an area, whereas Windows subpixel text rendering can
-// tint individual glyph-edge pixels even in a closed, never-opened control.
-// Require the surrounding pixels too, so text fringes cannot masquerade as
-// a surviving exit. This trims one pixel from each measured panel edge.
-func redSurfacePixel(im *image.RGBA, x, y int) bool {
-	for _, at := range [][2]int{{x, y}, {x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}} {
-		p := im.RGBAAt(at[0], at[1])
-		if int(p.R) <= int(p.G)+12 || int(p.R) <= int(p.B)+12 {
-			return false
-		}
-	}
-	return true
-}
-
-// Regressions for parameters that were accepted but ignored, broken rendering
-// and right-to-left defects found by the Nuxt UI v4.12 parity review.
-
-func rgba(c ui.Color) color.RGBA { return color.RGBA{c.R, c.G, c.B, 255} }
-
-var white = color.RGBA{255, 255, 255, 255}
-
-// countColor counts the pixels of r that match want exactly.
-func countColor(im *image.RGBA, r ui.Rect, want color.RGBA) int {
-	n := 0
-	for y := int(r.Y); y < int(r.Y+r.H); y++ {
-		for x := int(r.X); x < int(r.X+r.W); x++ {
-			if im.RGBAAt(x, y) == want {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-// Per-component visual alignment with Nuxt UI v4.12.
+func rgba(c s.Color) color.RGBA { return color.RGBA{c.R, c.G, c.B, 255} }
 
 // near reports whether two colors differ by at most tol in every channel,
 // allowing for anti-aliased edges.
 func near(a, b color.RGBA, tol int) bool {
 	d := func(x, y uint8) bool { v := int(x) - int(y); return v >= -tol && v <= tol }
 	return d(a.R, b.R) && d(a.G, b.G) && d(a.B, b.B)
+}
+
+// shows reports whether got is want, within 6 on every channel: blending on
+// the GPU's path and in Go round apart.
+func shows(got color.RGBA, want s.Color) bool { return near(got, rgba(want), 6) }
+
+// between reports whether got lies strictly between a and b on some channel
+// and within them on all: a colour on its way from one to the other.
+func between(got color.RGBA, a, b s.Color) bool {
+	in := func(v, x, y uint8) bool { return v >= min(x, y) && v <= max(x, y) }
+	strict := func(v, x, y uint8) bool { return v > min(x, y)+1 && v+1 < max(x, y) }
+	return in(got.R, a.R, b.R) && in(got.G, a.G, b.G) && in(got.B, a.B, b.B) &&
+		(strict(got.R, a.R, b.R) || strict(got.G, a.G, b.G) || strict(got.B, a.B, b.B))
+}
+
+// over is c painted over an opaque base, as the renderer blends it: in
+// sRGB, from the colours' sRGB bytes, never a wide gamut.
+func over(c, base s.Color) s.Color {
+	return s.RGBA(c.R, c.G, c.B, float32(c.A)/255).Over(s.RGB(base.R, base.G, base.B))
 }
 
 // countWhere counts the pixels of r that satisfy ok.
@@ -206,33 +122,3 @@ func countWhere(im *image.RGBA, r ui.Rect, ok func(color.RGBA) bool) int {
 	}
 	return n
 }
-
-func parityScreenshot(t *testing.T, tt *ui.Tester, name string) {
-	t.Helper()
-	dir := os.Getenv("NUI_ARTIFACTS")
-	if dir == "" {
-		return
-	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Create(filepath.Join(dir, name+".png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := f.Close(); err != nil {
-			t.Errorf("close screenshot %s: %v", f.Name(), err)
-		}
-	}()
-	if err = png.Encode(f, tt.Image()); err != nil {
-		t.Fatal(err)
-	}
-}
-
-type tableSnapshotRow struct {
-	id    string
-	value int
-}
-
-func tableSnapshotKey(row tableSnapshotRow) string { return row.id }

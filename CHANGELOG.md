@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **BREAKING: move to MyGo v1.0.0-beta.8 and its run-once model.** Views and components run once; state lives in signals; a change updates only what reads it, in place. Every component signature changes: components no longer take a `*ui.Context`, `c.Key` is gone, and options take a value or a function the component follows. See the [migration guide](docs/migration.md). The rest of this release is in progress: components not yet moved are left out of the build until they are.
+- **BREAKING: theme.** The old `Theme` struct is now `Tokens`; `NewTheme` is `NewTokens`; `Theme` is a handle that follows the appearance, the configuration and the desktop's preferences, with `Get`, `Peek`, `Style`, `WithComponent`, `Derive` and `Fixed`. `App(config)` takes an `AppConfig`, a function or a signal and returns the `Theme`; `Window` is removed; `Themed(theme, func())` takes a `Theme` and a plain function.
+- **BREAKING: part styling.** `PartStyle`, `Styles`, the `UI` field and `Style` callbacks are replaced by `Slots`, a map from a slot to a MyGo style attribute, on each component and in `ComponentTheme`. A constant slot style wins in every interactive state; one that changes applies at rest, as MyGo applies only constants inside states.
+- Button, Link and Icon take `(theme, label, props)`, with the label a string, function, signal or memo and the props a value or a function. A label the app's catalog said is translated again in place. An avatar inside a labelled Button is decorative: the label alone names the button.
+- Built-in messages are said in bindings, so a language change translates them in place, keeping focus, drafts and selections. No message keys change.
+- On Linux, MyGo needs GTK 4.14 or later; WebKitGTK 6.0 only for windows showing web pages. Native windows are not yet re-verified on any platform with this MyGo version; see [compatibility](docs/compatibility.md).
+- Rewrite the agent guidance's lifecycle rules and the options, internationalization and performance guides for the run-once model.
+
 - Upgrade the MyGo runtime and bundled Go tool to v0.11.1, keeping the Go requirement and unrelated dependencies unchanged.
 - Preserve popup editor drafts, selections, and focus when changing anchors or sizing; keep menu and choice popup identities stable and cancel only their own exit animations when motion is disabled.
 - Native Button and Toggle show pressed feedback while Space is held and activate once on release. Unclaimed Enter still activates on key down. Keyboard focus reveal includes the focus ring when space permits; apps can explicitly preserve scrolling with `ui.Handle.FocusWith(ui.FocusOptions{PreventScroll: true})`. Component ReturnFocus defaults are unchanged.

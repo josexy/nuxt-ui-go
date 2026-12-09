@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 package gallery
 
 import nui "github.com/josexy/nuxt-ui-go/ui"

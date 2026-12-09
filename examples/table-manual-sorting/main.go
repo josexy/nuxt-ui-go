@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Table manual sorting keeps expensive work outside the UI thread.
 // Copy this directory as a standalone program; it uses only public APIs.
 package main

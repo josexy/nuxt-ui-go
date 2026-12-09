@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 package nui_test
 
 import (

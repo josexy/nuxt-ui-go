@@ -1,8 +1,10 @@
 package nui
 
 import (
+	"reflect"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
@@ -18,151 +20,247 @@ type ButtonOptions struct {
 	Avatar                                    *AvatarOptions // Used when no leading icon or leading loading indicator is shown.
 	LoadingIcon                               *ui.SVG
 	LoadingTrailing                           bool // Place loading at the trailing edge unless Leading is set.
-	Active                                    bool
-	ActiveColor                               Color
-	ActiveVariant                             Variant
-	Animate                                   Optional[bool]
-	UI                                        Styles
-	Style                                     func(root, label, leading, trailing ui.Element)
+	// Active shows the button chosen, in ActiveColor and ActiveVariant where
+	// set, and tells assistive technology it is checked.
+	Active        bool
+	ActiveColor   Color
+	ActiveVariant Variant
+	Animate       Optional[bool]
+	Decoration
+}
+
+// ButtonProps is what Button takes for its options: options set once, or a
+// function giving them, which the button follows as what it reads changes.
+type ButtonProps interface {
+	ButtonOptions | func() ButtonOptions
 }
 
 type controlMetrics struct{ Font, Line, X, Y, Gap, Icon float32 }
 
-func buttonMetrics(t Theme, size Size) controlMetrics {
+func buttonMetrics(t Tokens, size Size) controlMetrics {
 	metrics := [5]controlMetrics{{12, 16, 8, 4, 4, 16}, {12, 16, 10, 6, 6, 16}, {14, 20, 10, 6, 6, 20}, {14, 20, 12, 8, 8, 20}, {16, 24, 12, 8, 8, 24}}
 	m := metrics[sizeIndex(size)]
-	m.Font = t.text(m.Font)
-	m.Line = t.text(m.Line)
-	m.X = t.spacing(m.X)
-	m.Y = t.spacing(m.Y)
-	m.Gap = t.spacing(m.Gap)
+	m.Font, m.Line = t.text(m.Font), t.text(m.Line)
+	m.X, m.Y, m.Gap = t.spacing(m.X), t.spacing(m.Y), t.spacing(m.Gap)
 	m.Icon = t.text(m.Icon)
 	return m
 }
-func controlStyle(t Theme, m controlMetrics) PartStyle {
-	return PartStyle{Font: Set(t.Font), FontSize: Set(m.Font), LineHeight: Set(m.Line / m.Font), Weight: Set(500), Radius: Set(t.Radius), PaddingX: Set(m.X), PaddingY: Set(m.Y), Gap: Set(m.Gap)}
+
+func controlStyle(t Tokens, m controlMetrics) part {
+	return part{Font: Set(t.Font), FontSize: Set(m.Font), LineHeight: Set(m.Line / m.Font), Weight: Set(500), Radius: Set(t.Radius), PaddingX: Set(m.X), PaddingY: Set(m.Y), Gap: Set(m.Gap)}
 }
 
-func Button(c *ui.Context, t Theme, label string, opts ButtonOptions) ui.Element {
-	chosen := Optional[bool]{}
-	if opts.Active {
-		chosen = Set(true)
+// grouped gives p the corners of a control in a FieldGroup: the group's
+// outer corners rounded, its inner ones square.
+func grouped(p part, g groupPart, rtl bool) part {
+	r := p.Radius.Value
+	first, last := float32(0), float32(0)
+	if g.first {
+		first = r
 	}
-	return button(c, t, label, opts, chosen)
+	if g.last {
+		last = r
+	}
+	if g.vertical {
+		p.corners = Set([4]float32{first, first, last, last})
+		return p
+	}
+	// Corners are physical; right to left, the first item is at the right.
+	if rtl {
+		first, last = last, first
+	}
+	p.corners = Set([4]float32{first, last, last, first})
+	return p
 }
 
-// Apply selection semantics before the Nuxt recipe: MyGo Selected also changes
-// colors, which must not override an explicit active variant or color.
-func button(c *ui.Context, t Theme, label string, opts ButtonOptions, chosen Optional[bool]) ui.Element {
-	opts.Size = inheritedSize(t, opts.Size)
-	opts.Disabled = opts.Disabled || t.field.Disabled
-	if label == "" && opts.AccessibleLabel == "" {
-		panic("nui: icon-only Button requires AccessibleLabel")
+// buttonLook is a button's look for some tokens, options and label.
+type buttonLook struct {
+	root, label, leading, trailing look
+	icon                           float32
+}
+
+func resolveButton(t Theme, tk Tokens, o ButtonOptions, label string, id Component, fallback ComponentTheme, rtl func() bool) buttonLook {
+	if o.Neutral {
+		o.Color = Neutral
 	}
-	if opts.Neutral {
-		opts.Color = Neutral
-	}
-	if chosen.Set && chosen.Value {
-		if opts.ActiveColor != ColorDefault {
-			opts.Color = opts.ActiveColor
+	if o.Active {
+		if o.ActiveColor != ColorDefault {
+			o.Color = o.ActiveColor
 		}
-		if opts.ActiveVariant != VariantDefault {
-			opts.Variant = opts.ActiveVariant
+		if o.ActiveVariant != VariantDefault {
+			o.Variant = o.ActiveVariant
 		}
 	}
-	e := ui.ButtonBase(c).Disabled(opts.Disabled || opts.Loading).FocusRing(false)
-	if chosen.Set {
-		e.Selected(chosen.Value)
-	}
-	return buttonPresentation(c, t, e, label, opts, ComponentButton, ComponentTheme{Color: Primary, Size: MD, Variant: Solid})
-}
-
-// buttonPresentation styles a current-build base without changing its input or
-// accessibility semantics. Button and Toggle share the same visual recipe.
-func buttonPresentation(c *ui.Context, t Theme, e ui.Element, label string, opts ButtonOptions, id Component, fallback ComponentTheme) ui.Element {
-	hover := !e.IsDisabled() && (e.Hovered() || e.Pressed())
-	focus := e.FocusVisible()
-	config, styles := resolve(t, id, fallback, ComponentTheme{Color: opts.Color, Size: opts.Size, Variant: opts.Variant, UI: opts.UI}, func(v ComponentTheme) Styles {
-		m := buttonMetrics(t, v.Size)
-		root := mergeStyle(controlStyle(t, m), appearance(t, v.Color, v.Variant, hover, focus))
-		if opts.Square || label == "" {
+	square := o.Square || label == ""
+	sc := t.inScope()
+	config, l := resolve(tk, id, fallback, ComponentTheme{Color: o.Color, Size: t.sizeIn(o.Size), Variant: o.Variant}, interactive, func(v ComponentTheme, st state) parts {
+		m := buttonMetrics(tk, v.Size)
+		root := mergePart(controlStyle(tk, m), appearance(tk, v.Color, v.Variant, st))
+		if st.focus {
+			root.ring = Set(tk.focusColor(v.Color))
+		}
+		if square {
 			root.PaddingX = root.PaddingY
 		}
-		return Styles{Root: root}
+		if sc.group != nil {
+			root = grouped(root, sc.group(), rtl())
+		}
+		return parts{Root: root, Label: {}, Leading: {}, Trailing: {}}
 	})
-	m := buttonMetrics(t, config.Size)
-	t.fadeColors(c, e)
-	styles[Root].apply(e)
-	if opts.Block {
-		e.FillWidth().Justify(ui.Center)
+	return buttonLook{root: l[Root], label: l[Label], leading: l[Leading], trailing: l[Trailing], icon: buttonMetrics(tk, config.Size).Icon}
+}
+
+// iconPart is what an icon slot shows: a key that makes it anew only when it
+// changes, not as the theme or the options around it do.
+type iconPart struct {
+	icon   *ui.SVG
+	avatar *AvatarOptions
+	spin   bool
+	period time.Duration // A loading icon's turn; 0 keeps it still.
+}
+
+// Button shows label in a Nuxt UI button. label is a string, or a function,
+// signal or memo giving one, which it follows; so are props.
+func Button[L ui.StringValue, P ButtonProps](t Theme, label L, props P) ui.Element {
+	opts := options[ButtonOptions](props)
+	text := stringOf(label)
+	first := ui.Untrack(opts)
+	if ui.Untrack(text) == "" && first.AccessibleLabel == "" {
+		panic("nui: icon-only Button requires AccessibleLabel")
 	}
-	if opts.AccessibleLabel != "" {
-		e.Label(opts.AccessibleLabel)
-	} else {
+	e := ui.ButtonBase().FocusRing(false).
+		Disabled(func() bool { o := opts(); return o.Disabled || o.Loading }).
+		Busy(func() bool { return opts().Loading })
+	// A button chosen by Active is checked to assistive technology. MyGo's
+	// Selected look would draw over nui's, so the state is set alone.
+	_, static := any(props).(ButtonOptions)
+	if !static || first.Active {
+		e.Checked(func() bool { return opts().Active })
+	}
+	// The label names the button as given, as MyGo's own button does, so
+	// that a message the app's catalog said keeps its translation. Options
+	// that may change name it with AccessibleLabel, and with none, by the
+	// label's text, which keeps its translation too.
+	switch {
+	case static && first.AccessibleLabel != "":
+		e.Label(first.AccessibleLabel)
+	case static:
 		e.Label(label)
+	default:
+		e.Label(func() string { return opts().AccessibleLabel })
 	}
-	if focus {
-		e.Shadow(0, 0, 0, 3, t.focusColor(config.Color))
+	return buttonView(t, e, labelOf(label), opts, ComponentButton, ComponentTheme{Color: Primary, Size: MD, Variant: Solid})
+}
+
+// label is a component's label as it was given: what it says now, and its
+// text element. The text takes the value itself, so that a message an
+// app's catalog said (i18n.Say) is said again in place as the language
+// changes, as in MyGo's own widgets; made of a function, MyGo could not
+// tell it from other text and would make the window's view anew.
+type label struct {
+	get  func() string
+	text func() ui.Element
+}
+
+func labelOf[V ui.StringValue](v V) label {
+	return label{get: stringOf(v), text: func() ui.Element { return ui.Text(v) }}
+}
+
+// buttonView gives e, a button's base, the look and parts of a Nuxt UI
+// button; Button and Toggle share it. The caller names e.
+func buttonView(t Theme, e ui.Element, l label, opts func() ButtonOptions, id Component, fallback ComponentTheme) ui.Element {
+	text := l.get
+	c := ui.Current()
+	rtl := func() bool { return c.Direction() == ui.RightToLeft }
+	lk := ui.NewMemoFunc(func() buttonLook {
+		return resolveButton(t, t.Get(), opts(), text(), id, fallback, rtl)
+	}, nil)
+	slots := func() Slots { return opts().Slots }
+	block := func() bool { return opts().Block }
+	e.Style(partStyle(t, id, Root, slots, func() (look, s.Attr) {
+		tk := t.Get()
+		layout := s.Attr{}
+		if block() {
+			layout = s.Of(s.Width(s.Fill), s.Justify(s.Center))
+		}
+		return lk.Get().root, s.Of(tk.fadeColors(), layout)
+	}))
+	iconStyle := func(slot Slot, l func(buttonLook) look, end bool) s.Attr {
+		return partStyle(t, id, slot, slots, func() (look, s.Attr) {
+			bl := lk.Get()
+			size := s.Of(s.Width(bl.icon), s.Height(bl.icon), s.NoShrink(true))
+			if end && block() {
+				// Nuxt's ms-auto: a block's trailing icon ends the row.
+				size = s.Of(size, s.MarginStart(s.AutoMargin))
+			}
+			return l(bl), size
+		})
 	}
-	var labelPart, leadingPart, trailingPart ui.Element
-	animated := t.fades(c)
-	if opts.Animate.Set {
-		animated = animated && opts.Animate.Value
+	loading := func(o ButtonOptions, trailing bool) (iconPart, bool) {
+		if !o.Loading || (o.LoadingTrailing && o.Leading == nil) != trailing {
+			return iconPart{}, false
+		}
+		icon := o.LoadingIcon
+		if icon == nil {
+			icon = lucide.LoaderCircle()
+		}
+		p := iconPart{icon: icon, spin: true}
+		if tk := t.Get(); valueOr(o.Animate, true) && tk.fades() {
+			p.period = max(tk.Motion.Spin, 0)
+		}
+		return p, true
 	}
 	e.Children(func() {
-		loadingLeading := opts.Loading && (!opts.LoadingTrailing || opts.Leading != nil)
-		spinner := opts.LoadingIcon
-		if spinner == nil {
-			spinner = lucide.LoaderCircle()
-		}
-		if loadingLeading {
-			leadingPart = loadingSVG(c, spinner, m.Icon, mergeValue(styles[Root].Foreground, styles[Leading].Foreground).Value, animated, t.Motion.Spin)
-		} else if opts.Leading != nil {
-			leadingPart = ui.Icon(c, opts.Leading).Size(m.Icon, m.Icon).Shrink(0)
-		} else if opts.Avatar != nil {
-			diameter := Optional[float32]{}
-			if opts.Avatar.Size == SizeDefault {
-				diameter = Set(m.Icon)
+		ui.DynamicOn(func() iconPart {
+			o := opts()
+			if p, ok := loading(o, false); ok {
+				return p
 			}
-			leadingPart = avatar(c, t, *opts.Avatar, diameter)
-		}
-		if label != "" {
-			labelPart = ui.Text(c, label).SingleLine().MinWidth(0)
-		}
-		if opts.Loading && !loadingLeading {
-			trailingPart = loadingSVG(c, spinner, m.Icon, mergeValue(styles[Root].Foreground, styles[Trailing].Foreground).Value, animated, t.Motion.Spin)
-		} else if opts.Trailing != nil {
-			trailingPart = ui.Icon(c, opts.Trailing).Size(m.Icon, m.Icon).Shrink(0)
-		}
-		if opts.Block && trailingPart.Valid() {
-			// Nuxt's ms-auto: a block's trailing icon ends the row.
-			trailingPart.MarginStart(ui.Auto)
-		}
+			if o.Leading != nil {
+				return iconPart{icon: o.Leading}
+			}
+			return iconPart{avatar: o.Avatar}
+		}, func(p iconPart) {
+			switch {
+			case p.icon != nil:
+				buttonIcon(p).Style(iconStyle(Leading, func(l buttonLook) look { return l.leading }, false))
+			case p.avatar != nil:
+				avatar(t, *p.avatar, func() (float32, bool) { return lk.Get().icon, true }, true).
+					Style(partStyle(t, id, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
+			}
+		})
+		ui.Show(func() bool { return text() != "" }, func() {
+			l.text().Style(partStyle(t, id, Label, slots, func() (look, s.Attr) {
+				return lk.Get().label, s.Of(s.SingleLine(true), s.MinWidth(0))
+			}))
+		})
+		ui.DynamicOn(func() iconPart {
+			o := opts()
+			if p, ok := loading(o, true); ok {
+				return p
+			}
+			return iconPart{icon: o.Trailing}
+		}, func(p iconPart) {
+			if p.icon != nil {
+				buttonIcon(p).Style(iconStyle(Trailing, func(l buttonLook) look { return l.trailing }, true))
+			}
+		})
 	})
-	styles[Label].apply(labelPart)
-	styles[Leading].apply(leadingPart)
-	styles[Trailing].apply(trailingPart)
-	applyGroup(c, e, t, styles[Root].Radius.Value)
-	if opts.Style != nil {
-		opts.Style(e, labelPart, leadingPart, trailingPart)
-	}
 	return e
 }
 
-// Paint-time scheduling stops automatically when clipped or absent from the scene.
-func loadingSVG(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, animated bool, period time.Duration) ui.Element {
-	return drawLoadingSVG(ui.Box(c).Size(size, size).Shrink(0), icon, color, animated, period)
-}
-
-func drawLoadingSVG(element ui.Element, icon *ui.SVG, color ui.Color, animated bool, period time.Duration) ui.Element {
-	return element.Draw(func(p *ui.Painter, r ui.Rect) {
-		angle := float32(0)
-		if animated {
-			p.AnimationFrame()
-			angle = float32(phase(p.Now(), period)) * 360
-		}
-		p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() { p.Icon(icon, r, color) })
-	})
+// buttonIcon is an icon, or a loading icon turning once every p.period. It
+// turns at paint time, with no binding, and goes on while the desktop asks
+// for less motion, as MyGo's spinner does; only Off, or Animate false,
+// keeps it still (a zero period).
+func buttonIcon(p iconPart) ui.Element {
+	e := ui.Icon(p.icon)
+	if p.spin && p.period > 0 {
+		turn := ui.Keyframes([]ui.Keyframe{{Value: 0}, {At: p.period, Value: 360, Ease: ui.Linear}},
+			ui.KeyframeOptions{Repeat: ui.RepeatForever, NonMotion: true})
+		e.Style(ui.LivePose(ui.AnimatedPose{Rotate: turn}))
+	}
+	return e
 }
 
 type LinkOptions struct {
@@ -172,55 +270,107 @@ type LinkOptions struct {
 	Decoration
 }
 
-// Link opens URL only on activation. With URL empty, attach an application OnClick.
-func Link(c *ui.Context, t Theme, label string, opts LinkOptions) ui.Element {
-	e := ui.ButtonBase(c).Role(ui.RoleLink).Label(label).Disabled(opts.Disabled).FocusRing(false)
-	config, styles := resolve(t, ComponentLink, ComponentTheme{Color: Primary}, ComponentTheme{Color: opts.Color, UI: opts.UI}, func(v ComponentTheme) Styles {
-		foreground := t.Muted
-		if opts.Active {
-			foreground = t.color(v.Color)
-		} else if !e.IsDisabled() && e.Hovered() {
-			foreground = t.Text
-		}
-		return Styles{Root: {Foreground: Set(foreground), Font: Set(t.Font), FontSize: Set(t.text(14)), LineHeight: Set(float32(20.0 / 14)), Radius: Set(t.Radius)}}
-	})
-	decorated(Root, e, styles, opts.Style)
-	if e.FocusVisible() {
-		e.Shadow(0, 0, 0, 3, t.focusColor(config.Color))
-	}
+// LinkProps is what Link takes for its options: options set once, or a
+// function giving them.
+type LinkProps interface {
+	LinkOptions | func() LinkOptions
+}
+
+// Link shows label as a link. It opens URL only on activation; with URL
+// empty, attach an application OnClick.
+func Link[L ui.StringValue, P LinkProps](t Theme, label L, props P) ui.Element {
+	opts := options[LinkOptions](props)
+	slots := func() Slots { return opts().Slots }
+	e := ui.ButtonBase().Role(ui.RoleLink).Label(label).Disabled(func() bool { return opts().Disabled }).FocusRing(false)
+	lk := ui.NewMemoFunc(func() looks {
+		tk, o := t.Get(), opts()
+		_, l := resolve(tk, ComponentLink, ComponentTheme{Color: Primary}, ComponentTheme{Color: o.Color}, interactive, func(v ComponentTheme, st state) parts {
+			foreground := tk.Muted
+			if o.Active {
+				foreground = tk.color(v.Color)
+			} else if st.hover {
+				foreground = tk.Text
+			}
+			root := part{Foreground: Set(foreground), Font: Set(tk.Font), FontSize: Set(tk.text(14)), LineHeight: Set(float32(20.0 / 14)), Radius: Set(tk.Radius)}
+			if st.focus {
+				root.ring = Set(tk.focusColor(v.Color))
+			}
+			return parts{Root: root, Label: {}}
+		})
+		return l
+	}, nil)
+	// Text-only colour changes show at once: a Link has no transition.
+	e.Style(partStyle(t, ComponentLink, Root, slots, func() (look, s.Attr) { return lk.Get()[Root], s.Attr{} }))
 	e.Children(func() {
-		text := ui.Text(c, label).SingleLine()
-		decorated(Label, text, styles, opts.Style)
+		ui.Text(label).Style(partStyle(t, ComponentLink, Label, slots, func() (look, s.Attr) {
+			return lk.Get()[Label], s.SingleLine(true)
+		}))
 	})
-	if opts.URL != "" {
-		services := c.Services()
-		e.OnClick(func() { services.OpenURL(opts.URL) })
-	}
+	c := ui.Current()
+	e.OnClick(func() {
+		if url := ui.Untrack(opts).URL; url != "" {
+			c.OpenURL(url)
+		}
+	})
 	return e
 }
 
 type IconOptions struct {
 	Size  Optional[float32]
-	Color Optional[ui.Color]
+	Color Optional[s.Color]
 	Label string
 	Decoration
 }
 
-func Icon(c *ui.Context, t Theme, svg *ui.SVG, opts IconOptions) ui.Element {
-	size := t.text(20)
-	if opts.Size.Set {
-		size = opts.Size.Value
+// IconProps is what Icon takes for its options: options set once, or a
+// function giving them.
+type IconProps interface {
+	IconOptions | func() IconOptions
+}
+
+// Icon shows svg, a 20 DIP icon by default in the text's colour.
+func Icon[V ui.SVGValue, P IconProps](t Theme, svg V, props P) ui.Element {
+	opts := options[IconOptions](props)
+	e := ui.Icon(svg)
+	if label := ui.Untrack(opts).Label; label != "" {
+		e.Role(ui.RoleImage).Label(func() string { return opts().Label })
 	}
-	e := ui.Icon(c, svg).Size(size, size).Shrink(0)
-	if opts.Label != "" {
-		e.Role(ui.RoleImage).Label(opts.Label)
-	}
-	base := t.components[ComponentIcon].UI[Root]
-	base.Foreground = mergeValue(base.Foreground, opts.Color)
-	base = mergeStyle(base, opts.UI[Root])
-	base.apply(e)
-	if opts.Style != nil {
-		opts.Style(Root, e)
-	}
+	e.Style(partStyle(t, ComponentIcon, Root, func() Slots { return opts().Slots }, func() (look, s.Attr) {
+		o := opts()
+		size := valueOr(o.Size, t.Get().text(20))
+		layout := s.Of(s.Width(size), s.Height(size), s.NoShrink(true))
+		if o.Color.Set {
+			layout = s.Of(layout, s.TextColor(o.Color.Value))
+		}
+		return look{}, layout
+	}))
 	return e
+}
+
+// options turns a component's props, its options or a function giving them,
+// into a function. A function is memoized: the parts reading the options run
+// it once for each change of what it reads.
+func options[O any](props any) func() O {
+	switch x := props.(type) {
+	case O:
+		return func() O { return x }
+	case func() O:
+		return ui.NewMemoFunc(x, nil).Get
+	}
+	panic("nui: unsupported options")
+}
+
+// stringOf turns a ui.StringValue into a function.
+func stringOf[V ui.StringValue](v V) func() string {
+	switch x := any(v).(type) {
+	case string:
+		return func() string { return x }
+	case func() string:
+		return x
+	case interface{ Get() string }:
+		return x.Get
+	}
+	// A named string type.
+	str := reflect.ValueOf(v).String()
+	return func() string { return str }
 }

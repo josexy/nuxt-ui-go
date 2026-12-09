@@ -3,14 +3,22 @@ package nui
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
+type SeparatorType uint8
+
+const (
+	SeparatorSolid SeparatorType = iota
+	SeparatorDashed
+	SeparatorDotted
+)
+
 // lineMaterial keeps layout in DIPs while quantizing stroke width separately
-// from position. A material also lets a final Style Background/Material replace
-// the entire stroke, instead of painting a second background underneath it.
+// from position, and draws dashed and dotted lines with whole-pixel dashes.
 type lineMaterial struct {
-	color              ui.Color
+	color              s.Color
 	vertical, hairline bool
 	pattern            SeparatorType
 	edge               int // -1: start edge, 0: center, 1: end edge (physical coordinates).
@@ -76,15 +84,35 @@ func (m lineMaterial) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) 
 	}
 }
 
-func styleLine(e ui.Element, style PartStyle, vertical, hairline bool, edge int) {
-	style.apply(e)
-	e.Material(lineMaterial{color: style.Background.Value, vertical: vertical, hairline: hairline, edge: edge})
-}
-
-func finishLine(t Theme, id Component, slot Slot, e ui.Element, base PartStyle, d Decoration, vertical, hairline bool, edge int) {
-	base = mergeStyle(mergeStyle(base, t.components[id].UI[slot]), d.UI[slot])
-	styleLine(e, base, vertical, hairline, edge)
-	if d.Style != nil {
-		d.Style(slot, e)
-	}
+// styleLine styles e, a line part of a component, from line, which gives
+// nui's look of the part and the stroke it paints. The stroke's colour is
+// the look's Background, or the Background the theme's and the instance's
+// slots set, which lineMaterial paints in its place, snapped to whole
+// pixels. A slot that holds states or changing values draws the line as
+// the element's plain background instead, so that what it sets shows.
+func styleLine(t Theme, id Component, slot Slot, e ui.Element, d Decoration, line func() (part, lineMaterial)) ui.Element {
+	instance := d.Slots[slot]
+	e.Style(d.style(t, id, slot, func() (look, s.Attr) {
+		p, _ := line()
+		return look{base: p}, s.Attr{}
+	}))
+	e.MaterialFunc(func() ui.Material {
+		p, m := line()
+		m.color = p.Background.Value
+		over := instance
+		if global, ok := t.Get().components[id].Slots[slot]; ok {
+			over = s.Of(global, instance)
+		}
+		if over == (s.Attr{}) {
+			return m
+		}
+		if !constant(over) {
+			return nil
+		}
+		if c := s.Resolve(over).Background(); c.IsSet() {
+			m.color = c
+		}
+		return m
+	})
+	return e
 }

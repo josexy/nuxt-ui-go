@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 package nui
 
 import (
@@ -1534,123 +1536,6 @@ func TestFileUploadGridPreservesFullErrorAndTextScaling(t *testing.T) {
 	}
 }
 
-func TestComponentCatalogs(t *testing.T) {
-	languages := SupportedLocales()
-	if !slices.Equal(languages, []string{"en", "zh-Hans"}) {
-		t.Fatalf("languages: %v", languages)
-	}
-	languages[0] = "changed"
-	if SupportedLocales()[0] != "en" {
-		t.Fatal("caller changed the catalog's languages")
-	}
-	catalogs := map[string]map[string]string{}
-	for _, locale := range SupportedLocales() {
-		data, err := localeFiles.ReadFile("locales/" + locale + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var entries map[string]string
-		if err := json.Unmarshal(data, &entries); err != nil {
-			t.Fatal(err)
-		}
-		if entries["@@locale"] != locale {
-			t.Fatalf("wrong locale metadata in %s", locale)
-		}
-		delete(entries, "@@locale")
-		catalogs[locale] = entries
-	}
-	for locale, entries := range catalogs {
-		if len(entries) != len(catalogs["en"]) {
-			t.Fatalf("%s has missing or extra keys", locale)
-		}
-		for key, source := range catalogs["en"] {
-			translated, ok := entries[key]
-			if !ok || strings.TrimSpace(translated) == "" {
-				t.Fatalf("%s: missing translation for %s", locale, key)
-			}
-			original, err := i18n.ParseMessage(source)
-			if err != nil {
-				t.Fatalf("en.%s: %v", key, err)
-			}
-			m, err := i18n.ParseMessage(translated)
-			if err != nil {
-				t.Fatalf("%s.%s: %v", locale, key, err)
-			}
-			args, sourceArgs := m.Args(), original.Args()
-			less := func(a, b i18n.Arg) int { return strings.Compare(a.Name, b.Name) }
-			slices.SortFunc(args, less)
-			slices.SortFunc(sourceArgs, less)
-			if !slices.Equal(args, sourceArgs) {
-				t.Fatalf("%s.%s changed message arguments: %v != %v", locale, key, args, sourceArgs)
-			}
-		}
-	}
-	for _, tc := range []struct {
-		locale, key string
-		args        map[string]any
-		want        string
-	}{
-		{"en-US", "clear", nil, "Clear"},
-		{"zh-CN", "clear", nil, "清空"},
-		{"fr", "clear", nil, "Clear"},
-		{"en", "tooManyFiles", map[string]any{"count": 1}, "Choose at most 1 file"},
-		{"en", "tooManyFiles", map[string]any{"count": 2}, "Choose at most 2 files"},
-		{"zh-Hans", "tooManyFiles", map[string]any{"count": 2}, "最多选择 2 个文件"},
-		{"zh-Hans", "createItem", map[string]any{"name": "{draft}"}, "创建“{draft}”"},
-		{"en", "pinCharacters", map[string]any{"count": 1}, "1 character"},
-		{"en", "pinCharacters", map[string]any{"count": 5}, "5 characters"},
-		{"zh-Hans", "pinCharacters", map[string]any{"count": 5}, "5 个字符"},
-		{"en", "pinDigits", map[string]any{"count": 1}, "1 digit"},
-		{"en", "pinDigits", map[string]any{"count": 6}, "6 digits"},
-		{"zh-Hans", "pinDigits", map[string]any{"count": 6}, "6 位数字"},
-	} {
-		if got := componentMessages().Format(tc.locale, tc.key, tc.args); got != tc.want {
-			t.Errorf("%s.%s = %q, want %q", tc.locale, tc.key, got, tc.want)
-		}
-	}
-}
-
-// The app-oriented MyGo catalog checker does not inspect our library wrappers.
-// Check their literal keys as well as the bilingual catalog's internal parity.
-func TestComponentMessageReferencesExist(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	positions := token.NewFileSet()
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(positions, name, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ast.Inspect(file, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok || len(call.Args) < 2 {
-				return true
-			}
-			fn, ok := call.Fun.(*ast.Ident)
-			if !ok || (fn.Name != "message" && fn.Name != "namedMessage" && fn.Name != "formatMessage") {
-				return true
-			}
-			literal, ok := call.Args[1].(*ast.BasicLit)
-			if !ok || literal.Kind != token.STRING {
-				return true // Dynamic keys are covered by their component regressions.
-			}
-			key, err := strconv.Unquote(literal.Value)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, _, found := componentMessages().Message("en", key); !found {
-				t.Errorf("%s: missing component message %q", positions.Position(literal.Pos()), key)
-			}
-			return true
-		})
-	}
-}
-
 func TestShortcutKeys(t *testing.T) {
 	for in, want := range map[string][]string{
 		"Ctrl+O":       {"Ctrl", "O"},
@@ -1815,48 +1700,6 @@ func withMotion(t *testing.T, desktop bool, fn func(c *ui.Context)) {
 	}
 }
 
-func TestMotionLevelHelpers(t *testing.T) {
-	for _, tc := range motionCases() {
-		t.Run(tc.name, func(t *testing.T) {
-			withMotion(t, tc.desktop, func(c *ui.Context) {
-				th := tc.theme(Light())
-				if got := th.motionLevel(c); got != tc.level {
-					t.Fatalf("motionLevel = %d, want %d", got, tc.level)
-				}
-				if got, want := th.moves(c), tc.level == motionFull; got != want {
-					t.Fatalf("moves = %v, want %v", got, want)
-				}
-				if got, want := th.fades(c), tc.level != motionOff; got != want {
-					t.Fatalf("fades = %v, want %v", got, want)
-				}
-			})
-		})
-	}
-}
-
-func TestColorTransitionHelper(t *testing.T) {
-	for _, tc := range motionCases() {
-		for _, d := range []time.Duration{150 * time.Millisecond, 0, -time.Millisecond} {
-			t.Run(tc.name+"/"+d.String(), func(t *testing.T) {
-				withMotion(t, tc.desktop, func(c *ui.Context) {
-					th := tc.theme(Light())
-					th.Motion.Transition = d
-					tr, ok := th.colorTransition(c)
-					if want := d > 0 && tc.level != motionOff; ok != want {
-						t.Fatalf("colorTransition ok = %v, want %v", ok, want)
-					}
-					if !ok {
-						return
-					}
-					if !tr.Colors || !tr.Shadows || tr.Duration != d || tr.Position || tr.Size || tr.Width || tr.Height || tr.Enter != nil || tr.Exit != nil {
-						t.Fatalf("colorTransition = %+v, want colours and shadows over %v", tr, d)
-					}
-				})
-			})
-		}
-	}
-}
-
 func TestOverlayTransitionHelper(t *testing.T) {
 	enter := &ui.Motion{Y: -8, X: 4, XPercent: 10, YPercent: 20, Scale: .95, Rotate: 3, Collapse: true, Blur: 2}
 	exit := &ui.Motion{Y: 8, Scale: .95, Opacity: .5}
@@ -1887,53 +1730,6 @@ func TestOverlayTransitionHelper(t *testing.T) {
 				}
 			})
 		})
-	}
-}
-
-func TestDisableAnimationsCoversBothModes(t *testing.T) {
-	for _, mode := range []Mode{SystemMode, LightMode, DarkMode} {
-		for _, systemDark := range []bool{false, true} {
-			a := AppConfig{Mode: mode, DisableAnimations: true}
-			if th := a.Resolve(systemDark, ui.Preferences{}); !th.Motion.Disabled {
-				t.Fatalf("mode %d systemDark=%v: resolved theme animates", mode, systemDark)
-			}
-		}
-	}
-	if th := (AppConfig{}).Resolve(false, ui.Preferences{}); th.Motion.Disabled || th.Motion.Reduce {
-		t.Fatalf("a zero AppConfig does not animate fully: %+v", th.Motion)
-	}
-	// A theme's own Disabled stays without the app-wide switch.
-	dark := Dark()
-	dark.Motion.Disabled = true
-	if th := (AppConfig{Mode: DarkMode, Light: Light(), Dark: dark}).Resolve(true, ui.Preferences{}); !th.Motion.Disabled {
-		t.Fatal("the dark theme's Disabled was dropped")
-	}
-}
-
-func TestThemeOverridesAreIsolatedAndPreserveZero(t *testing.T) {
-	patch := Styles{Root: {PaddingX: Set(float32(30)), Radius: Set(float32(20)), Background: Set(ui.Hex("#ff0000")), BorderWidth: Set(float32(2))}}
-	base := Light()
-	local := base.WithComponent(ComponentButton, ComponentTheme{Color: Secondary, Size: LG, Variant: Outline, UI: patch})
-	patch[Root] = PartStyle{Radius: Set(float32(500))}
-	exported := local.Component(ComponentButton)
-	exported.UI[Root] = PartStyle{}
-	if base.Component(ComponentButton).Color != ColorDefault || local.Component(ComponentButton).UI[Root].Radius.Value != 20 {
-		t.Fatal("theme maps aliased")
-	}
-	recipe := func(v ComponentTheme) Styles {
-		return Styles{Root: mergeStyle(controlStyle(local, buttonMetrics(local, v.Size)), appearance(local, v.Color, v.Variant, false, false))}
-	}
-	config, s := resolve(local, ComponentButton, ComponentTheme{Color: Primary, Size: MD, Variant: Solid}, ComponentTheme{Color: Success, Size: XS, Variant: Soft, UI: Styles{Root: {Radius: Set(float32(0)), PaddingX: Set(float32(0)), Background: Set(ui.Transparent)}}}, recipe)
-	if config.Color != Success || config.Size != XS || config.Variant != Soft {
-		t.Fatal("instance semantics ignored")
-	}
-	got := s[Root]
-	if got.Radius.Value != 0 || got.PaddingX.Value != 0 || got.Background.Value != ui.Transparent || got.BorderWidth.Value != 0 || got.FontSize.Value != 12 {
-		t.Fatalf("zero/semantic priority: %+v", got)
-	}
-	_, s = resolve(local, ComponentButton, ComponentTheme{Color: Primary, Size: MD, Variant: Solid}, ComponentTheme{}, recipe)
-	if s[Root].PaddingX.Value != 30 || s[Root].Background.Value != ui.Hex("#ff0000") {
-		t.Fatal("global parts ignored")
 	}
 }
 

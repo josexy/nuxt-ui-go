@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Sitepreview runs one website example on the desktop or in a browser.
 package main
 

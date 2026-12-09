@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Genskill regenerates the component references of the nuxt-ui-go agent skill
 // (skills/nuxt-ui-go/references/components/*.md) from the Go API in
 // ui/, internal/showcase/catalog.json and docs/*.md. The output

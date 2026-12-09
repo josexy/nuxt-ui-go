@@ -1,4 +1,4 @@
-//go:build js && wasm
+//go:build nui_legacy && js && wasm
 
 package main
 

@@ -39,14 +39,16 @@ See the [README](README.md) for installation and complete examples, and [docs/co
 
 ## MyGo lifecycle and interaction
 
-- Keep app data, widget state, and `ui.Handle` values in persistent storage. `ui.Element` values, Parts, and custom parts are valid only during the current build; never keep them across builds or capture them in deferred callbacks.
-- The parent scope of `*ui.Context` changes during a build, so never store a Context in an app model or a background task. Get long-lived services from `c.Services()`.
+- A view and every component run once, when their elements are made; a plain `if` or `for` in them decides once. Keep app data in signals (`ui.NewSignal`, or `ui.NewSignalFunc` for values `==` cannot compare) held in the app model, and per-instance state in signals made inside the component. Keep each window's and each instance's state separate.
+- Elements last as long as the component that made them, so they keep focus, drafts and selection across changes. Never keep an `ui.Element` in an app model or use it after its component unmounts. Move focus and read geometry through the element (`Focus`, `Focused`, `Bounds`, `Ref`).
+- Read signals, `Theme.Get()` and the window's tracked values (`c.Locale()`, `c.Theme()`, `c.Preferences()`, `c.Direction()`) only where MyGo follows them: functions given to element properties, `s.Dynamic` and `Theme.Style`, memos, `ui.Watch`, and the conditions and keys of `Show`, `For` and `DynamicOn`. A read in a component's body happens once and is reported by `Tester.Untracked`. Handlers read with `Peek` or `ui.Untrack`.
+- Make changing structure with `ui.Show`, `ui.For` and `ui.DynamicOn`. Key `For` by unique business IDs, never editable labels, filtered indexes or display order. Key `DynamicOn` by a comparable projection, so that only the part that changed is made anew. Never wrap a component in `ui.Dynamic` to follow its options; follow them with bindings.
+- Write signals only from handlers, the apply step of `ui.Watch`, and `c.Post` callbacks; never from a binding, a memo or a component's body. Every effect must read something. Tests call `clean(t, tt)`, which fails on `Untracked`, `OwnedWrites` and `StaticEffects`.
+- Take the window's services from `ui.Current()` while a component is made, and capture that `*ui.Context` in its handlers and goroutines. Never store a Context in an app model shared by windows.
+- Start I/O, collection changes and submissions from handlers, `ui.Watch` or `ui.NewAsync`, never from a binding or a paint. Run slow work in a goroutine and publish its result with `c.Post` or `Window.Update`. Register `ui.OnCleanup` to cancel work when its component unmounts, and reject stale results when data changes or a window closes.
+- Styles: `BaseStyle` takes only constants, so nui's looks, which follow the theme, go on with `.Style(s.Dynamic(…))`. State layers (`s.Hover`, `s.Pressed`, `s.FocusVisible`, `s.Disabled`, …) beat plain attributes and merge in MyGo's fixed order; they take only constants, and a state inside a state panics. Give `ui.Animate` a cached `*ui.Transition`, and give `ui.LivePose` straight to `Style`, never inside `s.Dynamic`.
 - Do not hide lifecycle errors behind validity checks or panic recovery; fix the lifecycle problem instead.
-- Call `c.Key(stableID)` before creating each widget. In dynamic lists, use unique business IDs, never editable labels, filtered indexes, or display order.
-- Track focus and geometry across builds with persistent Handles and APIs such as `Focused`, `Focus`, and `Bounds`. Keep widget state separate for each window and each component instance.
-- Views, `Build` and `Style` callbacks, and draw callbacks can run many times, and they configure only the current build. Trigger I/O, collection changes, and submissions from actions or explicitly controlled jobs, never unconditionally while building or painting.
-- Run slow operations and expensive computation in the background, and publish results on the UI thread with `Window.Update`. When data changes, a view unmounts, or a window closes, cancel work that is no longer needed or reject its stale tickets and results.
-- Prefer MyGo widgets and Base APIs so that keyboard interaction, focus restoration, inherited disabled state, and accessible names keep working.
+- Prefer MyGo widgets and Base APIs (`ui.ButtonBase`, `ui.CheckboxBase`, `ui.TextInputBase`, …) so that keyboard interaction, focus restoration, inherited disabled state and accessible names keep working.
 
 ## Components, themes, and internationalization
 

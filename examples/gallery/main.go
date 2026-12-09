@@ -1,3 +1,5 @@
+//go:build nui_legacy
+
 // Gallery displays components and application examples. Run: go run ./examples/gallery
 package main
 
