@@ -103,7 +103,7 @@ Lucide icons are functions such as `lucide.House()` and `lucide.FileJson2()`. Ea
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
-Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark. Each item can set UI, Style, and an OnSelect that can call PreventDefault to cancel the selection. Rows use the option row style.
+Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the option row style.
 
 ### Inputs, selection, and fields
 

@@ -1,27 +1,29 @@
-//go:build nui_legacy
-
 package nui
 
 import (
-	"context"
-	"math"
-	"slices"
-	"strings"
+	"reflect"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
+// ListboxItemKind is what a Listbox row is.
 type ListboxItemKind uint8
 
 const (
+	// ListboxOption is a row the user can choose.
 	ListboxOption ListboxItemKind = iota
+	// ListboxLabel is a heading among the rows.
 	ListboxLabel
+	// ListboxSeparator is a line between rows.
 	ListboxSeparator
 )
 
-// ListboxItem remains comparable; optional per-item behavior and styles live
-// behind Options so existing maps and equality-based data caches remain usable.
+// ListboxItem is a row of a Listbox, kept by its ID, which must be unique
+// and not empty, as the items change. It is comparable: a row is made
+// anew only when its item changes, and per-item behaviour and styles live
+// behind Options.
 type ListboxItem struct {
 	ID, Label, Description, Group string
 	Kind                          ListboxItemKind
@@ -32,7 +34,11 @@ type ListboxItem struct {
 	Options                       *ListboxItemOptions
 }
 
+// ListboxItemOptions are an item's own behaviour and slots, over the
+// Listbox's.
 type ListboxItemOptions struct {
+	// OnSelect runs as the user chooses the item, before the selection
+	// changes.
 	OnSelect func(*ListboxEvent)
 	Decoration
 }
@@ -45,1063 +51,698 @@ type ListboxEvent struct {
 	prevented bool
 }
 
+// PreventDefault cancels the choice.
 func (e *ListboxEvent) PreventDefault() { e.prevented = true }
 
-type ListboxState struct {
-	Active            string
-	Query             string
-	QueryHandle       ui.Handle
-	List              ui.ListState
-	prefix            string
-	typed             time.Time
-	horizontal        ui.ScrollState
-	scrollTo          string
-	selectionAnchor   string
-	data              listboxData
-	selection         *SelectionState[string]
-	selectionRevision uint64
-	preferred         string
-	source            listboxItems
-	filter            listboxFilter
-}
-
-type listboxActivity struct {
-	searchChanged  bool
-	previousActive string
-	submitted      int
-}
+// SelectionBehavior is what choosing an item of a Listbox does to the
+// selection.
 type SelectionBehavior uint8
 
 const (
+	// SelectionToggle adds an item of a ListboxMultiple or takes it out,
+	// and takes the chosen item of a Listbox out.
 	SelectionToggle SelectionBehavior = iota
+	// SelectionReplace makes the item the only one chosen; Shift with the
+	// arrows chooses a range in a ListboxMultiple.
 	SelectionReplace
 )
 
+// ListboxOptions are a Listbox's options.
 type ListboxOptions struct {
-	// Build draws non-interactive row content synchronously; Label still supplies semantics.
-	Build              func(*ui.Context, Theme, ListboxItem)
-	Label, EmptyText   string
-	Multiple, Disabled bool
-	Color              Color
-	Size               Size
-	Highlight          bool
-	Loading            bool
-	LoadingIcon        *ui.SVG
-	SelectedIcon       *ui.SVG
-	Filter             bool
-	FilterInput        *InputOptions
-	FilterFields       []string // label (default), description, value/id, group.
-	SearchExecution    SearchExecution
-	IgnoreFilter       bool
-	SearchTerm         *string // nil uses ListboxState.Query.
+	// Build makes an option's content in place of its label and
+	// description, once for each row; Label still names the row for
+	// assistive technology.
+	Build            func(ListboxItem)
+	Label, EmptyText string
+	Disabled         bool
+	Color            Color
+	Size             Size
+	// Highlight keeps the accent border while the list is not focused.
+	Highlight bool
+	// Loading shows LoadingIcon in place of the rows.
+	Loading      bool
+	LoadingIcon  *ui.SVG
+	SelectedIcon *ui.SVG
+	// Filter shows a search field above the rows, whose query filters
+	// them; FilterInput gives its options.
+	Filter      bool
+	FilterInput *InputOptions
+	// FilterFields are the fields the query matches: label (the
+	// default), description, value or id, and group. An empty list
+	// matches nothing.
+	FilterFields    []string
+	SearchExecution SearchExecution
+	// IgnoreFilter leaves the filtering to the app: the query filters
+	// nothing.
+	IgnoreFilter bool
+	// SearchTerm lends the listbox a signal of the app's for the query:
+	// the listbox shows its value and writes what the user types to it.
+	// nil keeps the query in the listbox.
+	SearchTerm *ui.Signal[string]
+	// OnSearchTermChange runs as the user changes the query.
 	OnSearchTermChange func(string)
-	Height             float32
-	Orientation        Optional[Orientation] // Defaults to Vertical.
-	ItemWidth          float32               // Horizontal item width, default 160 DIP.
-	Loop               bool
-	HighlightOnHover   Optional[bool]
-	SelectionBehavior  SelectionBehavior
-	OnChange           func()
-	OnSelect           func(string) // Activation, including selecting an unchanged value.
-	OnHighlight        func(string) // A user action changed the highlighted item.
+	// Height is the listbox's height, 224 DIPs (64 horizontal) when 0.
+	Height      float32
+	Orientation Optional[Orientation]
+	// ItemWidth is each item's width in a horizontal listbox, 160 DIPs
+	// when 0.
+	ItemWidth float32
+	// Loop has the arrows wrap around at the ends.
+	Loop bool
+	// HighlightOnHover highlights the option under the pointer, as by
+	// default.
+	HighlightOnHover  Optional[bool]
+	SelectionBehavior SelectionBehavior
+	// OnChange runs after the user changed the selection.
+	OnChange func()
+	// OnSelect runs as the user chooses an item, even one already chosen.
+	OnSelect func(string)
+	// OnHighlight runs as the user moves the highlight, by the keys, the
+	// pointer or typing a query.
+	OnHighlight func(string)
 	Decoration
-	// embedded lists draw no focus ring of their own, as in SelectMenu's popup.
-	embedded bool
-	// actionID identifies a focusable action row, excluded from selection and Build.
-	actionID       string
-	activate       func()
-	submit         int
-	resetHighlight bool
-	previousActive string
-	heightSet      bool
-	// Composites can wait for their first result without flashing an empty state.
-	hideEmpty bool
 }
 
-func nextListIndex(items *listboxItems, at, delta int) int {
-	for i := at + delta; i >= 0 && i < items.count(); i += delta {
-		if !items.item(i).Disabled && items.item(i).Kind == ListboxOption {
-			return i
+// ListboxProps is what Listbox takes for its options: options set once, or
+// a function giving them, which it follows.
+type ListboxProps interface {
+	ListboxOptions | func() ListboxOptions
+}
+
+// Listbox binds value to an always-visible list of items, one chosen at a
+// time: the one whose ID it holds, none for "". items are a slice, or a
+// function, signal or memo giving one; each row is kept by its item's ID
+// as they change. The keys move a highlight among the enabled options,
+// and Enter or Space chooses it; OnChange hears the user's changes only.
+func Listbox[I ui.ListValue[ListboxItem], P ListboxProps](t Theme, value *ui.Signal[string], items I, props P) ui.Element {
+	if value == nil {
+		panic("nui: Listbox requires a value signal")
+	}
+	return newListbox(t, listboxSelection{value: value, is: ui.NewSelector(value)}, items, props, options[ListboxOptions](props))
+}
+
+// ListboxMultiple binds selected to a Listbox whose options each go in it
+// or out, as Listbox binds one.
+func ListboxMultiple[I ui.ListValue[ListboxItem], P ListboxProps](t Theme, selected *ui.Set[string], items I, props P) ui.Element {
+	if selected == nil {
+		panic("nui: ListboxMultiple requires a selection set")
+	}
+	return newListbox(t, listboxSelection{set: selected}, items, props, options[ListboxOptions](props))
+}
+
+// listboxSelection is a Listbox's selection: a signal holding one ID, or
+// a set.
+type listboxSelection struct {
+	value *ui.Signal[string]
+	is    *ui.Selector[string]
+	set   *ui.Set[string]
+}
+
+func (sel listboxSelection) multiple() bool { return sel.set != nil }
+
+// has reports whether id is chosen, and follows that alone.
+func (sel listboxSelection) has(id string) bool {
+	if sel.set != nil {
+		return sel.set.Has(id)
+	}
+	return sel.is.Is(id)
+}
+
+func (sel listboxSelection) peekHas(id string) bool {
+	if sel.set != nil {
+		return sel.set.PeekHas(id)
+	}
+	return sel.value.Peek() == id
+}
+
+// preferred returns the first chosen ID that v shows enabled, tracked.
+func (sel listboxSelection) preferred(v *listboxView) string {
+	if sel.set == nil {
+		if id := sel.value.Get(); v.enabledAt(id) >= 0 {
+			return id
+		}
+		return ""
+	}
+	for _, id := range sel.set.Keys() {
+		if v.enabledAt(id) >= 0 {
+			return id
 		}
 	}
-	return at
-}
-func Listbox(c *ui.Context, t Theme, selected *SelectionState[string], s *ListboxState, o ListboxOptions) ui.Element {
-	if s == nil {
-		panic("nui: Listbox requires state")
-	}
-	return listbox(c, t, selected, s, &s.source, o)
+	return ""
 }
 
-func listbox(c *ui.Context, t Theme, selected *SelectionState[string], s *ListboxState, source *listboxItems, o ListboxOptions) ui.Element {
-	vert := vertical(valueOr(o.Orientation, Vertical))
-	if o.SelectionBehavior > SelectionReplace {
+// replace makes ids the selection, and reports whether that changed it.
+func (sel listboxSelection) replace(ids []string) bool {
+	if sel.set == nil {
+		next := ""
+		if len(ids) > 0 {
+			next = ids[0]
+		}
+		if sel.value.Peek() == next {
+			return false
+		}
+		sel.value.Set(next)
+		return true
+	}
+	if len(ids) == sel.set.PeekLen() {
+		same := true
+		for _, id := range ids {
+			if !sel.set.PeekHas(id) {
+				same = false
+				break
+			}
+		}
+		if same {
+			return false
+		}
+	}
+	sel.set.Replace(ids...)
+	return true
+}
+
+// listbox is a Listbox instance: its query, search and highlight live
+// with it.
+type listbox struct {
+	t         Theme
+	opts      func() ListboxOptions
+	sel       listboxSelection
+	query     *ui.Signal[string]
+	view      *ui.Memo[*listboxView]
+	rows      *ui.Memo[[]listboxRow]
+	loading   func() bool
+	highlight *ui.Signal[string]
+	lit       *ui.Selector[string]
+	// own says the selection changed by the listbox's own hand, which
+	// keeps the highlight where the user put it; typing says the user
+	// changed the query, which highlights the first match and tells
+	// OnHighlight.
+	own, typing bool
+	// anchor is where Shift with the arrows chooses a range from.
+	anchor string
+	// prefix is what was typed to go to an option, at typed.
+	prefix string
+	typed  time.Time
+	// reveal shows the row of an item.
+	reveal func(at int)
+	// holder is the list, which takes the keys, and field the search
+	// field, while it shows: both tell assistive technology which row is
+	// highlighted.
+	holder, field ui.Element
+	// embedded lists draw no focus ring of their own, as in SelectMenu's
+	// popup (task 6.5).
+	embedded bool
+	c        *ui.Context
+}
+
+func newListbox(t Theme, sel listboxSelection, items, props any, opts func() ListboxOptions) ui.Element {
+	first := ui.Untrack(opts)
+	if first.SelectionBehavior > SelectionReplace {
 		panic("nui: invalid selection behavior")
 	}
-	if selected == nil || s == nil {
-		panic("nui: Listbox requires selection and state")
-	}
-	query := &s.Query
-	previousActive := s.Active
-	if o.SearchTerm != nil {
-		query = o.SearchTerm
-	}
-	disabled := o.Disabled || t.field.Disabled
-	var navigate func(ui.InputEvent) bool
-	var searchEditor ui.Element
-	highlight := func(id string) {
-		if s.Active != id {
-			s.Active = id
-			if o.OnHighlight != nil {
-				o.OnHighlight(id)
+	query := ui.NewSignal("")
+	l := &listbox{t: t, opts: opts, sel: sel, query: query, highlight: ui.NewSignal(""), c: ui.Current()}
+	// The query follows the signal SearchTerm lends, whichever it is now;
+	// the filter field writes the user's typing back to it.
+	if first.SearchTerm != nil || reflect.TypeOf(props).Kind() == reflect.Func {
+		ui.Watch(func() lentQuery {
+			if term := opts().SearchTerm; term != nil {
+				return lentQuery{term: term, value: term.Get()}
 			}
-		}
-	}
-	notifySelection := func(changed bool) {
-		if changed {
-			s.observeSelection(selected, false)
-			if o.OnChange != nil {
-				o.OnChange()
-			}
-		}
-	}
-	publish := func(next []string) { notifySelection(selected.Set(next)) }
-	choose := func(id string, toggle bool) {
-		if disabled || o.Loading || !s.filter.search.ready(*query) {
-			return
-		}
-		index := s.data.enabledIndex(id)
-		if index < 0 {
-			return
-		}
-		if id == o.actionID && o.activate != nil {
-			o.activate()
-			return
-		}
-		if options := s.data.item(index).Options; options != nil && options.OnSelect != nil {
-			event := &ListboxEvent{ID: id, Selected: selected.Has(id)}
-			options.OnSelect(event)
-			if event.prevented {
-				return
-			}
-		}
-		if toggle && (o.Multiple || selected.Has(id)) {
-			if selected.Has(id) {
-				notifySelection(selected.Remove(id))
-			} else {
-				notifySelection(selected.Add(id))
-			}
-		} else {
-			s.selectionAnchor = id
-			publish([]string{id})
-		}
-		if o.OnSelect != nil {
-			o.OnSelect(id)
-		}
-	}
-	height := o.Height
-	if height <= 0 && !o.heightSet {
-		height = 224
-		if !vert {
-			height = 64
-		}
-	}
-	config := defaults(t, ComponentListbox, ComponentTheme{Color: Primary, Size: MD})
-	if o.Color != ColorDefault {
-		config.Color = o.Color
-	}
-	if size := inheritedSize(t, o.Size); size != SizeDefault {
-		config.Size = size
-	}
-	if t.field.Error != "" {
-		config.Color = Error
-	}
-	m := optionRecipe(t, config.Size)
-	root := ui.Column(c).MinWidth(0).Height(height).Clip().Disabled(o.Disabled || t.field.Disabled)
-	s.filter.search.bind(c, root, s.Close)
-	disabled = root.IsDisabled()
-	activity := ui.Local(root, "activity", func() listboxActivity { return listboxActivity{} })
-	rootStyle := PartStyle{Background: Set(t.Background), Radius: Set(t.radius(8)), BorderWidth: Set(float32(1)), BorderColor: Set(t.Border)}
-	if o.Highlight || t.field.Error != "" {
-		rootStyle.BorderColor = Set(inputColor(t, config.Color))
-	}
-	mergeStyle(mergeStyle(rootStyle, t.components[ComponentListbox].UI[Root]), o.UI[Root]).apply(root)
-	if !o.Filter {
-		if s.QueryHandle.Focused(c) && !root.IsDisabled() {
-			s.List.Handle.Focus(c)
-		}
-		s.QueryHandle.CancelFocus(c)
-	}
-	var list ui.Element
-	root.Children(func() {
-		listHeight := height
-		if o.Filter {
-			input := InputOptions{}
-			if o.FilterInput != nil {
-				input = *o.FilterInput
-			}
-			if input.Label == "" {
-				input.Label = namedMessage(c, "searchNamed", o.Label)
-			}
-			if input.Placeholder == "" {
-				input.Placeholder = message(c, "searchOptions")
-			}
-			if input.Size == SizeDefault {
-				input.Size = config.Size
-			}
-			if input.Color == ColorDefault {
-				input.Color = config.Color
-			}
-			if input.Variant == VariantDefault {
-				input.Variant = None
-			}
-			if input.Disabled && s.QueryHandle.Focused(c) && !disabled {
-				s.List.Handle.Focus(c)
-				s.QueryHandle.CancelFocus(c)
-			}
-			notify, submit, style := input.OnChange, input.OnSubmit, input.Style
-			input.OnChange = func(value string) {
-				activity.searchChanged = true
-				activity.previousActive = previousActive
-				if notify != nil {
-					notify(value)
-				}
-				if o.OnSearchTermChange != nil {
-					o.OnSearchTermChange(value)
-				}
-			}
-			input.OnSubmit = func(value string) {
-				activity.submitted++
-				if submit != nil {
-					submit(value)
-				}
-			}
-			input.Style = func(frame, editor, leading, trailing ui.Element) {
-				searchEditor = editor
-				editor.Bind(&s.QueryHandle).OnTextKey(func(k ui.TextKey) bool {
-					// Input methods' filters withhold these keys; the guard covers a backend that lets one through.
-					if c.Resolve(s.QueryHandle).Composing() || k.Mods & ^ui.Shift != 0 {
-						return false
-					}
-					if k.Key == ui.KeyUp || k.Key == ui.KeyDown || k.Key == ui.KeyHome || k.Key == ui.KeyEnd {
-						return navigate(ui.InputEvent{Kind: ui.InputKeyDown, Key: k.Key, Mods: k.Mods})
-					}
-					return false
-				})
-				finish(t, ComponentListbox, Editor, frame, PartStyle{}, o.Decoration)
-				if style != nil {
-					style(frame, editor, leading, trailing)
-				}
-			}
-			ui.Column(c.Key("filter")).MinWidth(0).Shrink(0).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-				Input(c.Key("input"), t, query, input).FillWidth()
-			})
-			bm := buttonMetrics(t, input.Size)
-			listHeight = max(0, height-bm.Line-2*bm.Y-1)
-		}
-		visible := source
-		if !o.IgnoreFilter && *query != "" {
-			visible = s.filter.visible(source, *query, o.FilterFields, o.SearchExecution)
-		} else {
-			s.filter.search.pause()
-		}
-		loading := o.Loading || s.filter.search.pending
-		dataChanged := s.data.bind(visible)
-		items := &s.data.listboxItems
-		rows, positions := s.data.rows, s.data.positions
-		external := s.observeSelection(selected, dataChanged)
-		at := s.data.enabledIndex(s.Active)
-		queryChanged := activity.searchChanged || o.resetHighlight
-		if at < 0 || external || queryChanged {
-			at = -1
-			if !queryChanged {
-				at = s.data.enabledIndex(s.preferred)
-			}
-			if at < 0 && len(s.data.enabled) > 0 {
-				at = s.data.enabled[0]
-			}
-			active := ""
-			if at >= 0 {
-				active = items.item(at).ID
-			}
-			if queryChanged {
-				before := o.previousActive
-				if activity.searchChanged {
-					before = activity.previousActive
-				}
-				s.Active = active
-				if before != active && o.OnHighlight != nil {
-					o.OnHighlight(active)
-				}
-			} else {
-				s.Active = active
-			}
-		}
-		if dataChanged && at >= 0 {
-			if vert {
-				s.List.ScrollIntoView(positions[at])
-			} else {
-				s.scrollTo = s.Active
-			}
-		}
-		s.Query = *query
-		activity.searchChanged = false
-		if loading {
-			listboxLoading(c, t, config.Size, o)
-		} else if items.count() == 0 && !o.hideEmpty {
-			text := o.EmptyText
-			if text == "" {
-				key := "noData"
-				if *query != "" {
-					key = "noMatch"
-				}
-				text = emptyMessage(c, key, "noResults")
-			}
-			pad := t.spacing([5]float32{12, 16, 24, 28, 32}[sizeIndex(config.Size)])
-			finish(t, ComponentListbox, EmptySlot, statusText(c, "empty", text).TextAlign(ui.Center), PartStyle{Foreground: Set(t.Muted), FontSize: Set(m.Font), LineHeight: Set(m.Line / m.Font), PaddingX: Set(m.Pad), PaddingY: Set(pad)}, o.Decoration)
-		}
-		itemWidth := o.ItemWidth
-		if itemWidth <= 0 {
-			itemWidth = 160
-		}
-		first, last := 0, len(rows)
-		count := len(rows)
-		if loading {
-			count, first, last = 0, 0, 0
-		}
-		if vert {
-			list = ui.List(c.Key("list"), &s.List, count).ItemKey(func(i int) any { return rows[i].key })
-		} else {
-			// Before its first layout, or while an ancestor is Hidden, the
-			// viewport is unknown: build the window's width of rows, and let
-			// the first paint with a real box ask for one more build. A hidden
-			// list paints nothing, so it never asks.
-			viewport := s.horizontal.Bounds(c).W
-			guessed := viewport <= 0
-			if guessed {
-				viewport, _ = c.Size()
-			}
-			if i := s.data.enabledIndex(s.scrollTo); s.scrollTo != "" && i >= 0 {
-				x := float32(positions[i]) * itemWidth
-				if x < s.horizontal.X {
-					s.horizontal.X = x
-				} else if x+itemWidth > s.horizontal.X+viewport {
-					s.horizontal.X = max(0, x+itemWidth-viewport)
-				}
-			}
-			s.scrollTo = ""
-			// The window's width is at least the real viewport's, so rows for a
-			// guess still cover what shows; only a measured one may clamp the
-			// offset kept while hidden.
-			x := max(0, min(s.horizontal.X, float32(len(rows))*itemWidth-viewport))
-			if !guessed {
-				s.horizontal.X = x
-			}
-			first = max(0, int(x/itemWidth)-2)
-			last = min(count, int(math.Ceil(float64((x+viewport)/itemWidth)))+2)
-			first = min(first, last)
-			list = ui.ScrollHorizontal(c.Key("list")).TrackScroll(&s.horizontal).Bind(&s.List.Handle).Role(ui.RoleList)
-			if guessed {
-				services := c.Services()
-				list.Draw(func(_ *ui.Painter, r ui.Rect) {
-					if guessed && r.W > 0 && r.H > 0 {
-						guessed = false // once per build: Draw may run more than once
-						services.Invalidate()
-					}
-				})
-			}
-		}
-		list.Fill().MinHeight(0).Focusable().FocusRing(false).Label(o.Label).InputMethod(false)
-		if vert {
-			list.Padding(t.spacing(4))
-		}
-		bindField(c, list, t)
-		finish(t, ComponentListbox, List, list, PartStyle{}, o.Decoration)
-		move := func(i int) {
-			if i >= 0 && i < items.count() && !items.item(i).Disabled && items.item(i).Kind == ListboxOption {
-				highlight(items.item(i).ID)
-				if vert {
-					s.List.ScrollIntoView(positions[i])
-				} else {
-					s.scrollTo = items.item(i).ID
-				}
-			}
-		}
-		next := func(at, delta int) int {
-			i := nextListIndex(items, at, delta)
-			if i == at && o.Loop {
-				if delta > 0 {
-					i = nextListIndex(items, -1, 1)
-				} else {
-					i = nextListIndex(items, items.count(), -1)
-				}
-			}
-			return i
-		}
-		back, forth := ui.KeyUp, ui.KeyDown
-		if !vert {
-			back, forth = ui.KeyLeft, ui.KeyRight
-			if c.Direction() == ui.RightToLeft {
-				back, forth = forth, back
-			}
-		}
-		navigate = func(ev ui.InputEvent) bool {
-			if loading || disabled {
-				return false
-			}
-			at := s.data.enabledIndex(s.Active)
-			if ev.Kind == ui.InputText && ev.Text != "" {
-				if ev.Time.Sub(s.typed) > time.Second {
-					s.prefix = ""
-				}
-				s.typed = ev.Time
-				s.prefix += strings.ToLower(ev.Text)
-				if i := typeaheadIndex(s.prefix, at, items.count(), func(i int) (string, bool) {
-					return items.item(i).Label, !items.item(i).Disabled && items.item(i).Kind == ListboxOption
-				}); i >= 0 {
-					move(i)
-				}
-				return true
-			}
-			if ev.Kind != ui.InputKeyDown {
-				return false
-			}
-			if o.Multiple && ev.Key == ui.KeyA && (ev.Mods == ui.Ctrl || ev.Mods == ui.Super) {
-				all := []string{}
-				for i := range items.count() {
-					it := items.item(i)
-					if !it.Disabled && it.Kind == ListboxOption && it.ID != o.actionID {
-						all = append(all, it.ID)
-					}
-				}
-				publish(all)
-				move(nextListIndex(items, items.count(), -1))
-				return true
-			}
-			if ev.Mods & ^ui.Shift != 0 {
-				return false
-			}
-			before := s.Active
-			switch ev.Key {
-			case forth:
-				move(next(at, 1))
-			case back:
-				move(next(at, -1))
-			case ui.KeyHome:
-				move(nextListIndex(items, -1, 1))
-			case ui.KeyEnd:
-				move(nextListIndex(items, items.count(), -1))
-			case ui.KeySpace:
-				if at >= 0 && ev.Mods == 0 {
-					choose(items.item(at).ID, o.SelectionBehavior != SelectionReplace)
-				}
-				return ev.Mods == 0
-			default:
-				return false
-			}
-			if ev.Mods == ui.Shift && o.Multiple && o.SelectionBehavior == SelectionReplace {
-				anchor := s.data.enabledIndex(s.selectionAnchor)
-				if anchor < 0 {
-					s.selectionAnchor = before
-					anchor = s.data.enabledIndex(before)
-				}
-				to := s.data.enabledIndex(s.Active)
-				if anchor >= 0 && to >= 0 {
-					rangeIDs := []string{}
-					for i := min(anchor, to); i <= max(anchor, to); i++ {
-						if !items.item(i).Disabled && items.item(i).Kind == ListboxOption && items.item(i).ID != o.actionID {
-							rangeIDs = append(rangeIDs, items.item(i).ID)
-						}
-					}
-					publish(rangeIDs)
-				}
-			}
-			return true
-		}
-		list.HandleInput(navigate)
-		list.OnShortcut(0, ui.KeyEnter, func() {
-			if i := s.data.enabledIndex(s.Active); i >= 0 && !loading {
-				choose(items.item(i).ID, o.SelectionBehavior != SelectionReplace)
+			return lentQuery{}
+		}, func(n, _ lentQuery) {
+			if n.term != nil {
+				query.Set(n.value)
 			}
 		})
-		buildRow := func(r ui.ListRow) {
-			entry := rows[r.Index]
-			if entry.item < 0 {
-				header := ui.Text(r.Context, entry.group).SingleLine()
-				if !vert {
-					header.Width(itemWidth).MinWidth(itemWidth).MaxWidth(itemWidth).Shrink(0)
-				}
-				finish(t, ComponentListbox, Label, header, optionLabelStyle(t, config.Size), o.Decoration)
-				return
-			}
-			it := items.item(entry.item)
-			if it.Kind != ListboxOption {
-				listboxStructure(r.Context, t, config.Size, it, itemWidth, !vert, o.Decoration)
-				return
-			}
-			chosen := it.ID != o.actionID && selected.Has(it.ID)
-			highlighted := it.ID == s.Active
-			// Rows take their content's height; the list measures each row it shows.
-			row := ui.Row(r.Context).MinWidth(0).AlignItems(ui.Start).Role(ui.RoleListItem).Label(it.Label).Description(it.Description).Selected(chosen).Disabled(it.Disabled)
-			if !vert {
-				row.Width(itemWidth).MinWidth(itemWidth).MaxWidth(itemWidth).Shrink(0).Height(listHeight)
-			}
-			if highlighted {
-				list.ActiveDescendant(row)
-				if o.Filter {
-					searchEditor.ActiveDescendant(row)
-				}
-			}
-			row.HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind == ui.InputPointerMove && !disabled && !it.Disabled && valueOr(o.HighlightOnHover, true) && s.Active != it.ID {
-					highlight(it.ID)
-					return true
-				}
-				return false
-			})
-			row.OnClick(func() {
-				highlight(it.ID)
-				choose(it.ID, o.SelectionBehavior != SelectionReplace)
-			})
-			d := listboxItemDecoration(o.Decoration, it.Options)
-			finish(t, ComponentListbox, Item, row, optionItemStyle(t, m, highlighted), d)
-			t.fadeColors(r.Context, row)
-			row.Children(func() { listboxItemContent(r.Context, t, it, o, d, config.Size, chosen, highlighted) })
+	}
+	l.lit = ui.NewSelector(l.highlight)
+	list := listOf[ListboxItem](items)
+	source := ui.NewMemo(func() *listboxSource { return newListboxSource(list()) })
+	search := newChoiceSearch(func() choiceSearchKey {
+		o := opts()
+		if o.IgnoreFilter {
+			return choiceSearchKey{}
 		}
-		if vert {
-			list.Rows(buildRow)
-		} else {
-			list.Children(func() {
-				ui.Row(c).Width(float32(count) * itemWidth).Height(listHeight).Shrink(0).Children(func() {
-					ui.Box(c.Key(listboxSpacer(false))).Width(float32(first) * itemWidth).Shrink(0)
-					for i := first; i < last; i++ {
-						entry := rows[i]
-						buildRow(ui.ListRow{Context: c.Key(entry.key), Index: i})
-					}
-					ui.Box(c.Key(listboxSpacer(true))).Width(float32(count-last) * itemWidth).Shrink(0)
-				})
-			})
-		}
+		return choiceSearchFor(source.Get().search, query.Get(), o.FilterFields, o.SearchExecution)
 	})
-	if submitted := activity.submitted + o.submit; submitted > 0 {
-		activity.submitted = 0
-		if !root.IsDisabled() {
-			for range submitted {
-				choose(s.Active, o.SelectionBehavior != SelectionReplace)
-			}
+	l.view = ui.NewMemo(func() *listboxView { return newListboxView(source.Get(), search.state()) })
+	l.loading = func() bool { return opts().Loading || l.view.Get().pending }
+	// While loading, no row shows: the loading status does.
+	l.rows = ui.NewMemoFunc(func() []listboxRow {
+		if l.loading() {
+			return nil
 		}
-		c.Services().Invalidate()
-	}
-	// Nuxt rings the list in its color while it has keyboard focus.
-	if (list.FocusVisible() || o.Filter && searchEditor.FocusVisible()) && !o.embedded {
-		rootStyle.BorderColor = Set(inputColor(t, config.Color))
-		root.Shadow(0, 0, 0, 3, inputFocusColor(t, config.Color))
-	}
-	finish(t, ComponentListbox, Root, root, rootStyle, o.Decoration)
-	return root
+		return l.view.Get().rows
+	}, nil)
+	return l.make(props)
 }
 
-// listboxContentHeight is the height a vertical Listbox lays its rows out in:
-// items and their descriptions, group headings, the p-1 inset, or the empty state.
-func listboxContentHeight(t Theme, size Size, items *listboxItems, limit float32) float32 {
-	m := optionRecipe(t, size)
-	label := optionLabelStyle(t, size)
-	heading := 2*m.Pad + label.FontSize.Value*label.LineHeight.Value
-	if items.count() == 0 {
-		return 2*t.spacing([5]float32{12, 16, 24, 28, 32}[sizeIndex(size)]) + m.Line
-	}
-	h, group := 2*t.spacing(4), ""
-	for i := range items.count() {
-		it := items.item(i)
-		if h >= limit {
-			return limit
-		}
-		if it.Group != "" && it.Group != group {
-			h += heading
-		}
-		group = it.Group
-		if it.Kind == ListboxLabel {
-			h += heading
-			continue
-		}
-		if it.Kind == ListboxSeparator {
-			h += 1 + 2*t.spacing(4)
-			continue
-		}
-		body := m.Line
-		if it.Description != "" {
-			line := m.Line
-			if size == XL {
-				line = t.text(20)
-			}
-			if it.Label == "" {
-				body = line
-			} else {
-				body += line
-			}
-		}
-		if it.Icon == nil && it.Avatar != nil && it.Avatar.Size != SizeDefault {
-			body = max(body, avatarSize(t, it.Avatar.Size))
-		}
-		h += body + 2*m.Pad
-	}
-	return h
+// lentQuery is the signal SearchTerm lends and its value.
+type lentQuery struct {
+	term  *ui.Signal[string]
+	value string
 }
 
-type SelectMenuState struct {
-	Open                                      bool
-	Query                                     string
-	Handle                                    ui.Handle
-	QueryHandle                               ui.Handle
-	Listbox                                   ListboxState
-	clear                                     ui.Handle
-	wasOpen                                   bool
-	labels                                    map[string]string
-	data                                      listboxItems
-	labelSelection                            *SelectionState[string]
-	labelSelectionRevision, labelDataRevision uint64
-	creation                                  listboxCreation
-	label                                     string
-	filterCache                               listboxFilter
-}
-type SelectMenuOptions struct {
-	ListboxOptions
-	Color                                          Color
-	Variant                                        Variant
-	Size                                           Size
-	SearchInput                                    Optional[bool]
-	FocusSearch                                    Optional[bool]
-	ResetSearchTermOnBlur, ResetSearchTermOnSelect Optional[bool]
-	ResetModelValueOnClear                         Optional[bool]
-	Placeholder                                    string
-	Invalid                                        bool
-	ErrorMessage                                   string
-	SearchPlaceholder                              string
-	Clearable, Loading, ExternalFilter             bool
-	Leading, Trailing, LoadingIcon, ClearIcon      *ui.SVG
-	Avatar                                         *AvatarOptions
-	LoadingTrailing                                bool
-	ShowTrailing                                   Optional[bool]
-	ClearOptions                                   *ButtonOptions
-	Error                                          string
-	OnQuery                                        func(string)
-	OnCreate                                       func(string)
-	OnClear                                        func()
-	OnOpenChange                                   func(bool)
-	FilterFields                                   []string // label (default), description, value/id, group.
-	CreateWhenAlways, CreateAtTop                  bool
-	Popup                                          PopoverOptions
+// enabled reports whether the user can choose items now: not while the
+// listbox is disabled or loading, nor while a search is on its way.
+func (l *listbox) enabled() bool {
+	o := ui.Untrack(l.opts)
+	return !o.Disabled && !o.Loading && !l.view.Peek().pending
 }
 
-func SelectMenu(c *ui.Context, t Theme, value *SelectionState[string], s *SelectMenuState, o SelectMenuOptions) ui.Element {
-	if s == nil || value == nil {
-		panic("nui: SelectMenu requires value and state")
+// setHighlight highlights the item id for the user, telling OnHighlight.
+func (l *listbox) setHighlight(id string) {
+	if l.highlight.Peek() == id {
+		return
 	}
-	opened := &s.Open
-	previousActive := s.Listbox.Active
-	query := &s.Query
-	if o.SearchTerm != nil {
-		query = o.SearchTerm
+	l.highlight.Set(id)
+	if fn := ui.Untrack(l.opts).OnHighlight; fn != nil {
+		fn(id)
 	}
-	setOpen := func(next bool) {
-		if *opened != next {
-			*opened = next
-			if o.OnOpenChange != nil {
-				o.OnOpenChange(next)
-			}
-		}
+}
+
+// move highlights the item at for the user and shows its row.
+func (l *listbox) move(at int) {
+	v := l.view.Peek()
+	if at < 0 || at >= len(v.items) || v.enabledAt(v.items[at].ID) < 0 {
+		return
 	}
-	notifyQuery := func(value string) {
-		s.Query = *query
-		if o.OnQuery != nil {
-			o.OnQuery(value)
-		}
-		if o.OnSearchTermChange != nil {
-			o.OnSearchTermChange(value)
-		}
+	l.setHighlight(v.items[at].ID)
+	l.reveal(at)
+}
+
+// changed tells OnChange that the user changed the selection.
+func (l *listbox) changed(did bool) {
+	if !did {
+		return
 	}
-	items := &s.data
-	resetQuery := func() {
-		if *query == "" {
+	l.own = true
+	if fn := ui.Untrack(l.opts).OnChange; fn != nil {
+		fn()
+	}
+}
+
+// choose is the user choosing the item id: toggling it, or making it the
+// only one chosen.
+func (l *listbox) choose(id string, toggle bool) {
+	if !l.enabled() {
+		return
+	}
+	v := l.view.Peek()
+	at := v.enabledAt(id)
+	if at < 0 {
+		return
+	}
+	o := ui.Untrack(l.opts)
+	if io := v.items[at].Options; io != nil && io.OnSelect != nil {
+		event := &ListboxEvent{ID: id, Selected: l.sel.peekHas(id)}
+		io.OnSelect(event)
+		if event.prevented {
 			return
 		}
-		*query = ""
-		notifyQuery("")
 	}
-	if s.wasOpen && !*opened && valueOr(o.ResetSearchTermOnBlur, true) {
-		resetQuery()
+	if toggle && (l.sel.multiple() || l.sel.peekHas(id)) {
+		if l.sel.set != nil {
+			l.changed(l.sel.set.Set(id, !l.sel.set.PeekHas(id)))
+		} else {
+			l.changed(l.sel.replace(nil))
+		}
+	} else {
+		l.anchor = id
+		l.changed(l.sel.replace([]string{id}))
 	}
-	search := valueOr(o.SearchInput, true)
-	config := selected(defaults(t, ComponentSelectMenu, ComponentTheme{Color: Primary, Variant: Outline, Size: MD}), ComponentTheme{Color: o.Color, Variant: o.Variant, Size: inheritedSize(t, o.Size)})
-	root := ui.Column(c).MinWidth(0)
-	s.filterCache.search.bind(c, root, s.Close)
-	if !*opened {
-		s.filterCache.search.pause()
+	if o.OnSelect != nil {
+		o.OnSelect(id)
 	}
-	activity := ui.Local(root, "activity", func() listboxActivity { return listboxActivity{} })
-	if !*opened {
-		activity.submitted = 0
-	}
-	finish(t, ComponentSelectMenu, Root, root, PartStyle{Gap: Set(t.spacing(4))}, o.Decoration)
-	root.Children(func() {
-		label := s.selectionLabel(value)
-		placeholder := label == ""
-		if placeholder {
-			label = o.Placeholder
-			if label == "" {
-				label = message(c, "chooseOptions")
-			}
-		}
-		anchor := ui.ButtonBase(c.Key("trigger")).FillWidth().MinWidth(0).FocusRing(false).Disabled(o.Disabled || t.field.Disabled).Bind(&s.Handle)
-		name := o.Label
-		if name == "" {
-			name = label
-		}
-		anchor.Label(name)
-		field := InputOptions{Label: o.Label, Invalid: o.Invalid, ErrorMessage: o.ErrorMessage}
-		hover := anchor.Hovered() && !anchor.IsDisabled()
-		styles := inputRecipe(t, config, anchor.FocusVisible(), hover, fieldInvalid(t, field))
-		style := styles[Root]
-		if o.Highlight && !fieldInvalid(t, field) {
-			style.BorderWidth, style.BorderColor = Set(float32(1)), Set(inputColor(t, config.Color))
-		}
-		if hover {
-			switch config.Variant {
-			case Outline:
-				style.Background = Set(t.Elevated)
-			case Subtle:
-				style.Background = Set(t.Accented.Alpha(.75))
-			}
-		}
-		style.apply(anchor)
-		t.fadeColors(c, anchor)
-		if anchor.FocusVisible() && config.Variant != None {
-			color := config.Color
-			if fieldInvalid(t, field) {
-				color = Error
-			}
-			anchor.Shadow(0, 0, 0, 3, inputFocusColor(t, color))
-		}
-		showClear := o.Clearable && value.Len() > 0 && !anchor.IsDisabled() && valueOr(o.ShowTrailing, true)
-		if !showClear || o.ClearOptions != nil && (o.ClearOptions.Disabled || o.ClearOptions.Loading) {
-			if s.clear.Focused(c) && !anchor.IsDisabled() {
-				s.Handle.Focus(c)
-			}
-			s.clear.CancelFocus(c)
-		}
-		var clearAnchor ui.Element
-		anchor.Children(func() {
-			triggerOptions := SelectOptions{Leading: o.Leading, Trailing: o.Trailing, Avatar: o.Avatar, Loading: o.Loading, LoadingTrailing: o.LoadingTrailing, LoadingIcon: o.LoadingIcon}
-			triggerOptions.Style = o.Style
-			for _, part := range []Slot{Leading, Label, Trailing} {
-				styles[part] = mergeStyle(mergeStyle(styles[part], t.components[ComponentSelectMenu].UI[part]), o.UI[part])
-			}
-			var trailing func() ui.Element
-			if !valueOr(o.ShowTrailing, true) {
-				trailing = func() ui.Element { return ui.Box(c.Key("trailing")).Hidden(true) }
-			} else if showClear {
-				trailing = func() ui.Element {
-					size := config.Size
-					if o.ClearOptions != nil && o.ClearOptions.Size != SizeDefault {
-						size = o.ClearOptions.Size
-					}
-					m := buttonMetrics(t, size)
-					clearAnchor = ui.Box(c.Key("trailing")).Size(m.Icon, m.Icon).Shrink(0)
-					return clearAnchor
-				}
-			}
-			selectTriggerContentWithTrailing(c, t, label, placeholder, triggerOptions, config.Size, styles, trailing)
-		})
-		if showClear {
-			// A popup button is an accessibility leaf. Keep its clear action a
-			// sibling, attached to the trailing slot, so it remains discoverable.
-			selectMenuClear(c.Key("clear-control"), t, config.Size, o, &s.clear, func() {
-				if valueOr(o.ResetModelValueOnClear, true) && value.Clear() {
-					if o.OnChange != nil {
-						o.OnChange()
-					}
-				}
-				resetQuery()
-				if *opened {
-					if search && valueOr(o.FocusSearch, true) && (o.FilterInput == nil || !o.FilterInput.Disabled) {
-						s.QueryHandle.Focus(c)
-					} else {
-						s.Listbox.List.Handle.Focus(c)
-					}
-				} else {
-					s.Handle.Focus(c)
-				}
-				if o.OnClear != nil {
-					o.OnClear()
-				}
-			}).AttachTo(clearAnchor, ui.AnchorCenter, ui.AnchorCenter)
-		}
-		fieldSemantics(c, anchor, t, field)
-		anchor.Role(ui.RolePopUpButton).Value(label).Expanded(*opened)
-		anchor.OnClick(func() { setOpen(!*opened) }).OnShortcut(0, ui.KeyDown, func() { setOpen(true) }).OnShortcut(0, ui.KeyUp, func() { setOpen(true) })
-		// Group corners follow part styles and precede the caller's Style callback, as for Input.
-		trigger := mergeStyle(t.components[ComponentSelectMenu].UI[Trigger], o.UI[Trigger])
-		trigger.apply(anchor)
-		applyGroup(c, anchor, t, mergeValue(style.Radius, trigger.Radius).Value)
-		if o.Style != nil {
-			o.Style(Trigger, anchor)
-		}
-		popup := o.Popup
-		popup.MatchAnchor = true
-		if !popup.MaxHeight.Set {
-			popup.MaxHeight = Set(float32(240)) // Nuxt's max-h-60
-		}
-		// Nuxt's combobox content is flat: no padding around the search field and list.
-		recipe := popupStyle(t)
-		recipe.PaddingX, recipe.PaddingY, recipe.Gap = Set(float32(0)), Set(float32(0)), Set(float32(0))
-		panel := popover(c.Key("popup"), t, anchor, opened, popup, recipe, func(inner Theme) {
-			// The search field and list take the menu's Size and Color.
-			inner.field.Size = config.Size
-			inner = inner.WithComponent(ComponentListbox, ComponentTheme{Color: config.Color})
-			m := optionRecipe(t, config.Size)
-			used := float32(0)
-			if search {
-				input := InputOptions{Placeholder: o.SearchPlaceholder, Variant: None}
-				if o.FilterInput != nil {
-					input = *o.FilterInput
-				}
-				if input.Label == "" {
-					input.Label = namedMessage(c, "searchNamed", o.Label)
-				}
-				if input.Placeholder == "" {
-					input.Placeholder = o.SearchPlaceholder
-					if input.Placeholder == "" {
-						input.Placeholder = message(c, "searchOptions")
-					}
-				}
-				if input.Variant == VariantDefault {
-					input.Variant = None
-				}
-				if input.Size == SizeDefault {
-					input.Size = config.Size
-				}
-				if input.Color == ColorDefault {
-					input.Color = config.Color
-				}
-				if input.Disabled && s.QueryHandle.Focused(c) && !anchor.IsDisabled() {
-					s.Listbox.List.Handle.Focus(c)
-					s.QueryHandle.CancelFocus(c)
-				}
-				changed, submit, inputStyle := input.OnChange, input.OnSubmit, input.Style
-				input.OnChange = func(value string) {
-					activity.searchChanged = true
-					activity.previousActive = previousActive
-					if changed != nil {
-						changed(value)
-					}
-					notifyQuery(value)
-				}
-				input.OnSubmit = func(value string) {
-					activity.submitted++
-					if submit != nil {
-						submit(value)
-					}
-				}
-				input.Style = func(frame, editor, leading, trailing ui.Element) {
-					frame.FillWidth()
-					editor.Bind(&s.QueryHandle).OnTextKey(func(k ui.TextKey) bool {
-						// Input methods' filters withhold these keys; the guard covers a backend that lets one through.
-						if !c.Resolve(s.QueryHandle).Composing() && k.Mods == 0 && (k.Key == ui.KeyDown || k.Key == ui.KeyUp) {
-							s.Listbox.List.Handle.Focus(c)
-							return true
-						}
-						return false
-					})
-					finish(t, ComponentSelectMenu, Editor, frame, PartStyle{}, o.Decoration)
-					if inputStyle != nil {
-						inputStyle(frame, editor, leading, trailing)
-					}
-				}
-				bar := ui.Column(c.Key("search-bar")).MinWidth(0).Shrink(0).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
-				bar.Children(func() {
-					Input(c.Key("search"), inner, query, input)
-				})
-				bm := buttonMetrics(t, input.Size)
-				used += bm.Line + 2*bm.Y + 1
-				if !s.wasOpen {
-					if valueOr(o.FocusSearch, true) && !input.Disabled {
-						s.QueryHandle.Focus(c)
-					} else {
-						s.Listbox.List.Handle.Focus(c)
-					}
-				}
-			} else {
-				if !s.wasOpen || s.QueryHandle.Focused(c) {
-					s.Listbox.List.Handle.Focus(c)
-				}
-				s.QueryHandle.CancelFocus(c)
-			}
-			visible := &s.data
-			if !o.ExternalFilter && !o.IgnoreFilter && *query != "" {
-				visible = s.filterCache.visible(&s.data, *query, o.FilterFields, o.SearchExecution)
-			} else {
-				s.filterCache.search.pause()
-			}
-			filtered := visible
-			status := func(key, text string, color ui.Color) {
-				e := statusText(c, key, text).TextColor(color).Shrink(0)
-				optionItemStyle(t, m, false).apply(e)
-				e.TextColor(color)
-				used += m.Line + 2*m.Pad
-			}
-			if o.Loading && !s.filterCache.search.pending {
-				status("status-loading", message(c, "loading"), t.Muted)
-			}
-			if o.Error != "" {
-				status("status-error", o.Error, t.Error)
-			}
-			opts := o.ListboxOptions
-			opts.Decoration = selectMenuListDecoration(t, o)
-			opts.Color, opts.Size = config.Color, config.Size
-			opts.Filter, opts.Loading, opts.IgnoreFilter = false, s.filterCache.search.pending, true
-			opts.Highlight = false
-			opts.SearchTerm = nil
-			opts.submit, activity.submitted = activity.submitted, 0
-			opts.resetHighlight, activity.searchChanged = activity.searchChanged, false
-			opts.previousActive = activity.previousActive
-			s.Listbox.Query = *query
-			opts.Label = namedMessage(c, "optionsNamed", o.Label)
-			if opts.EmptyText == "" && items.count() > 0 && filtered.count() == 0 {
-				opts.EmptyText = emptyMessage(c, "noMatch", "noResults")
-			}
-			opts.embedded = true
-			if !o.Multiple {
-				opts.SelectionBehavior = SelectionReplace
-			}
-			opts.OnSelect = func(id string) {
-				if valueOr(o.ResetSearchTermOnSelect, true) {
-					resetQuery()
-				}
-				if !o.Multiple {
-					setOpen(false)
-				}
-				if o.OnSelect != nil {
-					o.OnSelect(id)
-				}
-			}
-			create := !s.filterCache.search.pending && o.OnCreate != nil && strings.TrimSpace(*query) != "" && (o.CreateWhenAlways || filtered.count() == 0)
-			if at, exists := visible.index[*query]; exists && visible.item(at).Kind == ListboxOption {
-				create = false
-			}
-			if create {
-				// The create entry is a row of the list, which the arrow keys reach,
-				// as in Nuxt; activating it requests creation instead of selecting.
-				visible = s.creation.prepare(&s.data, visible, namedMessage(c, "createItem", *query), o.CreateAtTop)
-				filtered = visible
-				createID := s.creation.id
-				opts.actionID = createID
-				opts.activate = func() {
-					o.OnCreate(strings.TrimSpace(*query))
-				}
-				if o.OnHighlight != nil {
-					opts.OnHighlight = func(id string) {
-						if id == createID {
-							id = *query
-						}
-						o.OnHighlight(id)
-					}
-				}
-			}
-			if opts.Height <= 0 {
-				// The list fits its rows within the popup's maximum height.
-				opts.Height = max(0, min(listboxContentHeight(t, config.Size, filtered, popup.MaxHeight.Value-used), popup.MaxHeight.Value-used))
-				opts.heightSet = true
-			}
-			listbox(c.Key("choices"), inner, value, &s.Listbox, visible, opts).FillWidth()
-		})
-		if panel.Valid() && panel.Dismissed() && !*opened && o.OnOpenChange != nil {
-			o.OnOpenChange(false)
-		}
-		if s.wasOpen && !*opened && valueOr(o.ResetSearchTermOnBlur, true) {
-			resetQuery()
-		}
-		if !*opened {
-			s.filterCache.search.pause()
-		}
-		s.Open, s.wasOpen, s.Query = *opened, *opened, *query
-	})
-	return root
 }
 
-// QueryState is UI-thread-owned. Start cancels obsolete work; Complete rejects stale tickets.
-// Workers must publish with Window.Update, never mutate this state directly.
-type QueryTicket struct {
-	owner   *byte
-	version uint64
-	Query   string
-}
-type QueryState[T any] struct {
-	identity *byte
-	Items    []T
-	Loading  bool
-	Error    string
-	version  uint64
-	cancel   context.CancelFunc
+// chooseHighlighted is Enter or Space on the highlighted item.
+func (l *listbox) chooseHighlighted() {
+	if l.view.Peek().enabledAt(l.highlight.Peek()) >= 0 {
+		l.choose(l.highlight.Peek(), ui.Untrack(l.opts).SelectionBehavior != SelectionReplace)
+	}
 }
 
-func (s *QueryState[T]) Start(parent context.Context, query string) (context.Context, QueryTicket) {
-	s.Cancel()
-	s.Loading = true
-	s.Error = ""
-	ctx, cancel := context.WithCancel(parent)
-	s.cancel = cancel
-	if s.identity == nil {
-		s.identity = new(byte)
-	}
-	return ctx, QueryTicket{s.identity, s.version, query}
-}
-func (s *QueryState[T]) Cancel() {
-	s.version++
-	if s.cancel != nil {
-		s.cancel()
-		s.cancel = nil
-	}
-	s.Loading = false
-}
-func (s *QueryState[T]) Complete(ticket QueryTicket, items []T, err error) bool {
-	if !s.Loading || ticket.owner != s.identity || ticket.version != s.version {
+// key moves the highlight, chooses, or goes to an option by the letters
+// typed, as the arrows of the orientation, Home, End, Space and the
+// letters and digits do.
+func (l *listbox) key(k ui.KeyEvent, horizontal bool) bool {
+	if !l.enabled() {
 		return false
 	}
-	s.Loading = false
-	if s.cancel != nil {
-		s.cancel()
-		s.cancel = nil
+	o := ui.Untrack(l.opts)
+	v := l.view.Peek()
+	at := v.enabledAt(l.highlight.Peek())
+	choosable := func(i int) bool { return v.enabledAt(v.items[i].ID) >= 0 }
+	if l.sel.multiple() && k.Key == ui.KeyA && (k.Mods == ui.Ctrl || k.Mods == ui.Super) {
+		var all []string
+		for _, i := range v.enabled {
+			all = append(all, v.items[i].ID)
+		}
+		l.changed(l.sel.replace(all))
+		l.move(stepChoice(at, len(v.items), choosable, ui.KeyEnd, false))
+		return true
 	}
-	s.Items = slices.Clone(items)
-	s.Error = ""
-	if err != nil {
-		s.Error = err.Error()
+	if k.Mods&^ui.Shift != 0 {
+		return false
+	}
+	if r := keyRune(k.Key); r != 0 && k.Mods == 0 {
+		now := l.c.Now()
+		if now.Sub(l.typed) > time.Second {
+			l.prefix = ""
+		}
+		l.typed = now
+		l.prefix += string(r)
+		if i := typeaheadIndex(l.prefix, at, len(v.items), func(i int) (string, bool) { return v.items[i].Label, choosable(i) }); i >= 0 {
+			l.move(i)
+		}
+		return true
+	}
+	back, forth := ui.KeyUp, ui.KeyDown
+	if horizontal {
+		back, forth = ui.KeyLeft, ui.KeyRight
+		if l.c.Direction() == ui.RightToLeft {
+			back, forth = forth, back
+		}
+	}
+	before := l.highlight.Peek()
+	switch k.Key {
+	case forth:
+		l.move(stepChoice(at, len(v.items), choosable, ui.KeyDown, o.Loop))
+	case back:
+		l.move(stepChoice(at, len(v.items), choosable, ui.KeyUp, o.Loop))
+	case ui.KeyHome, ui.KeyEnd:
+		l.move(stepChoice(at, len(v.items), choosable, k.Key, false))
+	case ui.KeySpace:
+		if k.Mods == 0 {
+			l.chooseHighlighted()
+		}
+		return k.Mods == 0
+	default:
+		return false
+	}
+	if k.Mods == ui.Shift && l.sel.multiple() && o.SelectionBehavior == SelectionReplace {
+		anchor := v.enabledAt(l.anchor)
+		if anchor < 0 {
+			l.anchor = before
+			anchor = v.enabledAt(before)
+		}
+		if to := v.enabledAt(l.highlight.Peek()); anchor >= 0 && to >= 0 {
+			var span []string
+			for i := min(anchor, to); i <= max(anchor, to); i++ {
+				if choosable(i) {
+					span = append(span, v.items[i].ID)
+				}
+			}
+			l.changed(l.sel.replace(span))
+		}
 	}
 	return true
 }
 
-// Searching reports whether local matching is pending. Application-owned
-// remote loading remains the caller's responsibility.
-func (s *ListboxState) Searching() bool { return s.filter.search.pending }
-
-// Close cancels local search and outstanding focus requests, retaining the
-// submitted data, query and app-owned selection. A later mounted view can search
-// again. Owners may call Close during disposal; unmount also cancels work.
-func (s *ListboxState) Close() {
-	s.filter.reset()
-	s.scrollTo, s.prefix = "", ""
-	s.QueryHandle.CancelFocus()
-	s.List.CancelFocus()
+// keyRune is the letter or digit a key types, as MyGo's lists go to an
+// item by, or 0.
+func keyRune(k ui.Key) rune {
+	switch {
+	case k >= ui.KeyA && k <= ui.KeyZ:
+		return rune('a' + k - ui.KeyA)
+	case k >= ui.Key0 && k <= ui.Key9:
+		return rune('0' + k - ui.Key0)
+	}
+	return 0
 }
 
-func (s *SelectMenuState) Searching() bool { return s.filterCache.search.pending }
+// highlightKey is what the highlight follows: the items shown, the first
+// chosen among them, and the query.
+type highlightKey struct {
+	view      *listboxView
+	preferred string
+	query     string
+}
 
-// Close dismisses the popup and cancels local search/focus requests without
-// changing submitted data, the draft or selection.
-func (s *SelectMenuState) Close() {
-	s.Open, s.wasOpen = false, false
-	s.filterCache.reset()
-	s.Listbox.Close()
-	s.Handle.CancelFocus()
-	s.QueryHandle.CancelFocus()
+// follow keeps the highlight on an enabled item shown: the first chosen,
+// or the first, as the items, the app's selection or the query change.
+// A query the user typed highlights the first match, as Nuxt's does.
+func (l *listbox) follow() {
+	ui.Watch(func() highlightKey {
+		v := l.view.Get()
+		return highlightKey{view: v, preferred: l.sel.preferred(v), query: l.query.Get()}
+	}, func(k, prev highlightKey) {
+		own, typed := l.own, l.typing
+		l.own, l.typing = false, false
+		v := k.view
+		at := v.enabledAt(l.highlight.Peek())
+		external := k.preferred != prev.preferred && !own
+		queried := typed && k.query != prev.query
+		if at < 0 || external || queried {
+			at = -1
+			if !queried {
+				at = v.enabledAt(k.preferred)
+			}
+			if at < 0 && len(v.enabled) > 0 {
+				at = v.enabled[0]
+			}
+			id := ""
+			if at >= 0 {
+				id = v.items[at].ID
+			}
+			if queried {
+				l.setHighlight(id)
+			} else {
+				l.highlight.Set(id)
+			}
+		}
+		if k.view != prev.view && at >= 0 && l.reveal != nil {
+			l.reveal(at)
+		}
+	})
+}
+
+// look is the listbox's look; ringed says it shows its focus, its list
+// or its search field having the keyboard focus.
+func (l *listbox) look(tk Tokens, o ListboxOptions, ringed bool) (ComponentTheme, looks) {
+	return resolve(tk, ComponentListbox, ComponentTheme{Color: Primary, Size: MD}, ComponentTheme{Color: o.Color, Size: l.t.sizeIn(o.Size)}, nil, func(v ComponentTheme, _ state) parts {
+		root := part{Background: Set(tk.Background), Radius: Set(tk.radius(8)), BorderWidth: Set(float32(1)), BorderColor: Set(tk.Border)}
+		accent := fieldColor(tk, v.Color)
+		if o.Highlight || ringed && !l.embedded {
+			root.BorderColor = Set(accent)
+		}
+		if ringed && !l.embedded {
+			ring := accent
+			if !tk.HighContrast {
+				ring = ring.Alpha(.25)
+			}
+			root.ring = Set(ring)
+		}
+		return parts{Root: root}
+	})
+}
+
+func (l *listbox) make(props any) ui.Element {
+	t, opts := l.t, l.opts
+	slots := func() Slots { return opts().Slots }
+	horizontal := func() bool { return !vertical(valueOr(opts().Orientation, Vertical)) }
+	size := func() Size {
+		return configure(t.Get(), ComponentListbox, ComponentTheme{Size: MD}, ComponentTheme{Size: t.sizeIn(opts().Size)}).Size
+	}
+	height := func() float32 {
+		h := opts().Height
+		if h <= 0 {
+			h = 224
+			if horizontal() {
+				h = 64
+			}
+		}
+		return h
+	}
+	ringed := func() bool { return l.holder.FocusVisible() || l.field.FocusVisible() }
+	root := ui.Column().Disabled(func() bool { return opts().Disabled })
+	root.Style(partStyle(t, ComponentListbox, Root, slots, func() (look, s.Attr) {
+		_, lk := l.look(t.Get(), opts(), ringed())
+		return lk[Root], s.Of(t.Get().fadeColors(), s.MinWidth(0), s.Height(height()), s.Overflow(s.Clip))
+	}))
+	root.Children(func() {
+		ui.Show(func() bool { return opts().Filter }, func() {
+			var field ui.Element
+			// A line below the field, square at its ends, as Nuxt's.
+			ui.Column().Style(s.Dynamic(func() s.Attr {
+				return s.Of(s.MinWidth(0), s.NoShrink(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Get().Border))
+			})).Children(func() { field = l.filter(slots, size) })
+			l.field = field
+			ui.OnCleanup(func() {
+				// The list takes the focus of a search field going.
+				if field.Focused() && l.holder.Valid() {
+					l.holder.Focus()
+				}
+				l.field = ui.Element{}
+			})
+		})
+		ui.Show(l.loading, func() { l.loadingStatus(slots, size) })
+		ui.Show(func() bool { return !l.loading() && len(l.view.Get().items) == 0 }, func() { l.emptyStatus(slots, size) })
+		ui.DynamicOn(horizontal, func(h bool) {
+			var holder ui.Element
+			if h {
+				holder = l.horizontalList(slots, size)
+			} else {
+				holder = l.verticalList(slots, size)
+			}
+			holder.Role(ui.RoleList).Label(func() string { return opts().Label }).Focusable().FocusRing(false).
+				OnKey(func(k ui.KeyEvent) bool { return l.key(k, h) }).
+				OnShortcut(0, ui.KeyEnter, l.chooseHighlighted)
+			ui.Watch(l.highlight.Get, func(id, _ string) {
+				if id == "" {
+					holder.ActiveDescendant(ui.Element{})
+					if l.field.Valid() {
+						l.field.ActiveDescendant(ui.Element{})
+					}
+				}
+			})
+		})
+	})
+	l.follow()
+	return root
+}
+
+// filter makes the search field above the rows, which edits the query
+// and moves the highlight with the arrows.
+func (l *listbox) filter(slots func() Slots, size func() Size) ui.Element {
+	t, opts := l.t, l.opts
+	searchName := namedMessage("searchNamed", func() string { return opts().Label })
+	searchPlaceholder := message("searchOptions")
+	in := Input(t, l.query, func() InputOptions {
+		o := opts()
+		var in InputOptions
+		if o.FilterInput != nil {
+			in = *o.FilterInput
+		}
+		if in.Label == "" {
+			in.Label = searchName()
+		}
+		if in.Placeholder == "" {
+			in.Placeholder = searchPlaceholder()
+		}
+		if in.Size == SizeDefault {
+			in.Size = size()
+		}
+		if in.Color == ColorDefault {
+			in.Color = o.Color
+		}
+		if in.Variant == VariantDefault {
+			in.Variant = None
+		}
+		changed, submitted := in.OnChange, in.OnSubmit
+		in.OnChange = func(v string) {
+			l.typing = true
+			if changed != nil {
+				changed(v)
+			}
+			o := ui.Untrack(opts)
+			if o.SearchTerm != nil {
+				o.SearchTerm.Set(v)
+			}
+			if fn := o.OnSearchTermChange; fn != nil {
+				fn(v)
+			}
+		}
+		in.OnSubmit = func(v string) {
+			l.chooseHighlighted()
+			if submitted != nil {
+				submitted(v)
+			}
+		}
+		return in
+	})
+	in.OnTextKey(func(k ui.TextKey) bool {
+		// Input methods withhold these keys while composing; the check
+		// covers a backend that lets one through.
+		if in.Composing() || k.Mods&^ui.Shift != 0 {
+			return false
+		}
+		switch k.Key {
+		case ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
+			return l.key(ui.KeyEvent{Key: k.Key, Mods: k.Mods}, false)
+		}
+		return false
+	})
+	in.Style(s.Width(s.Fill), partStyle(t, ComponentListbox, Editor, slots, func() (look, s.Attr) { return look{}, s.Attr{} }))
+	return in.Element
+}
+
+func (l *listbox) verticalList(slots func() Slots, size func() Size) ui.Element {
+	t := l.t
+	list := ui.List(l.rows, listboxRow.id, func(r listboxRow, lr ui.ListRow) {
+		l.row(r, slots, size, nil, lr.Element())
+	})
+	l.holder = list.Element
+	list.Style(partStyle(t, ComponentListbox, List, slots, func() (look, s.Attr) {
+		return look{}, s.Of(s.Grow(1), s.MinHeight(0), s.Padding(t.Get().spacing(4)))
+	}))
+	l.reveal = func(at int) {
+		if v := l.view.Peek(); at >= 0 && at < len(v.row) {
+			list.ScrollTo(v.row[at], 0)
+		}
+	}
+	return list.Element
+}
+
+// horizontalList lays the rows out in a row that scrolls sideways,
+// making those in view and two beyond each edge: MyGo's List is
+// vertical.
+func (l *listbox) horizontalList(slots func() Slots, size func() Size) ui.Element {
+	t, opts := l.t, l.opts
+	width := func() float32 {
+		if w := opts().ItemWidth; w > 0 {
+			return w
+		}
+		return 160
+	}
+	scroll := ui.NewScrollState()
+	view := ui.Box()
+	// The rows, made at once below, tell it which is highlighted.
+	l.holder = view
+	shown := view.Size()
+	window := ui.NewMemo(func() [2]int {
+		n, w := len(l.rows.Get()), width()
+		vw := shown.Get().Width
+		if vw <= 0 {
+			// Before its first layout, or while hidden, the view's
+			// width is not known: the window's covers it.
+			vw = l.c.Size().Get().Width
+		}
+		x := scroll.X()
+		first := max(0, int(x/w)-2)
+		last := min(n, int((x+vw)/w)+3)
+		return [2]int{min(first, last), last}
+	})
+	view.TrackScroll(scroll).Style(partStyle(t, ComponentListbox, List, slots, func() (look, s.Attr) {
+		return look{}, s.Of(s.Grow(1), s.MinHeight(0), s.Overflow(s.ScrollX))
+	}))
+	view.Children(func() {
+		ui.Row().Style(s.Dynamic(func() s.Attr {
+			return s.Of(s.Width(float32(len(l.rows.Get()))*width()), s.Height(s.Fill), s.NoShrink(true))
+		})).Children(func() {
+			ui.Box().Style(s.Dynamic(func() s.Attr { return s.Of(s.Width(float32(window.Get()[0])*width()), s.NoShrink(true)) }))
+			ui.For(func() []listboxRow {
+				w, rows := window.Get(), l.rows.Get()
+				return rows[w[0]:w[1]]
+			}, listboxRow.id, func(r listboxRow) {
+				l.row(r, slots, size, width, ui.Element{})
+			})
+		})
+	})
+	l.reveal = func(at int) {
+		v := l.view.Peek()
+		if at < 0 || at >= len(v.row) {
+			return
+		}
+		w := width()
+		x, vw := float32(v.row[at])*w, view.LayoutBounds().W
+		switch {
+		case x < scroll.X():
+			scroll.ScrollTo(x, 0)
+		case x+w > scroll.X()+vw:
+			scroll.ScrollTo(max(0, x+w-vw), 0)
+		}
+	}
+	return view
 }

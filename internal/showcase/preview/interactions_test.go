@@ -639,8 +639,6 @@ func submitPreviewSentinel(example Example) {
 	case *selectExample:
 		s.SingleOptions.SetOptions(options)
 		s.Open = true
-	case *listboxExample:
-		s.List.SetItems(items)
 	case *select_menuExample:
 		s.Menu.SetItems(items)
 		s.Menu.Open = true
@@ -672,7 +670,8 @@ func openPreviewChoices(example Example) {
 }
 
 func TestChoicePreviewsKeepSubmittedDataAcrossBuilds(t *testing.T) {
-	for _, id := range []string{"select", "listbox", "select-menu", "input-menu", "dropdown-menu", "context-menu"} {
+	// The Listbox's is listbox_test.go's TestListboxPreviewChoosesFiltersAndReorders.
+	for _, id := range []string{"select", "select-menu", "input-menu", "dropdown-menu", "context-menu"} {
 		t.Run(id, func(t *testing.T) {
 			demo, _ := showcase.Find(id)
 			cfg, err := demo.Normalize(showcase.Config{Locale: "en"})
@@ -741,7 +740,7 @@ func TestChoicePreviewsKeepSubmittedDataAcrossBuilds(t *testing.T) {
 			}
 			example.Dispose()
 			other.Frame()
-			original := map[string]string{"select": "Backend services", "listbox": "Native applications", "select-menu": "Native applications", "input-menu": "Backend services", "dropdown-menu": "Change project details", "context-menu": "Change project details"}[id]
+			original := map[string]string{"select": "Backend services", "select-menu": "Native applications", "input-menu": "Backend services", "dropdown-menu": "Change project details", "context-menu": "Change project details"}[id]
 			if other.HasText("Submitted dataset survives") || !other.HasText(original) {
 				t.Fatal("preview instances shared submitted data")
 			}
@@ -801,7 +800,9 @@ func TestDisposedRemotePreviewCannotPublishIntoReset(t *testing.T) {
 }
 
 func TestChoicePreviewDisposalRetainsDataAndDraft(t *testing.T) {
-	for _, id := range []string{"input-menu", "listbox", "select-menu", "dropdown-menu", "context-menu"} {
+	// The Listbox's is ui's TestListboxSearchStopsWithItsComponent: its
+	// query and search are the instance's, and unmounting cancels them.
+	for _, id := range []string{"input-menu", "select-menu", "dropdown-menu", "context-menu"} {
 		t.Run(id, func(t *testing.T) {
 			example, err := New(id)
 			if err != nil {
@@ -814,13 +815,6 @@ func TestChoicePreviewDisposalRetainsDataAndDraft(t *testing.T) {
 				example.Dispose()
 				if s.Open || s.Search.Open || s.Search.Searching() || s.Search.Query != "draft" || !s.Search.SelectedValues.Has("go") {
 					t.Fatal("InputMenu disposal left its external binding open or cleared the app model")
-				}
-			case *listboxExample:
-				s.List.Query = "draft"
-				s.Values.Add("go")
-				example.Dispose()
-				if s.List.Searching() || s.List.Query != "draft" || !s.Values.Has("go") {
-					t.Fatal("Listbox disposal changed the app model")
 				}
 			case *select_menuExample:
 				s.Menu.Open, s.Remote.Open, s.Menu.Query = true, true, "draft"

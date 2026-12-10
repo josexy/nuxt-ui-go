@@ -60,43 +60,37 @@ nui.Button(c.Key("restore"), theme, "Restore focus", nui.ButtonOptions{}).
 	OnClick(func() { app.Target.FocusWith(ui.FocusOptions{PreventScroll: true}) })
 ```
 
-Ordinary `ui.Handle.Focus` and component `ReturnFocus` options still reveal their target; the explicit app request above does not change those defaults. For Input or Textarea, bind the editor in `InputOptions.Style`, rather than the returned outer container. See [Compatibility](compatibility.md#accessibility-and-motion).
+Ordinary `ui.Handle.Focus` and component `ReturnFocus` options still reveal their target; the explicit app request above does not change those defaults. Input and Textarea return the field itself, which takes the focus: focus it, or keep it with `.Ref`, through the returned element. See [Compatibility](compatibility.md#accessibility-and-motion).
 
 ## Input and Textarea
 
 ### Bind a string
 
-Here `app.Name`, `app.Bio`, and `app.NameError` are string fields in the window's model:
+Here `app.Name` and `app.Bio` are `*ui.Signal[string]` fields of the window's model, made with `ui.NewSignal("")`:
 
 ```go
-nui.FormField(c, theme, nui.FormFieldOptions{
+nui.Input(theme, app.Name, nui.InputOptions{
     Label: "Name",
-    Required: true,
-    Error: app.NameError,
-}, func(field nui.Theme) {
-    nui.Input(c, field, &app.Name, nui.InputOptions{
-        Placeholder: "Enter your name",
-        Clearable: true,
-        ClearLabel: "Clear name",
-        OnChange: func(value string) { app.NameError = "" },
-    }).FillWidth()
+    Placeholder: "Enter your name",
+    Clearable: true,
+    OnChange: func(value string) { app.NameError.Set("") },
 })
-nui.Textarea(c, theme, &app.Bio, nui.TextareaOptions{
+nui.Textarea(theme, app.Bio, nui.TextareaOptions{
     InputOptions: nui.InputOptions{Label: "Bio", Placeholder: "Tell us about yourself"},
     Rows: 3,
     MaxRows: 6,
     AutoResize: true,
-}).FillWidth()
+})
 ```
 
-The value must be a non-nil `*string`; an empty string is a valid value.
+Typing writes the signal, and the app's writes show in the field without running OnChange. The signal must not be nil; an empty string is a valid value. Options are an `InputOptions` (a `TextareaOptions` for Textarea) or a function returning one, which the field follows in place: a new color, size, invalid flag, placeholder or icon keeps the focus, the caret, the selection and what an input method is composing.
 
 ### Common options
 
 | Option | Purpose |
 | --- | --- |
 | Label / Placeholder | The accessible name and the placeholder text (Dimmed by default) |
-| Invalid / ErrorMessage | Mark the control invalid. To show error text below it, use FormField.Error |
+| Invalid / ErrorMessage | Mark the control invalid; ErrorMessage is read as the reason. To show error text below it, use FormField.Error |
 | Disabled / ReadOnly | ReadOnly allows selecting and copying but not editing, and turns IME off |
 | Password | Hides the text in single-line Input; assistive technology gets no plain-text value |
 | Leading / Trailing / Avatar | Icons on either side, and a leading avatar when there is no leading icon or spinner |
@@ -104,23 +98,25 @@ The value must be a non-nil `*string`; an empty string is a valid value.
 | Clearable / ClearLabel | A clear button and its name |
 | MaxLength | The most UTF-16 code units the user can insert; 0 or less means no limit |
 | Highlight / Color / Variant / Size | Appearance. Highlight keeps the accent border when unfocused; an error takes precedence |
-| OnChange / OnSubmit / OnClear | Input changes, Enter, and clearing |
+| OnChange / OnSubmit / OnClear | User changes, submitting, and clearing |
 
 ### Editing and clearing
 
-MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app assigns are not truncated and fire no notifications.
+MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app writes are not truncated and fire no notifications.
 
-The clear button appears only when there is text and the input is not read-only. Each clear updates the value, calls OnChange and OnClear once, and returns focus to the editor. A clear is not guaranteed to be one undoable edit.
+The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
 
 **Known IME issue:** if you select text, start an IME composition, and cancel it, the selection is lost; undo restores it. See [Canceling IME composition](compatibility.md#canceling-ime-composition).
 
 ### Textarea rows
 
-Rows defaults to 3. With AutoResize, the textarea grows with its content up to MaxRows (0 or less means no limit) and then scrolls. Enter inserts a newline and does not fire OnSubmit. Textarea has no password mode, resize handle, character counter, or rich text.
+Rows defaults to 3. With AutoResize, the textarea grows with its content up to MaxRows (0 or less means no limit) and then scrolls. Enter and Shift+Enter insert a newline; Cmd+Enter (Ctrl+Enter on Windows and Linux) calls OnSubmit, as MyGo's TextArea does. Textarea has no password mode, resize handle, character counter, or rich text.
 
-### Styles and the editor Handle
+### The field element and its parts
 
-Input and Textarea have the parts Root, Editor, Leading, and Trailing, and `Style(root, editor, leading, trailing)` runs last. The returned element is the outer container, not the editor: to bind focus or run editing commands, bind a persistent Handle to the editor in Style.
+Input returns the `*ui.TextInputElement` and Textarea the `*ui.TextAreaElement` that edits the text: the field itself. Style it (`.Style(s.Width(s.Fill))`), focus it (`.Focus()`), keep it with `.Ref`, or use MyGo's editing calls on it, such as `SetTextSelection`, `ReplaceText` or `OnTextKey`. Its icons, avatar, loading icon and clear button sit inside it, over its padding, as in Nuxt UI's input and MyGo's SearchField.
+
+The parts are Root and Editor, which both style the field (Root its frame, Editor its text, after Root), and Leading and Trailing, the icon, avatar or loading icon at either end. Set them in `Decoration.Slots`, or theme-wide in `ComponentTheme.Slots` for `ComponentInput` and `ComponentTextarea`.
 
 ## FormField and FieldGroup
 
@@ -228,7 +224,8 @@ Choice controls read their data from persistent state instead of a slice on ever
 | Select | `SelectState[T].SetOptions` | `*T` |
 | SelectMultiple | `SelectState[T].SetOptions` | `*SelectionState[T]` |
 | InputMenu, SearchSelect | `SearchState.SetOptions` | `SearchState.Selected`, or `SelectedValues` with Multiple |
-| [Listbox, SelectMenu](forms-data.md#listbox-selectmenu-and-async-search) | `SetItems` on their state | `*SelectionState[string]` |
+| [Listbox, ListboxMultiple](forms-data.md#listbox-a-selectable-list-shown-inline) | Items as a slice, function, signal or memo; nothing to submit | `*ui.Signal[string]`, or `*ui.Set[string]` |
+| [SelectMenu](forms-data.md#selectmenu-searchable-popup) | `SetItems` on its state | `*SelectionState[string]` |
 | [DropdownMenu, ContextMenu](overlays-navigation.md#dropdownmenu-and-contextmenu) | `MenuState.SetItems` | None |
 
 Call the setter during setup or in the action that changes the data, **never unconditionally in the view**. It copies what you pass, so later edits to your slice need another call. Callbacks and icons are kept by reference and run later, so capture app state in them, never an Element or Context. Invalid data (a duplicate ID, a NaN value, or an empty string ID) panics and keeps the previous data. Passing nil clears the data but keeps the selection and query. Keep one state per control and window, and do not copy a state after use.
@@ -254,10 +251,10 @@ Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submi
 | Value | Behavior |
 | --- | --- |
 | `SearchAuto` (default) | In the background for more than 2,048 items, otherwise immediately |
-| `SearchImmediate` | Always during the build, on the UI thread |
+| `SearchImmediate` | Always at once, on the UI thread, as the query changes |
 | `SearchBackground` | Always in the background |
 
-While a background search runs, the list shows a loading message and the query stays editable, but Enter, clicks, and creation are ignored so a stale result cannot be chosen. A new query cancels the previous search, and `Searching()` reports pending work. Closing the popup, removing the control, or closing the window cancels it; call the state's `Close()` when you dispose of a state yourself. On the browser backend, background search runs in short slices on the JavaScript event loop.
+While a background search runs, the list shows a loading message and the query stays editable, but Enter, clicks, and creation are ignored so a stale result cannot be chosen. A new query cancels the previous search. Removing the control or closing the window cancels it; a Listbox keeps its search in the instance, so nothing is left to close. For the controls that keep a state, `Searching()` reports pending work, closing the popup also cancels it, and you call the state's `Close()` when you dispose of a state yourself. On the browser backend, background search runs in short slices on the JavaScript event loop.
 
 FilterFields nil means the default (label only); an explicit empty list matches nothing for a non-empty query.
 

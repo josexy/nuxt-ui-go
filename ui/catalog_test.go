@@ -195,8 +195,8 @@ func TestLocalizedError(t *testing.T) {
 }
 
 // An application's override of a former key keeps working (D10): of an
-// empty state's "noResults", and of the "{name} content" a tab panel was
-// named. Registration is process-wide, so the check runs in a child process.
+// empty state's "noResults", which an empty Listbox says, and of the
+// "{name} content" a tab panel was named. Registration is process-wide, so the check runs in a child process.
 func TestLegacyOverridesStillApply(t *testing.T) {
 	if os.Getenv("NUI_LEGACY_OVERRIDE_CHILD") != "1" {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestLegacyOverridesStillApply$", "-test.count=1")
@@ -215,12 +215,14 @@ func TestLegacyOverridesStillApply(t *testing.T) {
 		ui.Column().Children(func() {
 			ui.Text(emptyMessage("noData", "noResults"))
 			ui.Text(tabPanelName(func() string { return "Account" }))
+			Listbox(App(AppConfig{}), ui.NewSignal(""), []ListboxItem(nil), ListboxOptions{Label: "Empty"})
 		})
-	}, 300, 120)
+	}, 300, 300)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("en")
 	tt.Frame()
-	if got := tt.Texts(); !slices.Equal(got, []string{"Nothing matched", "Account panel"}) {
+	// Texts lists the list's name, "Empty", after what it shows.
+	if got := tt.Texts(); !slices.Equal(got, []string{"Nothing matched", "Account panel", "Nothing matched", "Empty"}) {
 		t.Fatalf("the application's overrides were ignored: %q", got)
 	}
 }

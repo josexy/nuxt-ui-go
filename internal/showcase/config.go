@@ -315,6 +315,28 @@ func Data(cfg Config, ids []string, view func(DataKey)) {
 	ui.DynamicOn(func() DataKey { return cfg.dataKey(ids) }, view)
 }
 
+// Lent makes view, which makes the component given the Options binding id,
+// anew when the All fields value of one of fields changes: fields lend the
+// component the app's signals or sets, which it reads as it is made.
+func Lent(cfg Config, id string, fields []string, view func()) {
+	ui.DynamicOn(func() DataKey { return cfg.lentKey(id, fields) }, func(DataKey) { view() })
+}
+
+func (c Config) lentKey(id string, fields []string) DataKey {
+	patch, _ := c.patch(id).(map[string]any)
+	values := map[string]any{}
+	for _, field := range fields {
+		if v, ok := patch[field]; ok {
+			values[field] = v
+		}
+	}
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		panic(err)
+	}
+	return DataKey(encoded)
+}
+
 // Collection returns base with the All fields value of the collection id
 // over it, as the key Data gave holds it.
 func Collection[T any](key DataKey, id string, base T, runtime *Runtime) T {

@@ -421,6 +421,30 @@ func (d Demo) previewView() (string, error) {
 			edits = append(edits, edit{t.start(id), t.end(id), id.Name + "()"})
 		}
 	}
+	// A component reads the signals and sets an Options value lends as it
+	// is made: the preview makes it anew as All fields changes them.
+	var lent []edit
+	for _, b := range bindings {
+		fields := lentFields(b.typ)
+		if b.literal == nil || len(fields) == 0 {
+			continue
+		}
+		var stmt *ast.ExprStmt
+		for _, n := range parentsOf(b.literal) {
+			if s, ok := n.(*ast.ExprStmt); ok {
+				stmt = s
+			}
+		}
+		if stmt == nil {
+			return "", fmt.Errorf("%s: write the %s value lending signals in its component's call", d.ID, b.Type)
+		}
+		quoted := make([]string, len(fields))
+		for i, f := range fields {
+			quoted[i] = strconv.Quote(f)
+		}
+		lent = append(lent, edit{t.start(stmt), t.end(stmt), "showcase.Lent(cfg, " + strconv.Quote(b.ID) + ", []string{" + strings.Join(quoted, ", ") + "}, func() {\n" + t.text(stmt, edits) + "\n})"})
+	}
+	edits = append(edits, lent...)
 	body := t.apply(0, len(t.src), edits)
 	if d.ID == "theme" {
 		body = "theme = theme.Derive(func(t nui.Tokens) nui.Tokens { return showcase.Options(cfg, \"Tokens\", t, &app.Live) })\n" + body
@@ -444,6 +468,29 @@ func (d Demo) previewView() (string, error) {
 		body = "showcase.Data(cfg, []string{" + strings.Join(ids, ", ") + "}, func(data showcase.DataKey) {\n" + dt.apply(0, len(dt.src), dataEdits) + "\n" + body + "\n})"
 	}
 	return "app.Live.Begin(theme, app.Dispose)\n" + body, nil
+}
+
+// lentFields are the fields of an Options type lending the app's signals
+// or sets that no editor writes, and its lent string signals beside them:
+// none when it has no such binding.
+func lentFields(typ reflect.Type) []string {
+	if typ == nil || typ.Kind() != reflect.Struct {
+		return nil
+	}
+	var fields []string
+	bound := false
+	for _, f := range publicFields(typ) {
+		if bindings[f.Type].code != "" {
+			bound = true
+			fields = append(fields, f.Name)
+		} else if f.Type == stringSignalType {
+			fields = append(fields, f.Name)
+		}
+	}
+	if !bound {
+		return nil
+	}
+	return fields
 }
 
 // codeView is the example's view in copied code: placeholders hold their

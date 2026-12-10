@@ -15,8 +15,13 @@
       "zh": "- `App` 仅配置当前窗口的主题，创建窗口仍需调用 `mygo.NewWindow`。\n- 语言通过 `mygo.App.SetLocale` 全局设置，`AppConfig` 不提供单窗口语言选项。\n- `AppConfig.DisableAnimations` 会关闭浅色与深色主题下 nui 组件的全部动画；MyGo 自身的动效（如滚动）跟随系统设置。系统的「减少动态效果」仅停用位移、缩放和旋转，保留淡入淡出、颜色过渡和加载旋转。",
       "en": "- `App` configures only the current window's theme; create windows with `mygo.NewWindow`.\n- Set the app language globally with `mygo.App.SetLocale`; `AppConfig` has no per-window locale option.\n- `AppConfig.DisableAnimations` turns off all nui animation in both light and dark themes; MyGo's own motion, such as scrolling, follows the desktop's setting. System reduced motion only disables movement, scaling, and rotation while keeping fades, color transitions, and spinners."
     },
-    "symbols": ["App", "DefaultApp"],
-    "types": ["AppConfig"],
+    "symbols": [
+      "App",
+      "DefaultApp"
+    ],
+    "types": [
+      "AppConfig"
+    ],
     "controls": [
       {
         "key": "label",
@@ -103,8 +108,20 @@
       "zh": "- 调用 `WithBlackPrimary()` 可启用黑白主色（浅色为黑、深色为白），需分别应用到浅色和深色令牌。\n- `ComponentTheme` 支持统一设置 `Color`、`Size`、`Variant` 和 `Slots`，其余参数请在具体组件的 Options 中配置。\n- Slot 中的常量样式在所有状态下生效；会变化的样式（函数、`s.When`、`theme.Style`）只在静止状态生效。",
       "en": "- Apply `WithBlackPrimary()` to both light and dark tokens for a black primary in light mode and white in dark mode.\n- `ComponentTheme` sets defaults for `Color`, `Size`, `Variant`, and `Slots`; configure other options on each component.\n- A constant slot style wins in every state; one that changes (a function, `s.When`, `theme.Style`) applies at rest only."
     },
-    "symbols": ["Light", "Dark", "NewTokens", "Set"],
-    "types": ["Theme", "Tokens", "ComponentTheme", "Decoration", "Slots", "Optional"],
+    "symbols": [
+      "Light",
+      "Dark",
+      "NewTokens",
+      "Set"
+    ],
+    "types": [
+      "Theme",
+      "Tokens",
+      "ComponentTheme",
+      "Decoration",
+      "Slots",
+      "Optional"
+    ],
     "controls": [
       {
         "key": "color",
@@ -248,8 +265,12 @@
       "zh": "- 默认水平内边距随窗口宽度变化：小于 640 DIP 为 16 DIP，640–1023 DIP 为 24 DIP，1024 DIP 及以上为 32 DIP（并随主题 `Density` 缩放）。\n- 使用 `Padding: nui.Set(0)` 可显式清除内边距；`MaxWidth` 未设置时采用 `Tokens.ContainerWidth`（默认 1280 DIP）。",
       "en": "- Default horizontal padding adapts to window width: 16 DIP below 640 DIP, 24 DIP for 640–1023 DIP, and 32 DIP at 1024 DIP or wider (scaled by theme `Density`).\n- Use `Padding: nui.Set(0)` to remove padding. When `MaxWidth` is unset, `Tokens.ContainerWidth` (1280 DIP by default) is used."
     },
-    "symbols": ["Container"],
-    "types": ["ContainerOptions"],
+    "symbols": [
+      "Container"
+    ],
+    "types": [
+      "ContainerOptions"
+    ],
     "controls": [
       {
         "key": "width",
@@ -297,7 +318,7 @@
     ],
     "state": "Draft *ui.Signal[string]",
     "setup": "app.Draft = ui.NewSignal(\"A persistent draft\")",
-    "body": "nui.Container(theme, nui.ContainerOptions{MaxWidth: nui.Set(float32({{width}})), Padding: {{padding}}}, func() {\n\tui.Box().Style(s.Width(s.Fill), s.Height(3), theme.Style(func(t nui.Tokens) s.Attr { return s.Background(t.Primary) })).Label(\"Content boundary\")\n\tui.TextInput(app.Draft).Label(\"Container draft\").Style(s.Width(s.Fill))\n}).Label(\"Container preview\")",
+    "body": "nui.Container(theme, nui.ContainerOptions{MaxWidth: nui.Set(float32({{width}})), Padding: {{padding}}}, func() {\n\tui.Box().Style(s.Width(s.Fill), s.Height(3), theme.Style(func(t nui.Tokens) s.Attr { return s.Background(t.Primary) })).Label(\"Content boundary\")\n\tnui.Input(theme, app.Draft, nui.InputOptions{Label: \"Container draft\"}).Style(s.Width(s.Fill))\n}).Label(\"Container preview\")",
     "height": 360
   },
   {
@@ -316,7 +337,9 @@
       "zh": "- `Main` 只负责布局，不自带滚动条；内容可能溢出时请结合 `ScrollArea` 或 `Scroll` 使用。\n- `Main` 默认带有窗口主区域无障碍角色（`ui.RoleMain`），同一窗口建议只保留一个；嵌套或次要实例可在创建时对返回元素调用 `.Role(ui.RoleGroup)` 取消该角色。",
       "en": "- `Main` handles layout only and does not scroll; wrap overflowing content in `ScrollArea` or `Scroll`.\n- `Main` sets the window's main landmark (`ui.RoleMain`), so a window should have only one. Call `.Role(ui.RoleGroup)` on the returned element, as it is made, for nested instances."
     },
-    "symbols": ["Main"],
+    "symbols": [
+      "Main"
+    ],
     "types": [],
     "controls": [
       {
@@ -350,8 +373,12 @@
       "zh": "图标尺寸单位为 DIP。`icons/lucide` 返回的是共享 SVG 实例，颜色和大小请通过组件选项配置，不要直接修改 SVG 对象。",
       "en": "Icon sizes are in DIP. Functions in `icons/lucide` return shared SVGs, so customize color and size through component options rather than mutating the SVG."
     },
-    "symbols": ["Icon"],
-    "types": ["IconOptions"],
+    "symbols": [
+      "Icon"
+    ],
+    "types": [
+      "IconOptions"
+    ],
     "controls": [
       {
         "key": "icon",
@@ -1066,8 +1093,12 @@
       "zh": "- 纯图标或纯头像按钮必须设置 `AccessibleLabel`，以便屏幕阅读器说明按钮用途。\n- 前导图标和前导加载图标的优先级高于 `Avatar`；若想在加载时保留头像，可开启 `LoadingTrailing`。\n- 修改加载图标颜色请在 `Leading` 或 `Trailing` 部件的 Slot 中设置 `s.TextColor`。",
       "en": "- Icon-only and avatar-only buttons require `AccessibleLabel` for screen readers.\n- Leading icons and leading loaders replace `Avatar`; use `LoadingTrailing` to keep the avatar visible while loading.\n- Set loader colors with `s.TextColor` in the `Leading` or `Trailing` slot."
     },
-    "symbols": ["Button"],
-    "types": ["ButtonOptions"],
+    "symbols": [
+      "Button"
+    ],
+    "types": [
+      "ButtonOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -1317,8 +1348,12 @@
       "zh": "`Color` 控制激活文字和焦点框颜色；未激活时使用次要文字色（`Muted`），悬停时切换为正文色（`Text`）。预览中仅累加计数，不会打开网页。",
       "en": "`Color` applies to active text and the focus ring; inactive text uses `Muted` and hovered text uses `Text`. The preview only counts clicks without opening a page."
     },
-    "symbols": ["Link"],
-    "types": ["LinkOptions"],
+    "symbols": [
+      "Link"
+    ],
+    "types": [
+      "LinkOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -1413,8 +1448,12 @@
       "zh": "- `Badge` 仅用于信息展示，可点击操作请改用 `Button`。\n- 文字为空时会自动启用 `Square` 方形内边距；未指定 `Avatar.Size` 时，头像尺寸会自动跟随标签大小。",
       "en": "- `Badge` is display-only; use `Button` for clickable actions.\n- An empty label enables `Square` padding automatically. Unset `Avatar.Size` scales with the badge size."
     },
-    "symbols": ["Badge"],
-    "types": ["BadgeOptions"],
+    "symbols": [
+      "Badge"
+    ],
+    "types": [
+      "BadgeOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -1629,8 +1668,12 @@
       "zh": "默认内边距随窗口宽度自适应：窗口宽于 640 DIP 时，水平和正文垂直内边距会从 16 DIP 增至 24 DIP，页头与页尾垂直内边距保持 16 DIP。动态显示或隐藏页头不会重置正文中的输入状态。",
       "en": "Default padding adapts to window width: at 640 DIP and wider, horizontal and body vertical padding grow from 16 DIP to 24 DIP while header/footer vertical padding stays 16 DIP. Toggling the header preserves body input state."
     },
-    "symbols": ["Card"],
-    "types": ["CardOptions"],
+    "symbols": [
+      "Card"
+    ],
+    "types": [
+      "CardOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -1685,7 +1728,7 @@
     ],
     "state": "Draft *ui.Signal[string]",
     "setup": "app.Draft = ui.NewSignal(\"Persistent draft\")",
-    "body": "nui.Card(theme, nui.CardOptions{Title: {{label}}, Description: {{description}}, Variant: {{variant}}}, func() {\n\tui.Text(\"A focused space for related content.\")\n\tui.TextInput(app.Draft).Label(\"Card draft\").Style(s.Width(s.Fill))\n})\nui.Textf(\"Draft: %s\", app.Draft)",
+    "body": "nui.Card(theme, nui.CardOptions{Title: {{label}}, Description: {{description}}, Variant: {{variant}}}, func() {\n\tui.Text(\"A focused space for related content.\")\n\tnui.Input(theme, app.Draft, nui.InputOptions{Label: \"Card draft\"}).Style(s.Width(s.Fill))\n})\nui.Textf(\"Draft: %s\", app.Draft)",
     "height": 360
   },
   {
@@ -1704,8 +1747,12 @@
       "zh": "- `OnClose` 只负责通知关闭请求，实际是否隐藏由应用状态控制，例如用 `ui.Show` 跟随一个信号。\n- 可通过 `Close`（`ButtonOptions`）自定义关闭按钮外观，非 nil 的 `Close` 即使没有 `OnClose` 也会显示关闭按钮；默认为 `MD`、`Neutral`、`LinkVariant` 与 `X` 图标。",
       "en": "- `OnClose` only reports the close request; your app controls whether the alert stays visible, for example with `ui.Show` on a signal.\n- Customize the close button via `Close` (`ButtonOptions`), which also shows the button without `OnClose`; it defaults to `MD`, `Neutral`, `LinkVariant`, and an `X` icon."
     },
-    "symbols": ["Alert"],
-    "types": ["AlertOptions"],
+    "symbols": [
+      "Alert"
+    ],
+    "types": [
+      "AlertOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -1932,8 +1979,12 @@
       "zh": "- `Alt` 会作为头像的无障碍名称；为空时退而使用 `Text`。\n- `XS`–`XL` 默认直径为 24–40 DIP。网络图片下载、缓存和失败重试由应用自行处理。",
       "en": "- `Alt` provides the accessible name, falling back to `Text`.\n- `XS`–`XL` diameters range from 24 to 40 DIP. Image downloading, caching, and retries belong to your app."
     },
-    "symbols": ["Avatar"],
-    "types": ["AvatarOptions"],
+    "symbols": [
+      "Avatar"
+    ],
+    "types": [
+      "AvatarOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -2104,8 +2155,12 @@
       "zh": "- `Max` 未设置或 ≤ 0 时显示全部头像；动态列表请使用用户 ID 作为 `ID`，不要用数组下标。\n- `Item` 部件的 Slot 同时作用于普通头像和 `+n` 头像；设置 `s.Shadow(s.BoxShadow{})` 可移除外侧分隔环。",
       "en": "- When `Max` is unset or ≤ 0, all avatars are shown. Use stable user IDs rather than list positions.\n- The `Item` slot styles both regular and `+n` avatars; `s.Shadow(s.BoxShadow{})` removes the separator ring."
     },
-    "symbols": ["AvatarGroup"],
-    "types": ["AvatarGroupOptions"],
+    "symbols": [
+      "AvatarGroup"
+    ],
+    "types": [
+      "AvatarGroupOptions"
+    ],
     "controls": [
       {
         "key": "maximum",
@@ -2240,8 +2295,12 @@
       "zh": "- 角标本身不拦截点击；有业务含义的数量或在线状态应写入主体控件的无障碍名称中。\n- 左右位置为物理方向，在 RTL 布局下不会自动镜像。\n- 角标宽度随文字以及 `Indicator` 部件 Slot 中的字体和内边距变化；增大字号时请同时用 `s.Height` 设置高度。",
       "en": "- Chips do not intercept clicks; include meaningful counts or status in the host's accessible name.\n- Left and right positions are physical and do not mirror in RTL.\n- The chip grows with its text and the `Indicator` slot's font and padding; set `s.Height` there too with a larger font."
     },
-    "symbols": ["Chip"],
-    "types": ["ChipOptions"],
+    "symbols": [
+      "Chip"
+    ],
+    "types": [
+      "ChipOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -2429,8 +2488,12 @@
       "zh": "- 嵌入内容优先级：`Content` > `Label` > `Icon` > `Avatar`。\n- 纵向分隔线默认高 48 DIP，可用 `.Style(s.Height(…))` 或父容器设置长度；分隔线目前为纯装饰元素。",
       "en": "- Embedded content priority: `Content` > `Label` > `Icon` > `Avatar`.\n- Vertical dividers default to 48 DIP high (set it with `.Style(s.Height(…))` or the parent's layout). Dividers are decorative."
     },
-    "symbols": ["Separator"],
-    "types": ["SeparatorOptions"],
+    "symbols": [
+      "Separator"
+    ],
+    "types": [
+      "SeparatorOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -2651,8 +2714,12 @@
       "zh": "`Kbd` 仅用于展示按键提示，不会自动注册快捷键；实际按键监听需在应用中单独绑定。",
       "en": "`Kbd` only displays key hints and does not register shortcuts; bind keyboard handlers separately in your app."
     },
-    "symbols": ["Kbd"],
-    "types": ["KbdOptions"],
+    "symbols": [
+      "Kbd"
+    ],
+    "types": [
+      "KbdOptions"
+    ],
     "controls": [
       {
         "key": "color",
@@ -2825,8 +2892,12 @@
       "zh": "- 默认脉冲动画仅变化透明度，在系统「减少动态效果」下仍会运行；设为 `Animate: nui.Set(false)` 或关闭应用动画可保持静止。脉冲只改变绘制时的不透明度，不会重新运行绑定。\n- 修改占位颜色请在 `Root` 部件 Slot 中设置 `s.Background`，或对返回元素设置；脉冲会让整个元素一起淡入淡出。",
       "en": "- The pulse animation varies opacity and still runs under reduced motion; set `Animate: nui.Set(false)` or disable animations to keep it static. The pulse changes only the painted opacity; it runs no binding.\n- Set the placeholder color with `s.Background` in the `Root` slot or on the returned element; the pulse fades the whole element."
     },
-    "symbols": ["Skeleton"],
-    "types": ["SkeletonOptions"],
+    "symbols": [
+      "Skeleton"
+    ],
+    "types": [
+      "SkeletonOptions"
+    ],
     "controls": [
       {
         "key": "width",
@@ -2892,8 +2963,12 @@
       "zh": "- 手动设置的 `Max` 必须为合法正数，否则会触发 panic；非有限进度值按 `0` 处理。\n- 未知进度支持 4 种动画预设（`Animation`），与 `Table` 加载条共用；减少动态效果时改为整条脉冲，关闭动画时居中静止。\n- 可在 `Indicator` 部件 Slot 中用常量 `s.Background` 自定义填充色（填充是绘制出来的，跟随主题的颜色请把选项写成函数）；暂不支持 Nuxt UI 的步骤数组写法。",
       "en": "- An explicit `Max` must be finite and positive (otherwise it panics); non-finite values clamp to `0`.\n- Indeterminate mode supports 4 presets (`Animation`, shared with `Table`); reduced motion pulses the full track, and animations off stays centered.\n- Set a constant `s.Background` in the `Indicator` slot for a custom fill color: the fill is painted, so give the options as a function to follow the theme. Step arrays from Nuxt UI are not supported."
     },
-    "symbols": ["Progress"],
-    "types": ["ProgressOptions"],
+    "symbols": [
+      "Progress"
+    ],
+    "types": [
+      "ProgressOptions"
+    ],
     "controls": [
       {
         "key": "value",
@@ -3103,8 +3178,12 @@
       "zh": "- 各段数值先限制在 `0–Max`，总和超出 `Max` 时轨道按比例缩放，图例百分比仍以 `Max` 为基准。\n- `Max` 默认 `100`（手动设置须为合法正数）；纵向模式下 `Height <= 0` 默认 160 DIP。\n- 隐藏图例时会卸载自定义 `Build` 内容。",
       "en": "- Each segment clamps to `0–Max`; when the sum exceeds `Max`, segments scale proportionally while legend percentages stay relative to `Max`.\n- `Max` defaults to `100` (explicit values must be finite and positive); vertical tracks default to 160 DIP when `Height <= 0`.\n- Hiding the legend unmounts custom `Build` controls."
     },
-    "symbols": ["ProgressGroup"],
-    "types": ["ProgressGroupOptions"],
+    "symbols": [
+      "ProgressGroup"
+    ],
+    "types": [
+      "ProgressGroupOptions"
+    ],
     "controls": [
       {
         "key": "size",
@@ -3277,8 +3356,12 @@
       "zh": "- 显示优先级：`Avatar.Image` > `Avatar.Icon` > `Loading` 加载图标 > `Empty.Icon` / 文字头像。\n- 修改图标或加载图标颜色请在 `Leading` 部件 Slot 中设置 `s.TextColor`；`Loading` 不会自动禁用操作按钮。\n- 默认内边距随窗口宽度自适应（16 / 24 / 32 DIP），切换页头不会重置操作区控件。",
       "en": "- Leading priority: `Avatar.Image` > `Avatar.Icon` > `Loading` spinner > `Empty.Icon` / text avatar.\n- Set the icon and spinner color with `s.TextColor` in the `Leading` slot. `Loading` does not disable action buttons automatically.\n- Default padding adapts to window width (16 / 24 / 32 DIP), and swapping headers preserves action controls."
     },
-    "symbols": ["Empty"],
-    "types": ["EmptyOptions"],
+    "symbols": [
+      "Empty"
+    ],
+    "types": [
+      "EmptyOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -3492,8 +3575,12 @@
       "zh": "- `User.Size` 会统一控制头像和角标尺寸，`Chip.Inset` 固定为 `true`。\n- 使用 `Body` 自定义内容且可激活时，仍建议提供 `Name` 作为无障碍名称；页面跳转请在 `OnActivate` 中处理。",
       "en": "- `User.Size` controls both avatar and chip sizes, and `Chip.Inset` is always `true`.\n- Keep providing `Name` as an accessible name when combining `Body` with `OnActivate`; handle navigation in the callback."
     },
-    "symbols": ["User"],
-    "types": ["UserOptions"],
+    "symbols": [
+      "User"
+    ],
+    "types": [
+      "UserOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -3653,15 +3740,19 @@
       "en": "Single-line text input with icons, clear button, read-only, and loading states."
     },
     "guide": {
-      "zh": "### 基本用法\n\n将 `*string` 指针传给 `nui.Input`，组件会实时更新该字符串。请将字符串保存在视图函数外部，避免重绘时重置输入。`Label` 用于无障碍名称，`Placeholder` 提供输入提示。\n\n### 在预览中试一试\n\n1. 输入文字并按 `Enter` 或点击清空按钮，观察当前值与回调计数。\n2. 对比「只读」（可选择和复制）与「禁用」（不可交互）的区别。\n3. 开启头像和加载状态，对比前导加载（替换头像）与尾部加载（保留头像）的效果。\n4. 在 API 选项中将 MaxLength 设为 4，输入 `abcd`，按 Home 再按两次右方向键后输入 `X`：该输入被拒绝且光标不动，因此接着按 Backspace 得到 `acd`。",
-      "en": "### Basic usage\n\nPass a `*string` pointer to `nui.Input`; the component updates it as the user types. Keep the string outside the view function so rebuilds do not reset it. `Label` names the field and `Placeholder` hints what to enter.\n\n### Try the preview\n\n1. Type text, press `Enter`, or click clear to watch the value and callback counts.\n2. Compare Read-only (selectable/copyable) with Disabled (non-interactive).\n3. Enable avatar and loading to see how a leading loader replaces the avatar while a trailing loader keeps it.\n4. In the API options, set MaxLength to 4, type `abcd`, press Home and then Right twice, and type `X`: it is rejected without moving the caret, so the next Backspace gives `acd`."
+      "zh": "### 基本用法\n\n把应用模型中的 `*ui.Signal[string]` 传给 `nui.Input`，用户输入会实时写入该信号，应用写入信号也会显示在输入框中。选项可以是 `InputOptions`，也可以是返回它的函数，输入框会原地跟随，保留光标、选区和正在组合的文字。`Label` 用于无障碍名称，`Placeholder` 提供输入提示。\n\n### 在预览中试一试\n\n1. 输入文字并按 `Enter` 或点击清空按钮，观察当前值与回调计数。\n2. 对比「只读」（可选择和复制）与「禁用」（不可交互）的区别。\n3. 开启头像和加载状态，对比前导加载（替换头像）与尾部加载（保留头像）的效果。\n4. 在 API 选项中将 MaxLength 设为 4，输入 `abcd`，按 Home 再按两次右方向键后输入 `X`：该输入被拒绝且光标不动，因此接着按 Backspace 得到 `acd`。",
+      "en": "### Basic usage\n\nBind a `*ui.Signal[string]` from the app model with `nui.Input`: typing writes it, and the app's writes show in the field. Options are `InputOptions`, or a function returning them, which the field follows in place, keeping the caret, the selection and what is being composed. `Label` names the field and `Placeholder` hints what to enter.\n\n### Try the preview\n\n1. Type text, press `Enter`, or click clear to watch the value and callback counts.\n2. Compare Read-only (selectable/copyable) with Disabled (non-interactive).\n3. Enable avatar and loading to see how a leading loader replaces the avatar while a trailing loader keeps it.\n4. In the API options, set MaxLength to 4, type `abcd`, press Home and then Right twice, and type `X`: it is rejected without moving the caret, so the next Backspace gives `acd`."
     },
     "note": {
-      "zh": "- `Loading` 仅显示加载指示，不阻止继续编辑；若同时设置了 `Leading` 图标，加载图标优先显示在前方。\n- `MaxLength` 按 UTF-16 单元限制用户输入。被拒绝的输入不改变光标和撤销记录，也不触发 `OnChange`；在代码中直接赋值不会被截断。",
-      "en": "- `Loading` shows an indicator while keeping the field editable; an explicit `Leading` icon keeps the loader on the leading side.\n- `MaxLength` limits user input in UTF-16 code units. A rejected insertion keeps the caret and undo history and fires no `OnChange`; assigning the string from code does not truncate it."
+      "zh": "- `Loading` 仅显示加载指示，不阻止继续编辑；若同时设置了 `Leading` 图标，加载图标优先显示在前方。\n- `MaxLength` 按 UTF-16 单元限制用户输入。被拒绝的输入不改变光标和撤销记录，也不触发 `OnChange`；在代码中写入信号不会被截断。\n- 清空按钮不是 Tab 停留点：点击后焦点仍留在输入框中（与 MyGo 的 SearchField 一致），一次清空可用撤销恢复。",
+      "en": "- `Loading` shows an indicator while keeping the field editable; an explicit `Leading` icon keeps the loader on the leading side.\n- `MaxLength` limits user input in UTF-16 code units. A rejected insertion keeps the caret and undo history and fires no `OnChange`; the app's writes to the signal are not truncated.\n- The clear button is no stop of Tab: clicking it leaves the focus in the field, as MyGo's SearchField does, and undo brings the cleared text back."
     },
-    "symbols": ["Input"],
-    "types": ["InputOptions"],
+    "symbols": [
+      "Input"
+    ],
+    "types": [
+      "InputOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -3831,7 +3922,18 @@
           "en": "Show avatar"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.AvatarOptions{Alt: \"Input preview avatar\", Text: \"AL\"}"
+          }
+        ],
+        "goType": "*nui.AvatarOptions"
       },
       {
         "key": "loadingTrailing",
@@ -3849,7 +3951,18 @@
           "en": "Custom loader color"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "nui.Slots{nui.Leading: theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Error) }), nui.Trailing: theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Error) })}"
+          }
+        ],
+        "goType": "nui.Slots"
       },
       {
         "key": "clearable",
@@ -3879,9 +3992,9 @@
         "default": false
       }
     ],
-    "state": "Value string; Changes, Submits, Clears int",
-    "setup": "",
-    "body": "if {{customNeutral}} { t.InvertedBackground = ui.Hex(\"#7e22ce\"); if t.Dark { t.InvertedBackground = ui.Hex(\"#c084fc\") } }\nvar avatar *nui.AvatarOptions\nif {{avatar}} { avatar = &nui.AvatarOptions{Alt: \"Input preview avatar\", Text: \"AL\"} }\nvar parts nui.Styles\nif {{loadingColor}} { parts = nui.Styles{nui.Leading: {Foreground: nui.Set(t.Error)}, nui.Trailing: {Foreground: nui.Set(t.Error)}} }\nnui.Input(c.Key(\"input\"), t, &s.Value, nui.InputOptions{Label: {{label}}, Placeholder: {{placeholder}}, Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Disabled: {{disabled}}, ReadOnly: {{readOnly}}, Loading: {{loading}}, LoadingTrailing: {{loadingTrailing}}, Avatar: avatar, Clearable: {{clearable}}, Highlight: {{highlight}}, UI: parts, OnChange: func(string) { s.Changes++ }, OnSubmit: func(string) { s.Submits++ }, OnClear: func() { s.Clears++ }}).FillWidth()\nui.Textf(c,\"Value: %s\",s.Value)\nui.Textf(c,\"Changes: %d · Submits: %d · Clears: %d\",s.Changes,s.Submits,s.Clears)",
+    "state": "Value *ui.Signal[string]\nChanges, Submits, Clears *ui.Signal[int]",
+    "setup": "app.Value = ui.NewSignal(\"\")\napp.Changes = ui.NewSignal(0)\napp.Submits = ui.NewSignal(0)\napp.Clears = ui.NewSignal(0)",
+    "body": "fieldTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Input(fieldTheme, app.Value, nui.InputOptions{Label: {{label}}, Placeholder: {{placeholder}}, Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Disabled: {{disabled}}, ReadOnly: {{readOnly}}, Loading: {{loading}}, LoadingTrailing: {{loadingTrailing}}, Avatar: {{avatar}}, Clearable: {{clearable}}, Highlight: {{highlight}}, Decoration: nui.Decoration{Slots: {{loadingColor}}}, OnChange: func(string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnSubmit: func(string) { app.Submits.Set(app.Submits.Peek() + 1) }, OnClear: func() { app.Clears.Set(app.Clears.Peek() + 1) }})\nui.Textf(\"Value: %s\", app.Value)\nui.Textf(\"Changes: %d · Submits: %d · Clears: %d\", app.Changes, app.Submits, app.Clears)",
     "height": 360
   },
   {
@@ -3893,15 +4006,19 @@
       "en": "Multiline text input that can grow automatically with content."
     },
     "guide": {
-      "zh": "### 基本用法\n\n`Textarea` 绑定 `*string`，复用嵌入的 `InputOptions` 进行外观、图标和状态配置。`Rows` 设置初始行数，开启 `AutoResize` 后高度会随换行自动增长，配合 `MaxRows` 可限制最高行数。\n\n### 在预览中试一试\n\n1. 输入多行内容并调整初始行数。\n2. 开启「自动调整高度」并设置「最多行数」（例如 `4`），观察超出后转为内部滚动。\n3. 尝试头像、加载图标和清空按钮，观察前后配件与第一行对齐。\n4. 在 API 选项中将 MaxLength 设为 4，输入 `abcd`，按 Home 再按两次右方向键后输入 `X`：该输入被拒绝且光标不动，因此接着按 Backspace 得到 `acd`。",
-      "en": "### Basic usage\n\n`Textarea` binds a `*string` and inherits shared settings from `InputOptions`. `Rows` sets the starting height, `AutoResize` grows with new lines, and `MaxRows` caps growth.\n\n### Try the preview\n\n1. Enter multiple lines and adjust `Rows`.\n2. Enable `Auto resize` with `Maximum rows` (e.g. `4`) to see internal scrolling once capped.\n3. Try the avatar, loader, and clear button to see accessories aligned to the first line.\n4. In the API options, set MaxLength to 4, type `abcd`, press Home and then Right twice, and type `X`: it is rejected without moving the caret, so the next Backspace gives `acd`."
+      "zh": "### 基本用法\n\n`Textarea` 绑定 `*ui.Signal[string]`，复用嵌入的 `InputOptions` 进行外观、图标和状态配置。`Rows` 设置初始行数，开启 `AutoResize` 后高度会随换行自动增长，配合 `MaxRows` 可限制最高行数。\n\n### 在预览中试一试\n\n1. 输入多行内容并调整初始行数。\n2. 开启「自动调整高度」并设置「最多行数」（例如 `4`），观察超出后转为内部滚动。\n3. 尝试头像、加载图标和清空按钮，观察前后配件与第一行对齐。\n4. 在 API 选项中将 MaxLength 设为 4，输入 `abcd`，按 Home 再按两次右方向键后输入 `X`：该输入被拒绝且光标不动，因此接着按 Backspace 得到 `acd`。",
+      "en": "### Basic usage\n\n`Textarea` binds a `*ui.Signal[string]` and inherits shared settings from `InputOptions`. `Rows` sets the starting height, `AutoResize` grows with new lines, and `MaxRows` caps growth.\n\n### Try the preview\n\n1. Enter multiple lines and adjust `Rows`.\n2. Enable `Auto resize` with `Maximum rows` (e.g. `4`) to see internal scrolling once capped.\n3. Try the avatar, loader, and clear button to see accessories aligned to the first line.\n4. In the API options, set MaxLength to 4, type `abcd`, press Home and then Right twice, and type `X`: it is rejected without moving the caret, so the next Backspace gives `acd`."
     },
     "note": {
-      "zh": "- `Rows <= 0` 默认 3 行；`MaxRows` 仅在开启 `AutoResize` 时生效（`<= 0` 不限，小于 `Rows` 按 `Rows` 计）。\n- `Enter` 和 `Shift+Enter` 用于换行，不触发 `OnSubmit`；共享字段 `Password` 对多行输入不生效，且不提供拖拽改高手柄。\n- `MaxLength` 按 UTF-16 单元限制用户输入。被拒绝的输入不改变光标和撤销记录，也不触发 `OnChange`；在代码中直接赋值不会被截断。",
-      "en": "- `Rows <= 0` defaults to 3. `MaxRows` applies only with `AutoResize` (`<= 0` means unlimited; values below `Rows` use `Rows`).\n- `Enter` and `Shift+Enter` insert newlines without calling `OnSubmit`. `Password` has no effect on multiline input, and there is no resize handle.\n- `MaxLength` limits user input in UTF-16 code units. A rejected insertion keeps the caret and undo history and fires no `OnChange`; assigning the string from code does not truncate it."
+      "zh": "- `Rows <= 0` 默认 3 行；`MaxRows` 仅在开启 `AutoResize` 时生效（`<= 0` 不限，小于 `Rows` 按 `Rows` 计）。\n- `Enter` 和 `Shift+Enter` 用于换行；`Cmd+Enter`（其他平台为 `Ctrl+Enter`）触发 `OnSubmit`；共享字段 `Password` 对多行输入不生效，且不提供拖拽改高手柄。\n- `MaxLength` 按 UTF-16 单元限制用户输入。被拒绝的输入不改变光标和撤销记录，也不触发 `OnChange`；在代码中写入信号不会被截断。\n- 清空按钮不是 Tab 停留点：点击后焦点仍留在输入框中（与 MyGo 的 SearchField 一致），一次清空可用撤销恢复。",
+      "en": "- `Rows <= 0` defaults to 3. `MaxRows` applies only with `AutoResize` (`<= 0` means unlimited; values below `Rows` use `Rows`).\n- `Enter` and `Shift+Enter` insert newlines; `Cmd+Enter` (`Ctrl+Enter` elsewhere) calls `OnSubmit`. `Password` has no effect on multiline input, and there is no resize handle.\n- `MaxLength` limits user input in UTF-16 code units. A rejected insertion keeps the caret and undo history and fires no `OnChange`; the app's writes to the signal are not truncated.\n- The clear button is no stop of Tab: clicking it leaves the focus in the field, as MyGo's SearchField does, and undo brings the cleared text back."
     },
-    "symbols": ["Textarea"],
-    "types": ["TextareaOptions"],
+    "symbols": [
+      "Textarea"
+    ],
+    "types": [
+      "TextareaOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -4102,7 +4219,18 @@
           "en": "Show avatar"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.AvatarOptions{Alt: \"Textarea preview avatar\", Text: \"AL\"}"
+          }
+        ],
+        "goType": "*nui.AvatarOptions"
       },
       {
         "key": "loadingTrailing",
@@ -4120,7 +4248,18 @@
           "en": "Custom loader color"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "nui.Slots{nui.Leading: theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Error) }), nui.Trailing: theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Error) })}"
+          }
+        ],
+        "goType": "nui.Slots"
       },
       {
         "key": "clearable",
@@ -4150,9 +4289,9 @@
         "default": false
       }
     ],
-    "state": "Value string; Changes, Clears int",
-    "setup": "",
-    "body": "if {{customNeutral}} { t.InvertedBackground = ui.Hex(\"#7e22ce\"); if t.Dark { t.InvertedBackground = ui.Hex(\"#c084fc\") } }\nvar avatar *nui.AvatarOptions\nif {{avatar}} { avatar = &nui.AvatarOptions{Alt: \"Textarea preview avatar\", Text: \"AL\"} }\nvar parts nui.Styles\nif {{loadingColor}} { parts = nui.Styles{nui.Leading: {Foreground: nui.Set(t.Error)}, nui.Trailing: {Foreground: nui.Set(t.Error)}} }\nnui.Textarea(c.Key(\"textarea\"), t, &s.Value, nui.TextareaOptions{InputOptions: nui.InputOptions{Label: {{label}}, Placeholder: {{placeholder}}, Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Disabled: {{disabled}}, ReadOnly: {{readOnly}}, Loading: {{loading}}, LoadingTrailing: {{loadingTrailing}}, Avatar: avatar, Clearable: {{clearable}}, Highlight: {{highlight}}, UI: parts, OnChange: func(string) { s.Changes++ }, OnClear: func() { s.Clears++ }}, Rows: {{rows}}, MaxRows: {{maxRows}}, AutoResize: {{autoResize}}}).FillWidth()\nui.Textf(c,\"Changes: %d · Clears: %d\",s.Changes,s.Clears)",
+    "state": "Value *ui.Signal[string]\nChanges, Clears *ui.Signal[int]",
+    "setup": "app.Value = ui.NewSignal(\"\")\napp.Changes = ui.NewSignal(0)\napp.Clears = ui.NewSignal(0)",
+    "body": "fieldTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Textarea(fieldTheme, app.Value, nui.TextareaOptions{InputOptions: nui.InputOptions{Label: {{label}}, Placeholder: {{placeholder}}, Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Disabled: {{disabled}}, ReadOnly: {{readOnly}}, Loading: {{loading}}, LoadingTrailing: {{loadingTrailing}}, Avatar: {{avatar}}, Clearable: {{clearable}}, Highlight: {{highlight}}, Decoration: nui.Decoration{Slots: {{loadingColor}}}, OnChange: func(string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnClear: func() { app.Clears.Set(app.Clears.Peek() + 1) }}, Rows: {{rows}}, MaxRows: {{maxRows}}, AutoResize: {{autoResize}}})\nui.Textf(\"Changes: %d · Clears: %d\", app.Changes, app.Clears)",
     "height": 560
   },
   {
@@ -4171,8 +4310,12 @@
       "zh": "- `Required` 只显示必填星号和无障碍说明，不执行校验；实际校验请用 `Form.Validate` 或业务代码处理。\n- `Error` 会替代 `Help` 显示；没有 `Label` 时不会单独显示星号，但必填语义仍会传给内部控件。\n- 表单字段按 `Name` 精确匹配，不支持 `errorPattern` 或字段级延迟校验。",
       "en": "- `Required` displays the asterisk and accessible hint without validating; use `Form.Validate` or your own logic to check values.\n- `Error` overrides `Help`. Without a `Label`, no standalone asterisk is drawn, though required semantics still reach the input.\n- Field names match exactly; `errorPattern` and per-field validation delays are not supported."
     },
-    "symbols": ["FormField"],
-    "types": ["FormFieldOptions"],
+    "symbols": [
+      "FormField"
+    ],
+    "types": [
+      "FormFieldOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -4313,8 +4456,12 @@
       "zh": "- 每个成员都必须提供唯一、非空的 `ID` 和 `Build` 回调。\n- 组内尺寸优先取组配置，子控件自身手动指定的尺寸仍保持独立。\n- 相邻控件共享边缘处的焦点圈可能被后绘制的控件轻微遮挡。",
       "en": "- Every item requires a unique, non-empty `ID` and a `Build` callback.\n- Group size sets the default, while explicit child sizes remain independent.\n- Focus rings along shared edges may be clipped by later-painted neighbors."
     },
-    "symbols": ["FieldGroup"],
-    "types": ["FieldGroupOptions"],
+    "symbols": [
+      "FieldGroup"
+    ],
+    "types": [
+      "FieldGroupOptions"
+    ],
     "controls": [
       {
         "key": "size",
@@ -4401,8 +4548,14 @@
       "zh": "- 勾选状态需保存在视图函数外；父子复选框之间的联动由应用自行计算。\n- `Loading` 是与 `Switch` 共用选项类型带来的兼容字段，对 `Checkbox` 不生效。\n- `ChoiceTable` 样式为 Go 原生扩展；必填校验仍由 `FormState` 负责。",
       "en": "- Keep selection state outside the view function; parent-child checkbox sync is handled by your app.\n- `Loading` is retained from the options shared with `Switch` and does not apply to `Checkbox`.\n- `ChoiceTable` is a Go-native extension; submission validation belongs to `FormState`."
     },
-    "symbols": ["Checkbox", "CheckboxTri"],
-    "types": ["CheckboxOptions", "CheckboxTriOptions"],
+    "symbols": [
+      "Checkbox",
+      "CheckboxTri"
+    ],
+    "types": [
+      "CheckboxOptions",
+      "CheckboxTriOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -4599,8 +4752,12 @@
       "zh": "- 开关状态需保存在视图函数外；`Variant` 和 `Indicator` 为 Go 原生扩展。\n- 减少动态效果时滑块直接到位、加载图标仍保持旋转；关闭应用动画时全部静止。\n- 必填标记由 `FormField` 提供，提交校验由表单规则负责。",
       "en": "- Keep switch state outside the view function. `Variant` and `Indicator` are Go-native extensions.\n- Under reduced motion the thumb snaps immediately while the loader keeps spinning; turning animations off stops everything.\n- `FormField` provides the required marker, while form validators enforce submission rules."
     },
-    "symbols": ["Switch"],
-    "types": ["SwitchOptions"],
+    "symbols": [
+      "Switch"
+    ],
+    "types": [
+      "SwitchOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -4749,8 +4906,12 @@
       "zh": "- `Max` 未设置时不限数量，`nui.Set(0)` 禁止新增选择；达到上限后仍可聚焦或取消已选项。\n- `Loop` 为 `Optional[bool]`，默认在边界停止；`Option.Build` 在选项组中不生效。",
       "en": "- Unset `Max` allows unlimited selections; `nui.Set(0)` blocks new ones. Items stay focusable at the limit and selected items can still be unchecked.\n- `Loop` is an `Optional[bool]` defaulting to `false`. `Option.Build` is not used by choice groups."
     },
-    "symbols": ["CheckboxGroup"],
-    "types": ["CheckboxGroupOptions"],
+    "symbols": [
+      "CheckboxGroup"
+    ],
+    "types": [
+      "CheckboxGroupOptions"
+    ],
     "controls": [
       {
         "key": "color",
@@ -4938,8 +5099,12 @@
       "zh": "- `Max` 来自与 `CheckboxGroup` 共用的选项类型，对 `RadioGroup` 不生效。\n- 指示器可见时始终显示单选圆点，`Option.Icon` 仅在隐藏指示器时显示；`Option.Build` 不生效。",
       "en": "- `Max` is inherited from the options shared with `CheckboxGroup` and does not apply to `RadioGroup`.\n- Visible indicators always show radio dots (`Option.Icon` appears only when the indicator is hidden). `Option.Build` is unused."
     },
-    "symbols": ["RadioGroup"],
-    "types": ["RadioGroupOptions"],
+    "symbols": [
+      "RadioGroup"
+    ],
+    "types": [
+      "RadioGroupOptions"
+    ],
     "controls": [
       {
         "key": "color",
@@ -5127,8 +5292,14 @@
       "zh": "- `OnChange` 在拖动过程中实时触发，`OnCommit` 仅在拖动结束或键盘提交后触发。\n- `Tooltip` 为布尔开关，不支持传入 `TooltipOptions`；暂不支持三个及以上可交互滑块端点。\n- 禁用父容器会立即取消正在进行的拖拽；`UI[Root].PaddingX/Y` 仅调整单滑块轨道有效区域。",
       "en": "- `OnChange` fires continuously while dragging; use `OnCommit` for the final settled value.\n- `Tooltip` is a boolean toggle rather than full `TooltipOptions`. Sliders with three or more interactive thumbs are not supported.\n- Disabling a parent cancels active drags; `UI[Root].PaddingX/Y` adjusts only the single slider's active track area."
     },
-    "symbols": ["Slider", "RangeSlider"],
-    "types": ["SliderOptions", "RangeSliderOptions"],
+    "symbols": [
+      "Slider",
+      "RangeSlider"
+    ],
+    "types": [
+      "SliderOptions",
+      "RangeSliderOptions"
+    ],
     "controls": [
       {
         "key": "color",
@@ -5335,8 +5506,13 @@
       "zh": "- 空字符串和零值均是合法的 `Option.Value`；如需表示「未选择」，请使用 `Optional[T]` 或专用空值。\n- 单选值不在选项列表中时显示占位文字；多选会保留暂时缺失项的标签。\n- 外部直接赋值、修改样式或开关弹层不会触发 `OnChange`。",
       "en": "- Empty strings and zero values are valid `Option.Value`s; use `Optional[T]` or a sentinel value to represent unset.\n- Missing single values fall back to the placeholder; multi-select preserves labels for temporarily absent items.\n- External assignments, style updates, and opening/closing do not emit `OnChange`."
     },
-    "symbols": ["Select", "SelectMultiple"],
-    "types": ["SelectOptions"],
+    "symbols": [
+      "Select",
+      "SelectMultiple"
+    ],
+    "types": [
+      "SelectOptions"
+    ],
     "controls": [
       {
         "key": "placeholder",
@@ -5548,8 +5724,12 @@
       "zh": "- 回调分工：`OnChange` 报告输入草稿变化，`OnSelect` 报告选中项，`OnValuesChange` 报告多选变化，`OnClear` 报告清空操作（删除标签不触发 `OnSelect`）。\n- 内置过滤不区分大小写且保持原顺序，不做相关度排序；选项列表更新时会自动关闭旧弹层。\n- 创建新项仅触发回调，是否真正加入列表由应用决定；`SearchSelect` 保留旧版点击即打开行为。",
       "en": "- Callbacks: `OnChange` tracks draft edits, `OnSelect` item activation, `OnValuesChange` multi-select changes, and `OnClear` clear clicks (removing tags does not fire `OnSelect`).\n- Built-in filtering is case-insensitive and preserves item order without relevance ranking. Updating options closes the old popup.\n- Creating an item only notifies your callback; your app decides whether to add it. `SearchSelect` keeps legacy click-to-open behavior."
     },
-    "symbols": ["InputMenu"],
-    "types": ["InputMenuOptions"],
+    "symbols": [
+      "InputMenu"
+    ],
+    "types": [
+      "InputMenuOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -5904,8 +6084,12 @@
       "zh": "- 未设 `Width` 时按内容自适应；`MaxHeight` 默认 320 DIP 且不自带滚动条，内容超出时请组合 `ScrollArea`。\n- 面板会自动避让窗口边缘（留白 4 DIP），但高度不超过展开一侧的剩余空间，超出部分会被裁切。\n- 不支持 `modal`、指示箭头（`arrow`）、`portal` 或虚拟锚点；点选外部按钮时保留新目标的焦点。\n- Motion Off 在下一帧移除正在退出的副本及其无障碍内容。隐藏副本不接受输入，取消它不会停止其他组件或滚动动画。",
       "en": "- Unset `Width` fits content; `MaxHeight` defaults to 320 DIP without automatic scrolling (wrap content in `ScrollArea` if needed).\n- Window edge collision uses a 4 DIP margin, and panel height is clipped to available space on the open side.\n- `modal`, `arrow`, `portal`, and virtual anchors are not supported. Clicking an outside button keeps focus on that button.\n- Motion Off removes a departing copy on the next frame, including its accessible content. The hidden copy accepts no input and cancelling it does not stop other components or scroll animations."
     },
-    "symbols": ["Popover"],
-    "types": ["PopoverOptions"],
+    "symbols": [
+      "Popover"
+    ],
+    "types": [
+      "PopoverOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -5974,8 +6158,12 @@
       "zh": "- `ScrollArea` 会构建全部子内容，不支持虚拟滚动、边缘渐隐或无限加载；大列表请使用 `Listbox` 或 `Table`。\n- 滚动条宽度为 `0` 时采用默认 6 DIP；将滚动条设为透明只隐藏绘制，仍保留拖拽热区。",
       "en": "- `ScrollArea` builds all children without virtualization, edge fades, or infinite loading; use `Listbox` or `Table` for large datasets.\n- Scrollbar width `0` uses the default 6 DIP; a transparent scrollbar hides visuals while keeping its drag target."
     },
-    "symbols": ["ScrollArea"],
-    "types": ["ScrollAreaOptions"],
+    "symbols": [
+      "ScrollArea"
+    ],
+    "types": [
+      "ScrollAreaOptions"
+    ],
     "controls": [
       {
         "key": "width",
@@ -6052,8 +6240,12 @@
       "zh": "- 默认悬停延迟 600ms，连续查看多个提示时采用 400ms 快速切换（不同于 Nuxt UI 的 700ms / 300ms）。\n- 提示本身不接收鼠标或焦点，移出锚点即关闭；如需多行或可交互内容，请改用 `Popover`。",
       "en": "- Hover delay defaults to 600ms with a 400ms warm-switch window (vs Nuxt UI's 700ms / 300ms).\n- Tooltips cannot be hovered or focused and close on pointer leave; use `Popover` for interactive or rich content."
     },
-    "symbols": ["Tooltip"],
-    "types": ["TooltipOptions"],
+    "symbols": [
+      "Tooltip"
+    ],
+    "types": [
+      "TooltipOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -6144,8 +6336,13 @@
       "zh": "- `Overlay: false` 仅隐藏遮罩视觉，仍保留模态焦点限制；`Dismissible: false` 阻止 `Escape` 和外部点击并触发 `OnClosePrevent`。\n- `OnClose` 只在组件自带关闭途径触发，点击自定义 `Footer` 按钮直接修改状态时不会触发。\n- 关闭时焦点立即返回并卸载对话框内容（不提供保活挂载），业务输入请保存在应用状态中。",
       "en": "- `Overlay: false` hides the backdrop while keeping modal focus trapping; `Dismissible: false` blocks `Escape` and outside clicks and calls `OnClosePrevent`.\n- `OnClose` fires only for built-in dismissal, not when custom `Footer` buttons update your state directly.\n- Closing returns focus immediately and unmounts dialog content (no keep-mounted mode), so keep drafts in app state."
     },
-    "symbols": ["Modal", "ModalWithOptions"],
-    "types": ["ModalOptions"],
+    "symbols": [
+      "Modal",
+      "ModalWithOptions"
+    ],
+    "types": [
+      "ModalOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -6250,8 +6447,12 @@
       "zh": "- 继承自 `ModalOptions` 的 `Width`、`MaxHeight` 和 `Fullscreen` 对 `Slideover` 不生效，布局由 `Side`、`Extent`、`Inset` 控制。\n- 左右面板默认宽 448 DIP（受窗口空间限制），上下未设 `Extent` 时自适应内容高度。\n- 关闭开始后窗口立即恢复可交互且焦点返回；不支持保活挂载或非模态模式。",
       "en": "- Inherited `Width`, `MaxHeight`, and `Fullscreen` from `ModalOptions` do not apply; use `Side`, `Extent`, and `Inset` instead.\n- Left/right panels default to 448 DIP (clamped to window space); top/bottom panels fit content when `Extent` is unset.\n- The window becomes interactive and focus returns as soon as closing starts. Keep-mounted and non-modal modes are not supported."
     },
-    "symbols": ["Slideover"],
-    "types": ["SlideoverOptions"],
+    "symbols": [
+      "Slideover"
+    ],
+    "types": [
+      "SlideoverOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -6377,8 +6578,17 @@
       "zh": "- 组件默认时长为 5 秒：`Timeout == 0` 使用默认 5 秒，**负数**表示常驻（与 Nuxt UI 中 `duration=0` 常驻不同）。\n- MyGo 最多同时显示 3 条通知，排队中的较早通知仍会计时并在腾出空位后出现。\n- 每条通知发布时会快照当前主题和配置；为 `ToastActionOptions` 设置稳定 `ID` 可在原地更新时保留按钮焦点。",
       "en": "- Default duration is 5 seconds: `Timeout == 0` uses 5s, while a **negative** value stays open (unlike Nuxt UI where `duration=0` persists).\n- MyGo shows up to 3 toasts at once; older queued items keep timing and may appear as slots free up.\n- Each toast snapshots its theme and options when published; give `ToastActionOptions` stable `ID`s to keep button focus across updates."
     },
-    "symbols": ["Toast", "ToastViewport", "CloseToast"],
-    "types": ["ToastOptions", "ToastViewportOptions", "ToastActionOptions", "ToastProgressOptions"],
+    "symbols": [
+      "Toast",
+      "ToastViewport",
+      "CloseToast"
+    ],
+    "types": [
+      "ToastOptions",
+      "ToastViewportOptions",
+      "ToastActionOptions",
+      "ToastProgressOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -6594,8 +6804,14 @@
       "zh": "- 菜单为非模态弹层：点击外部会关闭菜单，同时把点击继续传给目标元素。\n- `Shortcut` 仅用于显示快捷键提示，不会自动注册全局快捷键；`Loading` 仅显示加载图标，是否禁用由 `Disabled` 单独控制。\n- 内置筛选不区分大小写且保留原顺序；需要自定义筛选结果时开启 `IgnoreFilter`。",
       "en": "- Menus are non-modal overlays: outside clicks close the menu and still reach the clicked target.\n- `Shortcut` displays key labels without registering bindings; `Loading` shows a spinner without disabling the item (use `Disabled` separately).\n- Built-in filtering is case-insensitive and keeps item order; set `IgnoreFilter` to supply your own filtered list."
     },
-    "symbols": ["DropdownMenu"],
-    "types": ["MenuOptions", "MenuItem", "MenuContentOptions"],
+    "symbols": [
+      "DropdownMenu"
+    ],
+    "types": [
+      "MenuOptions",
+      "MenuItem",
+      "MenuContentOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -6830,8 +7046,14 @@
       "zh": "- 菜单为非模态弹层，外部点击关闭后会继续触发目标元素；`Shortcut` 仅展示提示，不注册快捷键。\n- 筛选框、单选菜单项（`Radio`）以及 `Placement` / `Offset` 均为 Go 原生扩展（根菜单默认向右展开，间距 2 DIP）。\n- 右键弹出的菜单固定在窗口点击坐标上，目标移动时不会跟随漂移。",
       "en": "- Non-modal overlay: outside clicks close the menu and pass through. `Shortcut` only renders key hints.\n- Filtering, `Radio` items, and `Placement` / `Offset` are Go-native extensions (root opens right with a 2 DIP gap by default).\n- Pointer-opened menus stay anchored to the window click point even if the target moves."
     },
-    "symbols": ["ContextMenu"],
-    "types": ["MenuOptions", "MenuItem", "MenuContentOptions"],
+    "symbols": [
+      "ContextMenu"
+    ],
+    "types": [
+      "MenuOptions",
+      "MenuItem",
+      "MenuContentOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -7066,8 +7288,13 @@
       "zh": "- 选中 ID 为空、不存在或对应项被禁用时，会自动回退到首个可用标签且不触发 `OnChange`；全部禁用时保留原业务 ID。\n- 设置 `Content: false` 会隐藏并卸载所有面板（即使开启了 `KeepMounted`）。\n- 同一标签同时设置 `Icon` 和 `Avatar` 时，`Icon` 优先显示。\n- 放在 ScrollArea 中时，键盘焦点以最小滚动显示触发器及焦点环；空间不足时优先显示完整触发器。鼠标聚焦和未改变焦点的重建保留用户滚动位置。",
       "en": "- Empty, missing, or disabled selection IDs fall back to the first enabled tab without calling `OnChange`; if all tabs are disabled, the bound ID is kept.\n- Setting `Content: false` unmounts all panels even when `KeepMounted` is true.\n- When both `Icon` and `Avatar` are provided on a tab, `Icon` takes precedence.\n- In a ScrollArea, keyboard focus reveals the trigger and its focus ring with the minimum scrolling; a narrow viewport prioritizes the whole trigger. Pointer focus and unchanged rebuilds preserve user scrolling."
     },
-    "symbols": ["Tabs"],
-    "types": ["TabsOptions", "TabItem"],
+    "symbols": [
+      "Tabs"
+    ],
+    "types": [
+      "TabsOptions",
+      "TabItem"
+    ],
     "controls": [
       {
         "key": "color",
@@ -7288,8 +7515,12 @@
       "zh": "- `Label`、`Icon`、`TrailingIcon` 和内置触发器样式为 Go 原生扩展。\n- `KeepMounted: true` 隐藏时仍会执行内容回调；收起动画播放期间正文停止接收输入，外部直接改值不触发 `OnChange`。",
       "en": "- `Label`, `Icon`, `TrailingIcon`, and the built-in trigger appearance are Go-native extensions.\n- `KeepMounted: true` still runs the body callback while hidden; closing content ignores input immediately, and external state updates do not emit `OnChange`."
     },
-    "symbols": ["Collapsible"],
-    "types": ["CollapsibleOptions"],
+    "symbols": [
+      "Collapsible"
+    ],
+    "types": [
+      "CollapsibleOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -7367,8 +7598,13 @@
       "zh": "- 支持使用上下方向键、`Home` 和 `End` 在可用标题间快速移动。\n- `Disabled` 仅禁用标题切换，正文内控件由各自决定；单项的 `TrailingIcon` 和 `UI` 优先于组件级配置。\n- `KeepMounted: true` 隐藏时仍会构建正文；减少动态效果时立即展开/收起。",
       "en": "- Use Up/Down, `Home`, and `End` to move between enabled headings.\n- `Disabled` affects headings only; per-item `TrailingIcon` and `UI` override component defaults.\n- `KeepMounted: true` continues building hidden bodies; reduced motion switches immediately."
     },
-    "symbols": ["Accordion"],
-    "types": ["AccordionOptions", "AccordionItem"],
+    "symbols": [
+      "Accordion"
+    ],
+    "types": [
+      "AccordionOptions",
+      "AccordionItem"
+    ],
     "controls": [
       {
         "key": "multiple",
@@ -7473,8 +7709,13 @@
       "zh": "- `MaxItems` 为 Go 原生扩展：小于 2 时不截断，≥ 2 时保留首项和末尾项，中间的省略号不可点击。\n- 组件只负责触发 `OnSelect`，路由跳转、打开链接和浏览历史由应用自行实现。",
       "en": "- `MaxItems` is a Go-native extension: values below 2 do not truncate; values ≥ 2 keep the first and trailing items with a non-interactive ellipsis.\n- Routing, URL opening, and navigation history are handled by your app inside `OnSelect`."
     },
-    "symbols": ["Breadcrumb"],
-    "types": ["BreadcrumbOptions", "BreadcrumbItem"],
+    "symbols": [
+      "Breadcrumb"
+    ],
+    "types": [
+      "BreadcrumbOptions",
+      "BreadcrumbItem"
+    ],
     "controls": [
       {
         "key": "color",
@@ -7607,8 +7848,12 @@
       "zh": "- `PageSize <= 0` 按 10 处理，`Total <= 0` 保留第 1 页，`SiblingCount` 范围限制在 0–10；省略号不可点击。\n- `OnChange` 仅在用户主动翻页时触发，因总数变化导致的页码修正静默完成。\n- 自定义翻页图标在 RTL 布局下保持原样，不自动镜像。",
       "en": "- `PageSize <= 0` defaults to 10, `Total <= 0` stays on page 1, and siblings clamp to 0–10; ellipses are non-interactive.\n- `OnChange` fires only on user selection; clamping after `Total` changes is silent.\n- Custom control icons are not automatically mirrored in RTL."
     },
-    "symbols": ["Pagination"],
-    "types": ["PaginationOptions"],
+    "symbols": [
+      "Pagination"
+    ],
+    "types": [
+      "PaginationOptions"
+    ],
     "controls": [
       {
         "key": "color",
@@ -7914,8 +8159,13 @@
       "zh": "- 切换步骤会卸载旧步骤正文，表单草稿请保存在应用状态中。\n- 绑定的 ID 不在列表中时表示尚未开始，不会自动选中第一步。\n- 没有内置 `next`/`prev` 控制器方法，上一步/下一步由应用直接更新绑定的步骤 ID。",
       "en": "- Switching steps unmounts the previous body, so store form drafts in app state.\n- An unknown bound ID means not started and does not auto-select the first step.\n- There are no built-in `next`/`prev` methods; advance steps by updating the bound step ID."
     },
-    "symbols": ["Stepper"],
-    "types": ["StepperOptions", "StepItem"],
+    "symbols": [
+      "Stepper"
+    ],
+    "types": [
+      "StepperOptions",
+      "StepItem"
+    ],
     "controls": [
       {
         "key": "color",
@@ -8073,8 +8323,13 @@
       "zh": "- 点击触发 `OnSelect` 不会自动推进进度，需在回调中更新状态。\n- `CurrentID` 未匹配任何条目时不会回退到 `Current`；无效索引不高亮任何项。\n- 单项 `Color` 覆盖和 `Content` 为 Go 原生扩展，尺寸支持 `XS`–`XL` 五档。",
       "en": "- `OnSelect` does not update progress automatically—update your state inside the callback.\n- An unmatched `CurrentID` does not fall back to `Current`, and invalid indexes highlight nothing.\n- Per-item `Color` and `Content` are Go-native extensions; sizes cover `XS`–`XL`."
     },
-    "symbols": ["Timeline"],
-    "types": ["TimelineOptions", "TimelineItem"],
+    "symbols": [
+      "Timeline"
+    ],
+    "types": [
+      "TimelineOptions",
+      "TimelineItem"
+    ],
     "controls": [
       {
         "key": "color",
@@ -8243,8 +8498,12 @@
       "zh": "- 横幅正文保持单行显示：窗口宽于 1024 DIP 时居中对齐，较窄时靠起点对齐。\n- 未绑定开关状态时默认无关闭按钮；若手动开启，则使用组件内部状态，卸载后会重置。\n- 跨启动记住「不再提示」以及页面跳转需由应用自行实现。",
       "en": "- Banner content stays on one line, centered at window widths ≥ 1024 DIP and start-aligned below.\n- Without a bound `*bool`, no close button is shown by default; enabling it manually uses local state that resets on unmount.\n- Persisting dismissal across launches and handling navigation belong to your app."
     },
-    "symbols": ["Banner"],
-    "types": ["BannerOptions"],
+    "symbols": [
+      "Banner"
+    ],
+    "types": [
+      "BannerOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -8375,8 +8634,12 @@
       "zh": "- 标题字号随窗口宽度自适应（小于 640 DIP 为 36 DIP，否则为 48 DIP），组件默认采用嵌入式内边距，不会强行撑满整个窗口。\n- 组件仅负责展示与回调，清理错误状态、重新请求或页面跳转由应用在 `OnRetry` / `Actions` 中处理。",
       "en": "- The title scales with window width (36 DIP below 640 DIP, 48 DIP otherwise), and the view uses embedded padding rather than forcing full-window height.\n- Clearing errors, retrying requests, and navigating are handled by your app in `OnRetry` or `Actions`."
     },
-    "symbols": ["ErrorView"],
-    "types": ["ErrorOptions"],
+    "symbols": [
+      "ErrorView"
+    ],
+    "types": [
+      "ErrorOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -8463,8 +8726,13 @@
       "zh": "- 异步提交的结果需在 UI 线程调用 `CompleteAsync` 回传；若期间字段值或状态发生变化，旧票据会被自动忽略。\n- 页面卸载或关闭窗口前请调用 `Cancel`，并取消正在进行的后台 I/O。\n- `FormField.Required` 仅显示星号，不替代 `Validate`；嵌套 `Form` 不会自动合并校验。",
       "en": "- Deliver async results on the UI thread via `CompleteAsync`; stale tickets are rejected if field values or state changed.\n- Call `Cancel` before unmounting or closing a window, and cancel your underlying I/O.\n- `FormField.Required` only displays an asterisk and does not validate; nested forms do not merge validation automatically."
     },
-    "symbols": ["Form"],
-    "types": ["FormOptions", "FormState"],
+    "symbols": [
+      "Form"
+    ],
+    "types": [
+      "FormOptions",
+      "FormState"
+    ],
     "controls": [
       {
         "key": "disabled",
@@ -8524,8 +8792,13 @@
       "zh": "- `StepSnapping`、`FocusOnChange` 和鼠标滚轮默认开启；长按加减按钮支持连续增减。\n- `AllowInvalid` 仅允许输入越界的有限数值，仍拒绝非法文字、`NaN` 和 `Inf`。\n- 仅解析标准 ASCII 小数与科学记数法，不支持货币或地区千分位格式；失焦时保留草稿。",
       "en": "- `StepSnapping`, `FocusOnChange`, and mouse wheel stepping are on by default; hold step buttons to repeat.\n- `AllowInvalid` permits finite out-of-range numbers while still rejecting invalid text, `NaN`, and `Inf`.\n- Parses ASCII decimal and scientific notation only (no currency or locale formatting); blur retains drafts."
     },
-    "symbols": ["InputNumber", "ParseNumber"],
-    "types": ["InputNumberOptions"],
+    "symbols": [
+      "InputNumber",
+      "ParseNumber"
+    ],
+    "types": [
+      "InputNumberOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -8842,8 +9115,13 @@
       "zh": "- 去重区分大小写，并在 `ConvertValue` 转换之后执行；`MaxTags <= 0` 不限数量，`MaxLength` 按 UTF-16 单元限制草稿长度。\n- 批量粘贴成功时只触发一次 `OnTagsChange`，重复或超限的候选会被拒绝，不会作为普通文字插入。\n- 仅支持字符串切片，不提供对象模型或正则表达式分隔符。",
       "en": "- Deduplication is case-sensitive and runs after `ConvertValue`. `MaxTags <= 0` is unlimited; `MaxLength` limits draft UTF-16 units.\n- Batch paste emits `OnTagsChange` once; duplicate or over-limit items are rejected instead of inserted as plain text.\n- Supports string slices only (no object models or regex delimiters)."
     },
-    "symbols": ["InputTags", "AddTags"],
-    "types": ["InputTagsOptions"],
+    "symbols": [
+      "InputTags",
+      "AddTags"
+    ],
+    "types": [
+      "InputTagsOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -9113,8 +9391,12 @@
       "zh": "- 格数范围 1–32（默认 5），按字符（rune）计数；`Separator` 与 `SeparatorEvery` 会自动合并去重。\n- 外部修改 `Length` 或 `Numeric` 会静默规范化当前值，不触发用户输入回调。\n- 不支持自动读取短信或浏览器 OTP 自动填充；如需主动聚焦请使用 `PinState.Handle`。",
       "en": "- `Length` supports 1–32 runes (default 5); `Separator` and `SeparatorEvery` merge without duplicates.\n- Changing `Length` or `Numeric` externally normalizes the value silently without firing input callbacks.\n- SMS reading and browser OTP autofill are not available; manage focus with `PinState.Handle`."
     },
-    "symbols": ["PinInput"],
-    "types": ["PinInputOptions"],
+    "symbols": [
+      "PinInput"
+    ],
+    "types": [
+      "PinInputOptions"
+    ],
     "controls": [
       {
         "key": "color",
@@ -9330,8 +9612,12 @@
       "zh": "- 仅支持整数评分，不提供半星步长或自定义每项内容构建器。\n- 悬停预览不修改实际值也不触发 `OnChange`；只读模式保留 `Tab` 焦点但禁止编辑。\n- 底层通过单焦点滑块语义实现（不同于网页版的单选组），校验和保存由应用负责。",
       "en": "- Supports whole-number ratings only (no half-star steps or custom item builders).\n- Hover preview does not mutate the value or emit `OnChange`; read-only keeps `Tab` focus while blocking edits.\n- Uses a single focusable slider role natively (unlike web radio groups); validation and persistence belong to your app."
     },
-    "symbols": ["InputRating"],
-    "types": ["InputRatingOptions"],
+    "symbols": [
+      "InputRating"
+    ],
+    "types": [
+      "InputRatingOptions"
+    ],
     "controls": [
       {
         "key": "color",
@@ -9522,15 +9808,20 @@
       "en": "Filter and select one or more items in an always-visible list."
     },
     "guide": {
-      "zh": "### 基本用法\n\n用 `SelectionState[string]` 保存选中项 ID，`ListboxState` 保存搜索词、高亮项和滚动位置；列表中的每一项（含分组标题和分隔线）都必须有唯一 `ID`。开启 `Filter` 可内置筛选框，`Loading` 会显示加载图标并暂停选项操作。\n\n### 在预览中试一试\n\n1. 点击 `Go` 体验单选切换；开启「多选」后用方向键移动高亮，按 `Enter`/`Space` 勾选。\n2. 在筛选框输入 `cafe`，观察匹配排序；选中 `Café` 时测试「阻止选择 Café」的 `PreventDefault` 拦截效果。\n3. 点击 `Reorder options` 重排数据，确认选中项和高亮始终跟随稳定 ID。\n\n### 显式提交数据\n\n在初始化或数据变化时调用 SetItems，不要在视图中调用；它会复制传入的数据，修改后需再次调用。传入 nil 会清空数据，但保留选择和查询。OnChange 无参数，用户每次更改选择时触发一次，需要选中的 ID 时调用 Values()。代码中修改选择不会触发回调。\n\n### 本地搜索执行\n\n将“本地搜索执行”设为 background 后在筛选框中输入，即可观察后台搜索。默认的 SearchAuto 在超过 2,048 项时转到后台。搜索期间列表显示加载提示，查询仍可编辑，但 Enter 和点击会被忽略，避免选中过期结果。新的查询、关闭或卸载都会取消搜索；自行销毁状态时请调用 Close()。",
-      "en": "### Basic usage\n\nStore selected IDs in `SelectionState[string]` and keep query, highlight, and scroll state in `ListboxState`. Every item—including labels and separators—requires a unique `ID`. `Filter` adds a built-in search box; `Loading` shows a spinner and pauses item actions.\n\n### Try the preview\n\n1. Click `Go` to toggle selection; enable `Multiple`, move the highlight with arrows, and toggle with `Enter`/`Space`.\n2. Search `cafe` to see match ranking, and test `Prevent Café selection` (`PreventDefault`).\n3. Click `Reorder options` to verify selection and highlight follow stable IDs.\n\n### Submitted data\n\nCall SetItems during setup or when the data changes, not in the view; it copies the items, so call it again after editing them. Passing nil clears the items but keeps the selection and query. OnChange takes no arguments and fires once per user change; call Values() there when you need the selected IDs. Selection changes made from code are silent.\n\n### Local search execution\n\nSet Local search execution to background and type into the filter to watch a background search. SearchAuto, the default, searches in the background above 2,048 items. While a search runs, the list shows a loading message and the query stays editable, but Enter and clicks are ignored so that a stale result cannot be chosen. A newer query, closing, or unmounting cancels the search; call Close() when you dispose of the state yourself."
+      "en": "### Basic usage\n\nBind the chosen item's ID to a `*ui.Signal[string]` with `nui.Listbox`, or a set of IDs to a `*ui.Set[string]` with `nui.ListboxMultiple`. Items are a slice, or a function, signal or memo of one; every item, headings and separators included, needs a unique `ID`, by which its row is kept as the items change. `Filter` adds a search field; `Loading` shows a spinner in place of the rows.\n\n### Try the preview\n\n1. Click `Go` to choose it, and again to take it back out; turn on `Multiple`, move the highlight with the arrows, and toggle with `Enter` or `Space`.\n2. Search `cafe` to see the match ranking, and try `Prevent Café selection` (`PreventDefault`).\n3. Click `Reorder options`: the selection and the highlight follow the stable IDs.\n\n### Items and callbacks\n\nThe listbox follows its items: give it a signal or a memo, and set it from a handler as the data changes. OnChange takes no arguments and runs once per change of the user's; read the signal or the set there. Changes from code are silent. The query and the highlight live in the listbox, each instance its own; `SearchTerm` lends it a signal of the app's for the query.\n\n### Local search execution\n\nSet Local search execution to background and type into the filter to watch a background search. SearchAuto, the default, searches in the background above 2,048 items. While a search runs, the list shows a loading message and the query stays editable, but Enter and clicks are ignored so that a stale result cannot be chosen. A newer query, or the listbox going, cancels the search.",
+      "zh": "### 基本用法\n\n用 `nui.Listbox` 把选中项的 ID 绑定到 `*ui.Signal[string]`，或用 `nui.ListboxMultiple` 把多个 ID 绑定到 `*ui.Set[string]`。项目可以是切片，也可以是返回切片的函数、信号或 memo；每一项（含分组标题和分隔线）都必须有唯一 `ID`，项目变化时行按 ID 保留。开启 `Filter` 可显示搜索框，`Loading` 会用加载图标代替各行。\n\n### 在预览中试一试\n\n1. 点击 `Go` 选中它，再点一次取消；开启「多选」后用方向键移动高亮，按 `Enter`/`Space` 勾选。\n2. 在筛选框输入 `cafe`，观察匹配排序；选中 `Café` 时测试「阻止选择 Café」的 `PreventDefault` 拦截效果。\n3. 点击 `Reorder options` 重排数据，确认选中项和高亮始终跟随稳定 ID。\n\n### 项目与回调\n\n列表跟随传入的项目：传入信号或 memo，并在数据变化时从事件处理函数中设置它。OnChange 无参数，用户每次更改选择时触发一次，可在其中读取信号或集合。代码中修改选择不会触发回调。搜索词和高亮保存在各个列表实例内部；`SearchTerm` 可传入应用自己的信号来保存搜索词。\n\n### 本地搜索执行\n\n将“本地搜索执行”设为 background 后在筛选框中输入，即可观察后台搜索。默认的 SearchAuto 在超过 2,048 项时转到后台。搜索期间列表显示加载提示，查询仍可编辑，但 Enter 和点击会被忽略，避免选中过期结果。新的查询或列表卸载都会取消搜索。"
     },
     "note": {
       "zh": "- 内置筛选默认仅匹配 `Label`，忽略大小写和音标符号，按「完全匹配 → 前缀 → 包含」排序。\n- 单项 `OnSelect` 中可调用 `PreventDefault` 取消本次选择。\n- 隐藏筛选框时已有查询词仍生效；如需完全由应用过滤，请设置 `IgnoreFilter: true`。",
       "en": "- Built-in filtering matches `Label` by default (ignoring case and accents) and ranks exact, prefix, then substring matches.\n- Call `PreventDefault` inside an item's `OnSelect` to cancel selection.\n- Hiding the filter keeps an existing query active; set `IgnoreFilter: true` to bypass local filtering."
     },
-    "symbols": ["Listbox"],
-    "types": ["ListboxOptions"],
+    "symbols": [
+      "Listbox",
+      "ListboxMultiple"
+    ],
+    "types": [
+      "ListboxOptions"
+    ],
     "controls": [
       {
         "key": "color",
@@ -9691,9 +9982,9 @@
         ]
       }
     ],
-    "state": "Values nui.SelectionState[string];List nui.ListboxState;Changes,Selections,Queries,Attempts,Highlights int;Reversed bool;Items []nui.ListboxItem;Protect bool",
-    "setup": "\ns.Items = []nui.ListboxItem{\n {ID:\"languages\",Label:\"Languages\",Kind:nui.ListboxLabel},\n {ID:\"go\",Label:\"Go\",Description:\"Native applications\",Icon:lucide.Code()},\n {ID:\"rust\",Label:\"Rust\",Description:\"Systems programming\",Chip:&nui.ChipOptions{Color:nui.Warning}},\n {ID:\"typescript\",Label:\"TypeScript\",Description:\"Web applications\",Avatar:&nui.AvatarOptions{Text:\"TS\",Alt:\"TypeScript\"}},\n {ID:\"separator\",Kind:nui.ListboxSeparator},\n {ID:\"prefix\",Label:\"Cafeteria\",Description:\"Prefix match\"},\n {ID:\"contains\",Label:\"A café\",Description:\"Contains the query\"},\n {ID:\"exact\",Label:\"Café\",Description:\"Exact match; activation can be cancelled\",Options:&nui.ListboxItemOptions{OnSelect:func(e *nui.ListboxEvent){s.Attempts++;if s.Protect {e.PreventDefault()}},Decoration:nui.Decoration{UI:nui.Styles{nui.ItemLabelSlot:{Weight:nui.Set(600)}}}}},\n}\nif s.Reversed && len(s.Items)>3 {s.Items[1],s.Items[3]=s.Items[3],s.Items[1]}\ns.List.SetItems(s.Items)",
-    "body": "s.Protect={{protect}}\nnui.Listbox(c.Key(\"list\"),t,&s.Values,&s.List,nui.ListboxOptions{SearchExecution:{{searchExecution}},Label:\"Languages\",Multiple:{{multiple}},Disabled:{{disabled}},Color:{{color}},Size:{{size}},Highlight:{{highlight}},Loading:{{loading}},Filter:{{filter}},FilterInput:&nui.InputOptions{Label:\"Filter languages\",Placeholder:\"Search languages or cafe\"},SelectedIcon:lucide.Check(),Height:320,OnChange:func(){s.Changes++},OnSelect:func(string){s.Selections++},OnSearchTermChange:func(string){s.Queries++},OnHighlight:func(string){s.Highlights++}})\nnui.Button(c.Key(\"reorder\"),t,\"Reorder options\",nui.ButtonOptions{Variant:nui.Outline}).KeepFocus().OnClick(func(){s.Reversed=!s.Reversed;if len(s.Items)>3 {s.Items[1],s.Items[3]=s.Items[3],s.Items[1]};s.List.SetItems(s.Items)})\nui.Textf(c,\"Selected: %v · Changes: %d · Activations: %d\",s.Values.Values(),s.Changes,s.Selections)\nui.Textf(c,\"Queries: %d · Highlights: %d · Attempts: %d\",s.Queries,s.Highlights,s.Attempts)\n",
+    "state": "Value *ui.Signal[string]\nMany *ui.Set[string]\nItems *ui.Signal[[]nui.ListboxItem]\nChanges, Selections, Queries, Attempts, Highlights *ui.Signal[int]\nProtect *ui.Signal[bool]",
+    "setup": "app.Value = ui.NewSignal(\"\")\napp.Many = ui.NewSet[string]()\napp.Changes, app.Selections, app.Queries, app.Attempts, app.Highlights = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)\napp.Protect = ui.NewSignal(true)\napp.Items = ui.NewSignalFunc([]nui.ListboxItem{\n\t{ID: \"languages\", Label: \"Languages\", Kind: nui.ListboxLabel},\n\t{ID: \"go\", Label: \"Go\", Description: \"Native applications\", Icon: lucide.Code()},\n\t{ID: \"rust\", Label: \"Rust\", Description: \"Systems programming\", Chip: &nui.ChipOptions{Color: nui.Warning}},\n\t{ID: \"typescript\", Label: \"TypeScript\", Description: \"Web applications\", Avatar: &nui.AvatarOptions{Text: \"TS\", Alt: \"TypeScript\"}},\n\t{ID: \"separator\", Kind: nui.ListboxSeparator},\n\t{ID: \"prefix\", Label: \"Cafeteria\", Description: \"Prefix match\"},\n\t{ID: \"contains\", Label: \"A café\", Description: \"Contains the query\"},\n\t{ID: \"exact\", Label: \"Café\", Description: \"Exact match; activation can be cancelled\", Options: &nui.ListboxItemOptions{\n\t\tOnSelect: func(e *nui.ListboxEvent) {\n\t\t\tapp.Attempts.Set(app.Attempts.Peek() + 1)\n\t\t\tif app.Protect.Peek() {\n\t\t\t\te.PreventDefault()\n\t\t\t}\n\t\t},\n\t\tDecoration: nui.Decoration{Slots: nui.Slots{nui.ItemLabelSlot: s.FontWeight(600)}},\n\t}},\n}, slices.Equal)",
+    "body": "ui.Watch(func() bool { return {{protect}} }, func(on, _ bool) { app.Protect.Set(on) })\noptions := nui.ListboxOptions{SearchExecution: {{searchExecution}}, Label: \"Languages\", Disabled: {{disabled}}, Color: {{color}}, Size: {{size}}, Highlight: {{highlight}}, Loading: {{loading}}, Filter: {{filter}}, FilterInput: &nui.InputOptions{Label: \"Filter languages\", Placeholder: \"Search languages or cafe\"}, SelectedIcon: lucide.Check(), Height: 320, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnHighlight: func(string) { app.Highlights.Set(app.Highlights.Peek() + 1) }}\nui.DynamicOn(func() bool { return {{multiple}} }, func(multiple bool) {\n\tif multiple {\n\t\tnui.ListboxMultiple(theme, app.Many, app.Items, options)\n\t} else {\n\t\tnui.Listbox(theme, app.Value, app.Items, options)\n\t}\n})\nnui.Button(theme, \"Reorder options\", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {\n\titems := slices.Clone(app.Items.Peek())\n\titems[1], items[3] = items[3], items[1]\n\tapp.Items.Set(items)\n})\nui.Text(func() string {\n\tselected := []string{}\n\tif {{multiple}} {\n\t\tselected = app.Many.Keys()\n\t\tslices.Sort(selected)\n\t} else if v := app.Value.Get(); v != \"\" {\n\t\tselected = append(selected, v)\n\t}\n\treturn fmt.Sprintf(\"Selected: %v · Changes: %d · Activations: %d\", selected, app.Changes.Get(), app.Selections.Get())\n})\nui.Textf(\"Queries: %d · Highlights: %d · Attempts: %d\", app.Queries, app.Highlights, app.Attempts)",
     "height": 520
   },
   {
@@ -9712,8 +10003,12 @@
       "zh": "- 默认在选择或关闭弹层后清空搜索词；清空按钮始终清除搜索词，`ResetModelValueOnClear` 仅控制是否同时清空选中值。\n- `Loading` 会在触发器和列表顶部显示加载状态，已有候选项仍允许选择。\n- 远程搜索请配合 `ExternalFilter` / `IgnoreFilter` 和 `QueryState` 丢弃过期结果，并通过 `Window.Update` 回到 UI 线程更新。",
       "en": "- Selection and closing clear the search query by default. The clear button always clears the query; `ResetModelValueOnClear` controls whether selections clear too.\n- `Loading` shows a trigger spinner and status row while existing items stay selectable.\n- For remote search, use `ExternalFilter`/`IgnoreFilter` with `QueryState` to drop stale responses, and publish results on the UI thread via `Window.Update`."
     },
-    "symbols": ["SelectMenu"],
-    "types": ["SelectMenuOptions"],
+    "symbols": [
+      "SelectMenu"
+    ],
+    "types": [
+      "SelectMenuOptions"
+    ],
     "controls": [
       {
         "key": "placeholder",
@@ -9976,8 +10271,12 @@
       "zh": "- 本示例固定今天和初始值为 2024-02-15 且周一为每周起点；组件默认以周日为一周起点（`WeekStart`），周序号按所设起点计算。\n- 不可用日期可浏览但不能作为端点；`AllowNonContiguousRanges` 仅允许范围跨越不可用日期，仍不能跨越禁用日期。\n- 月/年视图仅用于快速导航，最终绑定值始终为公历日期或日期范围；外部直接修改模型不触发 `OnChange`。",
       "en": "- This demo pins today and the initial date to Feb 15, 2024 with Monday as week start; the component defaults to Sunday (`WeekStart`), and week numbers follow it.\n- Unavailable dates can be focused but not chosen as endpoints; `AllowNonContiguousRanges` allows crossing unavailable dates, not disabled ones.\n- Month/year views are for navigation only—values are always Gregorian dates or ranges, and external updates do not fire `OnChange`."
     },
-    "symbols": ["Calendar"],
-    "types": ["CalendarOptions"],
+    "symbols": [
+      "Calendar"
+    ],
+    "types": [
+      "CalendarOptions"
+    ],
     "controls": [
       {
         "key": "color",
@@ -10216,8 +10515,13 @@
       "zh": "- `ShowCalendar` 默认 `false`，且 `HideCalendar` 优先级更高；`Calendar` 中的边界与禁用规则同样约束分段输入。\n- 空分段首次用上下键调整时以 `PlaceholderValue` 为基准；字符串 `Placeholder`、`Password`、`MaxLength` 对分段输入不生效。\n- 仅表示公历日期，不包含时间或时区。",
       "en": "- `ShowCalendar` defaults to `false` and `HideCalendar` takes precedence; `Calendar` bounds and predicates also govern segment edits.\n- `PlaceholderValue` seeds empty segments when stepping; string `Placeholder`, `Password`, and `MaxLength` do not apply.\n- Represents Gregorian calendar dates only, without time of day or time zone."
     },
-    "symbols": ["InputDate", "InputDateRange"],
-    "types": ["InputDateOptions"],
+    "symbols": [
+      "InputDate",
+      "InputDateRange"
+    ],
+    "types": [
+      "InputDateOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -10489,8 +10793,12 @@
       "zh": "- 超出 `Min`/`Max`（含边界）或不可用的编辑会保留为草稿，不覆盖原有效值；范围比较包含隐藏的秒等单位。\n- 组件表示单个时刻（不含日期、毫秒或时区）；如需时间区间，可组合两个 `InputTime` 并自行校验。",
       "en": "- Out-of-range (`Min`/`Max` are inclusive) or unavailable edits stay as drafts without replacing the valid value; bounds compare the full time including hidden units.\n- Represents a single time of day without date, milliseconds, or time zone; combine two `InputTime` controls for a range."
     },
-    "symbols": ["InputTime"],
-    "types": ["InputTimeOptions"],
+    "symbols": [
+      "InputTime"
+    ],
+    "types": [
+      "InputTimeOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -10790,8 +11098,12 @@
       "zh": "- `Throttle` 仅合并 `OnChange` 回调，绑定的 `ui.Color` 始终实时更新；外部赋值不触发 `OnChange`。\n- `UI` 支持 `Root`、`Panel`、`Body`、`Item`、`Label`，原生内部色域、滑条和 HEX 框不单独暴露样式部件。\n- 基于 sRGB `ui.Color` 模型，不支持广色域、HSL/CMYK/Lab 文本输入或屏幕取色器；RTL 下色域面板保持从左到右以确保操作直觉。",
       "en": "- `Throttle` coalesces `OnChange` callbacks only—the bound `ui.Color` updates immediately, and external assignments are silent.\n- `UI` exposes `Root`, `Panel`, `Body`, `Item`, and `Label`; internal spectrum, slider, and HEX parts are not individually styled.\n- Uses sRGB `ui.Color` without wide-gamut, HSL/CMYK/Lab text input, or eyedropper. In RTL, the color panel stays LTR so pointer positions match gradients."
     },
-    "symbols": ["ColorPicker"],
-    "types": ["ColorPickerOptions"],
+    "symbols": [
+      "ColorPicker"
+    ],
+    "types": [
+      "ColorPickerOptions"
+    ],
     "controls": [
       {
         "key": "disabled",
@@ -10891,15 +11203,23 @@
       "en": "Display tabular data with virtual scrolling, single/multi-column sorting, and row selection."
     },
     "guide": {
-      "zh": "### 基本用法\n\n通过 `TableState.SetRows` 传入数据，每行必须有唯一且稳定的 `ID`。列定义中 `Value` 提供纯文本、`Compare` 提供本地排序规则、`Cell` 可自定义单元格内容；将 `List.SortBy` 指向持久切片即可启用多列排序，`ManualSorting: true` 则保留输入顺序交由外部服务端排序。\n\n### 在预览中试一试\n\n1. 点击表头 `Project` 切换排序，选中行后按 `Enter` 查看激活 ID；开启「多列排序」后按住 `Shift` 点击 `Length`。\n2. 开启「加载中」或「空数据」，观察加载条、已有数据保留和空状态提示。\n3. 调整表格高度、列宽、RTL 和可见标题，确认选择状态得以保留。\n\n### 借用行数据与数值 ID\n\n开启「借用行数据」可使用同一个表格渲染器而不复制行值，排序也不会修改应用持有的数组。借用模式要求调用方保证 ID 唯一、稳定，在主线程修改数据后重新绑定；清空数据会释放借用视图。数值 ID 使用 `KeyedTableState[Request, uint64]`、`SetBorrowedRows(requests, func(row Request) uint64 { return row.ID })` 和 `KeyedTableOptions[uint64]`，回调保留数值类型，支持零和大于 2^63 的 ID。`TableState[T]` 与 `TableOptions` 保持原有字符串接口。自定义单元格装饰可使用 `BuildCell`，通过 `TableCell[T]` 获取行索引、行值、选择状态，另一个参数 `Element` 是仅当前构建有效的容器。\n\n### 原生 Table 迁移\n\n已移除 OnSelectionChange。OnChange 是统一用户通知：Ctrl+Down 可能仅移动游标，列手势可能仅改变布局。重建与外部赋值保持静默。简单判断使用 Selection.Len/Has；显式遍历或排序快照分别需要 O(S) 或 O(S log S)。严格的选择变化监听由应用承担比较成本。\n\n启用「单元格选择」和「首列作为行头」可测试整行/整表选择。RowHeader 永不排序；RowHeight 仍设置在 ListState，0 保留原生自动高度。HeaderCell、表头/单元格菜单、FollowEnd 和触底加载保持可用，同时遵守原生拖拽互斥及动效限制。\n\n没有 Item 样式、Style 回调或自定义单元格的 Value 单元格直接绘制文本，Label 样式仍作用于该文本；其他装饰路径及表头分隔线保留。默认配置虚拟化行，并构建每个可见行的所有列：固定测试视口中 5/50/200 列会构建 55/550/2200 个单元格。手动排序按应用发布的顺序显示；仓库 examples/table-manual-sorting 展示可取消工作线程、最新请求校验、不可变结果及 Window.Update 发布。\n\n选中一行，点击 Focus outside table，再用 Tab 返回表格。对比浅色和深色下获得焦点与失去焦点的选择外观：选中 ID、游标和回调计数保持不变。可排序表头也能通过 Tab 聚焦，并用 Enter 或空格排序。",
-      "en": "### Basic usage\n\nLoad data with `TableState.SetRows`, giving each row a stable, unique `ID`. Columns define text via `Value`, local sorting via `Compare`, and custom rendering via `Cell`. Point `List.SortBy` at a persistent slice for multi-column sorting, or enable `ManualSorting` for server-side sorting.\n\n### Try the preview\n\n1. Click the `Project` header to sort, select a row and press `Enter` to activate it; enable `Multi-column sorting` and Shift-click `Length`.\n2. Toggle `Loading` and `Empty data` to see the loading indicator and empty state.\n3. Adjust height, column widths, RTL, and visible caption.\n\n### Borrowing and typed IDs\n\nToggle `Borrowed rows` to use the same table renderer without copying row values. Sorting still leaves the application array unchanged. Borrowed rows require caller-validated unique stable IDs and main-thread rebinding after changes; clearing data releases the borrowed view. For numeric IDs, use `KeyedTableState[Request, uint64]`, `SetBorrowedRows(requests, func(row Request) uint64 { return row.ID })`, and `KeyedTableOptions[uint64]`; callbacks keep numeric IDs, including zero and values above 2^63. `TableState[T]` and `TableOptions` retain the existing string API. Use `BuildCell` with `TableCell[T].Index`, `.Value`, `.Selected`, and the separate current-build Element parameter when custom cell decoration needs row context.\n\n### Native Table migration\n\nOnSelectionChange is removed. OnChange is a combined user notification: Ctrl+Down can move only the cursor, and column gestures can change only layout. Rebuilds and external updates stay silent. Read Selection.Len/Has for simple questions; requesting All or a sorted snapshot explicitly costs O(S) or O(S log S). Strict selection-only observers must own that comparison cost.\n\nEnable Cell selection and First column as row header to try whole-row/table selection. RowHeader never sorts; RowHeight remains a ListState setting with zero keeping native automatic height. Native HeaderCell, HeaderMenu, CellMenu, FollowEnd and paging settings remain available, with their native drag/motion restrictions.\n\nValue cells draw their text directly unless Item styles, Style callbacks, or custom cells need the decorated container; Label styles still apply to that text. All decorated cells and the header divider are preserved. The default configuration virtualizes rows and builds all columns of each visible row: 5/50/200 columns build 55/550/2200 cells in the fixed test viewport. Manual sorting keeps application order; the repository examples/table-manual-sorting program demonstrates a cancellable worker, latest-request generation checks, immutable results and Window.Update publication.\n\nSelect a row, press Focus outside table, then Tab back into the table. Compare active and inactive selection in light and dark mode: selected IDs, cursor, and callback counts stay unchanged. Sortable headers can also receive Tab focus and sort on Enter or Space."
+      "zh": "### 基本用法\n\n向 `nui.Table` 传入项目（切片，或返回切片的函数、信号或 memo）、键函数和列定义。每个键必须唯一（字符串键不能为空）：项目变化时行按键保留，只有项目本身变化时才重新创建该行。列用 `Value` 显示文本，或用 `Cell` 自定义单元格；`Compare` 提供稳定的本地排序，`ManualSorting` 则保留输入顺序交由应用排序。\n\n### 在预览中试一试\n\n1. 点击表头 `Project` 切换排序，选中一行后按 `Enter` 激活；开启「多列排序」后按住 `Shift` 点击 `Length`。\n2. 点击 `Add a project`：选中行和游标仍停在原记录上。开启「加载中」或「空数据」，观察加载条和空状态。\n3. 调整表格高度、行高和方向；拖动表头边缘调整列宽。\n\n### 状态与回调\n\n在选项中把应用自己的信号借给表格：`Selected`（`*ui.Set[K]`）、`Active`、`Sort`、`SortBy`、`Columns` 和 `Cells`。表格显示它们，并把用户的更改写回；留空的由表格自行保存。这些信号在表格创建时读取：要换成别的信号，需要重新创建表格，本示例就用 `ui.DynamicOn` 处理单元格选择和多列排序。OnChange 无参数，用户每次更改时触发一次，可在其中读取信号；应用自己的写入不会触发回调。数值键请使用 `KeyedTableOptions[uint64]`，回调保留键的类型。\n\n### 滚动与加载更多\n\n`RowHeight` 为所有行设置统一高度，0 表示按单元格内容确定行高。用户滚动到距末尾 `NearEnd` 行以内时调用 `EndReached`，每次接近末尾只调用一次。`Table` 通过 `.Table` 返回 MyGo 的表格：用 `.Table.Rows.ScrollTo`、`ScrollToEnd` 滚动，用 `HeaderMenu`、`CellMenu` 添加菜单。\n\n### 单元格与行头\n\n开启「单元格选择」可选择单元格区域，开启「首列作为行头」后点击行头可选择整行；行头列永不排序。选中一行，点击 Focus outside table，再用 Tab 返回表格：只有表格获得焦点时选中行才使用强调色，选择和回调计数保持不变。可排序表头也能通过 Tab 聚焦，并用 Enter 或空格排序。",
+      "en": "### Basic usage\n\nGive `nui.Table` the items (a slice, or a function, signal or memo of one), a key function and the columns. Every key must be unique, and string keys non-empty: a row is kept by its key as the items change, and made anew only when its item changed. A column shows `Value` as text, or makes its cells with `Cell`; `Compare` sorts by it, stably, and `ManualSorting` leaves the order to the app.\n\n### Try the preview\n\n1. Click the `Project` header to sort, choose a row and press `Enter` to activate it; turn on `Multi-column sorting` and Shift-click `Length`.\n2. Click `Add a project`: the chosen row and the cursor stay on their records. Turn on `Loading` and `Empty data` to see the loading bar and the empty content.\n3. Change the height, the row height and the direction, and drag a header's edge to resize its column.\n\n### State and callbacks\n\nLend the table the app's signals in its options: `Selected` (a `*ui.Set[K]`), `Active`, `Sort`, `SortBy`, `Columns` and `Cells`. It shows them and writes the user's changes to them; one left nil the table keeps to itself. They are read as the table is made: to lend others, make it anew, as this example does with `ui.DynamicOn` for cell selection and multi-column sorting. OnChange takes no arguments and runs once per change of the user's; read the signals there. The app's writes are silent. For numeric keys, use `KeyedTableOptions[uint64]`: the callbacks keep the key's type.\n\n### Scrolling and loading more\n\n`RowHeight` gives every body row one height, and 0 sizes rows to their cells. `EndReached` runs as the user scrolls within `NearEnd` rows of the end, once per approach. `Table` returns MyGo's table as `.Table`: scroll it with `.Table.Rows.ScrollTo` and `ScrollToEnd`, and give it menus with `HeaderMenu` and `CellMenu`.\n\n### Cells and row headers\n\nTurn on `Cell selection` to choose blocks of cells, and `First column as row header` to choose whole rows from its cells; a row header never sorts. Choose a row, press `Focus outside table`, then Tab back: the chosen rows show in the accent color only while the table has the focus, and the selection and callback counts stay as they were. Sortable headers also take the focus with Tab, and sort with Enter or Space."
     },
     "note": {
-      "zh": "- 表头固定在滚动区上方，始终启用原生虚拟列表；`Fixed` 仅禁止拖拽换列和调宽，不是「冻结列」。\n- `OnChange` 报告游标、选择、排序和已完成的列布局变更，需要时显式读取选中键；`OnActivate` 在 `Enter` 或双击时触发（不同于 Nuxt UI 的单击行 `select`）。\n- 筛选、分页、数据请求需由应用自行实现（可用 `List.EndReached` 配合 `NearEnd` 实现触底加载）；暂不支持冻结列、多级表头、行展开和分组聚合。\n- `SetRows` 复制并校验数据；`SetBorrowedRows` 信任调用方的数据和唯一键，不保留完整成员表。不要持有 `BuildCell` 提供的 Element。\n- 表格或其拥有的弹层持有键盘焦点时，原生选中行使用强调色；失焦时使用非活动背景与文本自身颜色。Cell/BuildCell 仍接收真实选择状态；依赖强调背景的文字请使用 selected && state.List.Emphasized(c)。显式 KeepAccent、原生选中色和单元格装饰仍由应用控制。本示例未启用原生可选列虚拟化。",
-      "en": "- Headers stay pinned above the virtualized body. `Fixed` locks column reordering and resizing—it does not freeze columns while horizontally scrolling.\n- `OnChange` reports cursor, selection, sort and completed column layout; read selected keys explicitly when needed. `OnActivate` fires on `Enter` or double-click (unlike Nuxt UI's single-click `select`).\n- Filtering, pagination, and fetching belong to your app (use `List.EndReached` + `NearEnd` for load-more). Frozen columns, grouped headers, row expansion, and aggregation are not supported.\n- `SetRows` copies and validates. `SetBorrowedRows` trusts caller-owned data and unique keys; it does not retain a membership map. Never retain the Element supplied to BuildCell.\n- Native selection is emphasized while the table or an owned overlay has keyboard focus; otherwise it uses an inactive background and the text's own color. Custom Cell/BuildCell callbacks still receive actual selection. Use selected && state.List.Emphasized(c) for accent-dependent text. Explicit KeepAccent, native selection colors and cell decorations remain app-controlled. Optional native column virtualization is not enabled by this example."
+      "zh": "- 表头固定在滚动区上方，表体始终虚拟化；`Fixed` 仅锁定列的位置和宽度，并不是横向滚动时的「冻结列」。\n- `OnChange` 在用户每次更改时触发一次：选中行、移动游标、排序，以及移动、调整或自适应列宽。`OnActivate` 在 `Enter` 或双击时触发（不同于 Nuxt UI 的单击行 `select`）。应用自己的写入不会触发回调。\n- 筛选、分页和数据请求由应用实现：`EndReached` 配合 `NearEnd` 可实现触底加载。暂不支持冻结列、多级表头、行展开和分组聚合。\n- 选项中借出的信号和集合在表格创建时读取；离开的行的键仍保留在 `Selected` 中。\n- 表格持有焦点时选中行使用强调色，失焦时使用非活动背景和文本自身颜色。",
+      "en": "- Headers stay pinned above the virtualized body. `Fixed` locks a column's place and width; it does not freeze the column while scrolling sideways.\n- `OnChange` runs once per change of the user's: a row chosen, the cursor moved, a sort, or a column moved, resized or fitted. `OnActivate` runs on `Enter` or a double click (unlike Nuxt UI's single-click `select`). The app's writes are silent.\n- Filtering, pagination and fetching belong to the app: `EndReached` with `NearEnd` loads more as the user nears the end. Frozen columns, grouped headers, row expansion and aggregation are not supported.\n- The signals and the set the options lend are read as the table is made. Keys of rows that leave stay in `Selected`.\n- Chosen rows show in the accent color while the table has the focus, and with an inactive background and the text's own color otherwise."
     },
-    "symbols": ["Table"],
-    "types": ["TableOptions", "TableColumn", "TableState", "KeyedTableState", "KeyedTableOptions", "TableKey", "TableCell"],
+    "symbols": [
+      "Table"
+    ],
+    "types": [
+      "TableOptions",
+      "KeyedTableOptions",
+      "TableColumn",
+      "TableKey",
+      "TableElement"
+    ],
     "controls": [
       {
         "key": "disabled",
@@ -10935,15 +11255,6 @@
         "label": {
           "zh": "空数据",
           "en": "Empty data"
-        },
-        "kind": "boolean",
-        "default": false
-      },
-      {
-        "key": "borrowed",
-        "label": {
-          "zh": "借用行数据",
-          "en": "Borrowed rows"
         },
         "kind": "boolean",
         "default": false
@@ -11033,8 +11344,8 @@
       {
         "key": "rowHeight",
         "label": {
-          "en": "Native row height (0 = auto)",
-          "zh": "原生行高（0 为自动）"
+          "en": "Row height (0 = fit cells)",
+          "zh": "行高（0 为按内容）"
         },
         "kind": "number",
         "default": 0,
@@ -11042,9 +11353,10 @@
         "max": 96
       }
     ],
-    "state": "Table nui.TableState[string]\nOrders []ui.SortOrder\nEmpty, Multiple, Borrowed bool\nRows []string\nSortChanges, Changes int\nActivated string",
-    "setup": "s.Rows=[]string{\"NuxtUI Go\",\"MyGo\",\"Documentation\"};s.Table.SetRows(s.Rows,func(v string)string{return v});s.Activated=\"None\"",
-    "body": "s.Table.List.CellSelect = {{cellSelection}}\ns.Table.List.RowHeight = float32({{rowHeight}})\nif s.Empty!={{empty}} || s.Borrowed!={{borrowed}} {s.Empty={{empty}};s.Borrowed={{borrowed}};rows:=s.Rows;if s.Empty{rows=nil};if s.Borrowed{s.Table.SetBorrowedRows(rows,func(v string)string{return v})}else{s.Table.SetRows(rows,func(v string)string{return v})}}\nif s.Multiple!={{multiple}} {s.Multiple={{multiple}};if s.Multiple {s.Orders=nil;if s.Table.Sort.Column!=\"\"{s.Orders=append(s.Orders,s.Table.Sort)};s.Table.List.SortBy=&s.Orders}else{s.Table.List.SortBy=nil}}\nvar caption func(*ui.Context,nui.Theme)\nif {{caption}} {caption=func(c *ui.Context,t nui.Theme){ui.Text(c,\"Project records\").TextColor(t.Highlighted)}}\ndirection:=ui.LeftToRight\nif {{rtl}} {direction=ui.RightToLeft}\nui.Row(c).Wrap().Gap(8).Children(func(){\n nui.Button(c.Key(\"sort\"),t,\"Sort Project descending\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){s.Table.Sort=ui.SortOrder{Column:\"name\",Descending:true};if s.Multiple{s.Orders=[]ui.SortOrder{s.Table.Sort}}})\n nui.Button(c.Key(\"focus-outside\"),t,\"Focus outside table\",nui.ButtonOptions{Variant:nui.Outline})\n nui.Button(c.Key(\"restore\"),t,\"Restore input order\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){s.Table.Sort=ui.SortOrder{};s.Orders=nil})\n})\nui.Column(c.Key(\"direction\")).Direction(direction).Children(func(){\n nui.Table(c.Key(\"table\"),t,&s.Table,[]nui.TableColumn[string]{\n  {ID:\"name\",Title:\"Project\",Width:240,MinWidth:100,RowHeader:{{rowHeader}},Value:func(v string)string{return v},Compare:func(a,b string)int{return strings.Compare(a,b)}},\n  {ID:\"length\",Title:\"Length\",Width:100,MinWidth:80,Value:func(v string)string{return fmt.Sprint(len(v))},Compare:func(a,b string)int{return cmp.Compare(len(a),len(b))}},\n },nui.TableOptions{Label:\"Projects\",Caption:\"Project records\",Height:float32({{height}}),Disabled:{{disabled}},ManualSorting:{{manual}},Loading:{{loading}},LoadingAnimation:{{animation}},BuildCaption:caption,BuildLoading:func(c *ui.Context,_ nui.Theme){ui.Text(c,\"Loading projects\")},OnSortChange:func([]ui.SortOrder){s.SortChanges++},OnChange:func(){s.Changes++},OnActivate:func(id string){s.Activated=id}})\n})\nfirst:=\"None\"\nif s.Table.Len()>0 {first=s.Table.RowID(0)}\nui.Textf(c,\"First: %s · Selected: %d\",first,s.Table.Selection.Len())\nui.Textf(c,\"Sort changes: %d · Table changes: %d · Activated: %s\",s.SortChanges,s.Changes,s.Activated)",
+    "state": "Items *ui.Signal[[]string]\nSelected *ui.Set[string]\nSort *ui.Signal[ui.SortOrder]\nOrders *ui.Signal[[]ui.SortOrder]\nCells *ui.Signal[ui.ColumnRange]\nSortChanges, Changes *ui.Signal[int]\nActivated *ui.Signal[string]",
+    "setup": "app.Items = ui.NewSignalFunc([]string{\"NuxtUI Go\", \"MyGo\", \"Documentation\"}, slices.Equal)\napp.Selected = ui.NewSet[string]()\napp.Sort = ui.NewSignal(ui.SortOrder{})\napp.Orders = ui.NewSignalFunc([]ui.SortOrder(nil), slices.Equal)\napp.Cells = ui.NewSignal(ui.ColumnRange{})\napp.SortChanges, app.Changes = ui.NewSignal(0), ui.NewSignal(0)\napp.Activated = ui.NewSignal(\"None\")",
+    "data": "columns := []nui.TableColumn[string]{\n\t{ID: \"name\", Title: \"Project\", Width: 240, MinWidth: 100, Value: func(v string) string { return v }, Compare: strings.Compare},\n\t{ID: \"length\", Title: \"Length\", Width: 100, MinWidth: 80, Value: func(v string) string { return fmt.Sprint(len(v)) }, Compare: func(a, b string) int { return cmp.Compare(len(a), len(b)) }},\n}",
+    "body": "type tableShape struct{ cells, multiple, rowHeader, caption, rtl bool }\nui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {\n\tnui.Button(theme, \"Sort Project descending\", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {\n\t\torder := ui.SortOrder{Column: \"name\", Descending: true}\n\t\tapp.Sort.Set(order)\n\t\tapp.Orders.Set([]ui.SortOrder{order})\n\t})\n\tnui.Button(theme, \"Restore input order\", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {\n\t\tapp.Sort.Set(ui.SortOrder{})\n\t\tapp.Orders.Set(nil)\n\t})\n\tnui.Button(theme, \"Add a project\", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {\n\t\titems := app.Items.Peek()\n\t\tapp.Items.Set(append(slices.Clone(items), fmt.Sprintf(\"Project %d\", len(items)+1)))\n\t})\n\tnui.Button(theme, \"Focus outside table\", nui.ButtonOptions{Variant: nui.Outline})\n})\n// The table reads the signals it is lent as it is made: these remake it.\nui.DynamicOn(func() tableShape {\n\treturn tableShape{cells: {{cellSelection}}, multiple: {{multiple}}, rowHeader: {{rowHeader}}, caption: {{caption}}, rtl: {{rtl}}}\n}, func(shape tableShape) {\n\tcols := slices.Clone(columns)\n\tcols[0].RowHeader = shape.rowHeader\n\tvar orders *ui.Signal[[]ui.SortOrder]\n\tif shape.multiple {\n\t\torders = app.Orders\n\t}\n\tvar cells *ui.Signal[ui.ColumnRange]\n\tif shape.cells {\n\t\tcells = app.Cells\n\t}\n\tvar caption func()\n\tif shape.caption {\n\t\tcaption = func() { ui.Text(\"Project records\").Style(s.FontWeight(600)) }\n\t}\n\tdirection := ui.LeftToRight\n\tif shape.rtl {\n\t\tdirection = ui.RightToLeft\n\t}\n\tui.Column().Direction(direction).Children(func() {\n\t\tnui.Table(theme, func() []string {\n\t\t\tif {{empty}} {\n\t\t\t\treturn nil\n\t\t\t}\n\t\t\treturn app.Items.Get()\n\t\t}, func(v string) string { return v }, cols, nui.TableOptions{Label: \"Projects\", Caption: \"Project records\", Height: float32({{height}}), Disabled: {{disabled}}, ManualSorting: {{manual}}, Loading: {{loading}}, LoadingAnimation: {{animation}}, RowHeight: float32({{rowHeight}}), Selected: app.Selected, Sort: app.Sort, SortBy: orders, Cells: cells, BuildCaption: caption, BuildLoading: func() { ui.Text(\"Loading projects\") }, OnSortChange: func(next []ui.SortOrder) {\n\t\t\tapp.SortChanges.Set(app.SortChanges.Peek() + 1)\n\t\t\tapp.Orders.Set(next)\n\t\t}, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnActivate: func(id string) { app.Activated.Set(id) }})\n\t})\n})\nui.Text(func() string {\n\tsort := \"none\"\n\tif o := app.Sort.Get(); o.Column != \"\" {\n\t\tsort = o.Column\n\t\tif o.Descending {\n\t\t\tsort += \" descending\"\n\t\t}\n\t}\n\treturn fmt.Sprintf(\"Sort: %s · Selected: %d\", sort, app.Selected.Len())\n})\nui.Textf(\"Sort changes: %d · Table changes: %d · Activated: %s\", app.SortChanges, app.Changes, app.Activated)",
     "height": 620
   },
   {
@@ -11063,8 +11375,16 @@
       "zh": "- 父子联动仅作用于已加载的可用节点，遇到禁用节点会停止，后续懒加载的子项不会自动继承父节点选中态。\n- 嵌套模式（`Nested`）和普通模式均使用原生虚拟列表；自定义首尾构建器中请只放展示元素，交互由整行和键盘统一处理。\n- 空分支会保留展开状态但不再补默认文件夹和展开箭头。\n- 单独使用自定义部件不会为计算混合状态遍历折叠后代。未联动时 Indeterminate 始终为 false，并在构建前清除旧的联动汇总。展开 ID 检查和联动选择协调的成本仍随数据量变化。",
       "en": "- Parent-child selection applies to loaded, enabled nodes, stops at disabled nodes, and does not auto-select children loaded later.\n- Both `Nested` and flat layouts are natively virtualized. Keep custom leading/trailing builders display-only; rows and keyboard handle interaction.\n- Loaded empty branches keep expanded state without fallback folder or chevron icons.\n- Custom parts alone do not traverse folded descendants for mixed state. Unlinked modes always report Indeterminate=false and clear old linked summaries before building. Expanded-ID checks and linked-selection reconciliation still have data-dependent costs."
     },
-    "symbols": ["Tree"],
-    "types": ["TreeOptions", "TreeNode", "TreeState", "TreeEvent", "TreeItemState"],
+    "symbols": [
+      "Tree"
+    ],
+    "types": [
+      "TreeOptions",
+      "TreeNode",
+      "TreeState",
+      "TreeEvent",
+      "TreeItemState"
+    ],
     "controls": [
       {
         "key": "nested",
@@ -11278,8 +11598,16 @@
       "zh": "- 内置搜索默认匹配 `label`、`description`、`suffix`、`keywords`，最多显示 200 条且始终启用虚拟列表；自定义 `Search` 回调负责全部筛选。\n- 编辑查询时保留上次已完成的结果或空内容，等待期间不可执行旧结果；`Refresh`、更换索引和切换层级会清除旧视图。输入不会自动显示加载图标，需要时请显式设置 `Loading`。\n- 更换自定义 `Search` 回调后请调用 `Refresh`，卸载页面或关闭窗口时调用 `Close`。\n- 作为原生命令启动器，执行后默认自动关闭，不提供嵌入式多选或网页路由属性（本预览已禁用默认快捷键）。",
       "en": "- Built-in search matches `label`, `description`, `suffix`, and `keywords` (up to 200 virtualized results); custom `Search` callbacks own filtering.\n- Query edits retain the last completed results or empty view until replacement, blocking activation while pending; `Refresh`, index replacement, and level changes clear it. Typing does not show a loader automatically; set `Loading` explicitly for an input spinner.\n- Call `Refresh` after replacing a custom `Search` callback, and `Close` on unmount or window close.\n- Closes after running a command by default and does not expose embedded multi-select or web router props (default shortcut is disabled in this preview)."
     },
-    "symbols": ["CommandPalette"],
-    "types": ["CommandPaletteOptions", "CommandAction", "CommandMatch", "CommandPaletteState", "CommandEvent"],
+    "symbols": [
+      "CommandPalette"
+    ],
+    "types": [
+      "CommandPaletteOptions",
+      "CommandAction",
+      "CommandMatch",
+      "CommandPaletteState",
+      "CommandEvent"
+    ],
     "controls": [
       {
         "key": "label",
@@ -11449,8 +11777,15 @@
       "zh": "- 默认横向、`Primary` 颜色、`Soft`（药丸）样式；`Compact` 仅对纵向导航生效，紧凑模式的 `Tooltip` 和 `Popover` 默认开启。\n- `Single` 限制同级仅展开一项，`Collapsible` 仅在 `Single` 下限制是否允许全部收起；外部直接修改 `Expanded` 不触发通知。\n- 横向子菜单基于原生 `DropdownMenu`，不提供网页版共享巨型菜单（mega menu）视口或自动路由匹配。",
       "en": "- Defaults to horizontal, `Primary`, and `Soft` (pill). `Compact` applies to vertical navigation only, with `Tooltip` and `Popover` enabled by default.\n- `Single` limits sibling expansion and `Collapsible` applies only in `Single` mode; external `Expanded` edits are silent.\n- Horizontal submenus use native `DropdownMenu` rather than a shared mega-menu viewport or automatic route matching."
     },
-    "symbols": ["NavigationMenu"],
-    "types": ["NavigationOptions", "NavigationItem", "NavigationState", "NavigationEvent"],
+    "symbols": [
+      "NavigationMenu"
+    ],
+    "types": [
+      "NavigationOptions",
+      "NavigationItem",
+      "NavigationState",
+      "NavigationEvent"
+    ],
     "controls": [
       {
         "key": "vertical",
@@ -11628,8 +11963,13 @@
       "zh": "- 仅支持从底部展开且通过手柄拖动；`SnapPoints` 仅接受 `(0, 1]` 比例（默认 `0.5`、`0.85`），不支持像素字符串。\n- `DismissDistance` 与 `DismissVelocity` 为原生关闭阈值（`0` 使用默认值）；`Overlay: false` 仅隐藏遮罩背景，仍保持模态焦点限制。\n- 继承自 `ModalOptions` 的 `Width`、`MaxHeight` 和 `Fullscreen` 对 `Drawer` 不生效。",
       "en": "- Opens from the bottom only and drags via its handle. `SnapPoints` accepts fractions in `(0, 1]` (default `0.5`, `0.85`), not pixel strings.\n- `DismissDistance` and `DismissVelocity` are native dismissal thresholds (`0` uses defaults). `Overlay: false` hides the backdrop while keeping modal focus trapping.\n- Inherited `Width`, `MaxHeight`, and `Fullscreen` from `ModalOptions` do not apply."
     },
-    "symbols": ["Drawer"],
-    "types": ["DrawerOptions", "DrawerState"],
+    "symbols": [
+      "Drawer"
+    ],
+    "types": [
+      "DrawerOptions",
+      "DrawerState"
+    ],
     "controls": [
       {
         "key": "label",
@@ -11727,8 +12067,12 @@
       "zh": "- `Dialog.Multiple` 仅决定系统对话框单次能否多选，队列总文件数上限请通过 `Rules.MaxFiles` 控制。\n- 列表位置（`Position`）仅在 `UploadArea` / `UploadList` 下生效；组件不读取文件内容也不负责网络上传，页面卸载时请调用 `Dispose`。\n- 预览通过 `Choose` 返回模拟文件，不会打开本机对话框或上传数据。",
       "en": "- `Dialog.Multiple` only enables multi-select inside one OS dialog; use `Rules.MaxFiles` to cap total queued files.\n- `Position` applies only to `UploadArea` / `UploadList`. The component does not read file bytes or perform network uploads; call `Dispose` on unmount.\n- This preview uses a mock `Choose` callback and never opens an OS dialog or uploads files."
     },
-    "symbols": ["FileUpload"],
-    "types": ["FileUploadOptions"],
+    "symbols": [
+      "FileUpload"
+    ],
+    "types": [
+      "FileUploadOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -12018,8 +12362,13 @@
       "zh": "- 图表由 MyGo 原生绘制，除常用类型外还支持散点图、饼图以及数值/时间轴。\n- `Height` 仅涵盖绘图与坐标区，图例、轴标题和底部说明行另占空间；圆环图显式设置的 `DonutInnerRadius` 优先于 `Thickness`。\n- `ChartSelection` 标识整列 X 数据或单个扇区，`YLabel` 水平显示在图表上方。",
       "en": "- Drawn natively with MyGo; also supports scatter, pie, and numeric/time axes.\n- `Height` covers the plot and axes only, with legends, titles, and the summary line taking extra space. Explicit `DonutInnerRadius` overrides `Thickness`.\n- `ChartSelection` identifies an X column or slice; `YLabel` renders horizontally above the plot."
     },
-    "symbols": ["Chart"],
-    "types": ["ChartOptions", "ChartSelection"],
+    "symbols": [
+      "Chart"
+    ],
+    "types": [
+      "ChartOptions",
+      "ChartSelection"
+    ],
     "controls": [
       {
         "key": "kind",
@@ -12189,8 +12538,14 @@
       "zh": "- 为单页原生轮播，不提供自由拖拽、多页分组或 Embla 插件 API；切换动画在减少动态效果时立即到位。\n- `Active` 仅控制自动播放开关，不会禁用手动翻页；不可见、减少动态效果或关闭动画时自动播放会自动暂停。\n- 当前页及相邻页会执行 `Build`（非当前页禁用交互），业务任务请在按钮等动作回调中启动。",
       "en": "- Single-page native carousel without drag-free mode, multi-slide groups, or Embla plugins; transitions snap immediately under reduced motion.\n- `Active` gates autoplay only and never disables manual navigation; autoplay pauses automatically when offscreen, under reduced motion, or with animations off.\n- `Build` runs for the current slide and its neighbors (non-current slides are inert); trigger side effects from actions only."
     },
-    "symbols": ["Carousel"],
-    "types": ["CarouselOptions", "CarouselItem", "CarouselState"],
+    "symbols": [
+      "Carousel"
+    ],
+    "types": [
+      "CarouselOptions",
+      "CarouselItem",
+      "CarouselState"
+    ],
     "controls": [
       {
         "key": "orientation",
@@ -12333,8 +12688,12 @@
       "zh": "- 内容回调会按 `Repeat` 次数重复构建，切勿在其中放置输入框、按钮或触发业务副作用。\n- 聚焦、暂停、`Active: false`、父级禁用、移出可见区、减少动态效果或关闭动画时，滚动均会自动停止。\n- 原生速度单位为 `DIP/秒`（不同于 Nuxt UI 的 CSS 周期秒数）；网站预览限制最多 100 份。",
       "en": "- The callback runs `Repeat` times per build—do not put interactive controls or side effects inside it.\n- Motion pauses automatically on focus, manual pause, `Active: false`, disabled ancestors, offscreen clipping, reduced motion, or animations off.\n- Native speed is in DIP/s (unlike Nuxt UI's CSS cycle duration); website previews cap copies at 100."
     },
-    "symbols": ["Marquee"],
-    "types": ["MarqueeOptions"],
+    "symbols": [
+      "Marquee"
+    ],
+    "types": [
+      "MarqueeOptions"
+    ],
     "controls": [
       {
         "key": "speed",
@@ -12463,8 +12822,12 @@
       "zh": "- `Disabled` 仅锁定分隔条拖动；支持两个面板以及嵌套组合，暂不支持多面板联动、一键折叠停靠或自动记忆尺寸。\n- 面板保留 40 DIP 最小尺寸约束；布局仅占 1 DIP 线宽，8 DIP 拖拽热区覆盖两侧边缘不挤占内容空间。\n- `UI[SeparatorSlot]` 控制拖拽热区，`UI[Indicator]` 控制可见线条外观。",
       "en": "- `Disabled` locks only the divider. Supports two panes and nested splitters, without coordinated multi-pane groups, collapsing/docking, or auto-persistence.\n- Panes keep a 40 DIP minimum. Only the 1 DIP line occupies layout space; the 8 DIP drag target overlaps pane edges.\n- Style the hit area via `UI[SeparatorSlot]` and the visible line via `UI[Indicator]`."
     },
-    "symbols": ["Splitter"],
-    "types": ["SplitterOptions"],
+    "symbols": [
+      "Splitter"
+    ],
+    "types": [
+      "SplitterOptions"
+    ],
     "controls": [
       {
         "key": "orientation",
@@ -12564,8 +12927,14 @@
       "zh": "- 组件默认关闭断点和调宽（本示例手动启用了 160–360 DIP 调宽和 64 DIP 折叠宽度）。\n- 桌面端 `collapsed` 与窄屏 `Open` 互相独立；若隐藏所有内置开关按钮，请提供外部按钮并配置 `ReturnFocus`。\n- 跨断点切换时会保留应用数据，但控件局部滚动位置不会迁移；暂不提供 `floating`/`inset` 变体或点击折叠轨道。",
       "en": "- Breakpoints and resizing are off by default (this demo enables 160–360 DIP resizing and a 64 DIP collapsed width).\n- Desktop `collapsed` and narrow-window `Open` are independent; if you hide built-in triggers, supply an external button with `ReturnFocus`.\n- Crossing the breakpoint keeps app data, not widget-local scroll positions. `floating`/`inset` variants and click-to-collapse rails are not provided."
     },
-    "symbols": ["Sidebar"],
-    "types": ["SidebarOptions", "SidebarState", "SidebarScope"],
+    "symbols": [
+      "Sidebar"
+    ],
+    "types": [
+      "SidebarOptions",
+      "SidebarState",
+      "SidebarScope"
+    ],
     "controls": [
       {
         "key": "label",
@@ -12727,8 +13096,12 @@
       "zh": "- `HeaderLayout` 默认带有窗口页眉无障碍角色（`ui.RoleBanner`），同一窗口最多保留一个；嵌套实例可调用 `.Role(ui.RoleGroup)` 取消。\n- 标题默认为空，不会自动添加首页链接、吸顶定位或移动菜单；如需响应式菜单，请像本示例一样组合 `Sidebar`。",
       "en": "- `HeaderLayout` sets the window banner landmark (`ui.RoleBanner`), so a window should have at most one; call `.Role(ui.RoleGroup)` on nested instances.\n- Title defaults to empty without automatic home links, sticky positioning, or a built-in mobile menu—compose `Sidebar` when you need a responsive menu."
     },
-    "symbols": ["HeaderLayout"],
-    "types": ["HeaderOptions"],
+    "symbols": [
+      "HeaderLayout"
+    ],
+    "types": [
+      "HeaderOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -12797,8 +13170,12 @@
       "zh": "- 原生提供简洁的 `Text` 与 `Actions` 分区（默认无顶部边框，内边距 20×12 DIP）；需要多区复杂页脚时可自由组合原生布局。\n- 默认带有页脚信息无障碍角色（`ui.RoleContentInfo`），同一窗口最多一个；嵌套实例可调用 `.Role(ui.RoleGroup)` 取消。",
       "en": "- Exposes `Text` and `Actions` regions (no default top border, 20×12 DIP padding); compose native layouts for multi-zone footers.\n- Sets the window content-info landmark (`ui.RoleContentInfo`), so a window should have at most one; call `.Role(ui.RoleGroup)` on nested instances."
     },
-    "symbols": ["FooterLayout"],
-    "types": ["FooterOptions"],
+    "symbols": [
+      "FooterLayout"
+    ],
+    "types": [
+      "FooterOptions"
+    ],
     "controls": [
       {
         "key": "label",
@@ -12849,8 +13226,12 @@
       "zh": "- `MinColumnWidth` 默认 160 DIP（非正值使用默认），长链接文字单行省略。\n- 链接项仅读取 `NavigationItem` 的 `ID`、`Label`、`Icon`、`Active`、`Disabled`、`OnSelect`、`UI`、`Style`，子菜单、头像、徽标、提示等字段不生效。\n- 原生按 `ID` 回调通知应用，不内置 URL 打开、路由匹配或外链图标。",
       "en": "- `MinColumnWidth` defaults to 160 DIP (non-positive uses the default); long link labels truncate on one line.\n- Links use only `NavigationItem`'s `ID`, `Label`, `Icon`, `Active`, `Disabled`, `OnSelect`, `UI`, and `Style`; children, avatars, badges, tooltips, and popovers are ignored.\n- Reports clicks by `ID` without built-in URL opening, routing, or external-link indicators."
     },
-    "symbols": ["FooterColumns"],
-    "types": ["FooterColumnsOptions"],
+    "symbols": [
+      "FooterColumns"
+    ],
+    "types": [
+      "FooterColumnsOptions"
+    ],
     "controls": [
       {
         "key": "width",

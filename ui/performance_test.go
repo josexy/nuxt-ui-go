@@ -70,26 +70,6 @@ func BenchmarkChartFrame(b *testing.B) {
 	}
 }
 
-func TestListboxSteadyFrameAllocations(t *testing.T) {
-	items := make([]nui.ListboxItem, 100000)
-	selected := make([]string, len(items))
-	for i := range items {
-		selected[i] = fmt.Sprint(i)
-		items[i] = nui.ListboxItem{ID: selected[i], Label: "Choice"}
-	}
-	var state nui.ListboxState
-	listSelection := chosenSelection(selected)
-	state.SetItems(items)
-	tt := ui.NewTester(func(c *ui.Context) {
-		nui.Listbox(c, nui.App(c, nui.AppConfig{}), listSelection, &state, nui.ListboxOptions{Height: 320}).Width(640)
-	}, 700, 400)
-	tt.Move(690, 390)
-	tt.Frame()
-	if allocations := testing.AllocsPerRun(5, tt.Frame); allocations > 256 {
-		t.Fatalf("unchanged data allocated per item: %.0f allocations/frame", allocations)
-	}
-}
-
 func TestSelectMenuCachesTrackLabelsAndFilterFields(t *testing.T) {
 	items := []nui.ListboxItem{{ID: "a", Label: "Alpha", Description: "One"}, {ID: "b", Label: "Beta", Description: "Two"}}
 	values := []string{"a"}
@@ -135,8 +115,9 @@ func TestSelectMenuCachesTrackLabelsAndFilterFields(t *testing.T) {
 	}
 }
 
+// The Listbox kinds are listbox_test.go's BenchmarkListboxFrames.
 func BenchmarkDataComponents(b *testing.B) {
-	for _, kind := range []string{"Listbox", "HorizontalListbox", "SelectMenuClosed", "SelectOpen", "InputMenuOpen", "TreeCollapsed", "TreeExpanded", "TreeFlat"} {
+	for _, kind := range []string{"SelectMenuClosed", "SelectOpen", "InputMenuOpen", "TreeCollapsed", "TreeExpanded", "TreeFlat"} {
 		for _, count := range []int{100, 10000, 100000} {
 			b.Run(fmt.Sprintf("%s/%d", kind, count), func(b *testing.B) {
 				var items []nui.ListboxItem
@@ -144,7 +125,7 @@ func BenchmarkDataComponents(b *testing.B) {
 				var nodes []nui.TreeNode
 				var values []string
 				switch kind {
-				case "Listbox", "HorizontalListbox", "SelectMenuClosed":
+				case "SelectMenuClosed":
 					items = make([]nui.ListboxItem, count)
 					if kind == "SelectMenuClosed" {
 						values = make([]string, count)
@@ -170,7 +151,6 @@ func BenchmarkDataComponents(b *testing.B) {
 						values[i] = id
 					}
 				}
-				var list nui.ListboxState
 				var menu nui.SelectMenuState
 				var search nui.SearchState
 				var tree nui.TreeState
@@ -190,10 +170,6 @@ func BenchmarkDataComponents(b *testing.B) {
 				if kind == "SelectOpen" {
 					selectState.SetOptions(options)
 				}
-				listSelection1 := chosenSelection(selected)
-				if kind == "Listbox" || kind == "HorizontalListbox" {
-					list.SetItems(items)
-				}
 				listSelection2 := chosenSelection(values)
 				if kind == "SelectMenuClosed" {
 					menu.SetItems(items)
@@ -205,12 +181,6 @@ func BenchmarkDataComponents(b *testing.B) {
 					builds++
 					th := nui.App(c, nui.AppConfig{DisableAnimations: true})
 					switch kind {
-					case "Listbox", "HorizontalListbox":
-						o := nui.ListboxOptions{Label: "Choices", Height: 320}
-						if kind == "HorizontalListbox" {
-							o.Orientation = nui.Set(nui.Horizontal)
-						}
-						nui.Listbox(c, th, listSelection1, &list, o).Width(640)
 					case "SelectMenuClosed":
 						nui.SelectMenu(c, th, listSelection2, &menu, nui.SelectMenuOptions{Label: "Choices", Multiple: true}).Width(640)
 					case "SelectOpen":
@@ -332,38 +302,6 @@ func TestHiddenChartWaitsAndMeasuresWhenShown(t *testing.T) {
 	}
 }
 
-func TestHiddenHorizontalListboxWaitsAndShowsRows(t *testing.T) {
-	items := make([]nui.ListboxItem, 50)
-	for i := range items {
-		items[i] = nui.ListboxItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Item %02d", i)}
-	}
-	var state nui.ListboxState
-	var selected []string
-	active, builds := "shown", 0
-	listSelection := chosenSelection(selected)
-	state.SetItems(items)
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		th := nui.App(c, nui.AppConfig{})
-		keptTabs(c, th, &active, func(c *ui.Context, th nui.Theme) {
-			nui.Listbox(c, th, listSelection, &state, nui.ListboxOptions{Label: "Choices", Orientation: nui.Set(nui.Horizontal), ItemWidth: 120}).Width(360)
-		})
-	}, 1200, 300)
-	if n := buildsDuring(tt, &builds, 2*time.Second); n > 2 {
-		t.Fatalf("a horizontal listbox in a hidden panel built the view %d times in 2s", n)
-	}
-	click(t, tt, "Kept")
-	tt.Advance(300 * time.Millisecond) // the tabs' indicator and labels
-	// The 360 DIP viewport shows three 120 DIP rows; the window's 1200 DIPs,
-	// guessed while it was hidden, would build ten and more.
-	if !tt.HasText("Item 00") || !tt.HasText("Item 02") || tt.HasText("Item 08") {
-		t.Fatalf("shown listbox did not measure its viewport: %v", tt.Texts())
-	}
-	if n := buildsDuring(tt, &builds, 2*time.Second); n > 2 {
-		t.Fatalf("a shown horizontal listbox built the view %d times in 2s", n)
-	}
-}
-
 // bytesPerFrame returns how many bytes a steady frame allocates.
 func bytesPerFrame(tt *ui.Tester) uint64 {
 	const frames = 10
@@ -375,42 +313,6 @@ func bytesPerFrame(tt *ui.Tester) uint64 {
 	}
 	runtime.ReadMemStats(&after)
 	return (after.TotalAlloc - before.TotalAlloc) / frames
-}
-
-func TestTableCombinedNoticeKeepsOutsideEditsSilentWithoutCopying(t *testing.T) {
-	const n = 20000
-	rows := make([]string, n)
-	for i := range rows {
-		rows[i] = fmt.Sprintf("Row %05d", i)
-	}
-	var state nui.TableState[string]
-	state.SetRows(rows, func(v string) string { return v })
-	cols := []nui.TableColumn[string]{{ID: "name", Title: "Name", Width: 300, Value: func(v string) string { return v }}}
-	var reported [][]string
-	tt := ui.NewTester(func(c *ui.Context) {
-		nui.Table(c, nui.App(c, nui.AppConfig{}), &state, cols, nui.TableOptions{Label: "Rows", OnChange: func() { reported = append(reported, slices.Sorted(state.Selection.All())) }}).Width(400)
-	}, 500, 400)
-	for _, id := range rows[n/2:] {
-		state.Selection.Add(id)
-	}
-	tt.Frame()
-	// A frame that copied the choice would allocate its 10000 IDs again.
-	if b := bytesPerFrame(tt); b > 64<<10 {
-		t.Fatalf("a steady frame with %d rows chosen allocated %d bytes", state.Selection.Len(), b)
-	}
-	// An outside edit that keeps the count is not the user's either.
-	state.Selection.Clear()
-	for _, id := range rows[:n/2] {
-		state.Selection.Add(id)
-	}
-	tt.Frame()
-	if len(reported) != 0 {
-		t.Fatalf("outside edits were reported as the user's: %d notices", len(reported))
-	}
-	click(t, tt, "Row 00003")
-	if len(reported) != 1 || len(reported[0]) != 1 || reported[0][0] != "Row 00003" {
-		t.Fatalf("user choice after outside edits: %v", reported)
-	}
 }
 
 func TestFileUploadWaitsForItsChooserWithoutPolling(t *testing.T) {
@@ -645,48 +547,6 @@ func TestColorTransitionCost(t *testing.T) {
 		}
 		if n := buildsDuring(tt, &builds, time.Second); n != 0 || tt.FramePending() {
 			t.Fatalf("fade=%v: a settled hover built the view %d times", fade, n)
-		}
-	}
-}
-
-func BenchmarkTableSetRows(b *testing.B) {
-	for _, count := range []int{5000, 50000, 100000} {
-		for _, mode := range []string{"Stable", "Reorder", "Churn", "Grow", "FormatIDs"} {
-			b.Run(fmt.Sprintf("Rows%d/%s", count, mode), func(b *testing.B) {
-				rows := make([]tableSnapshotRow, count)
-				for i := range rows {
-					rows[i] = tableSnapshotRow{strconv.Itoa(i), i}
-				}
-				key := tableSnapshotKey
-				if mode == "FormatIDs" {
-					key = func(row tableSnapshotRow) string { return strconv.Itoa(row.value) }
-				}
-				var state nui.TableState[tableSnapshotRow]
-				state.SetRows(rows, key)
-				next := count
-				b.ReportAllocs()
-				for b.Loop() {
-					switch mode {
-					case "Stable":
-						rows[0].value++
-					case "Reorder":
-						rows[0], rows[count-1] = rows[count-1], rows[0]
-					case "Churn":
-						copy(rows, rows[100:])
-						for i := count - 100; i < count; i++ {
-							rows[i] = tableSnapshotRow{strconv.Itoa(next), next}
-							next++
-						}
-					case "Grow":
-						rows = append(rows, tableSnapshotRow{strconv.Itoa(next), next})
-						next++
-					}
-					state.SetRows(rows, key)
-				}
-				if state.Len() != len(rows) || state.Row(0) != rows[0] || state.Row(len(rows)-1) != rows[len(rows)-1] {
-					b.Fatal("latest snapshot was not applied")
-				}
-			})
 		}
 	}
 }

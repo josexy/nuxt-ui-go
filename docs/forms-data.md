@@ -153,23 +153,34 @@ RangeSlider binds two `*float64` values, 0–100 with Step 1 by default. If the 
 
 ### Listbox: a selectable list shown inline
 
-ListboxItems need unique, non-empty IDs. Label and Description give the text, Group adds a heading, and Kind can be ListboxOption, ListboxLabel, or ListboxSeparator. The selection is a `*SelectionState[string]`, and ListboxState holds the submitted items, query, active item, and scroll state. Submit items with `state.SetItems(items)` (see [Submitted data and SelectionState](inputs.md#submitted-data-and-selectionstate)), then call `Listbox(c, theme, &selected, &state, options)`.
+`Listbox(theme, value, items, props)` binds the chosen item's ID to a `*ui.Signal[string]`, where "" is nothing chosen. `ListboxMultiple(theme, selected, items, props)` binds the chosen IDs to a `*ui.Set[string]`. Items are a `[]ListboxItem`, or a function, signal or memo returning one, which the listbox follows; props are a `ListboxOptions` or a function returning one. Here `app.Language` is a `*ui.Signal[string]` and `app.Languages` a `*ui.Signal[[]nui.ListboxItem]` of the window's model, made with `ui.NewSignal("")` and `ui.NewSignalFunc(items, slices.Equal)`:
 
-The default SelectionToggle deselects an item when it is activated again. SelectionReplace replaces the selection, and with Multiple also supports Shift range selection. Selected IDs missing from the data are kept, which helps async search.
+```go
+nui.Listbox(theme, app.Language, app.Languages, nui.ListboxOptions{
+    Label: "Language",
+    Filter: true,
+    OnChange: func() { app.SaveLanguage(app.Language.Peek()) },
+})
+```
 
-Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark. Each item can set UI, Style, and an OnSelect that can call PreventDefault to cancel the selection. Rows use the [option row style](inputs.md#option-row-appearance).
+Every item, headings and separators included, needs a unique, non-empty ID; a repeated or empty ID panics. Label and Description give the text, Group adds a heading, and Kind can be ListboxOption, ListboxLabel, or ListboxSeparator. Rows are kept by ID: set new items from a handler, and an item that changes its label, its place or its group keeps its row, the highlight and the selection. Chosen IDs missing from the items stay chosen, which helps async search.
 
-`Filter: true` shows a search field configured with FilterInput; SearchTerm can bind the query, otherwise State.Query is used. FilterFields defaults to label and also accepts description, value/id, and group. Filtering ignores case and diacritics and ranks exact, then prefix, then substring matches within each group, without full locale collation. IgnoreFilter skips local filtering, and `Loading` replaces the rows with a spinner while the filter stays editable. See also [Search in large lists](inputs.md#search-in-large-lists).
+The default SelectionToggle takes the chosen item out when it is activated again. SelectionReplace makes it the only one chosen, and in ListboxMultiple Shift with the arrows chooses a range. OnChange takes no arguments and runs once for each change of the user's; OnSelect runs for each activation, even of an item already chosen; OnHighlight reports highlight moves by the keys, the pointer or the query. The app's own writes to the signal or the set are silent.
+
+Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](inputs.md#option-row-appearance).
+
+`Filter: true` shows a search field configured with FilterInput. The query and the highlight belong to each listbox; SearchTerm lends it a `*ui.Signal[string]` of the app's for the query: the listbox shows the signal's value, writes the user's typing to it, and follows another signal lent in its place. OnSearchTermChange reports typing, not the app's writes. FilterFields defaults to label and also accepts description, value/id, and group. Filtering ignores case and diacritics and ranks exact, then prefix, then substring matches within each group, without full locale collation. IgnoreFilter leaves filtering to the app, and `Loading` replaces the rows with a spinner while the filter stays editable. See also [Search in large lists](inputs.md#search-in-large-lists).
 
 | Orientation or key | Behavior |
 | --- | --- |
 | Vertical | A virtual list; ↑↓ move |
-| Horizontal | Fixed-width items (ItemWidth, 160 DIP); ←→ move |
+| Horizontal | Fixed-width items (ItemWidth, 160 DIP), only those in view made; ←→ move, swapped right to left |
 | Home/End, Enter/Space | First or last item; activate |
+| Ctrl/⌘+A | ListboxMultiple: chooses every enabled item |
 | Typing | Finds items by prefix |
-| Enter in the filter field | Activates the highlighted item |
+| Enter in the filter field | Activates the highlighted item; ↑↓ move the highlight |
 
-Only visible rows are built. Height includes the filter field and defaults to 224 DIP (vertical) or 64 DIP (horizontal). Loop defaults to false and HighlightOnHover to true. OnHighlight reports only user-caused highlight changes.
+Height includes the filter field and defaults to 224 DIP (vertical) or 64 DIP (horizontal). Loop defaults to false and HighlightOnHover to true. The list keeps the focus and tells assistive technology which row is highlighted; a chosen row is read as checked.
 
 Empty and loading messages, here and in the other choice controls, are polite status regions: not read when they first appear, but read once when their text changes.
 

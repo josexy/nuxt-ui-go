@@ -92,6 +92,7 @@ Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop 
 | Vertical Slider / RangeSlider | No orientation metadata |
 | InputRating | A single-focus slider role instead of the web's radio group |
 | Toggle / ToggleGroup | Enter activates unless a window or form shortcut claims it; no read-only mode (use Disabled) |
+| Input / Textarea | The clear button is no stop of Tab and leaves the focus in the field, as MyGo's SearchField's; keyboard users select the text and delete it, and assistive technology presses the button by its name |
 | Marquee | How repeated content is read needs verification |
 | Tree | Tree roles, levels, selection, and the active item are exposed, but not `ui.Outline`'s expand and collapse actions |
 

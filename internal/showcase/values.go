@@ -152,10 +152,27 @@ func number(value any) (float64, bool) {
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$`)
 
 var (
-	colorType  = reflect.TypeFor[s.Color]()
-	slotsType  = reflect.TypeFor[nui.Slots]()
-	windowType = reflect.TypeFor[*mygo.Window]()
+	colorType        = reflect.TypeFor[s.Color]()
+	slotsType        = reflect.TypeFor[nui.Slots]()
+	windowType       = reflect.TypeFor[*mygo.Window]()
+	stringSignalType = reflect.TypeFor[*ui.Signal[string]]()
 )
+
+// binding is a signal or set an option lends that no editor writes, as
+// Table's Selected and Sort: the app makes it, and the component reads and
+// writes it. code makes one in copied code, and make in the preview.
+type binding struct {
+	code string
+	make func() any
+}
+
+var bindings = map[reflect.Type]binding{
+	reflect.TypeFor[*ui.Set[string]]():           {"ui.NewSet[string]()", func() any { return ui.NewSet[string]() }},
+	reflect.TypeFor[*ui.Signal[ui.SortOrder]]():   {"ui.NewSignal(ui.SortOrder{})", func() any { return ui.NewSignal(ui.SortOrder{}) }},
+	reflect.TypeFor[*ui.Signal[[]ui.SortOrder]](): {"ui.NewSignalFunc([]ui.SortOrder(nil), slices.Equal)", func() any { return ui.NewSignalFunc([]ui.SortOrder(nil), slices.Equal) }},
+	reflect.TypeFor[*ui.Signal[ui.TableLayout]](): {"ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)", func() any { return ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal) }},
+	reflect.TypeFor[*ui.Signal[ui.ColumnRange]](): {"ui.NewSignal(ui.ColumnRange{})", func() any { return ui.NewSignal(ui.ColumnRange{}) }},
+}
 
 // value converts the JSON form of a value to a typed Go value and a Go
 // expression. Keeping both together makes the preview and copied code agree.
@@ -188,6 +205,10 @@ func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *va
 		return reflect.ValueOf(s.Hex(str)), "s.Hex(" + strconv.Quote(str) + ")", nil
 	case typ == slotsType:
 		return slotsValue(spec, path, runtime, source)
+	case typ == stringSignalType:
+		return stringSignalValue(spec, path, runtime, source)
+	case bindings[typ].code != "":
+		return bindingValue(typ, spec, path, runtime, source)
 	case typ == reflect.TypeFor[time.Duration]():
 		n, ok := number(spec)
 		if !ok || math.Abs(n) > float64(24*time.Hour/time.Millisecond)*365 {
@@ -395,6 +416,43 @@ func svgValue(spec any, path string, runtime *Runtime, source *valueSource) (ref
 		return cached, code, err
 	}
 	return reflect.ValueOf(v), code, nil
+}
+
+// stringSignalValue is a signal an option lends, as SearchTerm: the
+// copied program makes it once, in its model, and the preview keeps one
+// for each value.
+func stringSignalValue(spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {
+	str, ok := spec.(string)
+	if !ok || len(str) > 65536 {
+		return reflect.Zero(stringSignalType), "", fmt.Errorf("%s: invalid %s", path, goType(stringSignalType))
+	}
+	code := "ui.NewSignal(" + strconv.Quote(str) + ")"
+	if source != nil {
+		code = source.pointer(path, goType(stringSignalType), code)
+	}
+	if runtime != nil {
+		cached, err := runtime.persistent(path, str, func() (reflect.Value, error) { return reflect.ValueOf(ui.NewSignal(str)), nil })
+		return cached, code, err
+	}
+	return reflect.ValueOf(ui.NewSignal(str)), code, nil
+}
+
+// bindingValue is the app's binding for an option, "app" in JSON: the
+// copied program makes it once, in its model, and the preview keeps one.
+func bindingValue(typ reflect.Type, spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {
+	b := bindings[typ]
+	if spec != "app" {
+		return reflect.Zero(typ), "", fmt.Errorf("%s: invalid %s", path, goType(typ))
+	}
+	code := b.code
+	if source != nil {
+		code = source.pointer(path, goType(typ), code)
+	}
+	if runtime != nil {
+		cached, err := runtime.persistent(path, spec, func() (reflect.Value, error) { return reflect.ValueOf(b.make()), nil })
+		return cached, code, err
+	}
+	return reflect.ValueOf(b.make()), code, nil
 }
 
 func bitmapValue(spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {

@@ -35,8 +35,6 @@ const (
 // the reason; they are rendered and measured, but not held to the limit.
 var parityExceptions = map[string]string{
 	"app":          "the example shows MyGo's ui.Switch until nui Switch migrates; the card and the button match",
-	"card":         "the example's editor is MyGo's ui.TextInput until nui Input migrates; the card above it matches",
-	"container":    "the example's editor is MyGo's ui.TextInput until nui Input migrates; the container's padding and width match",
 	"avatar-group": "the 0.x baseline stretched the Reverse avatars button across the page without its label; the avatars match",
 	"user":         "the example adds an interactive User below the display one, as whether a User is a button is decided when it is made; the first matches",
 }

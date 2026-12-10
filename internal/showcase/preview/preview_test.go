@@ -366,6 +366,30 @@ func TestSlotListsMatchTheComponents(t *testing.T) {
 		{"ToggleGroupItem[string]", func(sl nui.Slots) {
 			nui.ToggleGroup(theme, ui.NewSignal("a"), []nui.ToggleGroupItem[string]{{Value: "a", Label: "A", Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}}}, nui.ToggleGroupOptions{})
 		}},
+		{"InputOptions", func(sl nui.Slots) {
+			nui.Input(theme, ui.NewSignal("Text"), nui.InputOptions{Label: "Field", Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}})
+		}},
+		{"TextareaOptions", func(sl nui.Slots) {
+			nui.Textarea(theme, ui.NewSignal("Text"), nui.TextareaOptions{InputOptions: nui.InputOptions{Label: "Notes", Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}}})
+		}},
+		{"ListboxOptions", func(sl nui.Slots) {
+			// Rows of each kind with a search field, a loading list and an
+			// empty one.
+			items := []nui.ListboxItem{{ID: "h", Label: "Head", Kind: nui.ListboxLabel}, {ID: "a", Label: "A", Description: "D", Icon: lucide.Check()}, {ID: "s", Kind: nui.ListboxSeparator}, {ID: "b", Label: "B"}}
+			d := nui.Decoration{Slots: sl}
+			ui.Column().Children(func() {
+				nui.Listbox(theme, ui.NewSignal("a"), items, nui.ListboxOptions{Label: "Rows", Filter: true, Height: 150, Decoration: d}).Style(s.Width(150))
+				ui.Row().Children(func() {
+					nui.Listbox(theme, ui.NewSignal(""), items, nui.ListboxOptions{Label: "Loading", Loading: true, Height: 60, Decoration: d}).Style(s.Width(75))
+					nui.Listbox(theme, ui.NewSignal(""), []nui.ListboxItem(nil), nui.ListboxOptions{Label: "Empty", Height: 60, Decoration: d}).Style(s.Width(75))
+				})
+			})
+		}},
+		{"ListboxItemOptions", func(sl nui.Slots) {
+			o := &nui.ListboxItemOptions{Decoration: nui.Decoration{Slots: sl}}
+			items := []nui.ListboxItem{{ID: "h", Label: "Head", Kind: nui.ListboxLabel, Options: o}, {ID: "a", Label: "A", Description: "D", Icon: lucide.Check(), Options: o}, {ID: "s", Kind: nui.ListboxSeparator, Options: o}}
+			nui.Listbox(theme, ui.NewSignal("a"), items, nui.ListboxOptions{Label: "Rows", Height: 150}).Style(s.Width(150))
+		}},
 		{"ProgressSegment", func(sl nui.Slots) {
 			// One segment with an icon, one with a dot.
 			nui.ProgressGroup(theme, []nui.ProgressSegment{{ID: "a", Label: "A", Value: 40, Icon: lucide.Check(), Slots: sl}, {ID: "b", Label: "B", Value: 20, Slots: sl}}, nui.ProgressGroupOptions{}).Style(s.Width(160))

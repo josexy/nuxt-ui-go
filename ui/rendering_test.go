@@ -28,33 +28,6 @@ func dipScales(t *testing.T, tt *ui.Tester, check func(t *testing.T, scale, zoom
 	}
 }
 
-func TestDIPTableHeader(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, font := range []float32{14, 21} {
-			th := nui.Light()
-			if dark {
-				th = nui.Dark()
-			}
-			th.FontSize, th.Density = font, .8
-			var state nui.TableState[string]
-			state.SetRows([]string{"row"}, func(v string) string { return v })
-			tt := ui.NewTester(func(c *ui.Context) {
-				nui.Table(c.Key("table"), th, &state, []nui.TableColumn[string]{{ID: "value", Title: "Value", Value: func(v string) string { return v }}}, nui.TableOptions{Label: "Records", Style: func(slot nui.Slot, e ui.Element) {
-					if slot == nui.SeparatorSlot {
-						e.Label("Header line")
-					}
-				}}).Absolute().Left(10.3).Top(10.3).Width(330).Height(150)
-			}, 400, 230)
-			dipScales(t, tt, func(t *testing.T, scale, zoom float32) {
-				r := bounds(t, tt, "Header line")
-				if got := strokePixels(tt.Image(), r, scale, false, rgba(th.BorderAccented)); got != 1 {
-					t.Fatalf("dark=%v font=%g scale=%g zoom=%g: header pixels=%d", dark, font, scale, zoom, got)
-				}
-			})
-		}
-	}
-}
-
 func TestDIPMenuHairlines(t *testing.T) {
 	for _, contextMenu := range []bool{false, true} {
 		for _, dark := range []bool{false, true} {
@@ -108,8 +81,9 @@ func TestDIPMenuHairlines(t *testing.T) {
 	}
 }
 
+// The Listbox part is listbox_test.go's TestDIPListboxSeparators.
 func TestDIPComponentStrokes(t *testing.T) {
-	for _, kind := range []string{"tabs", "navigation", "splitter", "stepper", "timeline", "listbox"} {
+	for _, kind := range []string{"tabs", "navigation", "splitter", "stepper", "timeline"} {
 		for _, vertical := range []bool{false, true} {
 			for _, dark := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/vertical=%v/dark=%v", kind, vertical, dark), func(t *testing.T) {
@@ -121,15 +95,11 @@ func TestDIPComponentStrokes(t *testing.T) {
 					ink := ui.RGB(255, 0, 255)
 					active, split := "b", float32(101.3)
 					var nav nui.NavigationState
-					var list nui.ListboxState
-					var selected []string
 					count := 0
-					listSelection := chosenSelection(selected)
-					list.SetItems([]nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "line1", Kind: nui.ListboxSeparator}, {ID: "b", Label: "Beta", Description: "Details"}, {ID: "line2", Kind: nui.ListboxSeparator}, {ID: "c", Label: "Gamma"}})
 					tt := ui.NewTester(func(c *ui.Context) {
 						count = 0
 						slot := nui.Indicator
-						if kind == "stepper" || kind == "timeline" || kind == "listbox" {
+						if kind == "stepper" || kind == "timeline" {
 							slot = nui.SeparatorSlot
 						}
 						d := nui.Decoration{UI: nui.Styles{slot: {Background: nui.Set(ink), Radius: nui.Set(float32(0))}}, Style: func(s nui.Slot, e ui.Element) {
@@ -154,8 +124,6 @@ func TestDIPComponentStrokes(t *testing.T) {
 								nui.Stepper(c, th, &active, []nui.StepItem{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}, {ID: "d", Title: "Delta"}}, nui.StepperOptions{Vertical: vertical, Decoration: d}).Fill()
 							case "timeline":
 								nui.Timeline(c, th, []nui.TimelineItem{{ID: "a", Title: "Alpha", Description: "Details"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}, nui.TimelineOptions{Horizontal: !vertical, Decoration: d}).Fill()
-							case "listbox":
-								nui.Listbox(c, th, listSelection, &list, nui.ListboxOptions{Decoration: d}).Fill()
 							}
 						})
 					}, 510, 410)
@@ -170,9 +138,6 @@ func TestDIPComponentStrokes(t *testing.T) {
 							}
 							want := int(math.Round(float64(width * scale * zoom)))
 							vert := vertical
-							if kind == "listbox" {
-								want, vert = 1, false
-							}
 							if count == 0 {
 								t.Fatal("no stroke built")
 							}

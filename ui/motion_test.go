@@ -64,23 +64,6 @@ func TestSpinnerTurnsAQuarterAtReduced(t *testing.T) {
 	}
 }
 
-func TestSpinnerStillAtOff(t *testing.T) {
-	text := ""
-	m := newMotionTester(motionOff, 300, 100, func(c *ui.Context, th nui.Theme) {
-		nui.Input(c, th, &text, nui.InputOptions{Label: "Search", Loading: true, LoadingIcon: spinnerMarker, Style: func(_, _, leading, _ ui.Element) {
-			leading.Label("Spinner")
-		}})
-	})
-	r := bounds(t, m.Tester, "Spinner")
-	start := markerAngle(t, m.Image(), r)
-	for range 8 {
-		m.idle(t, 250*time.Millisecond, "a loading Input at Off")
-		if a := markerAngle(t, m.Image(), r); a != start {
-			t.Fatalf("a spinner at Off moved from %.1f to %.1f degrees", start, a)
-		}
-	}
-}
-
 func TestMarqueeStillAtOff(t *testing.T) {
 	var state nui.MarqueeState
 	m := newMotionTester(motionOff, 500, 200, func(c *ui.Context, th nui.Theme) {
@@ -208,36 +191,6 @@ func labelled(name string) func(nui.Slot, ui.Element) {
 	}
 }
 
-// Progress is migrated (feedback_test.go); this test waits for Table's.
-func TestProgressSharesTablePresets(t *testing.T) {
-	var table nui.TableState[string]
-	table.SetRows([]string{"One"}, func(v string) string { return v })
-	cols := []nui.TableColumn[string]{{ID: "name", Title: "Name", Width: 300, Value: func(v string) string { return v }}}
-	primary := nui.Light().Primary
-	for _, preset := range []nui.LoadingAnimation{nui.LoadingCarousel, nui.LoadingCarouselInverse, nui.LoadingSwing, nui.LoadingElastic} {
-		t.Run(fmt.Sprint(preset), func(t *testing.T) {
-			m := newMotionTester(motionFull, 400, 400, func(c *ui.Context, th nui.Theme) {
-				nui.Table(c.Key("table"), th, &table, cols, nui.TableOptions{Label: "Rows", Loading: true, LoadingAnimation: preset, Height: 120, Style: labelled("Table bar")}).Width(300)
-				ui.Column(c.Key("bar")).Width(300).Children(func() {
-					nui.Progress(c, th, 0, nui.ProgressOptions{Label: "Progress bar", Indeterminate: true, Animation: preset})
-				})
-			})
-			for range 5 {
-				m.Advance(170 * time.Millisecond)
-				tb, pb := bounds(t, m.Tester, "Table bar"), bounds(t, m.Tester, "Progress bar")
-				_, _, tn := span(m.Image(), tb, primary, false)
-				_, _, pn := span(m.Image(), pb, primary, false)
-				if tf, pf := float64(tn)/float64(tb.W), float64(pn)/float64(pb.W); math.Abs(tf-pf) > .02 {
-					t.Fatalf("preset %d covers %.3f of the table's track and %.3f of the progress track", preset, tf, pf)
-				}
-			}
-		})
-	}
-	if nui.TableLoadingElastic != nui.LoadingElastic || nui.TableLoadingCarouselInverse != nui.LoadingCarouselInverse {
-		t.Fatal("the Table presets are not the shared ones")
-	}
-}
-
 // progressSamples returns where the indicator of a Progress labelled "Bar"
 // starts and ends, every 100 ms over one 2 s cycle and once more at its end.
 func progressSamples(t *testing.T, m *motionTester, vertical bool) (starts, ends []int) {
@@ -249,53 +202,6 @@ func progressSamples(t *testing.T, m *motionTester, vertical bool) (starts, ends
 		m.Advance(100 * time.Millisecond)
 	}
 	return starts, ends
-}
-
-// The Progress half is TestLoadingAnimationValidation in feedback_test.go.
-func TestTableLoadingAnimationValidation(t *testing.T) {
-	for _, tc := range []struct {
-		name, want string
-		view       func(c *ui.Context, th nui.Theme)
-	}{
-		{"table", "nui: invalid table loading animation", func(c *ui.Context, th nui.Theme) {
-			var s nui.TableState[string]
-			nui.Table(c, th, &s, nil, nui.TableOptions{Label: "Rows", LoadingAnimation: nui.TableLoadingElastic + 1})
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if got := fmt.Sprint(recover()); got != tc.want {
-					t.Fatalf("panic %q, want %q", got, tc.want)
-				}
-			}()
-			newMotionTester(motionFull, 300, 200, tc.view)
-		})
-	}
-}
-
-func TestTableLoadingPulsesAtReduced(t *testing.T) {
-	var table nui.TableState[string]
-	table.SetRows([]string{"One"}, func(v string) string { return v })
-	cols := []nui.TableColumn[string]{{ID: "name", Title: "Name", Width: 300, Value: func(v string) string { return v }}}
-	m := newMotionTester(motionReducedDesktop, 400, 300, func(c *ui.Context, th nui.Theme) {
-		nui.Table(c, th, &table, cols, nui.TableOptions{Label: "Rows", Loading: true, Height: 120, Style: labelled("Table bar")}).Width(300)
-	})
-	r := bounds(t, m.Tester, "Table bar")
-	first := m.at(r.X+r.W/2, r.Y+r.H/2)
-	changed := false
-	for range 10 {
-		m.Advance(100 * time.Millisecond)
-		im := m.Image()
-		for _, x := range []float32{r.X + 1, r.X + r.W/2, r.X + r.W - 2} {
-			if p := im.RGBAAt(int(x), int(r.Y+r.H/2)); p == im.RGBAAt(int(x), int(r.Y+r.H/2)+3) {
-				t.Fatalf("the loading bar did not cover the header at x=%v: %v", x, p)
-			}
-		}
-		changed = changed || m.at(r.X+r.W/2, r.Y+r.H/2) != first
-	}
-	if !changed || !m.FramePending() {
-		t.Fatalf("the loading bar did not pulse at Reduced (pending=%v)", m.FramePending())
-	}
 }
 
 // arrivedShare returns how many pixels differ between before and after, and
@@ -353,39 +259,6 @@ func checkFade(t *testing.T, m *motionTester, fade bool, act func()) {
 
 func labelRoot(name string) func(root, _, _, _ ui.Element) {
 	return func(root, _, _, _ ui.Element) { root.Label(name) }
-}
-
-func TestInputBorderFadesOnFocus(t *testing.T) {
-	for _, l := range motionLevels {
-		t.Run(l.name, func(t *testing.T) {
-			text := ""
-			m := newMotionTester(l, 400, 120, func(c *ui.Context, th nui.Theme) {
-				nui.Input(c, th, &text, nui.InputOptions{Label: "Name", Style: labelRoot("Field")}).Width(240)
-			})
-			r := bounds(t, m.Tester, "Field")
-			x, y := r.X, r.Y+r.H/2
-			idle, focused := rgba(nui.Light().BorderAccented), rgba(nui.Light().Primary)
-			if got := m.at(x, y); got != idle {
-				t.Fatalf("idle border %v, want %v", got, idle)
-			}
-			m.Key(0, ui.KeyTab)
-			if l.off {
-				// MyGo's own caret still blinks in a focused editor.
-				if got := m.at(x, y); got != focused {
-					t.Fatalf("at Off the focused border did not show in the next frame: %v", got)
-				}
-				return
-			}
-			m.Advance(75 * time.Millisecond)
-			if mid := m.at(x, y); !between(mid, idle, focused) {
-				t.Fatalf("at 75 ms the border was %v, not between %v and %v", mid, idle, focused)
-			}
-			m.Advance(75 * time.Millisecond)
-			if got := m.at(x, y); got != focused {
-				t.Fatalf("at 150 ms the border was %v, want %v", got, focused)
-			}
-		})
-	}
 }
 
 func TestZeroTransitionLeavesOtherMotion(t *testing.T) {
@@ -707,8 +580,7 @@ func TestItemSurfacesFadeTheirColors(t *testing.T) {
 	actions := []nui.CommandAction{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Gamma"}}
 	month := nui.Date{Year: 2024, Month: 2, Day: 1}
 	items := func() []item {
-		var listSel, menuSel, groupSel []string
-		var listState nui.ListboxState
+		var menuSel, groupSel []string
 		var menuState nui.SelectMenuState
 		var search nui.SearchState
 		var palette nui.CommandPaletteState
@@ -724,17 +596,12 @@ func TestItemSurfacesFadeTheirColors(t *testing.T) {
 		tree.SetNodes([]nui.TreeNode{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}})
 		calendar.Month, calendar.Active = month, month
 		selectState := submittedSelect(options)
-		listSelection1 := chosenSelection(listSel)
-		listState.SetItems(listItems)
 		listSelection2 := chosenSelection(menuSel)
 		menuState.SetItems(listItems)
 		search.SetOptions(options)
 		context.SetItems([]nui.MenuItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}})
 		return []item{
 			{"Button", func(c *ui.Context, th nui.Theme) { nui.Button(c, th, "Save", nui.ButtonOptions{}) }, none, hover("Save")},
-			{"Listbox", func(c *ui.Context, th nui.Theme) {
-				nui.Listbox(c, th, listSelection1, &listState, nui.ListboxOptions{Label: "List"}).Width(240)
-			}, none, hover("Beta")},
 			{"Select rows", func(c *ui.Context, th nui.Theme) {
 				nui.Select(c, th, &choice, selectState, nui.SelectOptions{Label: "Choice", Open: &selectOpen}).Width(240)
 			}, none, hover("Gamma")},

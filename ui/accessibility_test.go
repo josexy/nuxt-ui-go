@@ -386,6 +386,7 @@ func TestFileUploadHiddenMessagesStaySilent(t *testing.T) {
 	}
 }
 
+// The Listbox half is listbox_test.go's TestListboxEmptyStatusIsSilent.
 func TestEmptyStatusesKeepTheirIdentity(t *testing.T) {
 	t.Run("SelectMenu message changes while shown", func(t *testing.T) {
 		var values []string
@@ -408,23 +409,6 @@ func TestEmptyStatusesKeepTheirIdentity(t *testing.T) {
 		r.Frame()
 		r.Frame()
 		r.expectSilent("rebuilds with the same query")
-	})
-
-	t.Run("Listbox rebuild is silent", func(t *testing.T) {
-		var selected []string
-		s := nui.ListboxState{Query: "zzz"}
-		items := []nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
-		listSelection2 := chosenSelection(selected)
-		s.SetItems(items)
-		r := newReaderTester(t, func(c *ui.Context) {
-			th := nui.App(c, nui.AppConfig{})
-			nui.Listbox(c.Key("list"), th, listSelection2, &s, nui.ListboxOptions{Label: "Options", Filter: true})
-		}, 500, 400)
-		r.role(ui.RoleStatus, "No matching data")
-		for range 4 {
-			r.Frame()
-		}
-		r.expectSilent("unchanged no-match rebuilds")
 	})
 
 	t.Run("Tree empty on first render", func(t *testing.T) {

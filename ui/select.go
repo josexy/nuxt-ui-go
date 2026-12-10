@@ -57,21 +57,7 @@ func validateOptions[T comparable](options []Option[T]) {
 	}
 }
 
-// optionMetrics is Nuxt's item recipe shared by Select, InputMenu, SelectMenu,
-// Listbox, menus and CommandPalette: p-1…p-2 with a matching gap, text-xs…
-// text-base, and size-4…size-6 icons, which are as tall as the text line.
-type optionMetrics struct{ Pad, Gap, Font, Line, Icon float32 }
-
-func optionRecipe(t Theme, size Size) optionMetrics {
-	i := sizeIndex(size)
-	return optionMetrics{
-		Pad:  t.spacing([5]float32{4, 6, 6, 8, 8}[i]),
-		Gap:  t.spacing([5]float32{4, 6, 6, 8, 8}[i]),
-		Font: t.text([5]float32{12, 12, 14, 14, 16}[i]),
-		Line: t.text([5]float32{16, 16, 20, 20, 24}[i]),
-		Icon: t.text([5]float32{16, 16, 20, 20, 24}[i]),
-	}
-}
+// optionMetrics and optionRecipe moved to option_look.go with Listbox (task 5.3).
 
 // optionItemStyle is the row: rounded-md; a highlighted row has an
 // elevated/50 surface and highlighted text, which its icons follow.
@@ -86,13 +72,7 @@ func optionItemStyle(t Theme, m optionMetrics, highlighted bool) PartStyle {
 	return s
 }
 
-// optionLeadingColor dims a leading icon until its row is highlighted.
-func optionLeadingColor(t Theme, highlighted bool) ui.Color {
-	if highlighted {
-		return t.Text
-	}
-	return t.Dimmed
-}
+// optionLeadingColor moved to option_look.go with Listbox (task 5.3).
 
 // optionLabelStyle is a group heading: semibold highlighted text, one step smaller.
 func optionLabelStyle(t Theme, size Size) PartStyle {

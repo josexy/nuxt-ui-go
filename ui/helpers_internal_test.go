@@ -1,0 +1,39 @@
+package nui
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// tester makes a Tester of view, w by h DIPs, closed as t ends: the
+// internal tests' copy of helpers_test.go's.
+func tester(t testing.TB, view func(), w, h float32) *ui.Tester {
+	t.Helper()
+	tt := ui.NewTester(view, w, h)
+	t.Cleanup(tt.Close)
+	return tt
+}
+
+// clean fails t for the mistakes MyGo 1.0 reports, as helpers_test.go's.
+func clean(t testing.TB, tt *ui.Tester) {
+	t.Helper()
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
+	}
+	if w := tt.OwnedWrites(); len(w) > 0 {
+		t.Errorf("owned writes: %v", w)
+	}
+	if e := tt.StaticEffects(); len(e) > 0 {
+		t.Errorf("static effects: %v", e)
+	}
+}
+
+// click clicks what assistive technology knows as label, as
+// helpers_test.go's.
+func click(t testing.TB, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+}

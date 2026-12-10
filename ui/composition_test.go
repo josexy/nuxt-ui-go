@@ -15,30 +15,6 @@ import (
 // Each test also checks the committed or canceled path, so that a MyGo change
 // that kept withholding keys after the composition ends fails too.
 
-func TestCompositionInputEnterAndEscapeDoNotSubmit(t *testing.T) {
-	value := ""
-	submits, changes := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		nui.Input(c.Key("name"), th, &value, nui.InputOptions{Label: "Name", OnChange: func(string) { changes++ }, OnSubmit: func(string) { submits++ }}).Width(260)
-	}, 400, 150)
-	click(t, tt, "Name")
-	tt.Compose("lin", 3)
-	tt.Key(0, ui.KeyEnter)
-	tt.Key(0, ui.KeyEscape)
-	if submits != 0 || value != "" || changes != 0 {
-		t.Fatalf("composing keys reached the field: submits=%d value=%q changes=%d", submits, value, changes)
-	}
-	tt.Type("林")
-	if value != "林" || changes != 1 || submits != 0 {
-		t.Fatalf("commit: value=%q changes=%d submits=%d", value, changes, submits)
-	}
-	tt.Key(0, ui.KeyEnter)
-	if submits != 1 {
-		t.Fatalf("Enter after the commit submitted %d times", submits)
-	}
-}
-
 func TestCompositionInputTagsKeysChangeNothing(t *testing.T) {
 	var tags []string
 	var state nui.TagsState
@@ -187,11 +163,10 @@ func TestCompositionShortcutChordRunsAction(t *testing.T) {
 	}
 }
 
-// docs/compatibility.md documents that cancelling a composition over selected
-// text loses the selection, and that undo restores it. This fails once MyGo
-// keeps the selection; update that section with it.
-func TestUpstreamSelectedIMECancellationParity(t *testing.T) {
-	for _, kind := range []string{"TextInputBase", "Input", "Textarea", "PinInput"} {
+// PinInput's half of TestUpstreamSelectedIMECancellationParity, which
+// input_test.go holds for the text fields; it joins that test with PinInput.
+func TestPinInputSelectedIMECancellationParity(t *testing.T) {
+	for _, kind := range []string{"PinInput"} {
 		t.Run(kind, func(t *testing.T) {
 			value := "Draft"
 			var pin nui.PinState

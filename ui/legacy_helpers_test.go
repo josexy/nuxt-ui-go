@@ -45,13 +45,6 @@ func chosenSelection[T comparable](values []T) *nui.SelectionState[T] {
 	return s
 }
 
-type tableSnapshotRow struct {
-	id    string
-	value int
-}
-
-func tableSnapshotKey(row tableSnapshotRow) string { return row.id }
-
 // clickOver clicks the center of label's box for whatever covers it there.
 // Click requires label itself to take the press; use this only where another
 // element deliberately receives it: a modal backdrop, a splitter's grip, the

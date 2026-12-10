@@ -76,16 +76,24 @@ const (
 	nuiPackagePath   = "github.com/josexy/nuxt-ui-go/ui"
 	stylePackagePath = "github.com/egoist/mygo/style"
 	mygoUIPath       = "github.com/egoist/mygo/ui"
+	// reactivePath is where ui.Signal, an alias, is declared.
+	reactivePath = "github.com/egoist/mygo/internal/reactive"
 )
 
 func goType(t reflect.Type) string {
+	names := strings.NewReplacer(nuiPackagePath+".", "nui.", mygoUIPath+".", "ui.", stylePackagePath+".", "s.")
 	switch t.PkgPath() {
+	case reactivePath:
+		// ui.Signal names MyGo's internal reactive.Signal.
+		return "ui." + names.Replace(t.Name())
+	case mygoUIPath:
+		return "ui." + names.Replace(t.Name())
 	case nuiPackagePath:
 		// Keep the editor ID and copyable code of the string alias.
 		if t.Name() == "KeyedTableOptions[string]" {
 			return "nui.TableOptions"
 		}
-		return "nui." + strings.NewReplacer(nuiPackagePath+".", "nui.", mygoUIPath+".", "ui.", stylePackagePath+".", "s.").Replace(t.Name())
+		return "nui." + names.Replace(t.Name())
 	case stylePackagePath:
 		return "s." + t.Name()
 	}
@@ -452,6 +460,17 @@ func Schemas() map[string]ValueSchema {
 		case t == slotsType:
 			slotSchemas(out)
 			return
+		case t == stringSignalType:
+			// An option lending a signal edits its value; none is nil.
+			sc.Kind = "pointer"
+			sc.Item = "string"
+			sc.Sample = nil
+			visit(reflect.TypeFor[string]())
+		case bindings[t].code != "":
+			// The app's signal or set, which no editor writes: lent, or
+			// none for the component's own.
+			sc.Kind = "binding"
+			sc.Sample = "app"
 		case t == reflect.TypeFor[*ui.SVG]():
 			sc.Kind = "icon"
 			sc.Choices = iconNames()

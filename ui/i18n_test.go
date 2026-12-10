@@ -6,41 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"slices"
 	"testing"
-	"testing/fstest"
 	"time"
 
-	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
-
-func TestLocaleSwitchPreservesInputFocusAndSelection(t *testing.T) {
-	value := "中文 draft"
-	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		nui.Input(c, th, &value, nui.InputOptions{Label: "Name", Clearable: true, OnChange: func(string) { changes++ }})
-	}, 400, 120)
-	click(t, tt, "Name")
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.SetLocale("zh-Hans")
-	if !tt.Focused("Name") || !tt.HasText("清空Name") || tt.HasText("Clear Name") {
-		t.Fatal("input lost focus or retained its English clear action")
-	}
-	tt.Command("copy")
-	if tt.Clipboard() != value || value != "中文 draft" || changes != 0 {
-		t.Fatal("language change modified the value, selection or callbacks")
-	}
-	tt.SetLocale("en")
-	click(t, tt, "Clear Name")
-	if value != "" || changes != 1 || !tt.Focused("Name") {
-		t.Fatal("clear action stopped working after changing languages")
-	}
-}
 
 func TestLocaleSwitchPinInputNamePreservesEditing(t *testing.T) {
 	for _, numeric := range []bool{false, true} {
@@ -336,53 +308,5 @@ func TestLocaleSwitchMyGoColorPicker(t *testing.T) {
 	}
 	if value != ui.RGB(30, 60, 90) {
 		t.Fatal("language change altered the selected color")
-	}
-}
-
-func TestEmptyTextsAndLegacyOverrides(t *testing.T) {
-	var none []string
-	var s nui.ListboxState
-	listSelection := chosenSelection(none)
-	s.SetItems(nil)
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		nui.Listbox(c, th, listSelection, &s, nui.ListboxOptions{Label: "Empty"})
-	}, 300, 300)
-	if !tt.HasText("No data") {
-		t.Fatalf("empty Listbox: %v", tt.Texts())
-	}
-	tt.SetLocale("zh-Hans")
-	if !tt.HasText("没有数据") {
-		t.Fatalf("zh-Hans empty Listbox: %v", tt.Texts())
-	}
-}
-
-// An application's override of a former empty-state key keeps working (D10).
-// Registration is process-wide, so the check runs in a child process.
-func TestLegacyEmptyTextOverrideStillApplies(t *testing.T) {
-	if os.Getenv("NUI_LEGACY_OVERRIDE_CHILD") != "1" {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestLegacyEmptyTextOverrideStillApplies$", "-test.count=1")
-		cmd.Env = append(os.Environ(), "NUI_LEGACY_OVERRIDE_CHILD=1", "CGO_ENABLED=0")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("child: %v\n%s", err, out)
-		}
-		return
-	}
-	app, err := i18n.NewCatalog(fstest.MapFS{"en.json": {Data: []byte(`{"@@locale": "en", "nuxtui.noResults": "Nothing matched"}`)}}, "en")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i18n.Register(app)
-	var none []string
-	var s nui.ListboxState
-	listSelection := chosenSelection(none)
-	s.SetItems(nil)
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		nui.Listbox(c, th, listSelection, &s, nui.ListboxOptions{Label: "Empty"})
-	}, 300, 300)
-	tt.SetLocale("en")
-	if !tt.HasText("Nothing matched") || tt.HasText("No data") {
-		t.Fatalf("the application's nuxtui.noResults override was ignored: %v", tt.Texts())
 	}
 }

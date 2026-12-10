@@ -37,7 +37,7 @@ func functionModes(t reflect.Type) []string {
 }
 
 // contentFields are the func() fields that make a part's elements.
-var contentFields = []string{"Header", "Footer", "Actions", "Content", "Leading", "Trailing", "Body"}
+var contentFields = []string{"Header", "Footer", "Actions", "Content", "Leading", "Trailing", "Body", "BuildCaption", "BuildEmpty", "BuildLoading"}
 
 func fieldFunctionModes(t reflect.Type, name string) []string {
 	if t.NumIn() == 0 && t.NumOut() == 0 && slices.Contains(contentFields, name) {
