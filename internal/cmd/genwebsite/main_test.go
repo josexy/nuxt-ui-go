@@ -2,6 +2,9 @@ package main
 
 import (
 	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -58,8 +61,46 @@ func TestExtractLeavesOutLegacyFiles(t *testing.T) {
 	if _, ok := e.declarations["ButtonOptions"]; !ok {
 		t.Fatal("a migrated type is missing")
 	}
-	if _, ok := e.declarations["CardOptions"]; ok {
-		t.Fatal("a type declared only in a nui_legacy file was extracted")
+	// The exported types declared only in nui_legacy files of ui.
+	files, err := filepath.Glob("../../../ui/*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, built := map[string]bool{}, map[string]bool{}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		into := built
+		if len(f.Comments) > 0 && f.Comments[0].Pos() < f.Package && strings.Contains(f.Comments[0].Text()+f.Comments[0].List[0].Text, "go:build nui_legacy") {
+			into = legacy
+		}
+		for _, decl := range f.Decls {
+			if d, ok := decl.(*ast.GenDecl); ok && d.Tok == token.TYPE {
+				for _, spec := range d.Specs {
+					if name := spec.(*ast.TypeSpec).Name; name.IsExported() {
+						into[name.Name] = true
+					}
+				}
+			}
+		}
+	}
+	n := 0
+	for name := range legacy {
+		if built[name] {
+			continue
+		}
+		n++
+		if _, ok := e.declarations[name]; ok {
+			t.Errorf("%s, declared only in a nui_legacy file, was extracted", name)
+		}
+	}
+	if n == 0 {
+		t.Skip("no type is declared only in a nui_legacy file")
 	}
 }
 

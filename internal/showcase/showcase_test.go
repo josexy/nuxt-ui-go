@@ -60,7 +60,8 @@ func TestCatalogAndStandaloneCode(t *testing.T) {
 					if err != nil {
 						t.Fatalf("%s=%v: %v", control.Key, value, err)
 					}
-					if strings.Contains(code, "{{") {
+					// A Go composite literal may open with {{, as []T{{ID: "a"}}.
+					if placeholder.MatchString(code) {
 						t.Fatalf("%s=%v left a placeholder:\n%s", control.Key, value, code)
 					}
 					if _, err := parser.ParseFile(token.NewFileSet(), "main.go", code, parser.AllErrors); err != nil {
@@ -371,5 +372,113 @@ func TestDataRemakesOnlyForItsCollections(t *testing.T) {
 	}
 	if u := tt.Untracked(); len(u) > 0 {
 		t.Errorf("reads never followed: %v", u)
+	}
+}
+
+// A callback a control chooses still records its calls in the copied code:
+// around the function the control gives, or alone when it gives none.
+func TestRecordedCallbackOfAControl(t *testing.T) {
+	demo, _ := Find("alert")
+	record := map[string]any{"AlertOptions": map[string]any{"OnClose": map[string]any{"mode": "record"}}}
+	for _, tc := range []struct {
+		closable bool
+		want     []string
+	}{
+		{true, []string{"app.Hidden.Set(true)", "app.Closed.Set(app.Closed.Peek() + 1)", `fmt.Println("AlertOptions.OnClose")`}},
+		{false, []string{`OnClose: func() { fmt.Println("AlertOptions.OnClose") }`}},
+	} {
+		settings, err := demo.Normalize(Settings{Values: map[string]any{"closable": tc.closable}, Options: record})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fragment, _, err := demo.Source(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(fragment, want) {
+				t.Errorf("closable %v: no %q in\n%s", tc.closable, want, fragment)
+			}
+		}
+		if !tc.closable && strings.Contains(fragment, "app.Hidden.Set(true)") {
+			t.Errorf("closable false kept the app's handler:\n%s", fragment)
+		}
+	}
+}
+
+// The toggle pages take every variant a toggle draws and reject None, tell
+// why PreventDeselect does not apply to the multiple group, and reject a
+// toggle without a name.
+func TestToggleConfigurationContracts(t *testing.T) {
+	for _, id := range []string{"toggle", "toggle-group"} {
+		demo, _ := Find(id)
+		for _, b := range demo.Bindings() {
+			if b.Type != "nui.ToggleButtonOptions" && b.Type != "nui.ToggleGroupOptions" {
+				continue
+			}
+			for _, field := range []string{"Variant", "ActiveVariant"} {
+				for _, variant := range []string{"nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle", "nui.Ghost", "nui.LinkVariant"} {
+					if _, err := demo.Normalize(Settings{Options: map[string]any{b.ID: map[string]any{field: variant}}}); err != nil {
+						t.Fatalf("%s %s: %v", id, field, err)
+					}
+				}
+				if _, err := demo.Normalize(Settings{Options: map[string]any{b.ID: map[string]any{field: "nui.None"}}}); err == nil {
+					t.Fatalf("%s accepted None", b.ID)
+				}
+			}
+			if b.Type == "nui.ToggleGroupOptions" {
+				for _, f := range b.Fields {
+					if f.Name == "PreventDeselect" && f.Hint == nil {
+						t.Fatal("PreventDeselect has no hint that it applies to the single group alone")
+					}
+				}
+			}
+		}
+	}
+	for _, tc := range []struct {
+		id, binding string
+		patch       any
+	}{
+		{"toggle", "ToggleButtonOptions", map[string]any{"Label": "", "AccessibleLabel": ""}},
+		{"toggle-group", "ToggleGroupItems", []any{map[string]any{"Value": "one", "Label": "", "AccessibleLabel": ""}}},
+		{"toggle-group", "ToggleGroupItems", []any{map[string]any{"Value": "same", "Label": "One"}, map[string]any{"Value": "same", "Label": "Two"}}},
+		{"toggle-group", "ToggleGroupItems", []any{map[string]any{"Value": "one", "Label": "One", "ActiveVariant": "nui.None"}}},
+	} {
+		demo, _ := Find(tc.id)
+		if _, err := demo.Normalize(Settings{Options: map[string]any{tc.binding: tc.patch}}); err == nil {
+			t.Fatalf("accepted invalid %s: %v", tc.binding, tc.patch)
+		}
+	}
+}
+
+// A list literal held in a variable binds when a function the example
+// gives a component reads it as the list it returns, as the toggle groups
+// and AvatarGroup do to reverse their items: All fields edits it, and the
+// copyable code shows the edit in the variable.
+func TestListReadByAFunctionBinds(t *testing.T) {
+	for _, tc := range []struct {
+		id, binding, typ, want string
+		patch                  any
+	}{
+		{"toggle-group", "ToggleGroupItems", "[]nui.ToggleGroupItem[string]", `Label: "Start"`, []any{map[string]any{"Value": "left", "Label": "Start"}}},
+		{"toggle-group", "ToggleGroupMultipleItems", "[]nui.ToggleGroupItem[string]", `Label: "Bold"`, []any{map[string]any{"Value": "bold", "Label": "Bold"}}},
+		{"avatar-group", "AvatarGroupItems", "[]nui.AvatarItem", `Alt: "Ada"`, []any{map[string]any{"ID": "ada", "Avatar": map[string]any{"Alt": "Ada"}}}},
+	} {
+		demo, _ := Find(tc.id)
+		i := slices.IndexFunc(demo.Bindings(), func(b Binding) bool { return b.ID == tc.binding })
+		if i < 0 || demo.Bindings()[i].Type != tc.typ {
+			t.Fatalf("%s: no %s binding of %s", tc.id, tc.binding, tc.typ)
+		}
+		settings, err := demo.Normalize(Settings{Options: map[string]any{tc.binding: tc.patch}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fragment, _, err := demo.Source(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(fragment, tc.want) {
+			t.Errorf("%s: no %q in\n%s", tc.binding, tc.want, fragment)
+		}
 	}
 }

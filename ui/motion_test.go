@@ -208,6 +208,7 @@ func labelled(name string) func(nui.Slot, ui.Element) {
 	}
 }
 
+// Progress is migrated (feedback_test.go); this test waits for Table's.
 func TestProgressSharesTablePresets(t *testing.T) {
 	var table nui.TableState[string]
 	table.SetRows([]string{"One"}, func(v string) string { return v })
@@ -250,93 +251,12 @@ func progressSamples(t *testing.T, m *motionTester, vertical bool) (starts, ends
 	return starts, ends
 }
 
-func TestProgressSwingCycle(t *testing.T) {
-	m := newMotionTester(motionFull, 400, 100, func(c *ui.Context, th nui.Theme) {
-		ui.Column(c).Width(300).Children(func() {
-			nui.Progress(c, th, 0, nui.ProgressOptions{Label: "Bar", Indeterminate: true, Animation: nui.LoadingSwing})
-		})
-	})
-	starts, ends := progressSamples(t, m, false)
-	w := int(bounds(t, m.Tester, "Bar").W)
-	lo, hi := w, 0
-	for i := range starts {
-		lo, hi = min(lo, starts[i]), max(hi, ends[i])
-	}
-	if lo > 2 || hi < w-3 {
-		t.Fatalf("the swing did not reach both ends of %d DIPs: from %d to %d (%v)", w, lo, hi, starts)
-	}
-	if d := starts[20] - starts[0]; d < -1 || d > 1 {
-		t.Fatalf("the swing was not back where it started after 2 s: %d -> %d", starts[0], starts[20])
-	}
-}
-
-func TestProgressElasticVertical(t *testing.T) {
-	m := newMotionTester(motionFull, 200, 300, func(c *ui.Context, th nui.Theme) {
-		nui.Progress(c, th, 0, nui.ProgressOptions{Label: "Bar", Indeterminate: true, Animation: nui.LoadingElastic, Orientation: nui.Vertical})
-	})
-	starts, ends := progressSamples(t, m, true)
-	h := int(bounds(t, m.Tester, "Bar").H)
-	shortest, longest := h, 0
-	for i := range starts {
-		length := ends[i] - starts[i] + 1
-		shortest, longest = min(shortest, length), max(longest, length)
-		if mid := (starts[i] + ends[i]) / 2; mid < h/2-2 || mid > h/2+2 {
-			t.Fatalf("the elastic left the middle of the %d DIP track: %d to %d", h, starts[i], ends[i])
-		}
-	}
-	if shortest > h/2+4 || longest < h-4 {
-		t.Fatalf("the elastic did not grow from half to all of %d DIPs: %d to %d", h, shortest, longest)
-	}
-}
-
-func TestProgressCarouselRightToLeft(t *testing.T) {
-	for _, rtl := range []bool{false, true} {
-		t.Run(fmt.Sprint("rtl=", rtl), func(t *testing.T) {
-			m := newMotionTester(motionFull, 400, 100, func(c *ui.Context, th nui.Theme) {
-				ui.Column(c).Width(300).Children(func() {
-					nui.Progress(c, th, 0, nui.ProgressOptions{Label: "Bar", Indeterminate: true})
-				})
-			})
-			if rtl {
-				m.SetDirection(ui.RightToLeft)
-			}
-			// Over 50 ms steps the indicator moves about 11 DIPs, and once a
-			// cycle jumps back to where it starts.
-			primary, forward, back := nui.Light().Primary, 0, 0
-			r := bounds(t, m.Tester, "Bar")
-			before, _, _ := span(m.Image(), r, primary, false)
-			for range 40 {
-				m.Advance(50 * time.Millisecond)
-				first, _, _ := span(m.Image(), r, primary, false)
-				_, last, _ := span(m.Image(), r, primary, false)
-				at := first
-				if rtl {
-					at = last
-				}
-				if before >= 0 && at >= 0 {
-					if at > before {
-						forward++
-					} else if at < before {
-						back++
-					}
-				}
-				before = at
-			}
-			if rtl == (forward > back) {
-				t.Fatalf("rtl=%v: the indicator moved right %d times and left %d times", rtl, forward, back)
-			}
-		})
-	}
-}
-
-func TestLoadingAnimationValidation(t *testing.T) {
+// The Progress half is TestLoadingAnimationValidation in feedback_test.go.
+func TestTableLoadingAnimationValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name, want string
 		view       func(c *ui.Context, th nui.Theme)
 	}{
-		{"progress", "nui: invalid progress loading animation", func(c *ui.Context, th nui.Theme) {
-			nui.Progress(c, th, 0, nui.ProgressOptions{Indeterminate: true, Animation: nui.LoadingElastic + 1})
-		}},
 		{"table", "nui: invalid table loading animation", func(c *ui.Context, th nui.Theme) {
 			var s nui.TableState[string]
 			nui.Table(c, th, &s, nil, nui.TableOptions{Label: "Rows", LoadingAnimation: nui.TableLoadingElastic + 1})
@@ -375,82 +295,6 @@ func TestTableLoadingPulsesAtReduced(t *testing.T) {
 	}
 	if !changed || !m.FramePending() {
 		t.Fatalf("the loading bar did not pulse at Reduced (pending=%v)", m.FramePending())
-	}
-}
-
-func TestIndeterminateProgressAtEachLevel(t *testing.T) {
-	for _, l := range motionLevels {
-		t.Run(l.name, func(t *testing.T) {
-			m := newMotionTester(l, 400, 100, func(c *ui.Context, th nui.Theme) {
-				ui.Column(c).Width(300).Children(func() {
-					nui.Progress(c, th, 0, nui.ProgressOptions{Label: "Bar", Indeterminate: true})
-				})
-			})
-			r := bounds(t, m.Tester, "Bar")
-			primary := nui.Light().Primary
-			first, last, _ := span(m.Image(), r, primary, false)
-			switch {
-			case l.off:
-				if w := int(r.W); first < w/4-2 || first > w/4+2 || last < 3*w/4-3 || last > 3*w/4+1 {
-					t.Fatalf("at Off the indicator is not centred at half length: %d to %d of %d", first, last, w)
-				}
-				m.idle(t, 2*time.Second, "an indeterminate Progress at Off")
-			case l.reduced():
-				// A pulse fades the full-length indicator toward the track:
-				// its start, middle and end show the same colour.
-				y, track := r.Y+r.H/2, rgba(nui.Light().Accented)
-				if a, b, c := m.at(r.X+2, y), m.at(r.X+r.W/2, y), m.at(r.X+r.W-3, y); a != b || b != c || b == track {
-					t.Fatalf("at Reduced the indicator does not span the track: %v %v %v", a, b, c)
-				}
-				before, changed := m.at(r.X+r.W/2, r.Y+r.H/2), false
-				for range 4 {
-					m.Advance(250 * time.Millisecond)
-					changed = changed || m.at(r.X+r.W/2, r.Y+r.H/2) != before
-				}
-				if !changed || !m.FramePending() {
-					t.Fatal("at Reduced the indicator did not pulse")
-				}
-			default:
-				// The indicator may be clipped at an end: compare both edges.
-				m.Advance(500 * time.Millisecond)
-				if f, l, _ := span(m.Image(), r, primary, false); f == first && l == last {
-					t.Fatal("at Full the indicator did not travel")
-				}
-			}
-		})
-	}
-}
-
-func TestProgressValueChangeAtEachLevel(t *testing.T) {
-	for _, l := range motionLevels {
-		t.Run(l.name, func(t *testing.T) {
-			value := float64(20)
-			m := newMotionTester(l, 400, 100, func(c *ui.Context, th nui.Theme) {
-				ui.Column(c).Width(300).Children(func() {
-					nui.Progress(c, th, value, nui.ProgressOptions{Label: "Bar"})
-				})
-			})
-			r := bounds(t, m.Tester, "Bar")
-			primary := nui.Light().Primary
-			value = 80
-			m.Frame()
-			_, last, _ := span(m.Image(), r, primary, false)
-			at := float64(last+1) / float64(r.W)
-			if l == motionFull {
-				if at > .7 {
-					t.Fatalf("at Full the indicator jumped to %.2f", at)
-				}
-				m.Advance(250 * time.Millisecond)
-				_, last, _ = span(m.Image(), r, primary, false)
-				at = float64(last+1) / float64(r.W)
-				if m.FramePending() {
-					t.Fatal("a settled value transition kept requesting frames")
-				}
-			}
-			if math.Abs(at-.8) > .02 {
-				t.Fatalf("the indicator shows %.2f, want 0.80", at)
-			}
-		})
 	}
 }
 
@@ -808,7 +652,8 @@ func TestSidebarRailFadesOnHover(t *testing.T) {
 }
 
 // Hover changes that change only text or icon colours show at once at every
-// level, as MyGo's transitions do not reach text colour.
+// level, as MyGo's transitions do not reach text colour. The User case is
+// TestUserTextHoverShowsAtOnce.
 func TestTextOnlyHoverShowsAtOnce(t *testing.T) {
 	tab := "one"
 	nav := "home"
@@ -825,9 +670,6 @@ func TestTextOnlyHoverShowsAtOnce(t *testing.T) {
 		}},
 		{"NavigationMenu link", "Settings", func(c *ui.Context, th nui.Theme) {
 			nui.NavigationMenu(c, th, &nav, &navState, []nui.NavigationItem{{ID: "home", Label: "Home"}, {ID: "settings", Label: "Settings"}}, nui.NavigationOptions{Variant: nui.LinkVariant})
-		}},
-		{"User", "Ada Lovelace", func(c *ui.Context, th nui.Theme) {
-			nui.User(c, th, nui.UserOptions{Name: "Ada Lovelace", Description: "Analyst", OnActivate: func() {}})
 		}},
 	}
 	for _, tc := range cases {
@@ -1174,28 +1016,6 @@ func TestThemedSubtreeOptsOutOfMotion(t *testing.T) {
 	}
 	if midOut <= startOut || midOut >= endOut {
 		t.Fatalf("the window outside the subtree did not animate: %v, %v at 100 ms, %v", startOut, midOut, endOut)
-	}
-}
-
-func TestSkeletonAnimatePrecedence(t *testing.T) {
-	for _, l := range motionLevels {
-		for _, animate := range []nui.Optional[bool]{{}, nui.Set(true), nui.Set(false)} {
-			t.Run(fmt.Sprintf("%s/%v", l.name, animate), func(t *testing.T) {
-				m := newMotionTester(l, 300, 100, func(c *ui.Context, th nui.Theme) {
-					nui.Skeleton(c, th, nui.SkeletonOptions{Animate: animate})
-				})
-				m.Advance(50 * time.Millisecond)
-				before, pulses := slices.Clone(m.Image().Pix), false
-				for range 4 {
-					m.Advance(250 * time.Millisecond)
-					pulses = pulses || !slices.Equal(before, m.Image().Pix)
-				}
-				want := !l.off && (!animate.Set || animate.Value)
-				if pulses != want || m.FramePending() != want {
-					t.Fatalf("pulses=%v pending=%v, want %v", pulses, m.FramePending(), want)
-				}
-			})
-		}
 	}
 }
 
@@ -2239,8 +2059,9 @@ func TestCancelledPopupDoesNotRekeyFollowingControl(t *testing.T) {
 	}
 }
 
+// The User half is TestUserScaleFollowsMotion.
 func TestScaleFeedbackPaintsWithoutViewTicks(t *testing.T) {
-	for _, kind := range []string{"User", "InputRating"} {
+	for _, kind := range []string{"InputRating"} {
 		for _, level := range motionLevels {
 			for _, duration := range []time.Duration{150 * time.Millisecond, 0, -time.Millisecond} {
 				t.Run(fmt.Sprintf("%s/%s/%s", kind, level.name, duration), func(t *testing.T) {

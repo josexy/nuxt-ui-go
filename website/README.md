@@ -52,7 +52,9 @@ A template is the body of a view, and like every MyGo view it runs once. `{{para
 - as a whole call argument, such as a label, which the preview passes as a function returning it;
 - in a function literal that returns a value, such as a `Theme.Derive` or a `theme.Style` function.
 
-Anywhere else, such as a plain `if` in the body, would be read once, and the generator rejects it. A token change goes in a `theme.Derive`; when every branch is off, the copyable code drops the Derive. The generated preview type of each example implements `Example`, whose `View(nui.Theme, showcase.Config)` builds the view once; switching components or resetting makes a new example.
+Anywhere else, such as a plain `if` in the body, would be read once, and the generator rejects it. A token change goes in a `theme.Derive`; when every branch is off, the copyable code drops the Derive.
+
+All fields edits the Options literals and list literals given to the example's components, either directly or through a variable that holds them. A list that the view reorders binds too, when it sits in a variable that a function given to the component reads as the list it returns, for example `func() []nui.ToggleGroupItem[string] { return ordered(items) }`. The preview reads the edited list there, and the copyable code shows the edit in the variable. The generated preview type of each example implements `Example`, whose `View(nui.Theme, showcase.Config)` builds the view once; switching components or resetting makes a new example.
 
 Each component's `description` states its purpose, `guide` is Markdown with basic usage and preview steps, and `note`, when non-empty, appears under "Things to know" with limitations and easy mistakes. Update both languages together, check button names, options, and preview results, and do not present example settings as component defaults.
 

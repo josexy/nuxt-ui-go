@@ -442,8 +442,9 @@ func TestEmptyStatusesKeepTheirIdentity(t *testing.T) {
 	})
 }
 
-func TestFeedbackStatusesReadChangesOnce(t *testing.T) {
-	for _, kind := range []string{"Alert", "Banner"} {
+// The Alert half is TestFeedbackStatusesReadChangesOnce in feedback_test.go.
+func TestBannerStatusReadsChangesOnce(t *testing.T) {
+	for _, kind := range []string{"Banner"} {
 		t.Run(kind, func(t *testing.T) {
 			shown, title, description := false, "Sync", "Saving drafts"
 			r := newReaderTester(t, func(c *ui.Context) {
@@ -509,6 +510,7 @@ func TestDropdownMenuFilterEmptyStatusIsQuiet(t *testing.T) {
 	r.expectSilent("typing that keeps the empty message")
 }
 
+// The Main half is TestMainLandmarkAndPreviewInShell in layout_test.go.
 func TestShellComponentsAreLandmarks(t *testing.T) {
 	optOut := false
 	var header, main, footer ui.Handle

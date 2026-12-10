@@ -48,12 +48,13 @@ While text is composing, keys without Ctrl or Command, such as Enter, Escape, Ta
 | Area | Supported | Notes |
 | --- | --- | --- |
 | Theme and sizing | DIP units, native fonts, XS–XL sizes | No Tailwind or CSS runtime. Fallback fonts can increase line height. Disabled controls use 50% opacity. Some sizes, states, and animations differ from Nuxt UI |
-| Color transitions | Nuxt UI's `transition-colors` on interactive surfaces: Button, field and trigger surfaces, option and menu rows, Calendar cells, card-style choices, and similar | Fades run at Full and Reduced. A hover that changes only text or icon color shows at once (Link, Breadcrumb, Tabs labels, link-style NavigationMenu, User), because MyGo does not animate text color. Each fade rebuilds the view on every frame it runs |
+| Color transitions | Nuxt UI's `transition-colors` on interactive surfaces: Button, field and trigger surfaces, option and menu rows, Calendar cells, card-style choices, and similar | Fades run at Full and Reduced. A hover that changes only text or icon color shows at once (Link, Breadcrumb, Tabs labels, link-style NavigationMenu, User), where Nuxt UI fades it. Each fade runs at paint and runs no binding |
 | Language and input | English, Simplified Chinese, Gregorian dates, locale segment order, 12- and 24-hour clocks | ASCII digits and `.` decimals only. No locale-aware number input, other calendars, time ranges, or per-segment undo |
 | Segmented date and time | Single dates and ranges, steps, bounds, unavailable predicates, time granularity, optional calendar | Date has no time of day; ClockTime no date, milliseconds, or time zone. Build time ranges from two InputTimes |
 | ColorPicker | sRGB channels, HEX/HEXA, alpha, swatches, sizes, change throttling | Horizontal tracks; internal parts are not styleable. No HSL/CMYK/Lab or wide-gamut editing |
 | Overlays | Tooltip, Popover, Modal, Slideover, menus | Popups scale out and fade over 100 ms as in Nuxt UI; Modal fades out over 200 ms without scaling, because MyGo's dialog holds the panel inside its overlay. Under reduced motion every overlay fades in place. A closed overlay can stay visible for up to 200 ms, but it takes no input, is hidden from assistive technology, and returns focus at once |
 | Notifications | Toast queue, actions, timeouts, pausing | At most 3 toasts show at once; queued toasts keep counting down |
+| Styling a component's element | `.Style(…)` on the element a component returns, over nui's look | An `s.Dynamic` given there whose function first returns nothing stops MyGo from applying nui's later changes of look to that element, such as a theme or option change. Return at least one attribute from it, or restyle the part through its slot |
 
 ### Data and files
 

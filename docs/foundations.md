@@ -197,16 +197,16 @@ The part names below are the keys of a component's `Slots`; parts that are not l
 | --- | --- | --- |
 | App / Theme | `AppConfig` manages light/dark mode; `Theme` follows the tokens of colors and sizes, and component defaults | Configured per component |
 | Container | Centers content and limits its width. `MaxWidth` and `Padding` are `Optional[float32]` | Root |
-| Main | A flexible main content area and the window's main landmark. Wrap it in `ui.Scroll` to scroll | Root |
+| Main | A flexible main content area and the window's main landmark. It takes no options; wrap it in `ui.Scroll` to scroll | Root, through the theme |
 | Icon | Displays a `*ui.SVG` with a size, color, and Label. Without a Label it is decorative | Root |
 | Button | Colors, variants, sizes, icons, an avatar, and loading and disabled states | Root, Label, Leading, Trailing |
 | Toggle | A bool-bound pressable button with separate inactive and active appearance | Root, Label, Leading, Trailing |
 | ToggleGroup / ToggleGroupMultiple | Single or multiple selection with orientation and roving keyboard focus | Root, Item, Label, Leading, Trailing |
 | Link | Opens a URL or runs app navigation. Supports Active, Color, and Disabled | Root, Label |
 
-Container's horizontal padding follows the window width: 16 DIP below 640, 24 DIP below 1024, and 32 DIP above, times Density. An explicit `Padding` is fixed, and `nui.Set(0)` removes it.
+`nui.Container(theme, props, children)` takes `ContainerOptions` or a function returning them, and runs `children` once, as the container is made. Its horizontal padding follows the window width: 16 DIP below 640, 24 DIP below 1024, and 32 DIP above, times Density; crossing a width restyles the container without making anything anew. An explicit `Padding` is fixed, and `nui.Set(0)` removes it. The instance's `Root` slot is over both.
 
-A window has one main landmark. For a nested or preview `Main`, replace the role on the returned element: `nui.Main(c, t, body).Role(ui.RoleGroup)`.
+A window has one main landmark. For a nested or preview `Main`, replace the role on the returned element as it is made: `nui.Main(theme, body).Role(ui.RoleGroup)`.
 
 ### Displaying information
 
@@ -218,15 +218,15 @@ A window has one main landmark. For a nested or preview `Main`, replace the role
 | Empty | An empty state with an avatar or icon, title, description, builders, and Loading. `None` gives the "naked" look | Root, Header, Leading, Label, Description, Body, Actions, Footer |
 | User | Avatar, chip, name, and description. Orientation, Disabled, and OnActivate | Root, Leading, Body, Label, Description |
 
-An icon-only Badge gets equal padding on all sides. Inside a FieldGroup or FormField, a Badge inherits the size and joins the group's corners.
+`nui.Badge(theme, label, props)` takes the label as a string, or a function, signal or memo giving one, and `BadgeOptions` or a function returning them; the badge follows both in place. An icon-only Badge gets equal padding on all sides. Inside a FieldGroup or FormField, a Badge inherits the size and joins the group's corners.
 
-A nil Card body creates no body region, and separators appear only between regions that exist. Header, body, and footer keep separate identities, so removing the header keeps focus and selection in a body editor.
+`nui.Card(theme, props, body)` takes `CardOptions` or a function returning them. The body runs once, as the card is made; a nil body creates no body region. The header shows while `Title`, `Description` or `Header` is set and the footer while `Footer` is, and `Header` and `Footer` run once each time their part is made. The body is never made anew, so removing the header keeps focus and selection in a body editor. One-device-pixel dividers appear only between regions that show, and not on a Solid card. The horizontal padding, and the body's vertical padding, are 16 DIP, or 24 DIP from a 640 DIP window.
 
-Alert's Avatar takes precedence over Icon. Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. A close button appears when OnClose or Close is set. OnClose runs once per activation, but **the alert does not hide itself**; your app updates its visibility.
+`nui.Alert(theme, props)` takes `AlertOptions` or a function returning them. Alert's Avatar takes precedence over Icon; the icon lines up with the title, or is centered beside horizontal actions. Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. `Actions` runs once each time the actions are made, and they keep their focus and drafts as the orientation, the avatar and the texts change. A close button appears when OnClose or Close is set. OnClose runs once per activation, but **the alert does not hide itself**; your app shows it with `ui.Show` on a signal. The alert is a status named by its title: a changed title or description is read once.
 
-User acts as a keyboard-activatable button only with `OnActivate`, and then scales its avatar on hover and focus. Without any `AvatarOptions` field set, no avatar is shown; set `Avatar: nui.AvatarOptions{Alt: name}` for initials. `User.Size` overrides the nested avatar and chip sizes. OnActivate does not route or open URLs.
+User is a keyboard-activatable button when it is made with `OnActivate`; whether it is one is decided then, so make the User anew to change it. It then scales its avatar by 1.15 on hover and keyboard focus, through painting alone, over `Motion.Transition` at Full and at once otherwise; its name and description change color at once. Without any `AvatarOptions` field set, no avatar is shown; set `Avatar: nui.AvatarOptions{Alt: name}` for initials. `User.Size` overrides the nested avatar and chip sizes. `Leading` and `Body` replace the avatar and the text, and run once each time their part is made. OnActivate does not route or open URLs.
 
-Empty's Header replaces the whole default header, Leading only the icon area, and Body the default Actions. Loading changes only the leading icon; it does not disable Actions. The default title is a level-2 heading.
+`nui.Empty(theme, props)` takes `EmptyOptions` or a function returning them. Empty's Header replaces the whole default header, Leading only the icon area, and Body the default Actions. Each of these, Actions and Footer runs once each time its part is made; the header, the body and the footer come and go separately, each keeping the others' focus. The leading avatar shows `Avatar.Image`, then `Avatar.Icon`, then the Loading spinner, then `Icon`, then the avatar's text; `s.TextColor` in the `Leading` slot colors the icon and the spinner. Loading changes only the leading icon; it does not disable Actions. The padding is 16, 24 or 32 DIP as the window widens. The default title is a level-2 heading.
 
 ### Indicators, separators, and loading
 
@@ -239,11 +239,11 @@ Empty's Header replaces the whole default header, Leading only the icon area, an
 | Skeleton | A loading placeholder, 160×16 DIP by default | Root |
 | Progress / ProgressGroup | Single or segmented progress with sizes, colors, and orientation | Progress: Root, Indicator. ProgressGroup also has Segment, List, Item, Leading, Label, Trailing |
 
-Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default. Set the stroke color with `UI[Indicator].Background`. The line is decorative: MyGo has no static separator role.
+Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default; set its length with `.Style(s.Height(…))` or the parent's layout. Set the stroke color with `s.Background` in the `Indicator` slot. `nui.Separator(theme, props)` takes `SeparatorOptions` or a function returning them. `Content` runs once each time the content is made, and the content keeps its focus and selection as `Position` and `Orientation` change: only the lines around it come and go. The line is decorative: MyGo has no static separator role.
 
-Chip is decorative too: include an important count or status in the host's `AccessibleLabel` or `Alt`. Its corner positions are physical and are not mirrored in RTL, and it never intercepts clicks on the host.
+Chip is decorative too: include an important count or status in the host's `AccessibleLabel` or `Alt`. Its content is a `func()` run once as the chip is made; `nil` shows the chip on its own. Its corner positions are physical and are not mirrored in RTL, and it never intercepts clicks on the host. It grows with its text and its `Indicator` slot's font and padding.
 
-Kbd shows ordinary keys in uppercase and special keys such as Tab, Backspace, the arrows, and PageUp as symbols. `CmdOrCtrl` and `primary` show ⌘ on macOS and Ctrl elsewhere; `command` and `win` always show ⌘ and ⊞. Platform defaults to the current GOOS. The sizes are SM, MD, and LG; XS and XL are aliases for SM and LG.
+`nui.Kbd(theme, keys, props)` takes the keys as a slice, or a function, signal or memo giving one, and makes anew only a key that changed. It shows ordinary keys in uppercase and special keys such as Tab, Backspace, the arrows, and PageUp as symbols. `CmdOrCtrl` and `primary` show ⌘ on macOS and Ctrl elsewhere; `command` and `win` always show ⌘ and ⊞. Platform defaults to the current GOOS. The sizes are SM, MD, and LG; XS and XL are aliases for SM and LG.
 
 ### Buttons and links
 
@@ -261,10 +261,13 @@ When Link's URL is set, activation opens it with the window's `OpenURL`; otherwi
 
 ### Toggle and ToggleGroup
 
-`Toggle` binds a `*bool` using `ToggleButtonOptions` (separate from the legacy `ToggleOptions` alias behind `CheckboxOptions` and `SwitchOptions`). `ToggleGroup` binds a single `*T` and `ToggleGroupMultiple` binds `*SelectionState[T]`. Keep the bound state in your app model; icon-only toggles require `AccessibleLabel`.
+`Toggle` binds a `*ui.Signal[bool]` and takes `ToggleButtonOptions` (separate from the legacy `ToggleOptions` alias behind `CheckboxOptions` and `SwitchOptions`), or a function returning them, which it follows in place. `ToggleGroup` binds a `*ui.Signal[T]` and `ToggleGroupMultiple` a `*SelectionState[T]`, an ordered selection (see [Submitted data and SelectionState](inputs.md#submitted-data-and-selectionstate)). Keep the bound state in your app model; icon-only toggles require `AccessibleLabel`.
 
 ```go
-nui.Toggle(c.Key("favorite"), theme, &app.Favorite, nui.ToggleButtonOptions{
+// The app model holds Favorite *ui.Signal[bool], Alignment *ui.Signal[string]
+// and Filters *nui.SelectionState[string], made with ui.NewSignal and
+// nui.NewSelection.
+nui.Toggle(theme, app.Favorite, nui.ToggleButtonOptions{
     Label: "Favorite", Leading: lucide.Heart(),
 })
 
@@ -273,44 +276,44 @@ items := []nui.ToggleGroupItem[string]{
     {Value: "center", Label: "Center"},
     {Value: "right", Label: "Right"},
 }
-nui.ToggleGroup(c.Key("alignment"), theme, &app.Alignment, items, nui.ToggleGroupOptions{})
-nui.ToggleGroupMultiple(c.Key("filters"), theme, &app.Filters, items, nui.ToggleGroupOptions{})
+nui.ToggleGroup(theme, app.Alignment, items, nui.ToggleGroupOptions{})
+nui.ToggleGroupMultiple(theme, app.Filters, items, nui.ToggleGroupOptions{})
 ```
 
 Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / `Soft`, at `MD` size (`ComponentToggle` / `ComponentToggleGroup`). Both controls accept Button's six variants, icons, avatars, loading, `Square`, `Block`, and `Animate: nui.Set(false)`. Unset size inherits from a parent field; standalone `Toggle` also joins `FieldGroup` corners and responds to a `FormField` label.
 
-In `ToggleGroup`, activating the active item clears `*value` to the zero value of `T` (**use nonzero keys** when empty is a distinct state). `PreventDeselect: true` keeps it selected and is ignored by `ToggleGroupMultiple`. Every item needs a unique, reflexive `Value` so selection and focus survive reordering.
+In `ToggleGroup`, activating the active item sets the value to the zero value of `T` (**use nonzero keys** when empty is a distinct state). `PreventDeselect: true` keeps it selected and is ignored by `ToggleGroupMultiple`, which adds keys in the order the user presses them. The items are a slice, or a function, signal or memo giving one. Every item needs a unique, reflexive `Value`: each keeps its toggle, its focus and its pressed state by it as the items change, move or are renamed.
 
-Groups default to `Horizontal` with a 4 DIP gap (`Orientation: nui.Vertical` stacks them) and act as one Tab stop (`RovingFocus` and `Loop` default to `true`). Arrows and Home/End move focus without selecting, skipping disabled and loading items; horizontal arrows mirror in RTL. Click, Space release, or unclaimed Enter key down activates a toggle and runs `OnChange` once per user change (never for programmatic edits). Holding Space shows pressed feedback without repeated activation; disabling or loading during the hold cancels it. There is no read-only mode; use `Disabled`.
+Groups default to `Horizontal` with a 4 DIP gap (`Orientation: nui.Vertical` stacks them) and act as one Tab stop (`RovingFocus` and `Loop` default to `true`). Arrows and Home/End move focus without selecting, skipping disabled and loading items; horizontal arrows mirror in RTL. Click, Space release, or unclaimed Enter key down activates a toggle and runs `OnChange`, and any `.OnChange` on the returned element, once per user change (never for the app's writes to the signal or the selection). Holding Space shows pressed feedback without repeated activation; disabling or loading during the hold cancels it. There is no read-only mode; use `Disabled`.
 
-In groups, `Root` styles the container, `Item` styles each button, and `Label`, `Leading`, and `Trailing` style its parts. Per-item visual options and `Decoration` override group settings; item `Square` inherits unless set.
+In groups, `Root` styles the container, `Item` styles each button, and `Label`, `Leading`, and `Trailing` style its parts. Per-item visual options override group settings, and an item's `Slots` (`Root`, `Label`, `Leading`, `Trailing`) go over the group's; item `Square` inherits unless set.
 
 ### Images, avatars, and icons
 
-Avatar shows the first available of `Bitmap → Icon → Text → initials from Alt`. Decode images outside the view with `ui.DecodeBitmap` and pass nil on failure; your app handles downloading, caching, and errors. The image fills the avatar and is center-cropped. Sizes XS–XL are 24–40 DIP.
+`nui.Avatar(theme, props)` takes `AvatarOptions` or a function returning them, and shows the first available of `Image → Icon → Text → initials from Alt`; a change of text restyles it in place, and a change between image, icon and text makes only its content anew. Decode images outside the view with `ui.DecodeBitmap` and pass nil on failure; your app handles downloading, caching, and errors. The image fills the avatar and is center-cropped. Sizes XS–XL are 24–40 DIP. `Alt`, or `Text` without it, names the avatar to assistive technology; with neither it is hidden from it.
 
 `Text` is shown as is, for example `+12`. Otherwise Avatar takes the first character of each of the first two words in Alt. The separate `Initials` helper uses different rules (first and last words, uppercase, two characters for a Chinese name); to use it, pass `Text: nui.Initials(name)`. To add a status badge, wrap the avatar in a Chip with `Inset: true`.
 
-Every AvatarGroup and ProgressGroup item needs a unique, non-empty ID. AvatarGroup's positive `Max` limits the visible avatars and adds a `+n` avatar for the rest. `Overlap: nui.Set(0)` turns the overlap off, and Item's BorderWidth and BorderColor control the separating ring.
+Every AvatarGroup and ProgressGroup item needs a unique, non-empty ID. `nui.AvatarGroup(theme, items, props)` takes the items as a slice, or a function, signal or memo giving one, and keeps each avatar by its ID as they change or reorder. Its positive `Max` limits the visible avatars and adds a `+n` avatar for the rest. `Overlap: nui.Set(0)` turns the overlap off. The separating ring is an outer shadow in the background color: the `Item` slot changes it with `s.Shadow`, and `s.Shadow(s.BoxShadow{})` removes it.
 
 Lucide icons are functions such as `lucide.House()` and `lucide.FileJson2()`. Each returns a shared, read-only SVG; set color and size through the component. Icons are embedded separately, so the linker drops the ones you do not use. See the [icon docs](../icons/lucide/README.md).
 
 ### Progress and animation
 
-**Skeleton**'s default height follows the text scale; explicit sizes do not. Call FillWidth on the returned element to fill the parent. The pulse fades its background once per `Motion.Pulse`, continues under reduced motion, and stops with `Animate: nui.Set(false)` or at Off. Set its color with `UI[Root].Background`. Your app decides when to show and hide placeholders.
+**Skeleton**'s default height follows the text scale; explicit sizes do not. Add `.Style(s.Width(s.Fill))` to the returned element to fill the parent. The pulse fades the whole placeholder once per `Motion.Pulse`, at paint, running no binding; it continues under reduced motion, and stops with `Animate: nui.Set(false)` or at Off. Set its color with `s.Background` in the `Root` slot, or on the returned element. Your app decides when to show and hide placeholders.
 
-**Progress**'s Max defaults to 100; a non-positive or non-finite Max panics, and a non-finite value counts as 0. Label is the accessible name; compose visible percentage text yourself. Progress only displays the value you pass and has no change callback.
+`nui.Progress(theme, value, props)` takes the value as a number, or a function, signal or memo giving one, and `ProgressOptions` or a function returning them. **Progress**'s Max defaults to 100; a non-positive or non-finite Max panics, and a non-finite value counts as 0. Label is the accessible name; compose visible percentage text yourself. Progress only displays the value you pass and has no change callback. Its indicator is painted: a new value, a preset's frames and the pulse run no binding and make nothing.
 
 | Option | Behavior |
 | --- | --- |
 | `Indeterminate` / `Animation` | A two-second cycle along one of Nuxt UI's presets: `LoadingCarousel` (default), `LoadingCarouselInverse`, `LoadingSwing`, or `LoadingElastic`. An out-of-range value panics. Under reduced motion the bar spans the track and pulses; at Off it stays still at half length |
 | Determinate value | Moves to the new amount over 200 ms at Full; otherwise changes at once |
 | `Orientation` / `Inverted` | Horizontal progress fills from the start of the text direction; vertical is 160 DIP tall and fills from the top. Inverted reverses it |
-| `UI[Indicator].Background` | The fill color; other Indicator fields have no effect |
+| `s.Background` in the `Indicator` slot | The fill color; other Indicator attributes have no effect. The fill is painted, so it takes only a constant background, not `theme.Style`: give the options as a function to follow the theme |
 
-**ProgressGroup** shows several segments on one track. Each value is clamped to 0–Max, and segments are shortened proportionally if their total exceeds Max. A legend appears once any item has a Label, Icon, or Build; Build replaces that item's whole legend row, and HideLegend removes the legend. Each item's UI overrides the group's parts of the same name. There is no per-segment role or click event.
+**ProgressGroup** shows several segments on one track. `nui.ProgressGroup(theme, segments, props)` takes the segments as a slice, or a function, signal or memo giving one, and keeps each segment and its legend row by its ID as values change and segments move. Each value is clamped to 0–Max, and segments are shortened proportionally if their total exceeds Max. A legend appears once any item has a Label, Icon, or Build; Build replaces that item's whole legend row and runs once each time the row is made, and HideLegend removes the legend. Each item's Slots style its Segment, Item, Leading, Label and Trailing over the group's. There is no per-segment role or click event.
 
-**When animations stop:** a continuous animation requests frames only while it is visible. It stops when it scrolls out of view, unmounts, has Animate turned off, or the level is Off. A color transition rebuilds the view on each frame it runs (about ten builds over 150 ms), so an app with an expensive view can set `Motion.Transition` to 0. No component uses timer goroutines.
+**When animations stop:** color transitions, spinners, the Skeleton pulse and Progress's indicator run at paint and run no binding. Progress's indeterminate indicator is painted, so it asks for no frames while it is out of view. Spinners and the Skeleton pulse are MyGo animated values: they ask for frames while they play, in view or not, until they unmount, their Loading or Animate is turned off, or the level is Off. No component uses timer goroutines.
 
 ## Limitations
 

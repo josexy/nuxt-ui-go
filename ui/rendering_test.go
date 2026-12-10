@@ -190,43 +190,6 @@ func TestDIPComponentStrokes(t *testing.T) {
 	}
 }
 
-func TestDIPSeparatorThickness(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, vertical := range []bool{false, true} {
-			for _, size := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL} {
-				t.Run(fmt.Sprintf("dark=%v/vertical=%v/size=%v", dark, vertical, size), func(t *testing.T) {
-					th := nui.Light()
-					if dark {
-						th = nui.Dark()
-					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						for i := range 6 {
-							nui.Separator(c.Key(i), th, nui.SeparatorOptions{Vertical: vertical, Size: size, Style: func(slot nui.Slot, e ui.Element) {
-								if slot == nui.Indicator {
-									e.Label(fmt.Sprint(i))
-								}
-							}}).Absolute().Left(10.1 + float32(i)*19.3).Top(10.1 + float32(i)*19.3).Width(100).Height(100)
-						}
-					}, 260, 260)
-					for _, scale := range []float32{1, 1.25, 1.5, 2} {
-						tt.SetScale(scale)
-						for _, zoom := range []float32{1, 1.19} {
-							tt.SetZoom(zoom)
-							want := int(math.Round(float64(float32(size-nui.XS+1) * scale * zoom)))
-							for i := range 6 {
-								r := bounds(t, tt, fmt.Sprint(i))
-								if got := strokePixels(tt.Image(), r, scale, vertical, rgba(th.Border)); got != want {
-									t.Fatalf("scale=%v zoom=%v line=%d bounds=%v: thickness=%d want=%d", scale, zoom, i, r, got, want)
-								}
-							}
-						}
-					}
-				})
-			}
-		}
-	}
-}
-
 func TestDIPSidebarBorderAlignment(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, rtl := range []bool{false, true} {
@@ -296,55 +259,7 @@ func dipRuns(im *image.RGBA, r ui.Rect, scale float32, vertical bool, matches fu
 	return runs
 }
 
-func TestDIPSeparatorPatternsAndLabel(t *testing.T) {
-	for _, vertical := range []bool{false, true} {
-		for _, pattern := range []nui.SeparatorType{nui.SeparatorSolid, nui.SeparatorDashed, nui.SeparatorDotted} {
-			for _, size := range []nui.Size{nui.XS, nui.MD, nui.XL} {
-				ink := ui.RGB(255, 0, 255)
-				count := 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					count = 0
-					nui.Separator(c, nui.Light(), nui.SeparatorOptions{Label: "Continue", Vertical: vertical, Type: pattern, Size: size, UI: nui.Styles{nui.Indicator: {Background: nui.Set(ink)}}, Style: func(slot nui.Slot, e ui.Element) {
-						if slot == nui.Indicator {
-							e.Label(fmt.Sprintf("segment %d", count))
-							count++
-						}
-					}}).Absolute().Top(10.3).Left(10.3).Width(380).Height(380)
-				}, 410, 410)
-				dipScales(t, tt, func(t *testing.T, scale, zoom float32) {
-					if count != 2 {
-						t.Fatal("label must have two line segments")
-					}
-					width := int(math.Round(float64(float32(size-nui.XS+1) * scale * zoom)))
-					for i := range count {
-						r := bounds(t, tt, fmt.Sprintf("segment %d", i))
-						if pattern == nui.SeparatorSolid {
-							if got := strokePixels(tt.Image(), r, scale, vertical, rgba(ink)); got != width {
-								t.Fatalf("labeled solid width=%d want=%d", got, width)
-							}
-							continue
-						}
-						// Sample the snapped center, including antialiased dot edges.
-						runs := dipRuns(tt.Image(), r, scale, vertical, func(c color.RGBA) bool { return int(c.R) > int(c.G)+30 && int(c.B) > int(c.G)+30 })
-						want := width
-						if pattern == nui.SeparatorDashed {
-							want *= 3
-						}
-						if len(runs) < 2 {
-							t.Fatalf("pattern=%v scale=%g zoom=%g: missing dashes: %v", pattern, scale, zoom, runs)
-						}
-						for _, got := range runs[:len(runs)-1] {
-							if got != want {
-								t.Fatalf("pattern=%v size=%v scale=%g zoom=%g: runs=%v want=%d", pattern, size, scale, zoom, runs, want)
-							}
-						}
-					}
-				})
-			}
-		}
-	}
-}
-
+// The Card half is TestDIPCardHairlines in layout_test.go.
 func TestDIPCardAndChartHairlines(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		th := nui.Light()
@@ -358,7 +273,7 @@ func TestDIPCardAndChartHairlines(t *testing.T) {
 		if err := chart.SetData([]float64{0, 1, 2}, []nui.ChartSeries{{ID: "values", Values: []float64{0, 5, 10}}}); err != nil {
 			t.Fatal(err)
 		}
-		for _, kind := range []string{"card", "chart"} {
+		for _, kind := range []string{"chart"} {
 			tt := ui.NewTester(func(c *ui.Context) {
 				if kind == "card" {
 					nui.Card(c, th, nui.CardOptions{Variant: nui.Soft, Header: func() { ui.Box(c).Height(20.3) }, Footer: func() { ui.Box(c).Height(16.7) }}, func() { ui.Box(c).Height(50.3) }).Absolute().Top(10.3).Left(10.3).Width(300).Label("area")

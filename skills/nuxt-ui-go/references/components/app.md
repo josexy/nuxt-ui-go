@@ -233,11 +233,7 @@ type model struct {
 }
 
 func (app *model) view(theme nui.Theme) {
-	ui.Column().Style(s.Padding(20), s.Gap(12), s.Radius(8), s.BorderWidth(1), theme.Style(func(t nui.Tokens) s.Attr {
-		return s.Of(s.Background(t.Background), s.BorderColor(t.Border))
-	})).Children(func() {
-		ui.Text("NuxtUI Go").Style(s.FontWeight(s.Semibold), theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Highlighted) }))
-		ui.Text("Window theme and component defaults").Style(theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Muted) }))
+	nui.Card(theme, nui.CardOptions{Title: "NuxtUI Go", Description: "Window theme and component defaults"}, func() {
 		nui.Button(theme, "Save changes", nui.ButtonOptions{AccessibleLabel: "Save changes"})
 		ui.Switch(app.Notify, "Notifications")
 	})

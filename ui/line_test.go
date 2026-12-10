@@ -41,12 +41,13 @@ func TestStyleLine(t *testing.T) {
 				return part{Background: Set(theme.Get().Error)}, lineMaterial{pattern: pattern}
 			}
 		}
+		noSlots := func() Slots { return nil }
 		box := func(y float32) ui.Element {
 			return ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(y), s.Width(60), s.Height(1))
 		}
-		styleLine(theme, ComponentSeparator, Indicator, box(10.3), Decoration{}, line(SeparatorSolid))
-		styleLine(theme, ComponentSeparator, Indicator, box(30), Decoration{}, line(SeparatorDashed))
-		styleLine(theme, ComponentSeparator, Indicator, box(50.3), Decoration{Slots: Slots{Indicator: s.Background(light.Info)}}, line(SeparatorSolid))
+		styleLine(theme, ComponentSeparator, Indicator, box(10.3), noSlots, line(SeparatorSolid))
+		styleLine(theme, ComponentSeparator, Indicator, box(30), noSlots, line(SeparatorDashed))
+		styleLine(theme, ComponentSeparator, Indicator, box(50.3), func() Slots { return Slots{Indicator: s.Background(light.Info)} }, line(SeparatorSolid))
 	}, 80, 80)
 	t.Cleanup(tt.Close)
 	tt.SetScale(1.5)

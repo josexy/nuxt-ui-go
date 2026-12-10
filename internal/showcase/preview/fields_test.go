@@ -171,9 +171,11 @@ func TestClearedFieldSources(t *testing.T) {
 				}
 				options[binding.ID] = fields
 			}
-			// An icon-only button needs its accessible name.
-			if b, ok := options["ButtonOptions"].(map[string]any); ok {
-				b["AccessibleLabel"] = "Cleared button"
+			// An icon-only button or toggle needs its accessible name.
+			for _, id := range []string{"ButtonOptions", "ToggleButtonOptions"} {
+				if b, ok := options[id].(map[string]any); ok {
+					b["AccessibleLabel"] = "Cleared control"
+				}
 			}
 			_, source, err := demo.Source(showcase.Settings{Options: options})
 			if err != nil {

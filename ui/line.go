@@ -90,15 +90,15 @@ func (m lineMaterial) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32) 
 // slots set, which lineMaterial paints in its place, snapped to whole
 // pixels. A slot that holds states or changing values draws the line as
 // the element's plain background instead, so that what it sets shows.
-func styleLine(t Theme, id Component, slot Slot, e ui.Element, d Decoration, line func() (part, lineMaterial)) ui.Element {
-	instance := d.Slots[slot]
-	e.Style(d.style(t, id, slot, func() (look, s.Attr) {
+func styleLine(t Theme, id Component, slot Slot, e ui.Element, slots func() Slots, line func() (part, lineMaterial)) ui.Element {
+	e.Style(partStyle(t, id, slot, slots, func() (look, s.Attr) {
 		p, _ := line()
 		return look{base: p}, s.Attr{}
 	}))
 	e.MaterialFunc(func() ui.Material {
 		p, m := line()
 		m.color = p.Background.Value
+		instance := slots()[slot]
 		over := instance
 		if global, ok := t.Get().components[id].Slots[slot]; ok {
 			over = s.Of(global, instance)

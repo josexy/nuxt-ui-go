@@ -21,7 +21,7 @@ var (
 
 // clean removes what a template's quick parameters leave in a program at
 // their values: constant if-branches, cmp.Or with a literal first argument,
-// struct fields set to their zero value, a Derive returning its tokens
+// struct fields set to their zero value (a struct of zero fields included), a Derive returning its tokens
 // unchanged, and variables and model fields nothing reads any more.
 func clean(src string) (string, error) {
 	fset := token.NewFileSet()
@@ -464,7 +464,7 @@ func isZeroLiteral(e ast.Expr) bool {
 	case *ast.SelectorExpr:
 		if pkg, ok := e.X.(*ast.Ident); ok && pkg.Name == "nui" {
 			switch e.Sel.Name {
-			case "ColorDefault", "SizeDefault", "VariantDefault":
+			case "ColorDefault", "SizeDefault", "VariantDefault", "Horizontal":
 				return true
 			}
 		}
@@ -474,6 +474,21 @@ func isZeroLiteral(e ast.Expr) bool {
 			if sel, ok := idx.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "Optional" {
 				return true
 			}
+		}
+		// A value of a named type whose fields are all zero, as the
+		// nui.Decoration{Slots: nil} a slot parameter leaves.
+		switch e.Type.(type) {
+		case *ast.Ident, *ast.SelectorExpr:
+			for _, el := range e.Elts {
+				kv, ok := el.(*ast.KeyValueExpr)
+				if !ok {
+					return false
+				}
+				if _, field := kv.Key.(*ast.Ident); !field || !isZeroLiteral(simplifyExpr(kv.Value)) {
+					return false
+				}
+			}
+			return true
 		}
 	}
 	return false

@@ -274,6 +274,38 @@ func (d Demo) bindingsOf(t *tmpl, data bool) []Binding {
 			return true
 		}
 		for _, arg := range call.Args {
+			if fn, ok := arg.(*ast.FuncLit); ok {
+				// A function giving the component its list, which reads a
+				// list literal held in a variable of the same type, binds
+				// that literal: the preview reads it live where the
+				// function does.
+				results := fn.Type.Results
+				if results == nil || len(results.List) != 1 {
+					continue
+				}
+				want := expressionType(results.List[0].Type)
+				var read func(n ast.Node) bool
+				read = func(n ast.Node) bool {
+					if sel, ok := n.(*ast.SelectorExpr); ok {
+						ast.Inspect(sel.X, read)
+						return false
+					}
+					id, ok := n.(*ast.Ident)
+					if !ok {
+						return true
+					}
+					lit := literalOf(id)
+					if lit == nil || want == nil || want.Kind() != reflect.Slice || expressionType(lit.Type) != want {
+						return true
+					}
+					add(lit, want, fun.Sel.Name+"Items", fun.Sel.Name, nil)
+					i := slices.IndexFunc(result, func(b Binding) bool { return b.literal == lit })
+					result[i].reads = append(result[i].reads, id)
+					return true
+				}
+				ast.Inspect(fn.Body, read)
+				continue
+			}
 			if lit := literalOf(arg); lit != nil {
 				if typ := expressionType(lit.Type); typ != nil {
 					name := ""
@@ -384,6 +416,9 @@ func (d Demo) previewView() (string, error) {
 			edits = append(edits, edit{t.start(b.within), t.end(b.within), "showcase.WithComponent(" + t.text(sel.X, reads) + ", " + t.text(b.within.Args[0], reads) + ", func() nui.ComponentTheme { return " + options + " })"})
 		default:
 			edits = append(edits, edit{t.start(b.literal), t.end(b.literal), "func() " + b.Type + " { return " + options + " }"})
+		}
+		for _, id := range b.reads {
+			edits = append(edits, edit{t.start(id), t.end(id), id.Name + "()"})
 		}
 	}
 	body := t.apply(0, len(t.src), edits)
@@ -567,11 +602,26 @@ func (t *tmpl) merge(lit *ast.CompositeLit, typ reflect.Type, patch any, path st
 			remove(f.Name)
 		case f.Type.Kind() == reflect.Func && callback["mode"] == "example":
 		case f.Type.Kind() == reflect.Func && callback["mode"] == "record" && orig != nil:
-			fn, ok := orig.(*ast.FuncLit)
-			if !ok {
-				return "", fmt.Errorf("%s: only a function literal can also record its calls", at)
+			if fn, ok := orig.(*ast.FuncLit); ok {
+				set(f.Name, t.recorded(fn, f.Type, at, edits))
+				break
 			}
-			set(f.Name, t.recorded(fn, f.Type, at, edits))
+			id, ok := orig.(*ast.Ident)
+			if !ok || !strings.HasPrefix(id.Name, placeholderPrefix) {
+				return "", fmt.Errorf("%s: only a function literal or a control can also record its calls", at)
+			}
+			// A control's choice: call the function it gives, as the
+			// preview does, or only record when it gives none.
+			text := t.text(orig, edits)
+			if text == "nil" {
+				_, code, err := value(f.Type, v, at, nil, source)
+				if err != nil {
+					return "", err
+				}
+				set(f.Name, code)
+				break
+			}
+			set(f.Name, recordedCall(text, f.Type, at))
 		case f.Type.Kind() == reflect.Struct && !optional(f.Type) && f.Type != colorType && callback != nil:
 			origLit, _ := orig.(*ast.CompositeLit)
 			text, err := t.merge(origLit, f.Type, v, at, source, edits)
@@ -691,17 +741,24 @@ func (t *tmpl) recorded(fn *ast.FuncLit, typ reflect.Type, path string, edits []
 	}
 	printed := strconv.Quote(path)
 	if !named {
-		signature, args := functionSignature(typ)
-		if len(args) > 0 {
-			printed += ", " + strings.Join(args, ", ")
-		}
-		return signature + " { (" + t.text(fn, edits) + ")(" + strings.Join(args, ", ") + "); fmt.Println(" + printed + ") }"
+		return recordedCall(t.text(fn, edits), typ, path)
 	}
 	if len(names) > 0 {
 		printed += ", " + strings.Join(names, ", ")
 	}
 	body := t.apply(t.start(fn.Body)+1, t.end(fn.Body)-1, edits)
 	return t.text(fn.Type, edits) + " {" + body + "\nfmt.Println(" + printed + ")\n}"
+}
+
+// recordedCall is a function of type typ that calls fn, the text of a
+// function, and prints path and its arguments.
+func recordedCall(fn string, typ reflect.Type, path string) string {
+	printed := strconv.Quote(path)
+	signature, args := functionSignature(typ)
+	if len(args) > 0 {
+		printed += ", " + strings.Join(args, ", ")
+	}
+	return signature + " { (" + fn + ")(" + strings.Join(args, ", ") + "); fmt.Println(" + printed + ") }"
 }
 
 func nodeText(n ast.Node) string {

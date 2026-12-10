@@ -12,26 +12,39 @@ Show a loading placeholder before real content arrives.
 
 ## Usage
 
-Set placeholder dimensions with `Width` and `Height` (160×16 DIP by default, with height following text scale). Call `.FillWidth()` on the returned element to span its parent. Your app controls when to swap in real content.
+Set placeholder dimensions with `Width` and `Height` (160×16 DIP by default, with height following text scale). Add `.Style(s.Width(s.Fill))` to the returned element, as it is made, to span its parent. Your app controls when to swap in real content.
 
 ## Things to know
 
-- The pulse animation varies opacity and still runs under reduced motion; set `Animate: nui.Set(false)` or disable animations to keep it static. Offscreen skeletons stop requesting frames.
-- Customize the pulse color via `UI[Root].Background`; `Style.Background` does not replace the drawn pulse color.
+- The pulse animation varies opacity and still runs under reduced motion; set `Animate: nui.Set(false)` or disable animations to keep it static. The pulse changes only the painted opacity; it runs no binding.
+- Set the placeholder color with `s.Background` in the `Root` slot or on the returned element; the pulse fades the whole element.
 
 ## API
 
 ```go
-func Skeleton(c *ui.Context, t Theme, opts SkeletonOptions) ui.Element
+// Skeleton is a loading placeholder, a status named "Loading…". It pulses
+// its opacity once per Motion.Pulse, at paint, unless motion is off or
+// Animate is false.
+func Skeleton[P SkeletonProps](t Theme, props P) ui.Element
 ```
 
 ### SkeletonOptions
 
 ```go
 type SkeletonOptions struct {
-	Width, Height Optional[float32]
+	Width, Height Optional[float32] // Default to 160 DIP and a line of 16 DIP text.
 	Animate       Optional[bool]
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// SkeletonProps is what Skeleton takes for its options: options set once,
+// or a function giving them.
+type SkeletonProps interface {
+	SkeletonOptions | func() SkeletonOptions
 }
 ```
 
@@ -43,10 +56,6 @@ From the library documentation. Links point to other component references in thi
 
 ### Themes and basic components
 
-#### Style overrides › Styling a single part (excerpt)
-
-Custom-drawn parts, such as loading spinners and the Skeleton pulse, take their color from `UI` (for example `UI[Leading].Foreground`); a `TextColor` or `Background` set in Style does not change it.
-
 #### Components and parts › Indicators, separators, and loading (excerpt)
 
 | Component | Purpose and main options | Parts |
@@ -55,7 +64,17 @@ Custom-drawn parts, such as loading spinners and the Skeleton pulse, take their 
 
 #### Components and parts › Progress and animation (excerpt)
 
-**Skeleton**'s default height follows the text scale; explicit sizes do not. Call FillWidth on the returned element to fill the parent. The pulse fades its background once per `Motion.Pulse`, continues under reduced motion, and stops with `Animate: nui.Set(false)` or at Off. Set its color with `UI[Root].Background`. Your app decides when to show and hide placeholders.
+**Skeleton**'s default height follows the text scale; explicit sizes do not. Add `.Style(s.Width(s.Fill))` to the returned element to fill the parent. The pulse fades the whole placeholder once per `Motion.Pulse`, at paint, running no binding; it continues under reduced motion, and stops with `Animate: nui.Set(false)` or at Off. Set its color with `s.Background` in the `Root` slot, or on the returned element. Your app decides when to show and hide placeholders.
+
+**When animations stop:** color transitions, spinners, the Skeleton pulse and Progress's indicator run at paint and run no binding. Progress's indeterminate indicator is painted, so it asks for no frames while it is out of view. Spinners and the Skeleton pulse are MyGo animated values: they ask for frames while they play, in view or not, until they unmount, their Loading or Animate is turned off, or the level is Off. No component uses timer goroutines.
+
+### Migrating to the run-once API
+
+#### Components (excerpt)
+
+| Component | Changes |
+| --- | --- |
+| Skeleton | `Skeleton(theme, props)`. `.Style(s.Width(s.Fill))` in place of `FillWidth()`; the color is `s.Background` in the `Root` slot, in place of `UI[Root].Background` |
 
 ### Compatibility and known limitations
 
@@ -65,7 +84,7 @@ Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop 
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -74,30 +93,31 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{}
+type model struct {
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Skeleton(c.Key("skeleton"), t, nui.SkeletonOptions{Width: nui.Set(float32(240)), Height: nui.Set(float32(72)), Decoration: nui.Decoration{UI: nui.Styles{nui.Root: {Radius: nui.Set(float32(6))}}, Style: func(_ nui.Slot, e ui.Element) {
-	}}})
+func (app *model) view(theme nui.Theme) {
+	nui.Skeleton(theme, nui.SkeletonOptions{Width: nui.Set(float32(240)), Height: nui.Set(float32(72)), Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Radius(float32(6))}}})
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Skeleton · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Skeleton · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

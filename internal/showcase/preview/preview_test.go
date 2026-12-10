@@ -312,6 +312,64 @@ func TestSlotListsMatchTheComponents(t *testing.T) {
 				nui.Button(theme, "", nui.ButtonOptions{AccessibleLabel: "Avatar " + string(rune('A'+i)), Avatar: &a})
 			}
 		}},
+		{"BadgeOptions", func(sl nui.Slots) {
+			nui.Badge(theme, "New", nui.BadgeOptions{Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}})
+		}},
+		{"AvatarGroupOptions", func(sl nui.Slots) {
+			nui.AvatarGroup(theme, []nui.AvatarItem{{ID: "a", Avatar: nui.AvatarOptions{Text: "A"}}, {ID: "b", Avatar: nui.AvatarOptions{Text: "B"}}}, nui.AvatarGroupOptions{Decoration: nui.Decoration{Slots: sl}})
+		}},
+		{"ChipOptions", func(sl nui.Slots) {
+			nui.Chip(theme, nui.ChipOptions{Text: "3", Decoration: nui.Decoration{Slots: sl}}, func() {
+				ui.Box().Style(s.Width(40), s.Height(24))
+			})
+		}},
+		{"KbdOptions", func(sl nui.Slots) {
+			nui.Kbd(theme, []string{"Ctrl", "K"}, nui.KbdOptions{Decoration: nui.Decoration{Slots: sl}})
+		}},
+		{"ContainerOptions", func(sl nui.Slots) {
+			nui.Container(theme, nui.ContainerOptions{Decoration: nui.Decoration{Slots: sl}}, func() { ui.Text("Inside") })
+		}},
+		{"CardOptions", func(sl nui.Slots) {
+			nui.Card(theme, nui.CardOptions{Title: "Title", Description: "Text", Footer: func() { ui.Text("Foot") }, Decoration: nui.Decoration{Slots: sl}}, func() { ui.Text("Body") }).Style(s.Width(160))
+		}},
+		{"SeparatorOptions", func(sl nui.Slots) {
+			// The label and the icon are each other's alternatives: one of each.
+			ui.Column().Style(s.Width(160)).Children(func() {
+				nui.Separator(theme, nui.SeparatorOptions{Label: "Or", Decoration: nui.Decoration{Slots: sl}})
+				nui.Separator(theme, nui.SeparatorOptions{Icon: lucide.Check(), Decoration: nui.Decoration{Slots: sl}})
+			})
+		}},
+		{"UserOptions", func(sl nui.Slots) {
+			nui.User(theme, nui.UserOptions{Name: "Ada", Description: "Maintainer", Avatar: nui.AvatarOptions{Text: "AL"}, Decoration: nui.Decoration{Slots: sl}})
+		}},
+		{"AlertOptions", func(sl nui.Slots) {
+			nui.Alert(theme, nui.AlertOptions{Title: "Saved", Description: "Ready", Icon: lucide.Info(), OnClose: func() {}, Actions: func() { ui.Text("Act") }, Decoration: nui.Decoration{Slots: sl}}).Style(s.Width(180))
+		}},
+		{"EmptyOptions", func(sl nui.Slots) {
+			nui.Empty(theme, nui.EmptyOptions{Title: "None", Description: "Yet", Icon: lucide.Folder(), Actions: func() { ui.Text("Act") }, Footer: func() { ui.Text("Foot") }, Decoration: nui.Decoration{Slots: sl}}).Style(s.Width(180))
+		}},
+		{"SkeletonOptions", func(sl nui.Slots) {
+			nui.Skeleton(theme, nui.SkeletonOptions{Decoration: nui.Decoration{Slots: sl}})
+		}},
+		{"ProgressOptions", func(sl nui.Slots) {
+			nui.Progress(theme, 50, nui.ProgressOptions{Decoration: nui.Decoration{Slots: sl}}).Style(s.Width(160))
+		}},
+		{"ProgressGroupOptions", func(sl nui.Slots) {
+			nui.ProgressGroup(theme, []nui.ProgressSegment{{ID: "a", Label: "A", Value: 40, Icon: lucide.Check()}, {ID: "b", Label: "B", Value: 20}}, nui.ProgressGroupOptions{Decoration: nui.Decoration{Slots: sl}}).Style(s.Width(160))
+		}},
+		{"ToggleButtonOptions", func(sl nui.Slots) {
+			nui.Toggle(theme, ui.NewSignal(false), nui.ToggleButtonOptions{Label: "Bold", Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}})
+		}},
+		{"ToggleGroupOptions", func(sl nui.Slots) {
+			nui.ToggleGroup(theme, ui.NewSignal("a"), []nui.ToggleGroupItem[string]{{Value: "a", Label: "A", Leading: lucide.Check(), Trailing: lucide.Plus()}}, nui.ToggleGroupOptions{Decoration: nui.Decoration{Slots: sl}})
+		}},
+		{"ToggleGroupItem[string]", func(sl nui.Slots) {
+			nui.ToggleGroup(theme, ui.NewSignal("a"), []nui.ToggleGroupItem[string]{{Value: "a", Label: "A", Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}}}, nui.ToggleGroupOptions{})
+		}},
+		{"ProgressSegment", func(sl nui.Slots) {
+			// One segment with an icon, one with a dot.
+			nui.ProgressGroup(theme, []nui.ProgressSegment{{ID: "a", Label: "A", Value: 40, Icon: lucide.Check(), Slots: sl}, {ID: "b", Label: "B", Value: 20, Slots: sl}}, nui.ProgressGroupOptions{}).Style(s.Width(160))
+		}},
 	}
 	if kind := showcase.Schemas()["nui.Slots"].Kind; kind != "slots" {
 		t.Fatalf("the Slots editor is %q", kind)
@@ -325,7 +383,7 @@ func TestSlotListsMatchTheComponents(t *testing.T) {
 			render := func(sl nui.Slots) []byte {
 				tt := ui.NewTester(func() {
 					ui.Row().Style(s.Padding(8)).Children(func() { sm.view(sl) })
-				}, 200, 80)
+				}, 200, 240)
 				defer tt.Close()
 				return tt.Image().Pix
 			}

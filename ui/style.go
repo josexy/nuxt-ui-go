@@ -2,6 +2,7 @@ package nui
 
 import (
 	"maps"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +18,18 @@ type Optional[T any] struct {
 }
 
 func Set[T any](v T) Optional[T] { return Optional[T]{Value: v, Set: true} }
+
+// follow gives apply what compute reads of a component's options, and
+// again as it changes when the options are a function the component
+// follows. With options set once, nothing it reads can change: MyGo would
+// report a Watch on them as a static effect.
+func follow[T comparable](props any, compute func() T, apply func(T)) {
+	if reflect.TypeOf(props).Kind() != reflect.Func {
+		apply(ui.Untrack(compute))
+		return
+	}
+	ui.Watch(compute, func(v, _ T) { apply(v) })
+}
 
 func valueOr[T any](v Optional[T], fallback T) T {
 	if v.Set {
@@ -585,27 +598,28 @@ func constant(x s.Attr) (ok bool) {
 	return true
 }
 
-// style is a part's style attribute: nui's look, which follows the theme
-// and the options, with extra attributes of nui's own before it (a
+// partStyle is a part's style attribute: nui's look, which follows the
+// theme and the options, with extra attributes of nui's own before it (a
 // transition, layout the states do not change), and the theme's and the
-// instance's slots over it. look runs in the part's one binding.
-func (d Decoration) style(t Theme, id Component, slot Slot, look func() (look, s.Attr)) s.Attr {
-	slots := d.Slots
-	return partStyle(t, id, slot, func() Slots { return slots }, look)
+// instance's slots over it. look and slots run in the part's one binding,
+// so options given as a function restyle the part in place when the slots
+// they return change.
+func partStyle(t Theme, id Component, slot Slot, slots func() Slots, look func() (look, s.Attr)) s.Attr {
+	return s.Dynamic(partAttrs(t, id, slot, slots, look))
 }
 
-// partStyle is Decoration.style with the instance's slots read from slots,
-// in the binding: options given as a function restyle the part in place
-// when the slots they return change.
-func partStyle(t Theme, id Component, slot Slot, slots func() Slots, look func() (look, s.Attr)) s.Attr {
-	return s.Dynamic(func() s.Attr {
+// partAttrs is what partStyle's binding gives: for a part that a component
+// holding another styles on top of the other's own part, given to the
+// other to put in its one binding (see avatar).
+func partAttrs(t Theme, id Component, slot Slot, slots func() Slots, look func() (look, s.Attr)) func() s.Attr {
+	return func() s.Attr {
 		l, extra := look()
 		over := slots()[slot]
 		if global, ok := t.Get().components[id].Slots[slot]; ok {
 			over = s.Of(global, over)
 		}
 		return s.Of(extra, l.attr(over))
-	})
+	}
 }
 
 func appearance(t Tokens, color Color, variant Variant, st state) part {
@@ -710,6 +724,7 @@ type transitionKey struct {
 
 const (
 	transitionColors uint8 = iota // background, border, text and shadow colours
+	transitionPose                // scale and other transforms
 )
 
 // transitions keeps one Transition per duration and kind: ui.Animate takes

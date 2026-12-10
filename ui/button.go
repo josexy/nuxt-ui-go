@@ -113,8 +113,10 @@ func resolveButton(t Theme, tk Tokens, o ButtonOptions, label string, id Compone
 // iconPart is what an icon slot shows: a key that makes it anew only when it
 // changes, not as the theme or the options around it do.
 type iconPart struct {
-	icon   *ui.SVG
-	avatar *AvatarOptions
+	icon *ui.SVG
+	// avatar shows the options' avatar, which follows them: an avatar
+	// changing restyles it in place.
+	avatar bool
 	spin   bool
 	period time.Duration // A loading icon's turn; 0 keeps it still.
 }
@@ -183,7 +185,11 @@ func buttonView(t Theme, e ui.Element, l label, opts func() ButtonOptions, id Co
 		if block() {
 			layout = s.Of(s.Width(s.Fill), s.Justify(s.Center))
 		}
-		return lk.Get().root, s.Of(tk.fadeColors(), layout)
+		fade := s.Attr{}
+		if valueOr(opts().Animate, true) {
+			fade = tk.fadeColors()
+		}
+		return lk.Get().root, s.Of(fade, layout)
 	}))
 	iconStyle := func(slot Slot, l func(buttonLook) look, end bool) s.Attr {
 		return partStyle(t, id, slot, slots, func() (look, s.Attr) {
@@ -219,14 +225,14 @@ func buttonView(t Theme, e ui.Element, l label, opts func() ButtonOptions, id Co
 			if o.Leading != nil {
 				return iconPart{icon: o.Leading}
 			}
-			return iconPart{avatar: o.Avatar}
+			return iconPart{avatar: o.Avatar != nil}
 		}, func(p iconPart) {
 			switch {
 			case p.icon != nil:
 				buttonIcon(p).Style(iconStyle(Leading, func(l buttonLook) look { return l.leading }, false))
-			case p.avatar != nil:
-				avatar(t, *p.avatar, func() (float32, bool) { return lk.Get().icon, true }, true).
-					Style(partStyle(t, id, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
+			case p.avatar:
+				avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return lk.Get().icon, true }, true,
+					partAttrs(t, id, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
 			}
 		})
 		ui.Show(func() bool { return text() != "" }, func() {

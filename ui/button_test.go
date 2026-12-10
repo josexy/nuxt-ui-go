@@ -990,6 +990,9 @@ func TestLinkHoverShowsAtOnce(t *testing.T) {
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	first := snapshot()
+	if tt.FrameRequested() {
+		t.Fatal("the link's hover asked for another frame")
+	}
 	tt.Advance(time.Second)
 	if slices.Equal(before, first) {
 		t.Fatal("hovering did not change the link")

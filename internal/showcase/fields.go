@@ -66,7 +66,10 @@ type Binding struct {
 	component string
 	// within is the call a value-only literal is an argument of.
 	within *ast.CallExpr
-	data   bool
+	// reads are where a function given to a component reads the list
+	// literal, held in a variable, as the list it returns.
+	reads []*ast.Ident
+	data  bool
 }
 
 const (

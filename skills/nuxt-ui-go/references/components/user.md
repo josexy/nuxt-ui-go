@@ -12,11 +12,11 @@ Display a user's avatar, name, and short description.
 
 ## Usage
 
-Set `Name`, `Description`, and `Avatar` to display a user (an empty `Avatar` hides the avatar slot). `Chip` appears only with the default avatar. Passing `OnActivate` turns the component into a focusable, clickable button.
+Set `Name`, `Description`, and `Avatar` to display a user (an empty `Avatar` hides the avatar slot). `Chip` appears only with the default avatar. A User given `OnActivate` as it is made is a focusable, clickable button; whether it is one is decided then.
 
 #### Scale feedback
 
-Enable interaction (User) or hover a star (InputRating). Scale feedback uses native AnimatePose: the target change can build once, while later animation ticks only paint. Motion.Transition controls duration; zero/negative duration, Reduced and Off show the final scale immediately. Disabling motion during a pose stops its remaining ticks without losing focus or activation.
+Motion.Transition sets the duration; a zero or negative duration, Reduce motion and Off show the final scale at once.
 
 ## Things to know
 
@@ -26,22 +26,40 @@ Enable interaction (User) or hover a star (InputRating). Scale feedback uses nat
 ## API
 
 ```go
-func User(c *ui.Context, t Theme, opts UserOptions) ui.Element
+// User shows a person: an avatar, a name and a description. With
+// OnActivate it is a button, which scales its avatar on hover and keyboard
+// focus.
+func User[P UserProps](t Theme, props P) ui.Element
 ```
 
 ### UserOptions
 
 ```go
 type UserOptions struct {
-	Name, Description  string
-	Avatar             AvatarOptions
-	Chip               *ChipOptions
-	Size               Size
-	Orientation        Orientation
+	Name, Description string
+	Avatar            AvatarOptions
+	Chip              *ChipOptions
+	Size              Size
+	Orientation       Orientation
+	// Vertical is the older spelling of Orientation: Vertical.
 	Vertical, Disabled bool
-	OnActivate         func()
-	Leading, Body      func()
+	// OnActivate makes the User a button. Whether it is one is decided as
+	// the User is made.
+	OnActivate func()
+	// Leading replaces the avatar, and Body the name and description. They
+	// run once, each time their part is made.
+	Leading, Body func()
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// UserProps is what User takes for its options: options set once, or a
+// function giving them.
+type UserProps interface {
+	UserOptions | func() UserOptions
 }
 ```
 
@@ -59,7 +77,7 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | User | Avatar, chip, name, and description. Orientation, Disabled, and OnActivate | Root, Leading, Body, Label, Description |
 
-User acts as a keyboard-activatable button only with `OnActivate`, and then scales its avatar on hover and focus. Without any `AvatarOptions` field set, no avatar is shown; set `Avatar: nui.AvatarOptions{Alt: name}` for initials. `User.Size` overrides the nested avatar and chip sizes. OnActivate does not route or open URLs.
+User is a keyboard-activatable button when it is made with `OnActivate`; whether it is one is decided then, so make the User anew to change it. It then scales its avatar by 1.15 on hover and keyboard focus, through painting alone, over `Motion.Transition` at Full and at once otherwise; its name and description change color at once. Without any `AvatarOptions` field set, no avatar is shown; set `Avatar: nui.AvatarOptions{Alt: name}` for initials. `User.Size` overrides the nested avatar and chip sizes. `Leading` and `Body` replace the avatar and the text, and run once each time their part is made. OnActivate does not route or open URLs.
 
 ### Inputs, selection, and fields
 
@@ -67,9 +85,17 @@ User acts as a keyboard-activatable button only with `OnActivate`, and then scal
 
 The accessible name is Label, then the FormField label, then a localized "Slider". The label is not drawn. User actions snap to multiples of Step from Min without floating-point noise, so 0.2 + 0.1 shows 0.3.
 
+### Migrating to the run-once API
+
+#### Components (excerpt)
+
+| Component | Changes |
+| --- | --- |
+| User | `User(theme, props)`. Whether it is a button is decided by `OnActivate` when it is made. `Leading` and `Body` run once each time their part is made |
+
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -78,34 +104,37 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{ Activated int }
+type model struct {
+	Activated *ui.Signal[int]
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	avatar := nui.AvatarOptions{}
-
-	avatar.Alt = "Ada Lovelace"
-
-	nui.User(c.Key("user"), t, nui.UserOptions{Name: "Ada Lovelace", Description: "Maintainer", Avatar: avatar})
-	ui.Textf(c, "Activated: %d", s.Activated)
+func (app *model) view(theme nui.Theme) {
+	ui.Column().Style(s.Gap(16), s.Align(s.Start)).Children(func() {
+		nui.User(theme, nui.UserOptions{Name: "Ada Lovelace", Description: "Maintainer", Avatar: nui.AvatarOptions{Alt: "Ada Lovelace"}})
+		nui.User(theme, nui.UserOptions{Name: "Ada Lovelace", Description: "Opens the profile", Avatar: nui.AvatarOptions{Alt: "Ada Lovelace"}, OnActivate: func() { app.Activated.Set(app.Activated.Peek() + 1) }})
+	})
+	ui.Textf("Activated: %d", app.Activated)
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Activated = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "User · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "User · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

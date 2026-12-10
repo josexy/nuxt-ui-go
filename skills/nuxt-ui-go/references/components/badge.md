@@ -12,7 +12,7 @@ Display a status, category, or count as a compact label.
 
 ## Usage
 
-Pass a short label to `Badge`, customize `Color`, `Variant`, and `Size`, and add `Leading`, `Trailing`, or `Avatar` as needed.
+Pass a short label to `nui.Badge` (a string, or a function or signal giving one) and `BadgeOptions` or a function returning them, which the badge follows as the signals they read change. Customize `Color`, `Variant`, and `Size`, and add `Leading`, `Trailing`, or `Avatar` as needed.
 
 ## Things to know
 
@@ -22,7 +22,9 @@ Pass a short label to `Badge`, customize `Color`, `Variant`, and `Size`, and add
 ## API
 
 ```go
-func Badge(c *ui.Context, t Theme, label string, opts BadgeOptions) ui.Element
+// Badge shows label in a Nuxt UI badge. label is a string, or a function,
+// signal or memo giving one, which it follows; so are props.
+func Badge[L ui.StringValue, P BadgeProps](t Theme, label L, props P) ui.Element
 ```
 
 ### BadgeOptions
@@ -36,6 +38,16 @@ type BadgeOptions struct {
 	Leading, Trailing *ui.SVG
 	Avatar            *AvatarOptions // Used when Leading is nil.
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// BadgeProps is what Badge takes for its options: options set once, or a
+// function giving them, which the badge follows.
+type BadgeProps interface {
+	BadgeOptions | func() BadgeOptions
 }
 ```
 
@@ -57,13 +69,21 @@ Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inver
 | --- | --- | --- |
 | Badge | A short label with Solid/Outline/Soft/Subtle, colors, sizes, Square, icons, and a leading avatar | Root, Label, Leading, Trailing |
 
-An icon-only Badge gets equal padding on all sides. Inside a FieldGroup or FormField, a Badge inherits the size and joins the group's corners.
+`nui.Badge(theme, label, props)` takes the label as a string, or a function, signal or memo giving one, and `BadgeOptions` or a function returning them; the badge follows both in place. An icon-only Badge gets equal padding on all sides. Inside a FieldGroup or FormField, a Badge inherits the size and joins the group's corners.
 
 ### Inputs, selection, and fields
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
 Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
+
+### Migrating to the run-once API
+
+#### Components (excerpt)
+
+| Component | Changes |
+| --- | --- |
+| Badge | `Badge(theme, label, props)`, as Button |
 
 ### Overlays, menus, and navigation
 
@@ -73,7 +93,7 @@ TabItem has ID, Label, Icon, Avatar, Badge, BadgeOptions, Disabled, Content, and
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -82,29 +102,31 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{}
+type model struct {
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Badge(c.Key("badge"), t, "Ready", nui.BadgeOptions{}).AlignSelf(ui.Start).Label("Badge preview")
+func (app *model) view(theme nui.Theme) {
+	nui.Badge(theme, "Ready", nui.BadgeOptions{}).Style(s.AlignSelf(s.Start))
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Badge · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Badge · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

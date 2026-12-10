@@ -1,21 +1,23 @@
-//go:build nui_legacy
-
 package nui_test
 
 import (
 	"bytes"
 	"fmt"
+	"image"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
+// toggleChecked fails t unless the toggle button named label is pressed as
+// want says.
 func toggleChecked(t *testing.T, tt *ui.Tester, label string, want bool) {
 	t.Helper()
 	info, ok := tt.AccessByRole(ui.RoleToggleButton, label)
@@ -24,127 +26,143 @@ func toggleChecked(t *testing.T, tt *ui.Tester, label string, want bool) {
 	}
 }
 
+func toggleItems() []nui.ToggleGroupItem[string] {
+	return []nui.ToggleGroupItem[string]{{Value: "left", Label: "Left"}, {Value: "center", Label: "Center"}, {Value: "right", Label: "Right"}}
+}
+
+// Space presses a Button or a Toggle, showing its pressed look, and
+// activates it as it is let go, once however long it is held, and not when the control is disabled or starts loading while it
+// is held; Enter activates as it goes down. The app's writes activate
+// nothing.
 func TestButtonAndToggleSpacePressRelease(t *testing.T) {
 	for _, kind := range []string{"Button", "Toggle"} {
 		for _, interrupt := range []string{"none", "disabled", "loading"} {
 			t.Run(kind+"/"+interrupt, func(t *testing.T) {
-				value, disabled, loading, pressed, calls := false, false, false, false, 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					th := nui.Window(c, nui.Light())
-					var control ui.Element
+				value, disabled, loading := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+				calls := 0
+				tt := tester(t, func() {
+					th := nui.Fixed(nui.Light())
 					if kind == "Button" {
-						control = nui.Button(c.Key("control"), th, "Action", nui.ButtonOptions{Disabled: disabled, Loading: loading, Animate: nui.Set(false)}).OnClick(func() { calls++ })
-					} else {
-						control = nui.Toggle(c.Key("control"), th, &value, nui.ToggleButtonOptions{Label: "Action", Disabled: disabled, Loading: loading, Animate: nui.Set(false), OnChange: func(bool) { calls++ }})
+						nui.Button(th, "Action", func() nui.ButtonOptions {
+							return nui.ButtonOptions{Disabled: disabled.Get(), Loading: loading.Get(), Animate: nui.Set(false)}
+						}).OnClick(func() { calls++ })
+						return
 					}
-					pressed = control.Pressed()
+					nui.Toggle(th, value, func() nui.ToggleButtonOptions {
+						return nui.ToggleButtonOptions{Label: "Action", Disabled: disabled.Get(), Loading: loading.Get(), Animate: nui.Set(false), OnChange: func(bool) { calls++ }}
+					})
 				}, 240, 100)
+				r := bounds(t, tt, "Action")
+				look := func() any { return tt.Image().RGBAAt(int(r.X+3), int(r.Y+r.H/2)) }
 				tt.Key(0, ui.KeyTab)
-				tt.KeyDown(ui.KeySpace)
-				if !pressed || calls != 0 || value {
-					t.Fatalf("Space down: pressed=%v calls=%d value=%v", pressed, calls, value)
-				}
+				idle := look()
+				tt.KeyPress(0, ui.KeySpace)
 				for range 3 {
 					tt.KeyRepeat(0, ui.KeySpace)
 				}
-				if !pressed || calls != 0 || value {
-					t.Fatal("Space repeat activated or lost pressed feedback")
+				if calls != 0 || value.Peek() || look() == idle {
+					t.Fatalf("Space held: calls=%d value=%v, pressed look %v", calls, value.Peek(), look() != idle)
 				}
-				disabled, loading = interrupt == "disabled", interrupt == "loading"
+				disabled.Set(interrupt == "disabled")
+				loading.Set(interrupt == "loading")
 				tt.Frame()
-				tt.KeyUp(ui.KeySpace)
+				tt.KeyRelease(0, ui.KeySpace)
 				want := 1
 				if interrupt != "none" {
 					want = 0
 				}
-				if pressed || calls != want || value != (kind == "Toggle" && want == 1) {
-					t.Fatalf("Space release: pressed=%v calls=%d value=%v, want %d activations", pressed, calls, value, want)
+				if calls != want || value.Peek() != (kind == "Toggle" && want == 1) {
+					t.Fatalf("Space let go: calls=%d value=%v, want %d activations", calls, value.Peek(), want)
 				}
 				if interrupt != "none" {
-					disabled, loading = false, false
+					disabled.Set(false)
+					loading.Set(false)
 					tt.Frame()
-					focusLabel(t, tt, "Action")
+					if err := tt.Focus("Action"); err != nil {
+						t.Fatal(err)
+					}
 				}
-				tt.KeyDown(ui.KeyEnter)
+				tt.KeyPress(0, ui.KeyEnter)
 				if calls != want+1 {
-					t.Fatalf("unclaimed Enter down: %d activations, want %d", calls, want+1)
+					t.Fatalf("Enter down: %d activations, want %d", calls, want+1)
 				}
-				tt.KeyUp(ui.KeyEnter)
-				value = true
+				tt.KeyRelease(0, ui.KeyEnter)
+				value.Set(true)
 				for range 3 {
 					tt.Frame()
 				}
 				if calls != want+1 {
-					t.Fatal("release, rebuild or programmatic update repeated activation")
+					t.Fatal("letting go of Enter, or the app's write, activated again")
 				}
+				clean(t, tt)
 			})
 		}
 	}
 }
 
+// state-binding "Change callbacks run for user edits only": a click, Space
+// and Enter each turn the toggle over and report once, with the new value;
+// the app's writes show and report nothing.
 func TestToggleActivationAndControlledState(t *testing.T) {
-	value, calls, changed := false, 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.Window(c, nui.Light())
-		e := nui.Toggle(c.Key("bold"), th, &value, nui.ToggleButtonOptions{Label: "Bold", OnChange: func(on bool) {
+	value := ui.NewSignal(false)
+	calls := 0
+	tt := tester(t, func() {
+		nui.Toggle(nui.Fixed(nui.Light()), value, nui.ToggleButtonOptions{Label: "Bold", OnChange: func(on bool) {
 			calls++
-			if on != value {
-				t.Fatal("callback observed stale value")
+			if on != value.Peek() {
+				t.Fatal("OnChange saw a stale value")
 			}
 		}})
-		if e.Changed() {
-			changed++
-		}
 	}, 240, 100)
 	toggleChecked(t, tt, "Bold", false)
 	for i, activate := range []func(){func() { click(t, tt, "Bold") }, func() { tt.Key(0, ui.KeySpace) }, func() { tt.Key(0, ui.KeyEnter) }} {
 		activate()
 		tt.Frame()
-		tt.Frame()
-		if want := i%2 == 0; value != want || calls != i+1 || changed != i+1 {
-			t.Fatalf("activation %d: value=%v callbacks=%d changed=%d", i, value, calls, changed)
+		if want := i%2 == 0; value.Peek() != want || calls != i+1 {
+			t.Fatalf("activation %d: value=%v calls=%d", i, value.Peek(), calls)
 		}
-		toggleChecked(t, tt, "Bold", value)
+		toggleChecked(t, tt, "Bold", value.Peek())
 	}
-	value = false
+	value.Set(false)
 	tt.Frame()
-	toggleChecked(t, tt, "Bold", false)
-	if calls != 3 || changed != 3 {
-		t.Fatal("programmatic update emitted a change")
+	value.Set(true)
+	tt.Frame()
+	toggleChecked(t, tt, "Bold", true)
+	if calls != 3 {
+		t.Fatal("the app's writes reported a change")
 	}
+	clean(t, tt)
 }
 
+// A disabled or loading toggle, or one in a disabled parent, takes no
+// activation. The FormField and FieldGroup halves are in
+// toggle_fields_test.go, until those migrate (6.1).
 func TestToggleDisabledAndLoading(t *testing.T) {
-	for _, mode := range []string{"disabled", "loading", "parent", "field", "field-group"} {
+	for _, mode := range []string{"disabled", "loading", "parent"} {
 		t.Run(mode, func(t *testing.T) {
-			value, calls := false, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				th := nui.Window(c, nui.Light())
-				build := func(c *ui.Context, th nui.Theme) ui.Element {
-					return nui.Toggle(c.Key("toggle"), th, &value, nui.ToggleButtonOptions{Label: "Bold", Disabled: mode == "disabled", Loading: mode == "loading", Animate: nui.Set(false), OnChange: func(bool) { calls++ }})
-				}
-				switch mode {
-				case "parent":
-					ui.Column(c).Disabled(true).Children(func() { build(c, th) })
-				case "field":
-					nui.FormField(c, th, nui.FormFieldOptions{Disabled: true}, func(inner nui.Theme) { build(c, inner) })
-				case "field-group":
-					nui.FieldGroup(c, th, nui.FieldGroupOptions{Disabled: true}, []nui.FieldGroupItem{{ID: "bold", Build: build}})
-				default:
-					build(c, th)
-				}
+			value := ui.NewSignal(false)
+			calls := 0
+			tt := tester(t, func() {
+				th := nui.App(nui.DefaultApp())
+				ui.Column().Disabled(mode == "parent").Children(func() {
+					nui.Toggle(th, value, nui.ToggleButtonOptions{Label: "Bold", Disabled: mode == "disabled", Loading: mode == "loading", Animate: nui.Set(false), OnChange: func(bool) { calls++ }})
+				})
 			}, 240, 100)
 			click(t, tt, "Bold")
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeySpace)
 			tt.Key(0, ui.KeyEnter)
-			if value || calls != 0 {
-				t.Fatalf("blocked toggle changed: value=%v calls=%d", value, calls)
+			if value.Peek() || calls != 0 {
+				t.Fatalf("a blocked toggle changed: value=%v calls=%d", value.Peek(), calls)
 			}
+			clean(t, tt)
 		})
 	}
 }
 
+// A toggle looks as the Button of its state: its own colors while off,
+// Primary and Soft unless set while on, over the theme's Toggle defaults,
+// and its slots over the theme's.
 func TestToggleAppearanceAndThemePrecedence(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -160,136 +178,80 @@ func TestToggleAppearanceAndThemePrecedence(t *testing.T) {
 		{name: "theme", theme: nui.ComponentTheme{Color: nui.Warning, Variant: nui.Subtle, Size: nui.LG}, want: nui.ButtonOptions{Color: nui.Warning, Variant: nui.Subtle, Size: nui.LG}},
 		{name: "instance", theme: nui.ComponentTheme{Color: nui.Warning, Variant: nui.Subtle, Size: nui.LG}, opts: nui.ToggleButtonOptions{Color: nui.Info, Variant: nui.LinkVariant, Size: nui.SM}, want: nui.ButtonOptions{Color: nui.Info, Variant: nui.LinkVariant, Size: nui.SM}},
 		{name: "active beats inactive theme", on: true, theme: nui.ComponentTheme{Color: nui.Error, Variant: nui.Solid}, want: nui.ButtonOptions{Color: nui.Primary, Variant: nui.Soft}},
-		{name: "instance parts", theme: nui.ComponentTheme{UI: nui.Styles{nui.Root: {Background: nui.Set(ui.RGB(100, 0, 0))}}}, opts: nui.ToggleButtonOptions{Decoration: nui.Decoration{UI: nui.Styles{nui.Root: {Background: nui.Set(ui.RGB(0, 100, 0))}}}}, want: nui.ButtonOptions{Color: nui.Neutral, Variant: nui.Ghost, UI: nui.Styles{nui.Root: {Background: nui.Set(ui.RGB(0, 100, 0))}}}},
+		{name: "instance slots", theme: nui.ComponentTheme{Slots: nui.Slots{nui.Root: s.Background(s.RGB(100, 0, 0))}}, opts: nui.ToggleButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Background(s.RGB(0, 100, 0))}}}, want: nui.ButtonOptions{Color: nui.Neutral, Variant: nui.Ghost, Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Background(s.RGB(0, 100, 0))}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			actual := ui.NewTester(func(c *ui.Context) {
-				th := nui.Window(c, nui.Light().WithComponent(nui.ComponentToggle, tc.theme))
+			actual := tester(t, func() {
 				opts := tc.opts
 				opts.Label = "Bold"
-				nui.Toggle(c.Key("control"), th, &tc.on, opts)
+				nui.Toggle(nui.Fixed(nui.Light().WithComponent(nui.ComponentToggle, tc.theme)), ui.NewSignal(tc.on), opts)
 			}, 180, 80)
-			want := ui.NewTester(func(c *ui.Context) {
-				nui.Button(c.Key("control"), nui.Window(c, nui.Light()), "Bold", tc.want)
-			}, 180, 80)
+			want := tester(t, func() { nui.Button(nui.Fixed(nui.Light()), "Bold", tc.want) }, 180, 80)
 			if !bytes.Equal(actual.Image().Pix, want.Image().Pix) {
-				t.Fatal("toggle differs from expected button recipe")
+				t.Fatal("the toggle differs from the Button of its state")
 			}
 		})
 	}
 }
 
-func TestToggleFieldIntegrationAndParts(t *testing.T) {
-	value, other, calls := false, false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.Window(c, nui.Light())
-		ui.Column(c).Gap(12).Children(func() {
-			nui.FormField(c.Key("field"), th, nui.FormFieldOptions{Label: "Formatting", Size: nui.XL, Decoration: nui.Decoration{Style: func(slot nui.Slot, e ui.Element) {
-				if slot == nui.Label {
-					e.Label("Field label")
-				}
-			}}}, func(inner nui.Theme) {
-				nui.Toggle(c.Key("bold"), inner, &value, nui.ToggleButtonOptions{Label: "Bold", Leading: lucide.Check(), Trailing: lucide.Check(), OnChange: func(bool) { calls++ }, Decoration: nui.Decoration{Style: func(slot nui.Slot, e ui.Element) {
-					if slot == nui.Leading {
-						e.Label("Leading")
-					}
-					if slot == nui.Trailing {
-						e.Label("Trailing")
-					}
-				}}})
-			})
-			nui.FieldGroup(c.Key("joined"), th, nui.FieldGroupOptions{Size: nui.SM}, []nui.FieldGroupItem{
-				{ID: "one", Build: func(c *ui.Context, inner nui.Theme) ui.Element {
-					return nui.Toggle(c, inner, &other, nui.ToggleButtonOptions{Label: "One", Variant: nui.Outline})
-				}},
-				{ID: "two", Build: func(c *ui.Context, inner nui.Theme) ui.Element {
-					return nui.Toggle(c, inner, &other, nui.ToggleButtonOptions{Label: "Two", Variant: nui.Outline})
-				}},
-			})
-		})
-	}, 400, 200)
-	click(t, tt, "Field label")
-	if !value || calls != 1 || !tt.Focused("Formatting") {
-		t.Fatalf("field label did not toggle and focus: %v %d", value, calls)
-	}
-	tt.Frame()
-	if calls != 1 {
-		t.Fatal("field label callback repeated")
-	}
-	if bounds(t, tt, "Leading").W != 24 || bounds(t, tt, "Trailing").W != 24 {
-		t.Fatal("field size did not reach accessories")
-	}
-	a, b := bounds(t, tt, "One"), bounds(t, tt, "Two")
-	if a.H != 28 || b.X != a.X+a.W-1 {
-		t.Fatalf("joined field geometry: %+v %+v", a, b)
-	}
-	_ = tt.Image()
-}
-
+// The parts of a toggle taller than its content stay centered in it.
 func TestToggleTallSurfaceCentersParts(t *testing.T) {
-	on := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		nui.Toggle(c, nui.Window(c, nui.Light()), &on, nui.ToggleButtonOptions{Label: "Bold", Decoration: nui.Decoration{Style: func(slot nui.Slot, e ui.Element) {
-			if slot == nui.Root {
-				e.Height(64)
-			}
-			if slot == nui.Label {
-				e.Label("Text part")
-			}
-		}}})
+	tt := tester(t, func() {
+		nui.Toggle(nui.Fixed(nui.Light()), ui.NewSignal(false), nui.ToggleButtonOptions{Label: "Bold", AccessibleLabel: "Bold toggle", Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Height(64)}}})
 	}, 200, 100)
-	root, label := bounds(t, tt, "Bold"), bounds(t, tt, "Text part")
-	if label.Y != root.Y+(root.H-label.H)/2 {
-		t.Fatalf("tall button label is not centered: root=%+v label=%+v", root, label)
+	root := bounds(t, tt, "Bold toggle")
+	label, ok := tt.Find("Bold")
+	if !ok || root.H != 64 || label.Y != root.Y+(root.H-label.H)/2 {
+		t.Fatalf("the label is not centered in a tall toggle: root=%+v label=%+v", root, label)
 	}
+	clean(t, tt)
 }
 
+// A toggle's pressed color fades in over Motion.Transition at Full and
+// Reduced, and shows at once at Off or with Animate false; its loading icon
+// turns unless at Off.
 func TestToggleMotionAndLoading(t *testing.T) {
-	for _, level := range motionLevels {
+	for _, l := range motionLevels {
 		for _, animate := range []bool{true, false} {
-			t.Run(fmt.Sprintf("%s/%v", level.name, animate), func(t *testing.T) {
-				on := false
-				m := newMotionTester(level, 240, 100, func(c *ui.Context, th nui.Theme) {
-					nui.Toggle(c.Key("bold"), th, &on, nui.ToggleButtonOptions{Label: "Bold", Animate: nui.Set(animate)}).Width(180)
-				})
-				r := bounds(t, m.Tester, "Bold")
-				x, y := r.X+2, r.Y+r.H/2
-				idle := m.at(x, y)
-				on = true
-				m.Frame()
-				first := m.at(x, y)
-				m.Advance(75 * time.Millisecond)
-				mid := m.at(x, y)
-				m.Advance(100 * time.Millisecond)
-				last := m.at(x, y)
+			t.Run(fmt.Sprintf("%s/%v", l.name, animate), func(t *testing.T) {
+				on := ui.NewSignal(false)
+				tt := l.tester(t, func(th nui.Theme) {
+					nui.Toggle(th, on, nui.ToggleButtonOptions{Label: "Bold", Animate: nui.Set(animate)}).Style(s.Width(180))
+				}, 240, 100)
+				r := bounds(t, tt, "Bold")
+				at := func() image.Point { return image.Pt(int(r.X+2), int(r.Y+r.H/2)) }
+				pixel := func() s.Color { c := tt.Image().RGBAAt(at().X, at().Y); return s.RGB(c.R, c.G, c.B) }
+				idle := pixel()
+				on.Set(true)
+				tt.Frame()
+				first := pixel()
+				tt.Advance(60 * time.Millisecond)
+				c := tt.Image().RGBAAt(at().X, at().Y)
+				tt.Advance(time.Second)
+				last := pixel()
 				if last == idle {
-					t.Fatal("pressed appearance did not change")
+					t.Fatal("the pressed look did not show")
 				}
-				if animate && !level.off {
-					if first != idle || !between(mid, idle, last) {
-						t.Fatal("pressed color did not fade")
+				if animate && !l.off {
+					if first == last || !between(c, idle, last) {
+						t.Fatalf("the pressed color did not fade: %v → %v → %v", idle, c, last)
 					}
 				} else if first != last {
-					t.Fatal("disabled animation still faded")
+					t.Fatal("the pressed color faded with animation off")
 				}
+				clean(t, tt)
 			})
 		}
-		t.Run(level.name+"/spinner", func(t *testing.T) {
-			on := false
-			m := newMotionTester(level, 240, 100, func(c *ui.Context, th nui.Theme) {
-				nui.Toggle(c, th, &on, nui.ToggleButtonOptions{Label: "Bold", Loading: true, LoadingIcon: spinnerMarker, Decoration: nui.Decoration{Style: func(slot nui.Slot, e ui.Element) {
-					if slot == nui.Leading {
-						e.Label("Spinner")
-					}
-				}}})
-			})
-			r := bounds(t, m.Tester, "Spinner")
-			start := markerAngle(t, m.Image(), r)
-			m.Advance(250 * time.Millisecond)
-			end := markerAngle(t, m.Image(), r)
-			if (start == end) != level.off {
-				t.Fatal("spinner ignored motion level")
+		t.Run(l.name+"/spinner", func(t *testing.T) {
+			tt := l.tester(t, func(th nui.Theme) {
+				nui.Toggle(th, ui.NewSignal(false), nui.ToggleButtonOptions{Label: "Bold", Loading: true})
+			}, 240, 100)
+			before := slices.Clone(tt.Image().Pix)
+			tt.Advance(250 * time.Millisecond)
+			if turned := !bytes.Equal(before, tt.Image().Pix); turned == l.off {
+				t.Fatalf("the spinner turned %v at %s", turned, l.name)
 			}
+			clean(t, tt)
 		})
 	}
 }
@@ -297,13 +259,13 @@ func TestToggleMotionAndLoading(t *testing.T) {
 func TestTogglePanics(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		value *bool
+		value *ui.Signal[bool]
 		opts  nui.ToggleButtonOptions
 	}{
 		{"nil", nil, nui.ToggleButtonOptions{Label: "Bold"}},
-		{"missing accessible label", new(bool), nui.ToggleButtonOptions{Leading: lucide.Check()}},
-		{"variant", new(bool), nui.ToggleButtonOptions{Label: "Bold", Variant: nui.None}},
-		{"active variant", new(bool), nui.ToggleButtonOptions{Label: "Bold", ActiveVariant: nui.Variant(255)}},
+		{"missing accessible label", ui.NewSignal(false), nui.ToggleButtonOptions{Leading: lucide.Check()}},
+		{"variant", ui.NewSignal(false), nui.ToggleButtonOptions{Label: "Bold", Variant: nui.None}},
+		{"active variant", ui.NewSignal(false), nui.ToggleButtonOptions{Label: "Bold", ActiveVariant: nui.Variant(255)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
@@ -311,98 +273,127 @@ func TestTogglePanics(t *testing.T) {
 					t.Fatalf("panic=%s", got)
 				}
 			}()
-			ui.NewTester(func(c *ui.Context) { nui.Toggle(c, nui.Window(c, nui.Light()), tc.value, tc.opts) }, 200, 100)
+			tt := ui.NewTester(func() { nui.Toggle(nui.Fixed(nui.Light()), tc.value, tc.opts) }, 200, 100)
+			tt.Close()
 		})
 	}
 }
 
-func toggleItems() []nui.ToggleGroupItem[string] {
-	return []nui.ToggleGroupItem[string]{{Value: "left", Label: "Left"}, {Value: "center", Label: "Center"}, {Value: "right", Label: "Right"}}
+// Options given as a function restyle and rename the toggle in place: it
+// keeps its focus.
+func TestToggleFollowsItsOptions(t *testing.T) {
+	label, color := ui.NewSignal("Bold"), ui.NewSignal(nui.Neutral)
+	tt := tester(t, func() {
+		nui.Toggle(nui.Fixed(nui.Light()), ui.NewSignal(false), func() nui.ToggleButtonOptions {
+			return nui.ToggleButtonOptions{Label: label.Get(), Color: color.Get(), Variant: nui.Solid}
+		})
+	}, 240, 100)
+	tt.Key(0, ui.KeyTab)
+	if n := made(tt, func() { label.Set("Strong"); color.Set(nui.Error) }); n != 0 {
+		t.Fatalf("a new label and color made %d nodes", n)
+	}
+	tt.Advance(time.Second) // past the color's fade
+	r := bounds(t, tt, "Strong")
+	if !tt.Focused("Strong") || !shows(tt.Image().RGBAAt(int(r.X+2), int(r.Y+r.H/2)), nui.Light().Error) {
+		t.Fatal("the toggle did not follow its options in place")
+	}
+	clean(t, tt)
 }
 
+// state-binding: a ToggleGroup presses the item value holds, a press of the
+// user's changes it and reports once, pressing the pressed item clears it
+// unless PreventDeselect, and the app's writes report nothing.
 func TestToggleGroupSingleSelection(t *testing.T) {
 	for _, prevent := range []bool{false, true} {
 		t.Run(fmt.Sprint(prevent), func(t *testing.T) {
-			value, calls, changes := "left", 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				if nui.ToggleGroup(c.Key("align"), nui.Window(c, nui.Light()), &value, toggleItems(), nui.ToggleGroupOptions{Label: "Alignment", PreventDeselect: prevent, OnChange: func() { calls++ }}).Changed() {
-					changes++
-				}
+			value := ui.NewSignal("left")
+			calls, changes := 0, 0
+			tt := tester(t, func() {
+				nui.ToggleGroup(nui.Fixed(nui.Light()), value, toggleItems(), nui.ToggleGroupOptions{Label: "Alignment", PreventDeselect: prevent, OnChange: func() { calls++ }}).
+					OnChange(func() { changes++ })
 			}, 400, 100)
 			if _, ok := tt.AccessByRole(ui.RoleGroup, "Alignment"); !ok {
-				t.Fatal("missing group accessibility role")
+				t.Fatal("no group named Alignment")
 			}
 			click(t, tt, "Center")
-			if value != "center" || calls != 1 || changes != 1 {
-				t.Fatalf("selection %q calls=%d changes=%d", value, calls, changes)
+			if value.Peek() != "center" || calls != 1 || changes != 1 {
+				t.Fatalf("selection %q calls=%d changes=%d", value.Peek(), calls, changes)
 			}
 			toggleChecked(t, tt, "Left", false)
 			toggleChecked(t, tt, "Center", true)
 			click(t, tt, "Center")
 			if prevent {
-				if value != "center" || calls != 1 || changes != 1 {
-					t.Fatal("PreventDeselect emitted a change")
+				if value.Peek() != "center" || calls != 1 || changes != 1 {
+					t.Fatal("PreventDeselect reported a change")
 				}
 				toggleChecked(t, tt, "Center", true)
 			} else {
-				if value != "" || calls != 2 || changes != 2 {
-					t.Fatal("selected item did not clear to zero")
+				if value.Peek() != "" || calls != 2 || changes != 2 {
+					t.Fatal("pressing the pressed item did not clear the value")
 				}
 				toggleChecked(t, tt, "Center", false)
 			}
 			before := calls
-			value = "right"
-			tt.Frame()
+			value.Set("right")
 			tt.Frame()
 			toggleChecked(t, tt, "Right", true)
 			if calls != before {
-				t.Fatal("programmatic single selection emitted a change")
+				t.Fatal("the app's write reported a change")
 			}
+			clean(t, tt)
 		})
 	}
 }
 
+// ToggleGroupMultiple adds and removes items independently, in the order the
+// user presses them, and follows the app's writes without reporting them.
 func TestToggleGroupMultipleSelection(t *testing.T) {
-	selected := chosenSelection([]string{"left"})
+	selected := nui.NewSelection("left")
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		nui.ToggleGroupMultiple(c.Key("styles"), nui.Window(c, nui.Light()), selected, toggleItems(), nui.ToggleGroupOptions{PreventDeselect: true, OnChange: func() { calls++ }})
+	tt := tester(t, func() {
+		nui.ToggleGroupMultiple(nui.Fixed(nui.Light()), selected, toggleItems(), nui.ToggleGroupOptions{PreventDeselect: true, OnChange: func() { calls++ }})
 	}, 400, 100)
+	click(t, tt, "Right")
 	click(t, tt, "Center")
-	if !slices.Equal(selected.Values(), []string{"left", "center"}) || calls != 1 {
-		t.Fatal("multi-selection did not add independently")
+	if !slices.Equal(selected.PeekValues(), []string{"left", "right", "center"}) || calls != 2 {
+		t.Fatalf("the presses did not add in order: %v, %d calls", selected.PeekValues(), calls)
 	}
 	click(t, tt, "Left")
-	if !slices.Equal(selected.Values(), []string{"center"}) || calls != 2 {
-		t.Fatal("multi-selection did not remove independently")
+	if !slices.Equal(selected.PeekValues(), []string{"right", "center"}) || calls != 3 {
+		t.Fatal("a press did not remove its item alone")
 	}
 	toggleChecked(t, tt, "Left", false)
 	toggleChecked(t, tt, "Center", true)
-	for _, mutate := range []func(){func() { selected.Add("right") }, func() { selected.Remove("center") }, func() { selected.Set([]string{"left"}) }, func() { selected.Clear() }} {
+	for _, mutate := range []func(){func() { selected.Add("left") }, func() { selected.Remove("center") }, func() { selected.Set([]string{"left"}) }, func() { selected.Clear() }} {
 		mutate()
 		tt.Frame()
 		for _, item := range toggleItems() {
-			toggleChecked(t, tt, item.Label, selected.Has(item.Value))
+			toggleChecked(t, tt, item.Label, selected.PeekHas(item.Value))
 		}
 	}
-	if calls != 2 {
-		t.Fatal("programmatic multi-selection emitted a change")
+	if calls != 3 {
+		t.Fatal("the app's writes reported a change")
 	}
+	clean(t, tt)
 }
 
+// The items are one stop of Tab, the arrows of the orientation (swapped
+// right to left) move among the enabled ones, round unless Loop is false,
+// and Home and End go to the ends.
 func TestToggleGroupNavigation(t *testing.T) {
 	for _, orientation := range []nui.Orientation{nui.Horizontal, nui.Vertical} {
 		for _, rtl := range []bool{false, true} {
 			for _, loop := range []nui.Optional[bool]{{}, nui.Set(true), nui.Set(false)} {
 				t.Run(fmt.Sprintf("orientation=%v/rtl=%v/loop=%v", orientation, rtl, loop), func(t *testing.T) {
-					value, calls := "left", 0
+					value := ui.NewSignal("left")
+					calls := 0
 					items := toggleItems()
 					items[1].Disabled = true
-					tt := ui.NewTester(func(c *ui.Context) {
-						th := nui.Window(c, nui.Light())
-						ui.Column(c).Children(func() {
-							nui.ToggleGroup(c.Key("align"), th, &value, items, nui.ToggleGroupOptions{Orientation: orientation, Loop: loop, OnChange: func() { calls++ }})
-							nui.Button(c.Key("after"), th, "After", nui.ButtonOptions{})
+					tt := tester(t, func() {
+						th := nui.Fixed(nui.Light())
+						ui.Column().Children(func() {
+							nui.ToggleGroup(th, value, items, nui.ToggleGroupOptions{Orientation: orientation, Loop: loop, OnChange: func() { calls++ }})
+							nui.Button(th, "After", nui.ButtonOptions{})
 						})
 					}, 400, 240)
 					if rtl {
@@ -417,147 +408,160 @@ func TestToggleGroupNavigation(t *testing.T) {
 					}
 					tt.Key(0, ui.KeyTab)
 					if !tt.Focused("Left") {
-						t.Fatal("group did not enter at first enabled item")
+						t.Fatal("Tab did not enter at the first enabled item")
 					}
 					tt.Key(0, next)
 					if !tt.Focused("Right") {
-						t.Fatal("navigation did not skip disabled item")
+						t.Fatal("the arrow did not skip the disabled item")
 					}
 					tt.Key(0, next)
 					wrapped := !loop.Set || loop.Value
 					if tt.Focused("Left") != wrapped {
-						t.Fatal("forward boundary ignored Loop")
+						t.Fatal("the last item ignored Loop")
 					}
 					tt.Key(0, ui.KeyHome)
 					if !tt.Focused("Left") {
-						t.Fatal("Home failed")
+						t.Fatal("Home did not go to the first item")
 					}
 					tt.Key(0, back)
 					if tt.Focused("Right") != wrapped {
-						t.Fatal("backward boundary ignored Loop")
+						t.Fatal("the first item ignored Loop")
 					}
 					tt.Key(0, ui.KeyEnd)
 					if !tt.Focused("Right") {
-						t.Fatal("End failed")
+						t.Fatal("End did not go to the last item")
 					}
-					if value != "left" || calls != 0 {
-						t.Fatal("navigation changed selection")
+					if value.Peek() != "left" || calls != 0 {
+						t.Fatal("moving the focus changed the selection")
 					}
 					tt.Key(0, ui.KeySpace)
-					if value != "right" || calls != 1 {
-						t.Fatal("focused item did not activate")
+					if value.Peek() != "right" || calls != 1 {
+						t.Fatal("Space did not press the focused item")
 					}
 					tt.Key(0, ui.KeyTab)
 					if !tt.Focused("After") {
-						t.Fatal("group was not a single Tab stop")
+						t.Fatal("the group was more than one stop of Tab")
 					}
+					clean(t, tt)
 				})
 			}
 		}
 	}
 }
 
+// Without RovingFocus each item is a stop of Tab. Items keep their toggles,
+// their focus and their state by Value as they move and are renamed.
 func TestToggleGroupNormalTabOrderAndReorder(t *testing.T) {
-	value, calls := "left", 0
-	items := toggleItems()
-	tt := ui.NewTester(func(c *ui.Context) {
-		nui.ToggleGroup(c.Key("align"), nui.Window(c, nui.Light()), &value, items, nui.ToggleGroupOptions{RovingFocus: nui.Set(false), OnChange: func() { calls++ }})
+	value := ui.NewSignal("left")
+	items := ui.NewSignalFunc(toggleItems(), nil)
+	calls := 0
+	tt := tester(t, func() {
+		nui.ToggleGroup(nui.Fixed(nui.Light()), value, items, nui.ToggleGroupOptions{RovingFocus: nui.Set(false), OnChange: func() { calls++ }})
 	}, 400, 100)
 	for _, label := range []string{"Left", "Center", "Right"} {
 		tt.Key(0, ui.KeyTab)
 		if !tt.Focused(label) {
-			t.Fatalf("normal Tab order skipped %s", label)
+			t.Fatalf("Tab skipped %s", label)
 		}
 	}
 	tt.Key(0, ui.KeyEnter)
-	slices.Reverse(items)
-	items[0].Label = "Renamed right"
-	tt.Frame()
-	if value != "right" || calls != 1 || !tt.Focused("Renamed right") {
-		t.Fatal("reorder or label edit lost business identity")
+	reordered := toggleItems()
+	slices.Reverse(reordered)
+	reordered[0].Label = "Renamed right"
+	if n := made(tt, func() { items.Set(reordered) }); n != 0 {
+		t.Fatalf("moving and renaming items made %d nodes", n)
+	}
+	if value.Peek() != "right" || calls != 1 || !tt.Focused("Renamed right") {
+		t.Fatal("moving or renaming an item lost its identity")
 	}
 	toggleChecked(t, tt, "Renamed right", true)
+	if a, b := bounds(t, tt, "Renamed right"), bounds(t, tt, "Left"); a.X > b.X {
+		t.Fatal("the items did not move")
+	}
+	clean(t, tt)
 }
 
+// A disabled group, a group in a disabled parent, and disabled or loading
+// items take no press; the other items still do. The FormField half is in
+// toggle_fields_test.go, until FormField migrates (6.1).
 func TestToggleGroupDisabledAndLoading(t *testing.T) {
-	for _, mode := range []string{"group", "parent", "field", "items"} {
+	for _, mode := range []string{"group", "parent", "items"} {
 		t.Run(mode, func(t *testing.T) {
-			value, calls := "", 0
+			value := ui.NewSignal("")
+			calls := 0
 			items := toggleItems()
 			if mode == "items" {
 				items[0].Disabled, items[1].Loading = true, true
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				th := nui.Window(c, nui.Light())
-				build := func(th nui.Theme) {
-					nui.ToggleGroup(c.Key("align"), th, &value, items, nui.ToggleGroupOptions{Disabled: mode == "group", OnChange: func() { calls++ }})
-				}
-				if mode == "field" {
-					nui.FormField(c, th, nui.FormFieldOptions{Disabled: true}, build)
-				} else {
-					ui.Column(c).Disabled(mode == "parent").Children(func() { build(th) })
-				}
+			tt := tester(t, func() {
+				th := nui.App(nui.DefaultApp())
+				ui.Column().Disabled(mode == "parent").Children(func() {
+					nui.ToggleGroup(th, value, items, nui.ToggleGroupOptions{Disabled: mode == "group", OnChange: func() { calls++ }})
+				})
 			}, 400, 100)
 			click(t, tt, "Left")
 			click(t, tt, "Center")
-			if calls != 0 || value != "" {
-				t.Fatal("disabled/loading item activated")
+			if calls != 0 || value.Peek() != "" {
+				t.Fatal("a disabled or loading item took a press")
 			}
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeyEnter)
 			if mode == "items" {
-				if calls != 1 || value != "right" || !tt.Focused("Right") {
-					t.Fatal("enabled sibling did not remain interactive")
+				if calls != 1 || value.Peek() != "right" || !tt.Focused("Right") {
+					t.Fatal("the enabled item did not stay interactive")
 				}
-			} else if calls != 0 || value != "" {
-				t.Fatal("disabled group activated")
+			} else if calls != 0 || value.Peek() != "" {
+				t.Fatal("a disabled group took a press")
 			}
+			clean(t, tt)
 		})
 	}
 }
 
-func TestToggleGroupDecorationAndLayout(t *testing.T) {
-	value := ""
-	groupCalls, itemCalls := map[nui.Slot]int{}, map[nui.Slot]int{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		clear(groupCalls)
-		clear(itemCalls)
-		th := nui.Window(c, nui.Light().WithComponent(nui.ComponentToggleGroup, nui.ComponentTheme{UI: nui.Styles{nui.Item: {PaddingX: nui.Set(float32(30))}}}))
+// The theme's Item slot, then the group's, then the item's Root slot style
+// each toggle's root, and the group's Leading slot its icon; a vertical
+// block group stretches its items across the width given to the group.
+func TestToggleGroupSlotsAndLayout(t *testing.T) {
+	red := s.RGB(200, 0, 0)
+	tt := tester(t, func() {
+		th := nui.Fixed(nui.Light().WithComponent(nui.ComponentToggleGroup, nui.ComponentTheme{Slots: nui.Slots{nui.Item: s.PaddingX(30)}}))
 		items := toggleItems()[:2]
-		items[0].Leading, items[0].Trailing = lucide.Check(), lucide.Check()
-		items[0].Decoration = nui.Decoration{UI: nui.Styles{nui.Root: {PaddingX: nui.Set(float32(4))}}, Style: func(slot nui.Slot, e ui.Element) {
-			itemCalls[slot]++
-			if slot == nui.Root {
-				e.Height(40)
-			}
-		}}
-		nui.ToggleGroup(c, th, &value, items, nui.ToggleGroupOptions{Orientation: nui.Vertical, Block: true, Decoration: nui.Decoration{UI: nui.Styles{nui.Item: {PaddingX: nui.Set(float32(20))}, nui.Leading: {Foreground: nui.Set(ui.RGB(200, 0, 0))}}, Style: func(slot nui.Slot, e ui.Element) {
-			groupCalls[slot]++
-			if slot == nui.Item {
-				e.Height(36)
-			}
-		}}}).Width(260)
+		items[0].Leading = lucide.Check()
+		items[0].Slots = nui.Slots{nui.Root: s.Height(40)}
+		nui.ToggleGroup(th, ui.NewSignal(""), items, nui.ToggleGroupOptions{Orientation: nui.Vertical, Block: true, Decoration: nui.Decoration{Slots: nui.Slots{
+			nui.Item: s.Height(36), nui.Leading: s.TextColor(red),
+		}}}).Style(s.Width(260))
 	}, 400, 200)
 	a, b := bounds(t, tt, "Left"), bounds(t, tt, "Center")
 	if a.H != 40 || b.H != 36 || a.W != 260 || b.W != 260 || b.Y != a.Y+a.H+4 {
-		t.Fatalf("layout or item Style precedence: %+v %+v", a, b)
+		t.Fatalf("the slots or the layout: %+v %+v", a, b)
 	}
-	if groupCalls[nui.Root] != 1 || groupCalls[nui.Item] != 2 || groupCalls[nui.Label] != 2 || itemCalls[nui.Root] != 1 || itemCalls[nui.Leading] != 1 || itemCalls[nui.Trailing] != 1 {
-		t.Fatalf("slot routing: %v %v", groupCalls, itemCalls)
+	reds, im := 0, tt.Image()
+	for y := int(a.Y); y < int(a.Y+a.H); y++ {
+		for x := int(a.X); x < int(a.X+a.W); x++ {
+			if near(im.RGBAAt(x, y), rgba(red), 40) {
+				reds++
+			}
+		}
 	}
+	if reds == 0 {
+		t.Fatal("the group's Leading slot did not reach the item's icon")
+	}
+	clean(t, tt)
 }
 
+// A horizontal block group shares its width among its items.
 func TestToggleGroupHorizontalBlockFits(t *testing.T) {
-	value := "left"
-	tt := ui.NewTester(func(c *ui.Context) {
-		nui.ToggleGroup(c.Key("group"), nui.Window(c, nui.Light()), &value, toggleItems(), nui.ToggleGroupOptions{Block: true}).Width(300)
+	tt := tester(t, func() {
+		nui.ToggleGroup(nui.Fixed(nui.Light()), ui.NewSignal("left"), toggleItems(), nui.ToggleGroupOptions{Block: true}).Style(s.Width(300))
 	}, 340, 100)
 	for _, label := range []string{"Left", "Center", "Right"} {
 		r := bounds(t, tt, label)
 		if r.X < 0 || r.X+r.W > 300 || r.W < 90 {
-			t.Fatalf("block item %s does not share the available width: %+v", label, r)
+			t.Fatalf("block item %s does not share the width: %+v", label, r)
 		}
 	}
+	clean(t, tt)
 }
 
 func TestToggleGroupPanics(t *testing.T) {
@@ -568,21 +572,20 @@ func TestToggleGroupPanics(t *testing.T) {
 					t.Fatalf("panic=%s", got)
 				}
 			}()
-			ui.NewTester(func(c *ui.Context) {
-				th := nui.Window(c, nui.Light())
-				value, items, opts := "", toggleItems(), nui.ToggleGroupOptions{}
+			tt := ui.NewTester(func() {
+				th := nui.Fixed(nui.Light())
+				value, items, opts := ui.NewSignal(""), toggleItems(), nui.ToggleGroupOptions{}
 				switch name {
 				case "nil single":
-					nui.ToggleGroup(c, th, nil, items, opts)
+					nui.ToggleGroup(th, (*ui.Signal[string])(nil), items, opts)
 					return
 				case "nil multiple":
-					nui.ToggleGroupMultiple(c, th, nil, items, opts)
+					nui.ToggleGroupMultiple(th, (*nui.SelectionState[string])(nil), items, opts)
 					return
 				case "duplicates":
 					items[1].Value = items[0].Value
 				case "nan":
-					v := 0.0
-					nui.ToggleGroup(c, th, &v, []nui.ToggleGroupItem[float64]{{Value: math.NaN(), Label: "NaN"}}, opts)
+					nui.ToggleGroup(th, ui.NewSignal(0.0), []nui.ToggleGroupItem[float64]{{Value: math.NaN(), Label: "NaN"}}, opts)
 					return
 				case "icon only":
 					items[0].Label = ""
@@ -590,8 +593,106 @@ func TestToggleGroupPanics(t *testing.T) {
 				case "orientation":
 					opts.Orientation = nui.Orientation(255)
 				}
-				nui.ToggleGroup(c, th, &value, items, opts)
+				nui.ToggleGroup(th, value, items, opts)
 			}, 400, 100)
+			tt.Close()
 		})
+	}
+}
+
+// A SelectionState keeps its keys unique, in the order they first came,
+// and reports only the changes it makes.
+func TestSelectionStateOrderAndChanges(t *testing.T) {
+	type key int
+	var sel nui.SelectionState[key]
+	if sel.PeekLen() != 0 || sel.PeekHas(0) || sel.Clear() || sel.Set(nil) {
+		t.Fatal("the zero selection is not an unchanged empty one")
+	}
+	if !sel.Set([]key{2, 0, 2, 1, 0}) || !slices.Equal(sel.PeekValues(), []key{2, 0, 1}) {
+		t.Fatal("Set lost a typed zero or a first position")
+	}
+	if sel.Add(0) || sel.Remove(4) || sel.Set([]key{2, 0, 1, 2}) {
+		t.Fatal("a change that changed nothing reported one")
+	}
+	if !sel.Remove(0) || !sel.Add(0) || !slices.Equal(sel.PeekValues(), []key{2, 1, 0}) {
+		t.Fatal("Remove and Add did not keep the order")
+	}
+	if sel.Toggle(1) || !sel.Toggle(1) || !slices.Equal(sel.PeekValues(), []key{2, 0, 1}) {
+		t.Fatal("Toggle")
+	}
+	if !sel.Set([]key{0, 1, 2}) || !sel.Clear() || sel.Clear() || sel.PeekLen() != 0 {
+		t.Fatal("a new order or Clear")
+	}
+	var strings nui.SelectionState[string]
+	if !strings.Add("") || !strings.PeekHas("") {
+		t.Fatal("the empty string is not a key")
+	}
+}
+
+// Values, Has and Len follow the selection, as a signal's Get does: what
+// reads them runs again only as the selection changes.
+func TestSelectionStateIsFollowed(t *testing.T) {
+	sel := nui.NewSelection("a")
+	runs := 0
+	values := ui.NewMemoFunc(func() []string { runs++; return sel.Values() }, nil)
+	has := ui.NewMemo(func() bool { return sel.Has("b") })
+	size := ui.NewMemo(sel.Len)
+	values.Get()
+	sel.Add("a")
+	sel.Set([]string{"a"})
+	if values.Get(); runs != 1 {
+		t.Fatalf("a write that changed nothing ran the reader again (%d runs)", runs)
+	}
+	sel.Add("b")
+	if !slices.Equal(values.Get(), []string{"a", "b"}) || runs != 2 || !has.Get() || size.Get() != 2 {
+		t.Fatal("the readers did not follow Add")
+	}
+	sel.Remove("b")
+	if has.Get() || size.Get() != 1 {
+		t.Fatal("the readers did not follow Remove")
+	}
+}
+
+// The selection owns its keys: neither the slice given to Set nor one
+// Values returned can change it, and a later change leaves an earlier
+// snapshot alone.
+func TestSelectionStateOwnsSnapshots(t *testing.T) {
+	values := []string{"a", "b"}
+	var sel nui.SelectionState[string]
+	sel.Set(values)
+	values[0] = "source changed"
+	snapshot := sel.PeekValues()
+	snapshot[1] = "snapshot changed"
+	if !slices.Equal(sel.PeekValues(), []string{"a", "b"}) || sel.PeekHas("source changed") || sel.PeekHas("snapshot changed") {
+		t.Fatal("a writable alias escaped the selection")
+	}
+	before := sel.PeekValues()
+	sel.Remove("a")
+	sel.Add("c")
+	if !slices.Equal(before, []string{"a", "b"}) {
+		t.Fatal("a later change rewrote an earlier snapshot")
+	}
+}
+
+// A key not equal to itself panics, and leaves the selection as it was.
+func TestSelectionStateRejectsNonreflexiveKeysAtomically(t *testing.T) {
+	var sel nui.SelectionState[float64]
+	sel.Set([]float64{1, 2})
+	for _, mutate := range []func(){
+		func() { sel.Set([]float64{3, math.NaN(), 4}) },
+		func() { sel.Add(math.NaN()) },
+		func() { sel.Remove(math.NaN()) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("a non-reflexive key was taken")
+				}
+			}()
+			mutate()
+		}()
+		if !slices.Equal(sel.PeekValues(), []float64{1, 2}) {
+			t.Fatal("a rejected change damaged the selection")
+		}
 	}
 }

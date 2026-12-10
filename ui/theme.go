@@ -265,13 +265,15 @@ func (t Tokens) Native() *ui.Theme {
 type Theme struct {
 	get   func() Tokens
 	scope *scope
+	// fixed is set for a Fixed theme, whose tokens never change.
+	fixed bool
 }
 
 // Fixed is a Theme of tokens that never change. Unlike the Theme App
 // returns, it does not follow the appearance or the desktop's preferences:
 // for a part of a window that always shows one look (Themed), tests and
 // previews.
-func Fixed(t Tokens) Theme { return Theme{get: func() Tokens { return t }} }
+func Fixed(t Tokens) Theme { return Theme{get: func() Tokens { return t }, fixed: true} }
 
 // Get returns the current tokens, followed by the binding, memo or effect
 // that calls it. The zero Theme gives Light().

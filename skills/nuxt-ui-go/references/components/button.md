@@ -62,18 +62,7 @@ type ButtonProps interface {
 }
 ```
 
-```go
-type AvatarOptions struct {
-	Image     *ui.Bitmap
-	Icon      *ui.SVG
-	Text, Alt string
-	Color     Color
-	Size      Size
-	Decoration
-}
-```
-
-Types documented in other references: `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md), `Variant` → [theme.md](theme.md).
+Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md), `Variant` → [theme.md](theme.md).
 
 ## Documentation excerpts
 

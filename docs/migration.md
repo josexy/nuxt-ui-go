@@ -151,3 +151,22 @@ See [Performance](performance.md#measuring-a-change).
 | Button | `Button(theme, label, props)`: `label` a string, function, signal or memo; `props` a `ButtonOptions` or a function returning one. `UI` and `Style` give way to `Slots`. An avatar inside a labelled button is decorative to assistive technology: the label alone names the button |
 | Link | `Link(theme, label, props)`, as Button |
 | Icon | `Icon(theme, svg, props)`: `svg` an `*ui.SVG` or a function, signal or memo returning one |
+| Badge | `Badge(theme, label, props)`, as Button |
+| Avatar | `Avatar(theme, props)`, with `props` an `AvatarOptions` or a function returning one. `Style` gives way to `Slots` |
+| AvatarGroup | `AvatarGroup(theme, items, props)`: `items` a `[]AvatarItem` or a function, signal or memo returning one. The ring is an outer shadow: `Slots{nui.Item: s.Shadow(…)}` in place of `UI[Item]`'s `BorderWidth` and `BorderColor` |
+| Chip | `Chip(theme, props, content)`: `content` a `func()` run once as the chip is made |
+| Kbd | `Kbd(theme, keys, props)`: `keys` a `[]string` or a function, signal or memo returning one |
+| User | `User(theme, props)`. Whether it is a button is decided by `OnActivate` when it is made. `Leading` and `Body` run once each time their part is made |
+| Initials, FormatKey | Unchanged |
+| Container | `Container(theme, props, children)`, with `props` a `ContainerOptions` or a function returning one. `children` runs once, as the container is made |
+| Main | `Main(theme, children)`. To opt a nested Main out of the landmark, call `.Role(ui.RoleGroup)` as it is made |
+| Card | `Card(theme, props, body)`. `body` runs once, as the card is made; `Header` and `Footer` once each time their part is made. `UI` and `Style` give way to `Slots` |
+| Separator | `Separator(theme, props)`. The stroke color is `s.Background` in the `Indicator` slot, in place of `UI[Indicator].Background`. `Content` runs once each time the content is made |
+| Alert | `Alert(theme, props)`. `Actions` runs once each time the actions are made. Show and hide the alert with `ui.Show` on a signal that `OnClose` sets |
+| Empty | `Empty(theme, props)`. `Header`, `Leading`, `Body`, `Actions` and `Footer` run once each time their part is made. The icon and spinner color is `s.TextColor` in the `Leading` slot, in place of `UI[Leading].Foreground` |
+| Skeleton | `Skeleton(theme, props)`. `.Style(s.Width(s.Fill))` in place of `FillWidth()`; the color is `s.Background` in the `Root` slot, in place of `UI[Root].Background` |
+| Progress | `Progress(theme, value, props)`: `value` a number or a function, signal or memo giving one. The fill color is a constant `s.Background` in the `Indicator` slot, in place of `UI[Indicator].Background` |
+| ProgressGroup | `ProgressGroup(theme, segments, props)`: `segments` a `[]ProgressSegment` or a function, signal or memo giving one. A segment's `UI` gives way to `Slots`, and `Build` is a `func()` run once each time its legend row is made |
+| Toggle | `Toggle(theme, value, props)`: `value` a `*ui.Signal[bool]`; `props` a `ToggleButtonOptions` or a function returning one. `UI` and `Style` give way to `Slots` |
+| ToggleGroup, ToggleGroupMultiple | `ToggleGroup(theme, value, items, props)` with `value` a `*ui.Signal[T]`, and `ToggleGroupMultiple(theme, selected, items, props)` with `selected` a `*SelectionState[T]`; `items` a `[]ToggleGroupItem[T]` or a function, signal or memo returning one. An item's `UI` and `Style` give way to `Slots` |
+| SelectionState | Held in a signal: `Values`, `Has` and `Len` follow it, and `PeekValues`, `PeekHas` and `PeekLen` read it in handlers. `NewSelection(keys...)` makes one, and the zero value still works. `Revision` is gone: follow the selection instead |

@@ -84,7 +84,7 @@
     ],
     "state": "Notify *ui.Signal[bool]",
     "setup": "app.Notify = ui.NewSignal(false)",
-    "body": "ui.Column().Style(s.Padding(20), s.Gap(12), s.Radius(8), s.BorderWidth(1), theme.Style(func(t nui.Tokens) s.Attr {\n\treturn s.Of(s.Background(t.Background), s.BorderColor(t.Border))\n})).Children(func() {\n\tui.Text(\"NuxtUI Go\").Style(s.FontWeight(s.Semibold), theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Highlighted) }))\n\tui.Text(\"Window theme and component defaults\").Style(theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Muted) }))\n\tnui.Button(theme, {{label}}, nui.ButtonOptions{AccessibleLabel: cmp.Or({{label}}, \"Example action\"), Color: {{color}}})\n\tui.Switch(app.Notify, \"Notifications\")\n})",
+    "body": "nui.Card(theme, nui.CardOptions{Title: \"NuxtUI Go\", Description: \"Window theme and component defaults\"}, func() {\n\tnui.Button(theme, {{label}}, nui.ButtonOptions{AccessibleLabel: cmp.Or({{label}}, \"Example action\"), Color: {{color}}})\n\tui.Switch(app.Notify, \"Notifications\")\n})",
     "height": 360
   },
   {
@@ -241,25 +241,16 @@
       "en": "Limit content width and add horizontal breathing room."
     },
     "guide": {
-      "zh": "### 基本用法\n\n将页面内容放进 `Container` 的回调中，通过 `MaxWidth` 限制内容最大宽度。不设置 `Padding` 时，左右内边距会根据窗口宽度自动调整；设置后则使用固定的 DIP 数值。\n\n### 在预览中试一试\n\n1. 调小最大宽度，观察内容区域如何居中收窄。\n2. 关闭「默认内边距」并调整内边距数值，设为 `0` 可完全去除左右留白。",
-      "en": "### Basic usage\n\nPlace page content inside `Container` and set `MaxWidth` to cap its width. Leave `Padding` unset for responsive horizontal spacing, or provide a fixed DIP value.\n\n### Try the preview\n\n1. Lower the maximum width to see the content narrow.\n2. Turn off Default padding and adjust the value; `0` removes horizontal spacing completely."
+      "zh": "### 基本用法\n\n将页面内容放进 `Container` 的回调中（回调在容器创建时运行一次），通过 `MaxWidth` 限制内容最大宽度。不设置 `Padding` 时，左右内边距会根据窗口宽度自动调整；设置后则使用固定的 DIP 数值。\n\n### 在预览中试一试\n\n1. 调小最大宽度，观察内容区域如何居中收窄。\n2. 选择固定的内边距，`0` 可完全去除左右留白；选「default」恢复随窗口宽度变化的内边距。",
+      "en": "### Basic usage\n\nPlace page content inside `Container`'s callback, which runs once as the container is made, and set `MaxWidth` to cap its width. Leave `Padding` unset for responsive horizontal spacing, or provide a fixed DIP value.\n\n### Try the preview\n\n1. Lower the maximum width to see the content narrow.\n2. Choose a fixed padding; `0` removes horizontal spacing completely, and `default` restores the responsive padding."
     },
     "note": {
-      "zh": "- 默认水平内边距随窗口宽度变化：小于 640 DIP 为 16 DIP，640–1023 DIP 为 24 DIP，1024 DIP 及以上为 32 DIP（并随主题 `Density` 缩放）。\n- 使用 `Padding: nui.Set(0)` 可显式清除内边距；`MaxWidth` 未设置时采用 `Theme.ContainerWidth`（默认 1280 DIP）。",
-      "en": "- Default horizontal padding adapts to window width: 16 DIP below 640 DIP, 24 DIP for 640–1023 DIP, and 32 DIP at 1024 DIP or wider (scaled by theme `Density`).\n- Use `Padding: nui.Set(0)` to remove padding. When `MaxWidth` is unset, `Theme.ContainerWidth` (1280 DIP by default) is used."
+      "zh": "- 默认水平内边距随窗口宽度变化：小于 640 DIP 为 16 DIP，640–1023 DIP 为 24 DIP，1024 DIP 及以上为 32 DIP（并随主题 `Density` 缩放）。\n- 使用 `Padding: nui.Set(0)` 可显式清除内边距；`MaxWidth` 未设置时采用 `Tokens.ContainerWidth`（默认 1280 DIP）。",
+      "en": "- Default horizontal padding adapts to window width: 16 DIP below 640 DIP, 24 DIP for 640–1023 DIP, and 32 DIP at 1024 DIP or wider (scaled by theme `Density`).\n- Use `Padding: nui.Set(0)` to remove padding. When `MaxWidth` is unset, `Tokens.ContainerWidth` (1280 DIP by default) is used."
     },
     "symbols": ["Container"],
     "types": ["ContainerOptions"],
     "controls": [
-      {
-        "key": "defaultPadding",
-        "label": {
-          "zh": "默认内边距",
-          "en": "Default padding"
-        },
-        "kind": "boolean",
-        "default": true
-      },
       {
         "key": "width",
         "label": {
@@ -277,15 +268,36 @@
           "zh": "内边距",
           "en": "Padding"
         },
-        "kind": "number",
-        "default": 16.0,
-        "min": 0,
-        "max": 64
+        "kind": "select",
+        "default": "default",
+        "choices": [
+          {
+            "value": "default",
+            "go": "nui.Optional[float32]{}"
+          },
+          {
+            "value": "0",
+            "go": "nui.Set(float32(0))"
+          },
+          {
+            "value": "12",
+            "go": "nui.Set(float32(12))"
+          },
+          {
+            "value": "24",
+            "go": "nui.Set(float32(24))"
+          },
+          {
+            "value": "40",
+            "go": "nui.Set(float32(40))"
+          }
+        ],
+        "goType": "nui.Optional[float32]"
       }
     ],
-    "state": "Draft string",
-    "setup": "s.Draft = \"A persistent draft\"",
-    "body": "padding := nui.Optional[float32]{}\nif !{{defaultPadding}} { padding = nui.Set(float32({{padding}})) }\nnui.Container(c.Key(\"container\"), t, nui.ContainerOptions{MaxWidth: nui.Set(float32({{width}})), Padding: padding}, func() { ui.Box(c.Key(\"boundary\")).FillWidth().Height(3).Background(t.Primary).Label(\"Content boundary\"); nui.Input(c.Key(\"draft\"),t,&s.Draft,nui.InputOptions{Label:\"Container draft\"}).FillWidth() }).Label(\"Container preview\")",
+    "state": "Draft *ui.Signal[string]",
+    "setup": "app.Draft = ui.NewSignal(\"A persistent draft\")",
+    "body": "nui.Container(theme, nui.ContainerOptions{MaxWidth: nui.Set(float32({{width}})), Padding: {{padding}}}, func() {\n\tui.Box().Style(s.Width(s.Fill), s.Height(3), theme.Style(func(t nui.Tokens) s.Attr { return s.Background(t.Primary) })).Label(\"Content boundary\")\n\tui.TextInput(app.Draft).Label(\"Container draft\").Style(s.Width(s.Fill))\n}).Label(\"Container preview\")",
     "height": 360
   },
   {
@@ -297,12 +309,12 @@
       "en": "Hold the main page content and fill the remaining space."
     },
     "guide": {
-      "zh": "### 基本用法\n\n在 `Main` 的内容回调中构建页面主体，常与 `HeaderLayout`、`Sidebar`、`FooterLayout` 搭配使用。回调会随界面刷新重复执行，业务数据请保存在视图函数外部。\n\n### 在预览中试一试\n\n1. 修改标题文字，查看主内容区卡片的变化。\n2. 查看下方「完整程序」，了解 `Main` 与窗口主题的配合方式。",
-      "en": "### Basic usage\n\nBuild your primary page content in the `Main` callback alongside `HeaderLayout`, `Sidebar`, and `FooterLayout`. Because the callback runs on every UI rebuild, keep application state outside the view function.\n\n### Try the preview\n\n1. Change the card title inside the main content area.\n2. Check the complete program to see `Main` combined with a window theme."
+      "zh": "### 基本用法\n\n在 `Main` 的内容回调中构建页面主体，常与 `HeaderLayout`、`Sidebar`、`FooterLayout` 搭配使用。回调在 `Main` 创建时运行一次；应用数据请保存在应用模型的信号中。\n\n### 在预览中试一试\n\n1. 修改标题文字，查看主内容区卡片的变化。\n2. 查看下方「完整程序」，了解 `Main` 与窗口主题的配合方式。",
+      "en": "### Basic usage\n\nBuild your primary page content in the `Main` callback alongside `HeaderLayout`, `Sidebar`, and `FooterLayout`. The callback runs once, as `Main` is made; keep app state in signals in the app model.\n\n### Try the preview\n\n1. Change the card title inside the main content area.\n2. Check the complete program to see `Main` combined with a window theme."
     },
     "note": {
-      "zh": "- `Main` 只负责布局，不自带滚动条；内容可能溢出时请结合 `ScrollArea` 或 `Scroll` 使用。\n- `Main` 默认带有窗口主区域无障碍角色（`ui.RoleMain`），同一窗口建议只保留一个；嵌套或次要实例可在返回元素上调用 `.Role(ui.RoleGroup)` 取消该角色。",
-      "en": "- `Main` handles layout only and does not scroll; wrap overflowing content in `ScrollArea` or `Scroll`.\n- `Main` sets the window's main landmark (`ui.RoleMain`), so a window should have only one. Call `.Role(ui.RoleGroup)` on the returned element for nested instances."
+      "zh": "- `Main` 只负责布局，不自带滚动条；内容可能溢出时请结合 `ScrollArea` 或 `Scroll` 使用。\n- `Main` 默认带有窗口主区域无障碍角色（`ui.RoleMain`），同一窗口建议只保留一个；嵌套或次要实例可在创建时对返回元素调用 `.Role(ui.RoleGroup)` 取消该角色。",
+      "en": "- `Main` handles layout only and does not scroll; wrap overflowing content in `ScrollArea` or `Scroll`.\n- `Main` sets the window's main landmark (`ui.RoleMain`), so a window should have only one. Call `.Role(ui.RoleGroup)` on the returned element, as it is made, for nested instances."
     },
     "symbols": ["Main"],
     "types": [],
@@ -319,7 +331,7 @@
     ],
     "state": "",
     "setup": "",
-    "body": "nui.Main(c.Key(\"main\"), t, func(){ nui.Card(c.Key(\"content\"),t,nui.CardOptions{Title:{{label}}},func(){ui.Text(c,\"Main application content\")}) })",
+    "body": "nui.Main(theme, func() {\n\tnui.Card(theme, nui.CardOptions{Title: {{label}}}, func() { ui.Text(\"Main application content\") })\n})",
     "height": 360
   },
   {
@@ -399,12 +411,12 @@
       "en": "A pressable button that toggles a boolean value."
     },
     "guide": {
-      "zh": "### 基本用法\n\n在应用状态中保存 `bool` 值，传给 `nui.Toggle` 与 `ToggleButtonOptions`。未选中默认使用 Neutral/Ghost，选中默认使用 Primary/Soft。\n\n### 在预览中试一试\n\n1. 点击 Favorite，或在聚焦后按空格 / Enter 切换状态，确认每次操作只计一次变化。\n2. 修改选中颜色或样式，对比未选中与选中外观。\n3. 开启加载或禁用状态，确认值和变化次数保持不变。\n\n聚焦按钮后按住空格：按钮保持按下反馈，仅在松开时计一次变化，重复按下不会触发。未被快捷键占用的 Enter 在按下时激活；按住期间进入加载或禁用状态会取消激活。",
-      "en": "### Basic usage\n\nBind a persistent `bool` with `nui.Toggle` and `ToggleButtonOptions`. Inactive toggles default to Neutral/Ghost and pressed toggles use Primary/Soft.\n\n### Try the preview\n\n1. Click Favorite, then press Space or Enter while focused to confirm each activation counts once.\n2. Change the active color or variant to compare both states.\n3. Enable loading or disabled and confirm the value and change count stay fixed.\n\nHold Space on a focused button: it stays pressed and the count changes once on release, not on repeats. Unclaimed Enter activates on key down. Loading or disabling during the hold cancels activation."
+      "zh": "### 基本用法\n\n把应用模型中的 `*ui.Signal[bool]` 传给 `nui.Toggle` 与 `ToggleButtonOptions`（或返回它的函数，开关会跟随其变化）。未选中默认使用 Neutral/Ghost，选中默认使用 Primary/Soft。\n\n### 在预览中试一试\n\n1. 点击 Favorite，或在聚焦后按空格 / Enter 切换状态，确认每次操作只计一次变化。\n2. 修改选中颜色或样式，对比未选中与选中外观。\n3. 开启加载或禁用状态，确认值和变化次数保持不变。\n\n聚焦按钮后按住空格：按钮保持按下反馈，仅在松开时计一次变化，重复按下不会触发。未被快捷键占用的 Enter 在按下时激活；按住期间进入加载或禁用状态会取消激活。",
+      "en": "### Basic usage\n\nBind a `*ui.Signal[bool]` from the app model with `nui.Toggle`, and give it `ToggleButtonOptions` or a function returning them, which the toggle follows. Inactive toggles default to Neutral/Ghost and pressed toggles use Primary/Soft.\n\n### Try the preview\n\n1. Click Favorite, then press Space or Enter while focused to confirm each activation counts once.\n2. Change the active color or variant to compare both states.\n3. Enable loading or disabled and confirm the value and change count stay fixed.\n\nHold Space on a focused button: it stays pressed and the count changes once on release, not on repeats. Unclaimed Enter activates on key down. Loading or disabling during the hold cancels activation."
     },
     "note": {
-      "zh": "- `ToggleButtonOptions` 独立于 Checkbox 和 Switch 使用的 `ToggleOptions`。\n- `Label` 为空时必须设置 `AccessibleLabel`；程序直接修改值不会触发 `OnChange`。\n- 不支持只读模式，禁用交互请使用 `Disabled`；Enter 未被窗口或表单快捷键占用时可激活按钮。",
-      "en": "- `ToggleButtonOptions` is separate from `ToggleOptions` (used by Checkbox and Switch).\n- Empty `Label` requires `AccessibleLabel`. Programmatic updates do not call `OnChange`.\n- No read-only mode; use `Disabled`. Enter activates unless claimed by a window or form shortcut."
+      "zh": "- `ToggleButtonOptions` 独立于 Checkbox 和 Switch 使用的 `ToggleOptions`。\n- `Label` 为空时必须设置 `AccessibleLabel`；应用写入信号不会触发 `OnChange`。\n- 不支持只读模式，禁用交互请使用 `Disabled`；Enter 未被窗口或表单快捷键占用时可激活按钮。",
+      "en": "- `ToggleButtonOptions` is separate from `ToggleOptions` (used by Checkbox and Switch).\n- Empty `Label` requires `AccessibleLabel`. The app's writes to the signal do not call `OnChange`.\n- No read-only mode; use `Disabled`. Enter activates unless claimed by a window or form shortcut."
     },
     "symbols": [
       "Toggle"
@@ -683,7 +695,18 @@
           "en": "Leading avatar"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.AvatarOptions{Alt: \"Ada Lovelace\"}"
+          }
+        ],
+        "goType": "*nui.AvatarOptions"
       },
       {
         "key": "loadingTrailing",
@@ -713,9 +736,9 @@
         "default": false
       }
     ],
-    "state": "Pressed bool; Changes int",
-    "setup": "",
-    "body": "var avatar *nui.AvatarOptions\nif {{avatar}} { avatar=&nui.AvatarOptions{Alt:\"Ada Lovelace\"} }\nnui.Toggle(c.Key(\"toggle\"),t,&s.Pressed,nui.ToggleButtonOptions{Label:{{label}},AccessibleLabel:cmp.Or({{label}},\"Favorite\"),Color:{{color}},Variant:{{variant}},ActiveColor:{{activeColor}},ActiveVariant:{{activeVariant}},Size:{{size}},Disabled:{{disabled}},Loading:{{loading}},Leading:{{icon}},Avatar:avatar,LoadingTrailing:{{loadingTrailing}},Square:{{square}},Block:{{block}},OnChange:func(bool){s.Changes++}})\nui.Textf(c,\"Pressed: %t · Changes: %d\",s.Pressed,s.Changes)",
+    "state": "Pressed *ui.Signal[bool]\nChanges *ui.Signal[int]",
+    "setup": "app.Pressed = ui.NewSignal(false)\napp.Changes = ui.NewSignal(0)",
+    "body": "nui.Toggle(theme, app.Pressed, nui.ToggleButtonOptions{Label: {{label}}, AccessibleLabel: cmp.Or({{label}}, \"Favorite\"), Color: {{color}}, Variant: {{variant}}, ActiveColor: {{activeColor}}, ActiveVariant: {{activeVariant}}, Size: {{size}}, Disabled: {{disabled}}, Loading: {{loading}}, Leading: {{icon}}, Avatar: {{avatar}}, LoadingTrailing: {{loadingTrailing}}, Square: {{square}}, Block: {{block}}, OnChange: func(bool) { app.Changes.Set(app.Changes.Peek() + 1) }})\nui.Textf(\"Pressed: %t · Changes: %d\", app.Pressed, app.Changes)",
     "height": 240
   },
   {
@@ -727,12 +750,12 @@
       "en": "Single or multiple selection with a group of toggle buttons."
     },
     "guide": {
-      "zh": "### 基本用法\n\n单选使用绑定持久 `*T` 的 `ToggleGroup`，多选使用绑定持久 `*SelectionState[T]` 的 `ToggleGroupMultiple`。每个条目需要唯一的业务 `Value`（不能为 NaN）以及 `Label` 或 `AccessibleLabel`。\n\n### 在预览中试一试\n\n1. 选中 Center 后再次点击即可清空单选；开启「禁止取消单选」以保持选中。\n2. 在多选组中分别切换 Italic 与 Underline。\n3. 使用方向键和 Home/End 移动焦点（不会改变选中值）；切换垂直排列、关闭循环导航或关闭组内焦点导航，观察键盘行为变化。\n4. 点击 Reverse items，确认选中状态跟随业务值保留。\n\n聚焦按钮后按住空格：按钮保持按下反馈，仅在松开时计一次变化，重复按下不会触发。未被快捷键占用的 Enter 在按下时激活；按住期间进入加载或禁用状态会取消激活。",
-      "en": "### Basic usage\n\nUse `ToggleGroup` with a persistent `*T` for single selection, or `ToggleGroupMultiple` with `*SelectionState[T]` for multiple selection. Give every item a unique, reflexive `Value` and a `Label` or `AccessibleLabel`.\n\n### Try the preview\n\n1. Select Center, then activate it again to clear the single selection. Enable Prevent single deselection to keep it active.\n2. Toggle Italic and Underline independently in the multiple group.\n3. Use arrow keys and Home/End to move focus without changing selection, then try vertical orientation, disabling loop navigation, or disabling roving focus.\n4. Click Reverse items to confirm selections stay with their values.\n\nHold Space on a focused button: it stays pressed and the count changes once on release, not on repeats. Unclaimed Enter activates on key down. Loading or disabling during the hold cancels activation."
+      "zh": "### 基本用法\n\n单选使用绑定 `*ui.Signal[T]` 的 `ToggleGroup`，多选使用绑定 `*SelectionState[T]`（有序的选中集合，可用 `nui.NewSelection` 创建）的 `ToggleGroupMultiple`；条目可以是切片，或返回切片的函数、信号或 memo，按 `Value` 保留各自的按钮与焦点。每个条目需要唯一的业务 `Value`（不能为 NaN）以及 `Label` 或 `AccessibleLabel`。\n\n### 在预览中试一试\n\n1. 选中 Center 后再次点击即可清空单选；开启「禁止取消单选」以保持选中。\n2. 在多选组中分别切换 Italic 与 Underline。\n3. 使用方向键和 Home/End 移动焦点（不会改变选中值）；切换垂直排列、关闭循环导航或关闭组内焦点导航，观察键盘行为变化。\n4. 点击 Reverse items，确认选中状态跟随业务值保留。\n\n聚焦按钮后按住空格：按钮保持按下反馈，仅在松开时计一次变化，重复按下不会触发。未被快捷键占用的 Enter 在按下时激活；按住期间进入加载或禁用状态会取消激活。",
+      "en": "### Basic usage\n\nUse `ToggleGroup` with a `*ui.Signal[T]` for single selection, or `ToggleGroupMultiple` with a `*SelectionState[T]`, an ordered selection made with `nui.NewSelection`, for multiple selection. Items are a slice, or a function, signal or memo giving one; each keeps its toggle and focus by its `Value`. Give every item a unique, reflexive `Value` and a `Label` or `AccessibleLabel`.\n\n### Try the preview\n\n1. Select Center, then activate it again to clear the single selection. Enable Prevent single deselection to keep it active.\n2. Toggle Italic and Underline independently in the multiple group.\n3. Use arrow keys and Home/End to move focus without changing selection, then try vertical orientation, disabling loop navigation, or disabling roving focus.\n4. Click Reverse items to confirm selections stay with their values.\n\nHold Space on a focused button: it stays pressed and the count changes once on release, not on repeats. Unclaimed Enter activates on key down. Loading or disabling during the hold cancels activation."
     },
     "note": {
-      "zh": "- 取消单选会写入 `T` 的零值（需要区分空选中时请使用非零键）；`PreventDeselect` 仅对 `ToggleGroup` 生效，`ToggleGroupMultiple` 会忽略它。\n- 默认外观为未选中 Neutral/Ghost、选中 Primary/Soft、MD、水平排列、4 DIP 间距，且默认开启 `RovingFocus` 与 `Loop`；条目级选项与 `Decoration` 优先于组设置。\n- `OnChange` 仅在用户操作改变选中状态时触发一次，程序修改不触发；禁用和加载中的条目不参与键盘导航。",
-      "en": "- Clearing a single selection writes the zero value of `T` (use nonzero keys when empty is a distinct state). `PreventDeselect` is a Go extension for `ToggleGroup` and is ignored by `ToggleGroupMultiple`.\n- Defaults: inactive Neutral/Ghost, active Primary/Soft, MD, Horizontal, 4 DIP gap, and `RovingFocus`/`Loop` enabled. Per-item options and `Decoration` override group settings.\n- `OnChange` runs once per user change, never for programmatic edits. Disabled and loading items are skipped during keyboard navigation."
+      "zh": "- 取消单选会写入 `T` 的零值（需要区分空选中时请使用非零键）；`PreventDeselect` 仅对 `ToggleGroup` 生效，`ToggleGroupMultiple` 会忽略它。\n- 默认外观为未选中 Neutral/Ghost、选中 Primary/Soft、MD、水平排列、4 DIP 间距，且默认开启 `RovingFocus` 与 `Loop`；条目级选项与 `Decoration` 优先于组设置。\n- `OnChange` 仅在用户操作改变选中状态时触发一次，应用写入信号或 `SelectionState` 不触发；禁用和加载中的条目不参与键盘导航。",
+      "en": "- Clearing a single selection writes the zero value of `T` (use nonzero keys when empty is a distinct state). `PreventDeselect` is a Go extension for `ToggleGroup` and is ignored by `ToggleGroupMultiple`.\n- Defaults: inactive Neutral/Ghost, active Primary/Soft, MD, Horizontal, 4 DIP gap, and `RovingFocus`/`Loop` enabled. Per-item options and `Decoration` override group settings.\n- `OnChange` runs once per user change, never for the app's writes to the signal or the `SelectionState`. Disabled and loading items are skipped during keyboard navigation."
     },
     "symbols": [
       "ToggleGroup",
@@ -1022,9 +1045,9 @@
         "default": false
       }
     ],
-    "state": "Value string; Many nui.SelectionState[string]; Changes, ManyChanges int; Reverse bool",
-    "setup": "s.Value=\"left\"\ns.Many.Add(\"italic\")",
-    "body": "items:=[]nui.ToggleGroupItem[string]{{Value:\"left\",Label:\"Left\",AccessibleLabel:\"Left\",Leading:lucide.TextAlignStart()},{Value:\"center\",Label:\"Center\",AccessibleLabel:\"Center\",Leading:lucide.TextAlignCenter()},{Value:\"right\",Label:\"Right\",AccessibleLabel:\"Right\",Leading:lucide.TextAlignEnd()}}\nformats:=[]nui.ToggleGroupItem[string]{{Value:\"italic\",Label:\"Italic\",AccessibleLabel:\"Italic\",Leading:lucide.Italic()},{Value:\"underline\",Label:\"Underline\",AccessibleLabel:\"Underline\",Leading:lucide.Underline()},{Value:\"strike\",Label:\"Strike\",AccessibleLabel:\"Strike\",Disabled:true}}\nif s.Reverse {slices.Reverse(items);slices.Reverse(formats)}\nnui.ToggleGroup(c.Key(\"single\"),t,&s.Value,items,nui.ToggleGroupOptions{Label:\"Alignment\",Color:{{color}},Variant:{{variant}},ActiveColor:{{activeColor}},ActiveVariant:{{activeVariant}},Size:{{size}},Disabled:{{disabled}},Orientation:{{orientation}},RovingFocus:{{rovingFocus}},Loop:{{loop}},PreventDeselect:{{preventDeselect}},Block:{{block}},Square:{{square}},OnChange:func(){s.Changes++}})\nui.Textf(c,\"Single: %s · Changes: %d\",s.Value,s.Changes)\nnui.ToggleGroupMultiple(c.Key(\"multiple\"),t,&s.Many,formats,nui.ToggleGroupOptions{Label:\"Formatting\",Color:{{color}},Variant:{{variant}},ActiveColor:{{activeColor}},ActiveVariant:{{activeVariant}},Size:{{size}},Disabled:{{disabled}},Orientation:{{orientation}},RovingFocus:{{rovingFocus}},Loop:{{loop}},Block:{{block}},Square:{{square}},OnChange:func(){s.ManyChanges++}})\nui.Textf(c,\"Multiple: %v · Changes: %d\",s.Many.Values(),s.ManyChanges)\nnui.Button(c.Key(\"reverse\"),t,\"Reverse items\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){s.Reverse=!s.Reverse})",
+    "state": "Value *ui.Signal[string]\nMany *nui.SelectionState[string]\nChanges, ManyChanges *ui.Signal[int]\nReverse *ui.Signal[bool]",
+    "setup": "app.Value = ui.NewSignal(\"left\")\napp.Many = nui.NewSelection(\"italic\")\napp.Changes = ui.NewSignal(0)\napp.ManyChanges = ui.NewSignal(0)\napp.Reverse = ui.NewSignal(false)",
+    "body": "items := []nui.ToggleGroupItem[string]{{Value: \"left\", Label: \"Left\", AccessibleLabel: \"Left\", Leading: lucide.TextAlignStart()}, {Value: \"center\", Label: \"Center\", AccessibleLabel: \"Center\", Leading: lucide.TextAlignCenter()}, {Value: \"right\", Label: \"Right\", AccessibleLabel: \"Right\", Leading: lucide.TextAlignEnd()}}\nformats := []nui.ToggleGroupItem[string]{{Value: \"italic\", Label: \"Italic\", AccessibleLabel: \"Italic\", Leading: lucide.Italic()}, {Value: \"underline\", Label: \"Underline\", AccessibleLabel: \"Underline\", Leading: lucide.Underline()}, {Value: \"strike\", Label: \"Strike\", AccessibleLabel: \"Strike\", Disabled: true}}\n// ordered gives list in reverse while app.Reverse holds true.\nordered := func(list []nui.ToggleGroupItem[string]) []nui.ToggleGroupItem[string] {\n\tif !app.Reverse.Get() {\n\t\treturn list\n\t}\n\treversed := slices.Clone(list)\n\tslices.Reverse(reversed)\n\treturn reversed\n}\nnui.ToggleGroup(theme, app.Value, func() []nui.ToggleGroupItem[string] { return ordered(items) }, nui.ToggleGroupOptions{Label: \"Alignment\", Color: {{color}}, Variant: {{variant}}, ActiveColor: {{activeColor}}, ActiveVariant: {{activeVariant}}, Size: {{size}}, Disabled: {{disabled}}, Orientation: {{orientation}}, RovingFocus: {{rovingFocus}}, Loop: {{loop}}, PreventDeselect: {{preventDeselect}}, Block: {{block}}, Square: {{square}}, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }})\nui.Textf(\"Single: %s · Changes: %d\", app.Value, app.Changes)\nnui.ToggleGroupMultiple(theme, app.Many, func() []nui.ToggleGroupItem[string] { return ordered(formats) }, nui.ToggleGroupOptions{Label: \"Formatting\", Color: {{color}}, Variant: {{variant}}, ActiveColor: {{activeColor}}, ActiveVariant: {{activeVariant}}, Size: {{size}}, Disabled: {{disabled}}, Orientation: {{orientation}}, RovingFocus: {{rovingFocus}}, Loop: {{loop}}, Block: {{block}}, Square: {{square}}, OnChange: func() { app.ManyChanges.Set(app.ManyChanges.Peek() + 1) }})\nui.Text(func() string { return fmt.Sprintf(\"Multiple: %v · Changes: %d\", app.Many.Values(), app.ManyChanges.Get()) })\nnui.Button(theme, \"Reverse items\", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })",
     "height": 600
   },
   {
@@ -1383,8 +1406,8 @@
       "en": "Display a status, category, or count as a compact label."
     },
     "guide": {
-      "zh": "### 基本用法\n\n传入简短文字创建 `Badge`，通过 `Color`、`Variant`、`Size` 控制外观，并用 `Leading`、`Trailing` 或 `Avatar` 在文字两侧补充图标或头像。\n\n### 在预览中试一试\n\n1. 修改文字、颜色、样式和图标，对比不同组合效果。\n2. 开启「前导头像」再选择图标，观察图标会替代头像。\n3. 清空文字或开启「方形」，查看纯图标标签的紧凑正方形内边距。",
-      "en": "### Basic usage\n\nPass a short label to `Badge`, customize `Color`, `Variant`, and `Size`, and add `Leading`, `Trailing`, or `Avatar` as needed.\n\n### Try the preview\n\n1. Change the label, color, variant, and icon to compare styles.\n2. Enable Leading avatar and pick an icon to see the icon replace the avatar.\n3. Clear the label or enable Square to see compact equal padding."
+      "zh": "### 基本用法\n\n调用 `nui.Badge` 传入简短文字（字符串，或返回字符串的函数或信号），以及 `BadgeOptions` 或返回它的函数，徽标会跟随其中读取的信号更新。通过 `Color`、`Variant`、`Size` 控制外观，并用 `Leading`、`Trailing` 或 `Avatar` 在文字两侧补充图标或头像。\n\n### 在预览中试一试\n\n1. 修改文字、颜色、样式和图标，对比不同组合效果。\n2. 开启「前导头像」再选择图标，观察图标会替代头像。\n3. 清空文字或开启「方形」，查看纯图标标签的紧凑正方形内边距。",
+      "en": "### Basic usage\n\nPass a short label to `nui.Badge` (a string, or a function or signal giving one) and `BadgeOptions` or a function returning them, which the badge follows as the signals they read change. Customize `Color`, `Variant`, and `Size`, and add `Leading`, `Trailing`, or `Avatar` as needed.\n\n### Try the preview\n\n1. Change the label, color, variant, and icon to compare styles.\n2. Enable Leading avatar and pick an icon to see the icon replace the avatar.\n3. Clear the label or enable Square to see compact equal padding."
     },
     "note": {
       "zh": "- `Badge` 仅用于信息展示，可点击操作请改用 `Button`。\n- 文字为空时会自动启用 `Square` 方形内边距；未指定 `Avatar.Size` 时，头像尺寸会自动跟随标签大小。",
@@ -1562,7 +1585,18 @@
           "en": "Leading avatar"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.AvatarOptions{Alt: \"Ada Lovelace\"}"
+          }
+        ],
+        "goType": "*nui.AvatarOptions"
       },
       {
         "key": "customNeutral",
@@ -1576,7 +1610,7 @@
     ],
     "state": "",
     "setup": "",
-    "body": "if {{customNeutral}} {t.InvertedBackground=ui.Hex(\"#7e22ce\");if t.Dark {t.InvertedBackground=ui.Hex(\"#c084fc\")}}\nvar avatar *nui.AvatarOptions\nif {{avatar}} {avatar=&nui.AvatarOptions{Alt:\"Ada Lovelace\"}}\nnui.Badge(c.Key(\"badge\"),t,{{label}},nui.BadgeOptions{Color: {{color}}, Size: {{size}}, Variant: {{variant}},Leading:{{icon}},Avatar:avatar,Square:{{square}}}).AlignSelf(ui.Start).Label(\"Badge preview\")",
+    "body": "badgeTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Badge(badgeTheme, {{label}}, nui.BadgeOptions{Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Leading: {{icon}}, Avatar: {{avatar}}, Square: {{square}}}).Style(s.AlignSelf(s.Start))",
     "height": 210
   },
   {
@@ -1588,8 +1622,8 @@
       "en": "Group a heading, description, and body content in a card."
     },
     "guide": {
-      "zh": "### 基本用法\n\n用 `Title` 和 `Description` 设置卡片页头，在内容回调中构建正文和按钮。需要自定义顶部或底部区域时，可传入 `Header` 和 `Footer` 回调。\n\n### 在预览中试一试\n\n1. 修改标题和说明，切换 `Variant` 对比不同边框与背景样式。\n2. 清空标题和说明，观察页头区域自动收起后的布局（正文中的输入内容不会丢失）。",
-      "en": "### Basic usage\n\nSet `Title` and `Description` for the header, and build the body inside the content callback. Use `Header` and `Footer` callbacks for custom top or bottom sections.\n\n### Try the preview\n\n1. Edit the title and description, and switch `Variant` to compare borders and surfaces.\n2. Clear both title and description to see the header collapse while keeping body input intact."
+      "zh": "### 基本用法\n\n用 `Title` 和 `Description` 设置卡片页头，在内容回调中构建正文和按钮，回调在卡片创建时运行一次。需要自定义顶部或底部区域时，可传入 `Header` 和 `Footer` 回调，它们在各自区域创建时运行一次。\n\n### 在预览中试一试\n\n1. 修改标题和说明，切换 `Variant` 对比不同边框与背景样式。\n2. 清空标题和说明，观察页头区域自动收起后的布局（正文中的输入内容不会丢失）。",
+      "en": "### Basic usage\n\nSet `Title` and `Description` for the header, and build the body inside the content callback, which runs once as the card is made. Use `Header` and `Footer` callbacks, run once as their section is made, for custom top or bottom sections.\n\n### Try the preview\n\n1. Edit the title and description, and switch `Variant` to compare borders and surfaces.\n2. Clear both title and description to see the header collapse while keeping body input intact."
     },
     "note": {
       "zh": "默认内边距随窗口宽度自适应：窗口宽于 640 DIP 时，水平和正文垂直内边距会从 16 DIP 增至 24 DIP，页头与页尾垂直内边距保持 16 DIP。动态显示或隐藏页头不会重置正文中的输入状态。",
@@ -1649,9 +1683,9 @@
         "default": "A native Go component"
       }
     ],
-    "state": "Draft string",
-    "setup": "s.Draft=\"Persistent draft\"",
-    "body": "nui.Card(c.Key(\"card\"),t,nui.CardOptions{Title:{{label}},Description:{{description}},Variant:{{variant}}},func(){ui.Text(c,\"A focused space for related content.\");nui.Input(c.Key(\"draft\"),t,&s.Draft,nui.InputOptions{Label:\"Card draft\"}).FillWidth()})\nui.Text(c,\"Draft: \"+s.Draft)",
+    "state": "Draft *ui.Signal[string]",
+    "setup": "app.Draft = ui.NewSignal(\"Persistent draft\")",
+    "body": "nui.Card(theme, nui.CardOptions{Title: {{label}}, Description: {{description}}, Variant: {{variant}}}, func() {\n\tui.Text(\"A focused space for related content.\")\n\tui.TextInput(app.Draft).Label(\"Card draft\").Style(s.Width(s.Fill))\n})\nui.Textf(\"Draft: %s\", app.Draft)",
     "height": 360
   },
   {
@@ -1663,12 +1697,12 @@
       "en": "Display an inline notice, warning, or error message."
     },
     "guide": {
-      "zh": "### 基本用法\n\n通过 `Title`、`Description` 和 `Icon` 传达消息状态；若同时设置了 `Avatar`，会优先显示头像（默认 44 DIP）。`Actions` 用于添加操作按钮，默认排在正文下方，设为 `Horizontal` 可改到右侧。\n\n### 在预览中试一试\n\n1. 点击 `Review changes` 查看计数，切换横向/纵向排列观察按钮位置。\n2. 开启头像、修改颜色和样式，对比不同提示风格。\n3. 点击关闭按钮隐藏提示，再点 `Reopen notice` 重新打开。",
-      "en": "### Basic usage\n\nSet `Title`, `Description`, and `Icon` to communicate status; `Avatar` takes priority over `Icon` (44 DIP by default). Add buttons with `Actions`—they sit below the text by default or beside it when `Horizontal`.\n\n### Try the preview\n\n1. Click `Review changes` and switch orientation to see the action placement.\n2. Toggle the avatar and try different colors and variants.\n3. Dismiss the alert with the close button, then click `Reopen notice` to bring it back."
+      "zh": "### 基本用法\n\n通过 `Title`、`Description` 和 `Icon` 传达消息状态；若同时设置了 `Avatar`，会优先显示头像（默认 44 DIP）。`Actions` 用于添加操作按钮，在操作区创建时运行一次，默认排在正文下方，设为 `Horizontal` 可改到右侧；切换方向或头像时按钮保留焦点。\n\n### 在预览中试一试\n\n1. 点击 `Review changes` 查看计数，切换横向/纵向排列观察按钮位置。\n2. 开启头像、修改颜色和样式，对比不同提示风格。\n3. 点击关闭按钮隐藏提示，再点 `Reopen notice` 重新打开。",
+      "en": "### Basic usage\n\nSet `Title`, `Description`, and `Icon` to communicate status; `Avatar` takes priority over `Icon` (44 DIP by default). Add buttons with `Actions`, which runs once as the actions are made; they sit below the text by default or beside it when `Horizontal`, and keep their focus as the orientation or avatar changes.\n\n### Try the preview\n\n1. Click `Review changes` and switch orientation to see the action placement.\n2. Toggle the avatar and try different colors and variants.\n3. Dismiss the alert with the close button, then click `Reopen notice` to bring it back."
     },
     "note": {
-      "zh": "- `OnClose` 只负责通知关闭请求，实际是否隐藏由应用状态控制。\n- 可通过 `Close`（`ButtonOptions`）自定义关闭按钮外观，默认为 `MD`、`Neutral`、`LinkVariant` 与 `X` 图标。",
-      "en": "- `OnClose` only reports the close request; your app controls whether the alert stays visible.\n- Customize the close button via `Close` (`ButtonOptions`); it defaults to `MD`, `Neutral`, `LinkVariant`, and an `X` icon."
+      "zh": "- `OnClose` 只负责通知关闭请求，实际是否隐藏由应用状态控制，例如用 `ui.Show` 跟随一个信号。\n- 可通过 `Close`（`ButtonOptions`）自定义关闭按钮外观，非 nil 的 `Close` 即使没有 `OnClose` 也会显示关闭按钮；默认为 `MD`、`Neutral`、`LinkVariant` 与 `X` 图标。",
+      "en": "- `OnClose` only reports the close request; your app controls whether the alert stays visible, for example with `ui.Show` on a signal.\n- Customize the close button via `Close` (`ButtonOptions`), which also shows the button without `OnClose`; it defaults to `MD`, `Neutral`, `LinkVariant`, and an `X` icon."
     },
     "symbols": ["Alert"],
     "types": ["AlertOptions"],
@@ -1794,7 +1828,18 @@
           "en": "Show avatar"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.AvatarOptions{Alt: \"Ada Lovelace\"}"
+          }
+        ],
+        "goType": "*nui.AvatarOptions"
       },
       {
         "key": "closable",
@@ -1803,7 +1848,18 @@
           "en": "Show close button"
         },
         "kind": "boolean",
-        "default": true
+        "default": true,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "func() {\n\t\tapp.Hidden.Set(true)\n\t\tapp.Closed.Set(app.Closed.Peek() + 1)\n\t}"
+          }
+        ],
+        "goType": "func()"
       },
       {
         "key": "closeDisabled",
@@ -1812,7 +1868,18 @@
           "en": "Disable close"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.ButtonOptions{Disabled: true}"
+          }
+        ],
+        "goType": "*nui.ButtonOptions"
       },
       {
         "key": "customCloseIcon",
@@ -1821,7 +1888,18 @@
           "en": "Arrow close icon"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "lucide.ArrowRight()"
+          }
+        ],
+        "goType": "*ui.SVG"
       },
       {
         "key": "customNeutral",
@@ -1833,9 +1911,9 @@
         "default": false
       }
     ],
-    "state": "Hidden bool\nReviewed, Closed int",
-    "setup": "",
-    "body": "if {{customNeutral}} {t.InvertedBackground=ui.Hex(\"#7e22ce\");if t.Dark {t.InvertedBackground=ui.Hex(\"#c084fc\")}}\nvar avatar *nui.AvatarOptions\nif {{avatar}} { avatar=&nui.AvatarOptions{Alt:\"Ada Lovelace\"} }\nvar closeOptions *nui.ButtonOptions\nvar onClose func()\nif {{closable}} { closeOptions=&nui.ButtonOptions{Disabled:{{closeDisabled}}}; onClose=func(){s.Hidden=true;s.Closed++} }\nvar closeIcon *ui.SVG\nif {{customCloseIcon}} { closeIcon=lucide.ArrowRight() }\nnui.Button(c.Key(\"reopen\"),t,\"Reopen notice\",nui.ButtonOptions{Variant:nui.Outline,Size:nui.XS}).OnClick(func(){s.Hidden=false})\nif !s.Hidden { nui.Alert(c.Key(\"alert\"),t,nui.AlertOptions{Title:{{label}},Description:{{description}},Color:{{color}},Variant:{{variant}},Icon:lucide.Info(),Avatar:avatar,Orientation:nui.Set({{orientation}}),Close:closeOptions,CloseIcon:closeIcon,OnClose:onClose,Actions:func(){nui.Button(c.Key(\"review\"),t,\"Review changes\",nui.ButtonOptions{Size:nui.XS,Color:nui.Neutral,Variant:nui.Subtle}).OnClick(func(){s.Reviewed++})}}) }\nui.Textf(c,\"Reviewed %d times; closed %d times\",s.Reviewed,s.Closed)",
+    "state": "Hidden *ui.Signal[bool]\nReviewed, Closed *ui.Signal[int]",
+    "setup": "app.Hidden = ui.NewSignal(false)\napp.Reviewed = ui.NewSignal(0)\napp.Closed = ui.NewSignal(0)",
+    "body": "alertTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Button(alertTheme, \"Reopen notice\", nui.ButtonOptions{Variant: nui.Outline, Size: nui.XS}).OnClick(func() { app.Hidden.Set(false) })\nui.Show(func() bool { return !app.Hidden.Get() }, func() {\n\tnui.Alert(alertTheme, nui.AlertOptions{Title: {{label}}, Description: {{description}}, Color: {{color}}, Variant: {{variant}}, Icon: lucide.Info(), Avatar: {{avatar}}, Orientation: nui.Set({{orientation}}), Close: {{closeDisabled}}, CloseIcon: {{customCloseIcon}}, OnClose: {{closable}}, Actions: func() {\n\t\tnui.Button(alertTheme, \"Review changes\", nui.ButtonOptions{Size: nui.XS, Color: nui.Neutral, Variant: nui.Subtle}).OnClick(func() { app.Reviewed.Set(app.Reviewed.Peek() + 1) })\n\t}})\n})\nui.Textf(\"Reviewed %d times; closed %d times\", app.Reviewed, app.Closed)",
     "height": 360
   },
   {
@@ -1991,12 +2069,23 @@
           "en": "64 DIP root"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "nui.Slots{nui.Root: s.Of(s.Width(64), s.Height(64))}"
+          }
+        ],
+        "goType": "nui.Slots"
       }
     ],
     "state": "",
     "setup": "",
-    "body": "nui.Chip(c.Key(\"chip\"),t,nui.ChipOptions{Hidden:!{{chip}},Inset:true,Color:nui.Success},func(){nui.Avatar(c.Key(\"avatar\"),t,nui.AvatarOptions{Alt:{{label}},Text:{{text}},Icon:{{icon}},Color:{{color}},Size:{{size}},Style:func(slot nui.Slot,e ui.Element){if slot==nui.Root && {{enlarge}} { e.Size(64,64) }}})}).AlignSelf(ui.Start)",
+    "body": "nui.Chip(theme, nui.ChipOptions{Hidden: !{{chip}}, Inset: true, Color: nui.Success}, func() {\n\tnui.Avatar(theme, nui.AvatarOptions{Alt: {{label}}, Text: {{text}}, Icon: {{icon}}, Color: {{color}}, Size: {{size}}, Decoration: nui.Decoration{Slots: {{enlarge}}}})\n}).Style(s.AlignSelf(s.Start))",
     "height": 210
   },
   {
@@ -2008,12 +2097,12 @@
       "en": "Stack multiple avatars and show the remaining count as +n."
     },
     "guide": {
-      "zh": "### 基本用法\n\n为每个 `AvatarItem` 指定唯一且稳定的业务 ID 及头像配置。`Max` 限制最多显示的头像数量，超出部分自动合并为 `+n`；`Size` 和 `Color` 为未单独配置的成员提供默认值。\n\n### 在预览中试一试\n\n1. 将显示上限调为 `1` 或 `2`，观察 `+n` 溢出头像的变化。\n2. 调整尺寸、颜色，或点击 `Reverse avatars` 查看顺序切换。\n3. 开启「统一成员样式」，查看普通头像与 `+n` 头像的边框样式。",
-      "en": "### Basic usage\n\nGive each `AvatarItem` a stable, unique ID and avatar options. `Max` caps visible avatars and groups the rest into `+n`. `Size` and `Color` supply defaults for items without their own.\n\n### Try the preview\n\n1. Set Maximum to `1` or `2` to see the `+n` overflow badge.\n2. Change size and color, or click `Reverse avatars` to test reordering.\n3. Enable Member style to compare outlines on regular and `+n` avatars."
+      "zh": "### 基本用法\n\n为每个 `AvatarItem` 指定唯一且稳定的业务 ID 及头像配置。成员可以是切片，或返回切片的函数或信号；成员变化时，头像组按 ID 保留各个头像。`Max` 限制最多显示的头像数量，超出部分自动合并为 `+n`；`Size` 和 `Color` 为未单独配置的成员提供默认值。\n\n### 在预览中试一试\n\n1. 将显示上限调为 `1` 或 `2`，观察 `+n` 溢出头像的变化。\n2. 调整尺寸、颜色，或点击 `Reverse avatars` 查看顺序切换。\n3. 开启「统一成员样式」，查看普通头像与 `+n` 头像的外环样式。",
+      "en": "### Basic usage\n\nGive each `AvatarItem` a stable, unique ID and avatar options. Items are a slice, or a function or signal giving one; the group keeps each avatar by its ID as they change. `Max` caps visible avatars and groups the rest into `+n`. `Size` and `Color` supply defaults for items without their own.\n\n### Try the preview\n\n1. Set Maximum to `1` or `2` to see the `+n` overflow badge.\n2. Change size and color, or click `Reverse avatars` to test reordering.\n3. Enable Member style to compare rings on regular and `+n` avatars."
     },
     "note": {
-      "zh": "- `Max` 未设置或 ≤ 0 时显示全部头像；动态列表请使用用户 ID 作为 `ID`，不要用数组下标。\n- `UI[Item]` 同时作用于普通头像和 `+n` 头像，设置 `BorderWidth: 0` 可移除外侧分隔环。",
-      "en": "- When `Max` is unset or ≤ 0, all avatars are shown. Use stable user IDs rather than list positions.\n- `UI[Item]` styles both regular and `+n` avatars; set `BorderWidth` to `0` to remove the separator ring."
+      "zh": "- `Max` 未设置或 ≤ 0 时显示全部头像；动态列表请使用用户 ID 作为 `ID`，不要用数组下标。\n- `Item` 部件的 Slot 同时作用于普通头像和 `+n` 头像；设置 `s.Shadow(s.BoxShadow{})` 可移除外侧分隔环。",
+      "en": "- When `Max` is unset or ≤ 0, all avatars are shown. Use stable user IDs rather than list positions.\n- The `Item` slot styles both regular and `+n` avatars; `s.Shadow(s.BoxShadow{})` removes the separator ring."
     },
     "symbols": ["AvatarGroup"],
     "types": ["AvatarGroupOptions"],
@@ -2116,12 +2205,23 @@
           "en": "Member style"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "nui.Slots{nui.Item: theme.Style(func(t nui.Tokens) s.Attr { return s.Of(s.Radius(8), s.Shadow(s.BoxShadow{Spread: 2, Color: t.Primary})) })}"
+          }
+        ],
+        "goType": "nui.Slots"
       }
     ],
-    "state": "Reverse bool",
-    "setup": "",
-    "body": "items:=[]nui.AvatarItem{{ID:\"ada\",Avatar:nui.AvatarOptions{Alt:\"Ada Lovelace\"}},{ID:\"grace\",Avatar:nui.AvatarOptions{Alt:\"Grace Hopper\"}},{ID:\"lin\",Avatar:nui.AvatarOptions{Alt:\"Lin Chen\"}}}\nif s.Reverse { for i,j:=0,len(items)-1;i<j;i,j=i+1,j-1 {items[i],items[j]=items[j],items[i]} }\nvar styles nui.Styles\nif {{memberStyle}} {styles=nui.Styles{nui.Item:{Radius:nui.Set(float32(8)),BorderColor:nui.Set(t.Primary),BorderWidth:nui.Set(float32(2))}}}\nnui.AvatarGroup(c.Key(\"avatars\"),t,items,nui.AvatarGroupOptions{Max:nui.Set({{maximum}}),Size:{{size}},Color:{{color}},UI:styles})\nnui.Button(c.Key(\"reverse\"),t,\"Reverse avatars\",nui.ButtonOptions{Size:nui.XS,Variant:nui.Outline}).OnClick(func(){s.Reverse=!s.Reverse})",
+    "state": "Reverse *ui.Signal[bool]",
+    "setup": "app.Reverse = ui.NewSignal(false)",
+    "body": "people := []nui.AvatarItem{{ID: \"ada\", Avatar: nui.AvatarOptions{Alt: \"Ada Lovelace\"}}, {ID: \"grace\", Avatar: nui.AvatarOptions{Alt: \"Grace Hopper\"}}, {ID: \"lin\", Avatar: nui.AvatarOptions{Alt: \"Lin Chen\"}}}\nnui.AvatarGroup(theme, func() []nui.AvatarItem {\n\tif !app.Reverse.Get() {\n\t\treturn people\n\t}\n\treversed := slices.Clone(people)\n\tslices.Reverse(reversed)\n\treturn reversed\n}, nui.AvatarGroupOptions{Max: nui.Set({{maximum}}), Size: {{size}}, Color: {{color}}, Decoration: nui.Decoration{Slots: {{memberStyle}}}})\nnui.Button(theme, \"Reverse avatars\", nui.ButtonOptions{Size: nui.XS, Variant: nui.Outline}).Style(s.AlignSelf(s.Start)).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })",
     "height": 210
   },
   {
@@ -2133,12 +2233,12 @@
       "en": "Overlay a status dot or count badge on the corner of another control."
     },
     "guide": {
-      "zh": "### 基本用法\n\n在 `Chip` 的内容回调中放置目标控件（如头像或按钮），用 `Text`、`Color`、`Position` 和 `Inset` 控制角标样式与位置。`Hidden` 仅隐藏角标本身；内容回调为 `nil` 时，角标可独立显示。\n\n### 在预览中试一试\n\n1. 点击 `Notifications` 按钮，确认角标不会拦截点击事件。\n2. 切换四个角落的位置和「内嵌」开关，对比贴边与外置效果。\n3. 输入较长文字或切换「独立显示」，查看角标宽度自适应效果。",
-      "en": "### Basic usage\n\nBuild the host control inside `Chip`'s callback and configure `Text`, `Color`, `Position`, and `Inset`. `Hidden` hides only the marker; a `nil` callback renders a standalone chip.\n\n### Try the preview\n\n1. Click `Notifications` to confirm the badge does not block button clicks.\n2. Try all four corner positions and toggle `Inset`.\n3. Enter longer text or switch to `Standalone` to see sizing."
+      "zh": "### 基本用法\n\n在 `Chip` 的内容回调中放置目标控件（如头像或按钮），回调在角标创建时运行一次；用 `Text`、`Color`、`Position` 和 `Inset` 控制角标样式与位置。`Hidden` 仅隐藏角标本身；内容回调为 `nil` 时，角标独立显示，如预览右侧所示。\n\n### 在预览中试一试\n\n1. 点击 `Notifications` 按钮，确认角标不会拦截点击事件。\n2. 切换四个角落的位置和「内嵌」开关，对比贴边与外置效果。\n3. 输入较长文字，查看两个角标的宽度自适应效果。",
+      "en": "### Basic usage\n\nBuild the host control inside `Chip`'s callback, which runs once as the chip is made, and configure `Text`, `Color`, `Position`, and `Inset`. `Hidden` hides only the marker; a `nil` callback renders a standalone chip, as on the right of the preview.\n\n### Try the preview\n\n1. Click `Notifications` to confirm the badge does not block button clicks.\n2. Try all four corner positions and toggle `Inset`.\n3. Enter longer text to see both chips size to it."
     },
     "note": {
-      "zh": "- 角标本身不拦截点击；有业务含义的数量或在线状态应写入主体控件的无障碍名称中。\n- 左右位置为物理方向，在 RTL 布局下不会自动镜像。\n- 角标宽度按 `UI[Indicator]` 的字体和内边距计算；若在 `Style` 中修改字号，需同时调整宽高。",
-      "en": "- Chips do not intercept clicks; include meaningful counts or status in the host's accessible name.\n- Left and right positions are physical and do not mirror in RTL.\n- Width is measured from `UI[Indicator]` font and padding; if you change font size in `Style`, adjust dimensions too."
+      "zh": "- 角标本身不拦截点击；有业务含义的数量或在线状态应写入主体控件的无障碍名称中。\n- 左右位置为物理方向，在 RTL 布局下不会自动镜像。\n- 角标宽度随文字以及 `Indicator` 部件 Slot 中的字体和内边距变化；增大字号时请同时用 `s.Height` 设置高度。",
+      "en": "- Chips do not intercept clicks; include meaningful counts or status in the host's accessible name.\n- Left and right positions are physical and do not mirror in RTL.\n- The chip grows with its text and the `Indicator` slot's font and padding; set `s.Height` there too with a larger font."
     },
     "symbols": ["Chip"],
     "types": ["ChipOptions"],
@@ -2279,22 +2379,24 @@
         "default": false
       },
       {
-        "key": "standalone",
-        "label": {
-          "zh": "独立显示",
-          "en": "Standalone"
-        },
-        "kind": "boolean",
-        "default": false
-      },
-      {
         "key": "styledText",
         "label": {
           "zh": "自定义文字样式",
           "en": "Styled text"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "nui.Slots{nui.Indicator: theme.Style(func(t nui.Tokens) s.Attr { return s.Of(s.Font(t.MonoFont), s.FontSize(14*t.TextScale), s.PaddingX(4), s.Height(18*t.TextScale)) })}"
+          }
+        ],
+        "goType": "nui.Slots"
       },
       {
         "key": "customNeutral",
@@ -2306,9 +2408,9 @@
         "default": false
       }
     ],
-    "state": "Count int",
-    "setup": "",
-    "body": "if {{customNeutral}} {t.InvertedBackground=ui.Hex(\"#7e22ce\")}\nvar content func()\nif !{{standalone}} { content=func(){nui.Button(c.Key(\"host\"),t,\"Notifications\",nui.ButtonOptions{Variant:nui.Outline,AccessibleLabel:\"Notifications \"+{{label}}}).OnClick(func(){s.Count++})} }\nvar styles nui.Styles\nif {{styledText}} {styles=nui.Styles{nui.Indicator:{Font:nui.Set(t.MonoFont),FontSize:nui.Set(float32(14)*t.TextScale),PaddingX:nui.Set(float32(4))}}}\nnui.Chip(c.Key(\"chip\"),t,nui.ChipOptions{Text:{{label}},Color:{{color}},Size:{{size}},Hidden:{{hidden}},Position:{{position}},Inset:{{inset}},UI:styles,Style:func(slot nui.Slot,e ui.Element){if slot==nui.Indicator && {{styledText}} {e.Height(18*t.TextScale)}}},content).AlignSelf(ui.Start)\nui.Textf(c,\"Host actions: %d\",s.Count)",
+    "state": "Count *ui.Signal[int]",
+    "setup": "app.Count = ui.NewSignal(0)",
+    "body": "chipTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nui.Row().Style(s.Gap(24), s.Align(s.Center)).Children(func() {\n\tnui.Chip(chipTheme, nui.ChipOptions{Text: {{label}}, Color: {{color}}, Size: {{size}}, Hidden: {{hidden}}, Position: {{position}}, Inset: {{inset}}, Decoration: nui.Decoration{Slots: {{styledText}}}}, func() {\n\t\tnui.Button(chipTheme, \"Notifications\", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: \"Notifications \" + {{label}}}).OnClick(func() { app.Count.Set(app.Count.Peek() + 1) })\n\t})\n\tnui.Chip(chipTheme, nui.ChipOptions{Text: {{label}}, Color: {{color}}, Size: {{size}}, Hidden: {{hidden}}, Decoration: nui.Decoration{Slots: {{styledText}}}}, nil)\n})\nui.Textf(\"Host actions: %d\", app.Count)",
     "height": 210
   },
   {
@@ -2320,12 +2422,12 @@
       "en": "Separate content with a horizontal or vertical divider, optionally with a label or icon."
     },
     "guide": {
-      "zh": "### 基本用法\n\n用 `Orientation` 选择横线或竖线，`Label`、`Icon`、`Avatar` 或 `Content` 可在分隔线中间嵌入内容。`Size` 调整线宽（`XS`–`XL` 为 1–5 DIP），`Color` 或 `UI[Indicator].Background` 控制线条颜色。\n\n### 在预览中试一试\n\n1. 修改文字、颜色、方向和粗细，观察分隔线变化。\n2. 清空文字并开启「显示头像」，尝试不同的内容位置和线型（实线、虚线、点线）。\n3. 开启「使用输入内容」，查看自定义内容嵌入分隔线的效果。",
-      "en": "### Basic usage\n\nChoose horizontal or vertical with `Orientation`, and insert text, icons, avatars, or custom content via `Label`, `Icon`, `Avatar`, or `Content`. `Size` sets line thickness (1–5 DIP for `XS`–`XL`), and `Color` or `UI[Indicator].Background` sets stroke color.\n\n### Try the preview\n\n1. Change label, color, orientation, and size.\n2. Clear the label, enable Show avatar, and try different content positions and line types.\n3. Enable Editor content to embed a custom widget inside the divider."
+      "zh": "### 基本用法\n\n用 `Orientation` 选择横线或竖线，`Label`、`Icon`、`Avatar` 或 `Content` 可在分隔线中间嵌入内容。`Size` 调整线宽（`XS`–`XL` 为 1–5 DIP），`Color` 或 `Indicator` 部件 Slot 中的 `s.Background` 控制线条颜色。`Content` 在内容创建时运行一次，位置或方向变化时会保留其焦点。\n\n### 在预览中试一试\n\n1. 修改文字、颜色、方向和粗细，观察分隔线变化。\n2. 清空文字并开启「显示头像」，尝试不同的内容位置和线型（实线、虚线、点线）。\n3. 开启「使用输入内容」，查看自定义内容嵌入分隔线的效果。",
+      "en": "### Basic usage\n\nChoose horizontal or vertical with `Orientation`, and insert text, icons, avatars, or custom content via `Label`, `Icon`, `Avatar`, or `Content`. `Size` sets line thickness (1–5 DIP for `XS`–`XL`), and `Color` or `s.Background` in the `Indicator` slot sets stroke color. `Content` runs once as the content is made, and keeps its focus as the position or orientation changes.\n\n### Try the preview\n\n1. Change label, color, orientation, and size.\n2. Clear the label, enable Show avatar, and try different content positions and line types.\n3. Enable Editor content to embed a custom widget inside the divider."
     },
     "note": {
-      "zh": "- 嵌入内容优先级：`Content` > `Label` > `Icon` > `Avatar`。\n- 纵向分隔线默认高 48 DIP，实际长度可由父容器或 `Height` 控制；分隔线目前为纯装饰元素。",
-      "en": "- Embedded content priority: `Content` > `Label` > `Icon` > `Avatar`.\n- Vertical dividers default to 48 DIP high (override with `Height` or parent layout). Dividers are decorative."
+      "zh": "- 嵌入内容优先级：`Content` > `Label` > `Icon` > `Avatar`。\n- 纵向分隔线默认高 48 DIP，可用 `.Style(s.Height(…))` 或父容器设置长度；分隔线目前为纯装饰元素。",
+      "en": "- Embedded content priority: `Content` > `Label` > `Icon` > `Avatar`.\n- Vertical dividers default to 48 DIP high (set it with `.Style(s.Height(…))` or the parent's layout). Dividers are decorative."
     },
     "symbols": ["Separator"],
     "types": ["SeparatorOptions"],
@@ -2494,7 +2596,18 @@
           "en": "Show avatar"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.AvatarOptions{Alt: \"Separator member\"}"
+          }
+        ],
+        "goType": "*nui.AvatarOptions"
       },
       {
         "key": "editor",
@@ -2503,12 +2616,23 @@
           "en": "Editor content"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "func() { ui.TextInput(app.Draft).Label(\"Separator draft\").Style(s.Width(160)) }"
+          }
+        ],
+        "goType": "func()"
       }
     ],
-    "state": "Draft string",
-    "setup": "s.Draft=\"Persistent draft\"",
-    "body": "var avatar *nui.AvatarOptions\nif {{avatar}} {avatar=&nui.AvatarOptions{Alt:\"Separator member\"}}\nvar content func()\nif {{editor}} {content=func(){nui.Input(c.Key(\"draft\"),t,&s.Draft,nui.InputOptions{Label:\"Separator draft\"}).Width(160)}}\noptions:=nui.SeparatorOptions{Label:{{label}},Color:{{color}},Size:{{size}},Orientation:{{orientation}},Position:{{position}},Type:{{lineType}},Avatar:avatar,Content:content}\npart:=nui.Separator(c.Key(\"separator\"),t,options)\nif options.Vertical || options.Orientation==nui.Vertical {part.Width(180).Height(160)}\nui.Text(c,\"Draft: \"+s.Draft)\nui.Text(c,\"Pixel alignment comparison\")\ncomparison:=options\ncomparison.Label=\"\"\ncomparison.Content=nil\ncomparison.Icon=nil\ncomparison.Avatar=nil\ncomparison.Vertical=false\ncomparison.Orientation=nui.Horizontal\nfor i:=range 3 {ui.Column(c.Key(fmt.Sprintf(\"comparison-%d\",i))).PaddingY(float32(i)*.3+2).Children(func(){nui.Separator(c,t,comparison)})}",
+    "state": "Draft *ui.Signal[string]",
+    "setup": "app.Draft = ui.NewSignal(\"Persistent draft\")",
+    "body": "nui.Separator(theme, nui.SeparatorOptions{Label: {{label}}, Color: {{color}}, Size: {{size}}, Orientation: {{orientation}}, Position: {{position}}, Type: {{lineType}}, Avatar: {{avatar}}, Content: {{editor}}})\nui.Textf(\"Draft: %s\", app.Draft)\nui.Text(\"Pixel alignment comparison\")\nfor i := range 3 {\n\tui.Column().Style(s.PaddingY(float32(i)*.3 + 2)).Children(func() {\n\t\tnui.Separator(theme, nui.SeparatorOptions{Color: {{color}}, Size: {{size}}, Type: {{lineType}}})\n\t})\n}",
     "height": 400
   },
   {
@@ -2520,8 +2644,8 @@
       "en": "Display keyboard shortcuts as key caps."
     },
     "guide": {
-      "zh": "### 基本用法\n\n按顺序传入键名切片，例如 `[]string{\"CmdOrCtrl\", \"K\"}`。`CmdOrCtrl` 会随目标平台自动显示为 `Ctrl` 或 `⌘`，`command` 和 `win` 始终显示为 `⌘` 和 `⊞`。\n\n### 在预览中试一试\n\n1. 切换「目标平台」，观察修饰键符号在 macOS 与其他系统下的差异。\n2. 调整颜色、样式和尺寸（`SM` / `MD` / `LG` 为标准档位，`XS` / `XL` 自动映射为 `SM` / `LG`）。\n3. 在「全部参数」中编辑按键列表，试试 `command`、`win` 或普通字母。",
-      "en": "### Basic usage\n\nPass key names in order, such as `[]string{\"CmdOrCtrl\", \"K\"}`. `CmdOrCtrl` renders `⌘` on macOS and `Ctrl` elsewhere; `command` and `win` always render `⌘` and `⊞`.\n\n### Try the preview\n\n1. Switch Platform to compare modifier labels on macOS vs other systems.\n2. Try different colors, variants, and sizes (`SM`/`MD`/`LG` are standard; `XS`/`XL` map to `SM`/`LG`).\n3. Edit the key list in All fields with `command`, `win`, or regular keys."
+      "zh": "### 基本用法\n\n按顺序传入键名切片（或返回切片的函数或信号），例如 `[]string{\"CmdOrCtrl\", \"K\"}`。`CmdOrCtrl` 会随目标平台自动显示为 `Ctrl` 或 `⌘`，`command` 和 `win` 始终显示为 `⌘` 和 `⊞`。\n\n### 在预览中试一试\n\n1. 切换「目标平台」，观察修饰键符号在 macOS 与其他系统下的差异。\n2. 调整颜色、样式和尺寸（`SM` / `MD` / `LG` 为标准档位，`XS` / `XL` 自动映射为 `SM` / `LG`）。\n3. 在「全部参数」中编辑按键列表，试试 `command`、`win` 或普通字母。",
+      "en": "### Basic usage\n\nPass key names in order, as a slice or a function or signal giving one, such as `[]string{\"CmdOrCtrl\", \"K\"}`. `CmdOrCtrl` renders `⌘` on macOS and `Ctrl` elsewhere; `command` and `win` always render `⌘` and `⊞`.\n\n### Try the preview\n\n1. Switch Platform to compare modifier labels on macOS vs other systems.\n2. Try different colors, variants, and sizes (`SM`/`MD`/`LG` are standard; `XS`/`XL` map to `SM`/`LG`).\n3. Edit the key list in All fields with `command`, `win`, or regular keys."
     },
     "note": {
       "zh": "`Kbd` 仅用于展示按键提示，不会自动注册快捷键；实际按键监听需在应用中单独绑定。",
@@ -2682,7 +2806,7 @@
     ],
     "state": "",
     "setup": "",
-    "body": "if {{customNeutral}} {t.InvertedBackground=ui.Hex(\"#7e22ce\");if t.Dark {t.InvertedBackground=ui.Hex(\"#c084fc\")}}\nnui.Kbd(c.Key(\"shortcut\"),t,[]string{\"CmdOrCtrl\",\"K\"},nui.KbdOptions{Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Platform: {{platform}}}).AlignSelf(ui.Start)",
+    "body": "kbdTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Kbd(kbdTheme, []string{\"CmdOrCtrl\", \"K\"}, nui.KbdOptions{Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Platform: {{platform}}}).Style(s.AlignSelf(s.Start))",
     "height": 210
   },
   {
@@ -2694,12 +2818,12 @@
       "en": "Show a loading placeholder before real content arrives."
     },
     "guide": {
-      "zh": "### 基本用法\n\n使用 `Width` 和 `Height` 指定占位尺寸（默认 160×16 DIP，高度随文字缩放）；如需撑满父容器宽度，可在返回元素上调用 `.FillWidth()`。何时在骨架与真实内容间切换由应用自行判断。\n\n### 在预览中试一试\n\n1. 调整宽度、高度和圆角，或将宽/高设为 `0` 观察边界效果。\n2. 切换「动画」开关，对比默认脉冲动画与静态占位。\n3. 开启「直角覆盖」，验证 `Style` 中的圆角设置优先于 `UI`。",
-      "en": "### Basic usage\n\nSet placeholder dimensions with `Width` and `Height` (160×16 DIP by default, with height following text scale). Call `.FillWidth()` on the returned element to span its parent. Your app controls when to swap in real content.\n\n### Try the preview\n\n1. Adjust width, height, and radius, or set a dimension to `0`.\n2. Toggle `Animate` to compare pulsing and static placeholders.\n3. Enable Square corners to see `Style` radius override `UI`."
+      "zh": "### 基本用法\n\n使用 `Width` 和 `Height` 指定占位尺寸（默认 160×16 DIP，高度随文字缩放）；如需撑满父容器宽度，可在创建时对返回元素调用 `.Style(s.Width(s.Fill))`。何时在骨架与真实内容间切换由应用自行判断。\n\n### 在预览中试一试\n\n1. 调整宽度和高度，或将宽/高设为 `0` 观察边界效果。\n2. 切换「动画」开关，对比默认脉冲动画与静态占位。\n3. 调整圆角：它由 `Root` 部件 Slot 中的 `s.Radius` 设置，设为 `0` 得到直角。",
+      "en": "### Basic usage\n\nSet placeholder dimensions with `Width` and `Height` (160×16 DIP by default, with height following text scale). Add `.Style(s.Width(s.Fill))` to the returned element, as it is made, to span its parent. Your app controls when to swap in real content.\n\n### Try the preview\n\n1. Adjust width and height, or set a dimension to `0`.\n2. Toggle `Animate` to compare pulsing and static placeholders.\n3. Adjust the radius, set with `s.Radius` in the `Root` slot; `0` gives square corners."
     },
     "note": {
-      "zh": "- 默认脉冲动画仅变化透明度，在系统「减少动态效果」下仍会运行；设为 `Animate: nui.Set(false)` 或关闭应用动画可保持静止，移出视口后自动停止刷新。\n- 修改占位背景色请使用 `UI[Root].Background`（`Style.Background` 不会替换脉冲绘制颜色）。",
-      "en": "- The pulse animation varies opacity and still runs under reduced motion; set `Animate: nui.Set(false)` or disable animations to keep it static. Offscreen skeletons stop requesting frames.\n- Customize the pulse color via `UI[Root].Background`; `Style.Background` does not replace the drawn pulse color."
+      "zh": "- 默认脉冲动画仅变化透明度，在系统「减少动态效果」下仍会运行；设为 `Animate: nui.Set(false)` 或关闭应用动画可保持静止。脉冲只改变绘制时的不透明度，不会重新运行绑定。\n- 修改占位颜色请在 `Root` 部件 Slot 中设置 `s.Background`，或对返回元素设置；脉冲会让整个元素一起淡入淡出。",
+      "en": "- The pulse animation varies opacity and still runs under reduced motion; set `Animate: nui.Set(false)` or disable animations to keep it static. The pulse changes only the painted opacity; it runs no binding.\n- Set the placeholder color with `s.Background` in the `Root` slot or on the returned element; the pulse fades the whole element."
     },
     "symbols": ["Skeleton"],
     "types": ["SkeletonOptions"],
@@ -2745,20 +2869,11 @@
         "default": 6.0,
         "min": 0,
         "max": 100
-      },
-      {
-        "key": "square",
-        "label": {
-          "zh": "直角覆盖",
-          "en": "Square corners"
-        },
-        "kind": "boolean",
-        "default": false
       }
     ],
     "state": "",
     "setup": "",
-    "body": "nui.Skeleton(c.Key(\"skeleton\"), t, nui.SkeletonOptions{Width: nui.Set(float32({{width}})), Height: nui.Set(float32({{height}})), Animate: {{animate}}, Decoration: nui.Decoration{UI: nui.Styles{nui.Root: {Radius: nui.Set(float32({{radius}}))}}, Style: func(_ nui.Slot, e ui.Element) { if {{square}} { e.Radius(0) } }}})",
+    "body": "nui.Skeleton(theme, nui.SkeletonOptions{Width: nui.Set(float32({{width}})), Height: nui.Set(float32({{height}})), Animate: {{animate}}, Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Radius(float32({{radius}}))}}})",
     "height": 260
   },
   {
@@ -2770,12 +2885,12 @@
       "en": "Show task completion progress or ongoing activity."
     },
     "guide": {
-      "zh": "### 基本用法\n\n传入当前完成量，`Max` 默认为 `100`；超出 `0–Max` 的数值会自动截断。无法预估进度时开启 `Indeterminate`，显示持续运动的未知进度条。如需在屏幕上显示百分比文字，可自行搭配 `Text` 组件。\n\n### 在预览中试一试\n\n1. 调整进度和最大值，观察填充比例变化。\n2. 切换方向和「反向填充」，对比不同方向的视觉效果。\n3. 开启「进度未知」，切换 4 种动画预设，并尝试关闭动画观察静止状态。",
-      "en": "### Basic usage\n\nPass the completed amount (`Max` defaults to `100`; values are clamped to `0–Max`). Enable `Indeterminate` when progress is unknown. Compose a separate `Text` widget if you want an on-screen percentage.\n\n### Try the preview\n\n1. Change the value and maximum to compare fill proportions.\n2. Switch orientation and Inverted to compare directions.\n3. Enable Indeterminate, try the 4 animation presets, and toggle Animate."
+      "zh": "### 基本用法\n\n传入当前完成量（常量，或会变化的 `*ui.Signal[float64]`、`*ui.Memo[float64]` 或函数），`Max` 默认为 `100`；超出 `0–Max` 的数值会自动截断。无法预估进度时开启 `Indeterminate`，显示持续运动的未知进度条。如需在屏幕上显示百分比文字，可自行搭配 `Text` 组件。\n\n### 在预览中试一试\n\n1. 调整进度和最大值，观察填充比例变化。\n2. 切换方向和「反向填充」，对比不同方向的视觉效果。\n3. 开启「进度未知」，切换 4 种动画预设，并尝试关闭动画观察静止状态。",
+      "en": "### Basic usage\n\nPass the completed amount: a constant, or a `*ui.Signal[float64]`, `*ui.Memo[float64]` or function the bar follows (`Max` defaults to `100`; values are clamped to `0–Max`). Enable `Indeterminate` when progress is unknown. Compose a separate `Text` widget if you want an on-screen percentage.\n\n### Try the preview\n\n1. Change the value and maximum to compare fill proportions.\n2. Switch orientation and Inverted to compare directions.\n3. Enable Indeterminate, try the 4 animation presets, and toggle Animate."
     },
     "note": {
-      "zh": "- 手动设置的 `Max` 必须为合法正数，否则会触发 panic；非有限进度值按 `0` 处理。\n- 未知进度支持 4 种动画预设（`Animation`），与 `Table` 加载条共用；减少动态效果时改为整条脉冲，关闭动画时居中静止。\n- 可通过 `UI[Indicator].Background` 自定义填充色；暂不支持 Nuxt UI 的步骤数组写法。",
-      "en": "- An explicit `Max` must be finite and positive (otherwise it panics); non-finite values clamp to `0`.\n- Indeterminate mode supports 4 presets (`Animation`, shared with `Table`); reduced motion pulses the full track, and animations off stays centered.\n- Set `UI[Indicator].Background` for custom fill colors. Step arrays from Nuxt UI are not supported."
+      "zh": "- 手动设置的 `Max` 必须为合法正数，否则会触发 panic；非有限进度值按 `0` 处理。\n- 未知进度支持 4 种动画预设（`Animation`），与 `Table` 加载条共用；减少动态效果时改为整条脉冲，关闭动画时居中静止。\n- 可在 `Indicator` 部件 Slot 中用常量 `s.Background` 自定义填充色（填充是绘制出来的，跟随主题的颜色请把选项写成函数）；暂不支持 Nuxt UI 的步骤数组写法。",
+      "en": "- An explicit `Max` must be finite and positive (otherwise it panics); non-finite values clamp to `0`.\n- Indeterminate mode supports 4 presets (`Animation`, shared with `Table`); reduced motion pulses the full track, and animations off stays centered.\n- Set a constant `s.Background` in the `Indicator` slot for a custom fill color: the fill is painted, so give the options as a function to follow the theme. Step arrays from Nuxt UI are not supported."
     },
     "symbols": ["Progress"],
     "types": ["ProgressOptions"],
@@ -2969,7 +3084,7 @@
     ],
     "state": "",
     "setup": "",
-    "body": "if {{customNeutral}} { t.InvertedBackground = ui.Hex(\"#7e22ce\"); if t.Dark { t.InvertedBackground = ui.Hex(\"#c084fc\") } }\nnui.Progress(c.Key(\"progress\"), t, {{value}}, nui.ProgressOptions{Label: \"Progress\", Color: {{color}}, Size: {{size}}, Max: nui.Set(float64({{max}})), Indeterminate: {{indeterminate}}, Orientation: {{orientation}}, Inverted: {{inverted}}, Animate: {{animate}}, Animation: {{animation}}})",
+    "body": "progressTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Progress(progressTheme, {{value}}, nui.ProgressOptions{Label: \"Progress\", Color: {{color}}, Size: {{size}}, Max: nui.Set(float64({{max}})), Indeterminate: {{indeterminate}}, Orientation: {{orientation}}, Inverted: {{inverted}}, Animate: {{animate}}, Animation: {{animation}}})",
     "height": 210
   },
   {
@@ -2981,8 +3096,8 @@
       "en": "Show multiple progress segments together on one track."
     },
     "guide": {
-      "zh": "### 基本用法\n\n为每个 `ProgressSegment` 提供唯一 ID、完成量 `Value` 以及图例文字 `Label`（可选图标 `Icon`，未设时显示色点）。需要自定义图例行时可用 `Build` 回调；轨道与分段颜色可通过组件或单段 `UI` 定制。\n\n### 在预览中试一试\n\n1. 切换尺寸、方向和图例图标，对比图例与轨道样式。\n2. 调小 `Max`，观察各段总量超限时如何按比例缩放。\n3. 开启「自定义分段颜色」或隐藏图例，查看局部样式与紧凑布局。",
-      "en": "### Basic usage\n\nGive each `ProgressSegment` a unique ID, `Value`, and legend `Label` (optional `Icon`, otherwise a colored dot). Use `Build` for custom legend rows, and `UI` on the group or individual segments for colors.\n\n### Try the preview\n\n1. Toggle sizes, orientation, and legend icons.\n2. Lower `Max` to see segments shrink proportionally when their total exceeds the limit.\n3. Try Custom segment color or Hide legend."
+      "zh": "### 基本用法\n\n为每个 `ProgressSegment` 提供唯一 ID、完成量 `Value` 以及图例文字 `Label`（可选图标 `Icon`，未设时显示色点）。需要自定义图例行时可用 `Build` 回调，它在该行创建时运行一次；轨道与分段颜色可通过组件或单段的 `Slots` 定制。分段按 ID 保留，数值变化或重新排序时 `Build` 内容保留焦点。\n\n### 在预览中试一试\n\n1. 切换尺寸和方向，对比图例与轨道样式；`Docs` 分段没有图标，图例显示色点。\n2. 调小 `Max`，观察各段总量超限时如何按比例缩放。\n3. 开启「自定义分段颜色」或隐藏图例，查看局部样式与紧凑布局。",
+      "en": "### Basic usage\n\nGive each `ProgressSegment` a unique ID, `Value`, and legend `Label` (optional `Icon`, otherwise a colored dot). Use `Build`, which runs once as its row is made, for custom legend rows, and `Slots` on the group or individual segments for colors. Segments are kept by ID, so `Build` content keeps its focus as values change and segments move.\n\n### Try the preview\n\n1. Toggle sizes and orientation; the `Docs` segment has no icon, so its legend shows a colored dot.\n2. Lower `Max` to see segments shrink proportionally when their total exceeds the limit.\n3. Try Custom segment color or Hide legend."
     },
     "note": {
       "zh": "- 各段数值先限制在 `0–Max`，总和超出 `Max` 时轨道按比例缩放，图例百分比仍以 `Max` 为基准。\n- `Max` 默认 `100`（手动设置须为合法正数）；纵向模式下 `Height <= 0` 默认 160 DIP。\n- 隐藏图例时会卸载自定义 `Build` 内容。",
@@ -3112,15 +3227,6 @@
         "max": 500
       },
       {
-        "key": "icons",
-        "label": {
-          "zh": "图例图标",
-          "en": "Legend icons"
-        },
-        "kind": "boolean",
-        "default": true
-      },
-      {
         "key": "customNeutral",
         "label": {
           "zh": "自定义 Neutral 背景",
@@ -3136,12 +3242,23 @@
           "en": "Custom segment color"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "nui.Slots{nui.Segment: s.Background(s.Hex(\"#f97316\"))}"
+          }
+        ],
+        "goType": "nui.Slots"
       }
     ],
     "state": "",
     "setup": "",
-    "body": "if {{customNeutral}} { t.InvertedBackground = ui.Hex(\"#7e22ce\"); if t.Dark { t.InvertedBackground = ui.Hex(\"#c084fc\") } }\nvar codeIcon, testIcon, docIcon *ui.SVG\nif {{icons}} { codeIcon, testIcon, docIcon = lucide.Settings(), lucide.Check(), lucide.Folder() }\nvar segmentUI nui.Styles\nif {{customSegment}} { segmentUI = nui.Styles{nui.Segment: {Background: nui.Set(ui.Hex(\"#f97316\"))}} }\nnui.ProgressGroup(c.Key(\"progress\"), t, []nui.ProgressSegment{{ID: \"code\", Label: \"Code\", Value: 45, Icon: codeIcon}, {ID: \"tests\", Label: \"Tests\", Value: 30, Color: nui.Info, Icon: testIcon, UI: segmentUI}, {ID: \"docs\", Label: \"Docs\", Value: 15, Color: nui.Warning, Icon: docIcon}}, nui.ProgressGroupOptions{Label: \"Project progress\", Color: {{color}}, Size: {{size}}, Max: nui.Set(float64({{max}})), HideLegend: {{hideLegend}}, Orientation: {{orientation}}, Height: 160})",
+    "body": "groupTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.ProgressGroup(groupTheme, []nui.ProgressSegment{{ID: \"code\", Label: \"Code\", Value: 45, Icon: lucide.Settings()}, {ID: \"tests\", Label: \"Tests\", Value: 30, Color: nui.Info, Icon: lucide.Check(), Slots: {{customSegment}}}, {ID: \"docs\", Label: \"Docs\", Value: 15, Color: nui.Warning}}, nui.ProgressGroupOptions{Label: \"Project progress\", Color: {{color}}, Size: {{size}}, Max: nui.Set(float64({{max}})), HideLegend: {{hideLegend}}, Orientation: {{orientation}}, Height: 160})",
     "height": 420
   },
   {
@@ -3153,12 +3270,12 @@
       "en": "Explain an empty state and guide the user to the next action."
     },
     "guide": {
-      "zh": "### 基本用法\n\n用 `Title` 和 `Description` 说明当前为空的原因，搭配 `Icon` 或 `Avatar` 作为视觉引导，再通过 `Actions` 和 `Footer` 提供操作按钮与补充信息。需要大幅定制时，`Header`、`Leading` 和 `Body` 可分别替换对应区域。\n\n### 在预览中试一试\n\n1. 切换头像、加载状态和图标颜色，观察前导区域的优先级。\n2. 点击 `Create project` 观察计数；再开启「自定义正文」和「自定义页头」，查看插槽替换效果。",
-      "en": "### Basic usage\n\nUse `Title` and `Description` to explain the empty state, add an `Icon` or `Avatar`, and provide buttons via `Actions` and `Footer`. For deeper customization, `Header`, `Leading`, and `Body` replace their respective regions.\n\n### Try the preview\n\n1. Toggle avatar, loading, and icon color to see leading-content priority.\n2. Click `Create project`, then try Custom body and Custom header to see slot overrides."
+      "zh": "### 基本用法\n\n用 `Title` 和 `Description` 说明当前为空的原因，搭配 `Icon` 或 `Avatar` 作为视觉引导，再通过 `Actions` 和 `Footer` 提供操作按钮与补充信息。需要大幅定制时，`Header`、`Leading` 和 `Body` 可分别替换对应区域。各回调在对应区域创建时运行一次。\n\n### 在预览中试一试\n\n1. 切换头像、图标、加载状态和图标颜色，观察前导区域的优先级（关闭图标才能看到文字头像）。\n2. 点击 `Create project` 观察计数；再开启「自定义正文」和「自定义页头」，查看插槽替换效果。",
+      "en": "### Basic usage\n\nUse `Title` and `Description` to explain the empty state, add an `Icon` or `Avatar`, and provide buttons via `Actions` and `Footer`. For deeper customization, `Header`, `Leading`, and `Body` replace their respective regions. Each callback runs once as its region is made.\n\n### Try the preview\n\n1. Toggle avatar, icon, loading, and icon color to see leading-content priority (turn the icon off to see the text avatar).\n2. Click `Create project`, then try Custom body and Custom header to see slot overrides."
     },
     "note": {
-      "zh": "- 显示优先级：`Avatar.Image` > `Avatar.Icon` > `Loading` 加载图标 > `Empty.Icon` / 文字头像。\n- 修改加载图标颜色请使用 `UI[Leading].Foreground`；`Loading` 不会自动禁用操作按钮。\n- 默认内边距随窗口宽度自适应（16 / 24 / 32 DIP），切换页头不会重置操作区控件。",
-      "en": "- Leading priority: `Avatar.Image` > `Avatar.Icon` > `Loading` spinner > `Empty.Icon` / text avatar.\n- Set spinner color via `UI[Leading].Foreground`. `Loading` does not disable action buttons automatically.\n- Default padding adapts to window width (16 / 24 / 32 DIP), and swapping headers preserves action controls."
+      "zh": "- 显示优先级：`Avatar.Image` > `Avatar.Icon` > `Loading` 加载图标 > `Empty.Icon` / 文字头像。\n- 修改图标或加载图标颜色请在 `Leading` 部件 Slot 中设置 `s.TextColor`；`Loading` 不会自动禁用操作按钮。\n- 默认内边距随窗口宽度自适应（16 / 24 / 32 DIP），切换页头不会重置操作区控件。",
+      "en": "- Leading priority: `Avatar.Image` > `Avatar.Icon` > `Loading` spinner > `Empty.Icon` / text avatar.\n- Set the icon and spinner color with `s.TextColor` in the `Leading` slot. `Loading` does not disable action buttons automatically.\n- Default padding adapts to window width (16 / 24 / 32 DIP), and swapping headers preserves action controls."
     },
     "symbols": ["Empty"],
     "types": ["EmptyOptions"],
@@ -3260,7 +3377,38 @@
           "en": "Show avatar"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.AvatarOptions{Text: \"NU\", Alt: \"Empty preview avatar\"}"
+          }
+        ],
+        "goType": "*nui.AvatarOptions"
+      },
+      {
+        "key": "icon",
+        "label": {
+          "zh": "显示图标",
+          "en": "Show icon"
+        },
+        "kind": "boolean",
+        "default": true,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "lucide.Folder()"
+          }
+        ],
+        "goType": "*ui.SVG"
       },
       {
         "key": "customHeader",
@@ -3269,7 +3417,18 @@
           "en": "Custom header"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "func() { ui.Text(\"Custom header content\") }"
+          }
+        ],
+        "goType": "func()"
       },
       {
         "key": "customBody",
@@ -3278,7 +3437,18 @@
           "en": "Custom body"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "func() {\n\t\tnui.Button(theme, \"Complete custom body\", nui.ButtonOptions{}).OnClick(func() { app.Created.Set(app.Created.Peek() + 1) })\n\t}"
+          }
+        ],
+        "goType": "func()"
       },
       {
         "key": "loadingColor",
@@ -3287,12 +3457,23 @@
           "en": "Custom icon color"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "nui.Slots{nui.Leading: theme.Style(func(t nui.Tokens) s.Attr { return s.TextColor(t.Error) })}"
+          }
+        ],
+        "goType": "nui.Slots"
       }
     ],
-    "state": "Created int",
-    "setup": "",
-    "body": "icon := lucide.Folder()\nvar avatar *nui.AvatarOptions\nif {{avatar}} { icon = nil; avatar = &nui.AvatarOptions{Text: \"NU\", Alt: \"Empty preview avatar\"} }\nvar header, body func()\nif {{customHeader}} { header = func() { ui.Text(c, \"Custom header content\") } }\nif {{customBody}} { body = func() { nui.Button(c.Key(\"custom\"), t, \"Complete custom body\", nui.ButtonOptions{}).OnClick(func() { s.Created++ }) } }\nvar parts nui.Styles\nif {{loadingColor}} { parts = nui.Styles{nui.Leading: {Foreground: nui.Set(t.Error)}} }\nnui.Empty(c.Key(\"empty\"), t, nui.EmptyOptions{Title: {{label}}, Description: \"Create a project to get started.\", Icon: icon, Avatar: avatar, Size: {{size}}, Variant: {{variant}}, Loading: {{loading}}, Header: header, Body: body, Actions: func() { nui.Button(c.Key(\"create\"), t, \"Create project\", nui.ButtonOptions{}).OnClick(func() { s.Created++ }) }, Footer: func() { ui.Textf(c, \"Created: %d\", s.Created) }, Decoration: nui.Decoration{UI: parts}})",
+    "state": "Created *ui.Signal[int]",
+    "setup": "app.Created = ui.NewSignal(0)",
+    "body": "nui.Empty(theme, nui.EmptyOptions{Title: {{label}}, Description: \"Create a project to get started.\", Icon: {{icon}}, Avatar: {{avatar}}, Size: {{size}}, Variant: {{variant}}, Loading: {{loading}}, Header: {{customHeader}}, Body: {{customBody}}, Actions: func() {\n\tnui.Button(theme, \"Create project\", nui.ButtonOptions{}).OnClick(func() { app.Created.Set(app.Created.Peek() + 1) })\n}, Footer: func() {\n\tui.Textf(\"Created: %d\", app.Created)\n}, Decoration: nui.Decoration{Slots: {{loadingColor}}}})",
     "height": 480
   },
   {
@@ -3304,8 +3485,8 @@
       "en": "Display a user's avatar, name, and short description."
     },
     "guide": {
-      "zh": "### 基本用法\n\n设置 `Name`、`Description` 和 `Avatar` 展示用户信息；`Avatar` 全为空时不显示头像区域。`Chip` 仅在默认头像存在时显示。传入 `OnActivate` 后，整个组件变为可点击、可键盘触发的按钮。\n\n### 在预览中试一试\n\n1. 切换头像、角标、纵向布局和尺寸，观察排版变化。\n2. 开启「可激活」，用鼠标或 `Enter` / `Space` 触发操作，再对比禁用状态。\n3. 开启「自定义内容」，体验用 `Body` 替换默认姓名和简介。\n\n### 缩放反馈\n\n启用交互（User）或悬停星标（InputRating），可观察原生 AnimatePose 缩放：目标变化时可以构建一次，后续动画帧仅重绘。Motion.Transition 控制时长；零或负时长、减少动态效果及关闭动效模式立即显示最终大小。动画途中关闭动效会停止后续帧，同时保留焦点与激活行为。",
-      "en": "### Basic usage\n\nSet `Name`, `Description`, and `Avatar` to display a user (an empty `Avatar` hides the avatar slot). `Chip` appears only with the default avatar. Passing `OnActivate` turns the component into a focusable, clickable button.\n\n### Try the preview\n\n1. Toggle avatar, chip, vertical layout, and size.\n2. Enable Interactive and activate with a click, `Enter`, or `Space`, then test Disabled.\n3. Enable Custom content to replace the default text with `Body`.\n\n### Scale feedback\n\nEnable interaction (User) or hover a star (InputRating). Scale feedback uses native AnimatePose: the target change can build once, while later animation ticks only paint. Motion.Transition controls duration; zero/negative duration, Reduced and Off show the final scale immediately. Disabling motion during a pose stops its remaining ticks without losing focus or activation."
+      "zh": "### 基本用法\n\n设置 `Name`、`Description` 和 `Avatar` 展示用户信息；`Avatar` 全为空时不显示头像区域。`Chip` 仅在默认头像存在时显示。创建时传入 `OnActivate` 的 User 是可点击、可键盘触发的按钮；是否为按钮在创建时决定。\n\n### 在预览中试一试\n\n1. 切换头像、角标、纵向布局和尺寸，两个 User 都会跟随变化。\n2. 用鼠标或 `Enter` / `Space` 激活第二个 User，再对比禁用状态。\n3. 开启「自定义内容」，体验用 `Body` 替换默认姓名和简介。\n\n### 缩放反馈\n\n可激活的 User 在悬停或键盘聚焦时缩放头像，缩放只经由绘制完成，不会重新创建任何节点（即预览中的第二个 User）。Motion.Transition 控制时长；零或负时长、减少动态效果及关闭动效模式立即显示最终大小。",
+      "en": "### Basic usage\n\nSet `Name`, `Description`, and `Avatar` to display a user (an empty `Avatar` hides the avatar slot). `Chip` appears only with the default avatar. A User given `OnActivate` as it is made is a focusable, clickable button; whether it is one is decided then.\n\n### Try the preview\n\n1. Toggle avatar, chip, vertical layout, and size: both users follow.\n2. Activate the second user with a click, `Enter`, or `Space`, then test Disabled.\n3. Enable Custom content to replace the default text with `Body`.\n\n### Scale feedback\n\nAn interactive User scales its avatar on hover and keyboard focus through painting alone, making nothing anew (the second user in the preview). Motion.Transition sets the duration; a zero or negative duration, Reduce motion and Off show the final scale at once."
     },
     "note": {
       "zh": "- `User.Size` 会统一控制头像和角标尺寸，`Chip.Inset` 固定为 `true`。\n- 使用 `Body` 自定义内容且可激活时，仍建议提供 `Name` 作为无障碍名称；页面跳转请在 `OnActivate` 中处理。",
@@ -3366,7 +3547,18 @@
           "en": "Vertical"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nui.Horizontal"
+          },
+          {
+            "value": "true",
+            "go": "nui.Vertical"
+          }
+        ],
+        "goType": "nui.Orientation"
       },
       {
         "key": "disabled",
@@ -3384,7 +3576,18 @@
           "en": "Show avatar"
         },
         "kind": "boolean",
-        "default": true
+        "default": true,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nui.AvatarOptions{}"
+          },
+          {
+            "value": "true",
+            "go": "nui.AvatarOptions{Alt: \"Ada Lovelace\"}"
+          }
+        ],
+        "goType": "nui.AvatarOptions"
       },
       {
         "key": "chip",
@@ -3393,16 +3596,18 @@
           "en": "Avatar chip"
         },
         "kind": "boolean",
-        "default": false
-      },
-      {
-        "key": "interactive",
-        "label": {
-          "zh": "可激活",
-          "en": "Interactive"
-        },
-        "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "&nui.ChipOptions{Color: nui.Success, Text: \"3\"}"
+          }
+        ],
+        "goType": "*nui.ChipOptions"
       },
       {
         "key": "customBody",
@@ -3411,7 +3616,18 @@
           "en": "Custom content"
         },
         "kind": "boolean",
-        "default": false
+        "default": false,
+        "choices": [
+          {
+            "value": "false",
+            "go": "nil"
+          },
+          {
+            "value": "true",
+            "go": "func() { ui.Text(\"Custom user content\") }"
+          }
+        ],
+        "goType": "func()"
       },
       {
         "key": "reduceMotion",
@@ -3423,9 +3639,9 @@
         "default": false
       }
     ],
-    "state": "Activated int",
-    "setup": "",
-    "body": "if {{reduceMotion}} { t.Motion.Reduce = true }\navatar := nui.AvatarOptions{}\nif {{avatar}} { avatar.Alt = {{label}} }\nvar chip *nui.ChipOptions\nif {{chip}} { chip = &nui.ChipOptions{Color: nui.Success, Text: \"3\"} }\nvar activate func()\nif {{interactive}} { activate = func() { s.Activated++ } }\nvar body func()\nif {{customBody}} { body = func() { ui.Text(c, \"Custom user content\"); ui.Text(c, {{label}}) } }\nnui.User(c.Key(\"user\"), t, nui.UserOptions{Name: {{label}}, Description: \"Maintainer\", Avatar: avatar, Chip: chip, Size: {{size}}, Vertical: {{vertical}}, Disabled: {{disabled}}, OnActivate: activate, Body: body})\nui.Textf(c, \"Activated: %d\", s.Activated)",
+    "state": "Activated *ui.Signal[int]",
+    "setup": "app.Activated = ui.NewSignal(0)",
+    "body": "userTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{reduceMotion}} {\n\t\tt.Motion.Reduce = true\n\t}\n\treturn t\n})\nui.Column().Style(s.Gap(16), s.Align(s.Start)).Children(func() {\n\tnui.User(userTheme, nui.UserOptions{Name: {{label}}, Description: \"Maintainer\", Avatar: {{avatar}}, Chip: {{chip}}, Size: {{size}}, Orientation: {{vertical}}, Disabled: {{disabled}}, Body: {{customBody}}})\n\tnui.User(userTheme, nui.UserOptions{Name: {{label}}, Description: \"Opens the profile\", Avatar: {{avatar}}, Chip: {{chip}}, Size: {{size}}, Orientation: {{vertical}}, Disabled: {{disabled}}, Body: {{customBody}}, OnActivate: func() { app.Activated.Set(app.Activated.Peek() + 1) }})\n})\nui.Textf(\"Activated: %d\", app.Activated)",
     "height": 380
   },
   {
