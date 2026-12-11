@@ -67,31 +67,7 @@ func (l *menuLevel) make(last bool) {
 	list.Role(ui.RoleNone).KeepFocus().OnKey(l.key)
 	list.RowStyle(s.Of(s.Background(s.Transparent), s.Radius(0)))
 	list.Style(partStyle(t, id, List, slots, func() (look, s.Attr) {
-		tk := t.Get()
-		m := optionRecipe(tk, size())
-		height := float32(0)
-		v := l.view.Get()
-		for _, it := range v.items[:min(len(v.items), 64)] {
-			h := m.Line + 2*m.Pad
-			if it.Description != "" {
-				h += m.Line
-			}
-			if it.Kind == MenuSeparator {
-				h = 1 + tk.spacing(8)
-			}
-			if it.Build != nil {
-				h = max(h, tk.spacing(48))
-			}
-			height += h
-		}
-		maxHeight := limit() - tk.spacing(8)
-		if opts().Filter {
-			maxHeight -= m.Line + 2*m.Pad + tk.spacing(8)
-		}
-		if len(v.items) > 64 {
-			height = maxHeight
-		}
-		return look{}, s.Of(s.MinHeight(0), s.Height(max(0, min(height, maxHeight))))
+		return look{}, s.Of(s.MinHeight(0), s.MaxHeight(max(0, limit()-t.Get().spacing(8))))
 	}))
 	l.reveal = func(at int) { list.ScrollTo(at, 0) }
 	ui.Watch(l.view.Get, func(v, _ *menuView) {

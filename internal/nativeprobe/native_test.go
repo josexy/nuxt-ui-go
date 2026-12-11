@@ -265,6 +265,88 @@ func (c *client) checkCatalog() {
 	}
 	c.t.Log("All 75 current catalog pages mounted through native directory navigation")
 }
+func (c *client) checkThemeChoices() {
+	c.click("Appearance")
+	last := c.find("system")
+	for _, n := range c.tree().Nodes {
+		if n.Role == "list" && n.Label == "Appearance" && n.Bounds.Y+n.Bounds.Height-last.Bounds.Y-last.Bounds.Height > 4 {
+			c.t.Fatal("short appearance menu reserves empty space")
+		}
+	}
+	c.capture("appearance-menu")
+	c.key("Escape")
+	c.click("Primary color")
+	c.capture("primary-color-menu")
+	c.key("End")
+	c.key("Enter")
+	colors := showcase.PrimaryColors()
+	if c.find("Primary color").Value != colors[len(colors)-1] {
+		c.t.Fatal("last palette is not reachable")
+	}
+	c.click("Primary color")
+	c.key("Home")
+	for range slices.Index(colors, "green") {
+		c.key("Down")
+	}
+	c.key("Enter")
+	if c.find("Primary color").Value != "green" {
+		c.t.Fatal("palette selection did not return to green")
+	}
+	c.click("Neutral color")
+	c.capture("neutral-color-menu")
+	c.key("Escape")
+}
+
+func (c *client) checkInputMenuSizing() {
+	c.navigate("input-menu", "InputMenu")
+	c.click("Project name")
+	c.key("Down")
+	c.capture("input-menu-options")
+	c.edit("Project name", "Rust")
+	last := c.find("Rust")
+	found := false
+	for _, n := range c.tree().Nodes {
+		if n.Role == "list" && n.Label == "Project name" {
+			found = true
+			if n.Bounds.Y+n.Bounds.Height-last.Bounds.Y-last.Bounds.Height > 4 {
+				c.t.Fatal("filtered suggestions reserve empty space")
+			}
+		}
+	}
+	if !found {
+		c.t.Fatal("missing filtered suggestions")
+	}
+	c.capture("input-menu-filtered")
+	c.key("Enter")
+	c.expect("Query: Rust · Selected: rust · IDs: []")
+}
+
+func (c *client) checkOtherPopupSizing() {
+	c.navigate("select-menu", "SelectMenu")
+	c.click("Languages")
+	c.edit("Search languages", "Rust")
+	c.capture("select-menu-filtered")
+	c.key("Enter")
+	c.expect("Selected: [rust] · Changes: 1 · Activations: 1")
+	c.navigate("command-palette", "CommandPalette")
+	c.press("Open commands")
+	c.edit("Search Command palette", "invoice")
+	c.capture("command-palette-filtered")
+	c.key("Escape")
+	c.navigate("dropdown-menu", "DropdownMenu")
+	c.click("Actions")
+	c.capture("dropdown-menu-measured")
+	c.click("Export")
+	c.capture("submenu-measured")
+	c.key("Escape")
+	c.key("Escape")
+	c.navigate("context-menu", "ContextMenu")
+	c.focus("Right click here")
+	c.key("Shift+F10")
+	c.capture("context-menu-measured")
+	c.key("Escape")
+}
+
 func (c *client) checkButtonInputAndSwitch() {
 	c.navigate("button", "Button")
 	c.click("Save changes")
@@ -488,7 +570,16 @@ func TestNativeGallery(t *testing.T) {
 	}
 	// The catalog is mounted through the same directory and per-page lifecycle
 	// as normal navigation. Focus/editing and callback paths below use native UI.
+	if !run("theme-choices", c.checkThemeChoices) {
+		return
+	}
 	if !run("catalog", c.checkCatalog) {
+		return
+	}
+	if !run("input-menu-sizing", c.checkInputMenuSizing) {
+		return
+	}
+	if !run("other-popup-sizing", c.checkOtherPopupSizing) {
 		return
 	}
 	if !run("button-input-switch", c.checkButtonInputAndSwitch) {

@@ -197,6 +197,8 @@ Empty and loading messages, here and in the other choice controls, are polite st
 
 Open optionally borrows a signal at mount; SearchTerm binds an app query signal. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
 
+The default vertical popup fits the measured rows, group headings and search/status content up to `Popup.MaxHeight` (240 DIP by default), then scrolls. Filtering to fewer results shrinks it without replacing the editor. A positive inherited `Height` still requests a fixed listbox height, capped by the popup; horizontal orientation keeps its fixed viewport.
+
 | Option | Behavior |
 | --- | --- |
 | SearchInput | Shows search; hiding it still filters by the query |

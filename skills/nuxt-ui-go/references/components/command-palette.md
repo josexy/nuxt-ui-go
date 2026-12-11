@@ -16,6 +16,7 @@ Searchable command launcher with groups, nested sub-commands, and async search.
 
 ## Things to know
 
+- Results fit their measured content up to 280 DIP by default, with scrolling for longer lists. Filtering to a few results or an empty state shrinks the region. The Panel slot can change the limit or request a fixed height.
 - Local matching reuses the choice-search worker and searches label, description, suffix and keywords by default. Limit defaults to 200 and caps at 1000; grouped results are virtualized. SearchExecution chooses immediate/background work; SearchDelay delays only local query edits.
 - Options.Results takes an application-owned CommandResults signal. Query/Parent must match the current inputs; pending, failed or mismatched results cannot execute. Query waits retain settled rows; source or level changes clear the old view.
 - The application cancels requests, rejects obsolete generations even for the same query, and cleans up on unmount. CommandPaletteState, CommandIndex/NewCommandIndex, CommandMatch and QueryState/QueryTicket are removed.
@@ -208,7 +209,7 @@ results.Set(nui.CommandResults{Query: requestedQuery, Parent: requestedParent,
 
 The library rejects activation while Pending, Error is non-empty, or Query/Parent differs from the current inputs. The application filters these results, cancels obsolete work and rejects old generations **including requests for the same query**. It also cancels on close and unmount.
 
-Query changes retain the last settled rows or empty view while waiting, with activation blocked. Local source replacement and level changes clear the old view. Results, errors and empty content share a 280 DIP region. Loading only adds an editor spinner and does not block ready results. The searching status is visually hidden; errors are visible. Both announce once on appearance/change while exposed. Actual screen-reader output remains platform-dependent.
+Query changes retain the last settled rows or empty view while waiting, with activation blocked. Local source replacement and level changes clear the old view. Results, errors and empty content fit their measured height up to 280 DIP; longer results scroll. The Panel slot can override this limit or request a fixed height. Loading only adds an editor spinner and does not block ready results. The searching status is visually hidden; errors are visible. Both announce once on appearance/change while exposed. Actual screen-reader output remains platform-dependent.
 
 CommandPaletteState, CommandIndex/NewCommandIndex, CommandMatch, QueryState/QueryTicket, Search callbacks, Refresh and Close methods are removed. State uses signals; local filtering reuses the choice-search worker; remote policy belongs to the application.
 

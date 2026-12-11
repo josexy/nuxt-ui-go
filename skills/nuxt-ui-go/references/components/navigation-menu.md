@@ -213,6 +213,12 @@ Each window owns its models; changing pages preserves drafts and selections whil
 
 Replace NavigationState with an active-ID signal and expanded-ID set: `NavigationMenu(theme, active, expanded, items, options)`. Nil expanded state is instance-local. Publish immutable NavigationItem snapshots; labels, order and options bind in place. DefaultOpen initializes newly introduced IDs, while Single reconciles open siblings in data order without user callbacks. Native menus/side popovers replace the old popup state; compact placement takes effect per opening. Full collapse/chevron transitions use native animation, and Reduced/Off settle geometry immediately.
 
+### Overlays, menus, and navigation
+
+#### DropdownMenu and ContextMenu › Items, style and size (excerpt)
+
+Rows use the [option style](select.md). The native virtual list uses a width measured from a bounded prefix of descriptors and the highlighted offscreen target, with a 128 DIP minimum; custom content should set Width or its Panel slot. Height fits measured rows, including custom Build content and headings, up to MaxHeight (320 DIP by default) and the available window space. Filtering or resizing custom content updates the height in place; longer lists scroll. This applies to DropdownMenu, ContextMenu and their submenus, including menus used by horizontal NavigationMenu. Each level builds only visible rows. Theme, Width, size and ordinary style updates keep mounted content; data publication can replace changed rows.
+
 ### Compatibility and known limitations
 
 #### Feature scope › Layout and navigation (excerpt)

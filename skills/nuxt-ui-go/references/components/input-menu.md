@@ -16,6 +16,7 @@ Type to filter suggestions inside an input and choose or submit a value.
 
 ## Things to know
 
+- Popup height fits filtered results or status content up to Popup.MaxHeight (240 DIP by default), scrolling beyond that limit or the available window space. Type Rust to see the list shrink, then add unmatched text to see the compact empty state.
 - Tags are virtualized in a viewport capped at 96 text-scaled DIP; the editor stays outside it.
 - Read-only and disabled controls do not edit selection. App writes emit no input or selection events.
 - Native undo/redo restores text and caret without OnChange; ordinary user edits notify once.
@@ -171,6 +172,8 @@ A pending search keeps the query editable and blocks activation of obsolete rows
 `InputMenu(theme, selected, items, props)` binds a string ID; empty means no selection and option IDs must be nonempty. `InputMenuMultiple` instead binds an ordered string slice signal. SearchTerm and Open optionally borrow app signals at mount; nil uses local state. The returned `InputMenuElement` exposes the native editor as Input; style its embedded Element to constrain the compound field's width. Mounted elements must not be stored in long-lived app models.
 
 Clicking focuses by default. Typing, arrows or the trailing button open suggestions; OpenOnClick/OpenOnFocus opt into opening on those events. The editor retains focus while choosing. Changing items updates the open list without discarding the draft. Disabled/read-only blocks edits and closes the popup.
+
+The popup fits its measured suggestions, including descriptions and custom rows, up to `Popup.MaxHeight` (240 DIP by default). Filtering to fewer matches or an empty status shrinks it in place. Longer results scroll within that limit and the available window space. This also applies to InputMenuMultiple and SearchSelect.
 
 | Action | Notification and state |
 | --- | --- |

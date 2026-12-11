@@ -253,7 +253,7 @@ nui.Select(theme, region, []nui.Option[nui.Optional[string]]{
 
 An unknown value without a cached label shows Placeholder. Leading, Trailing (default ChevronDown), Avatar, SelectedIcon, Loading and Highlight style the trigger and rows. Loading displays a waiting status and blocks choosing. `Open *ui.Signal[bool]` is borrowed at mount; nil keeps opening local. Native dismissal returns focus where appropriate. `Popup.Dismissible: Set(false)` refuses native dismissal, while app closing and explicit disabling still work.
 
-Arrows, Home/End and typed prefixes move the highlight; Enter/Space chooses, and Escape dismisses. A closed single Select accepts typeahead selection. Popups default to 240 DIP and use native available-room layout with scrolling. Placement/Offset/MatchAnchor apply on each opening; other bound presentation updates in place. Share an inherited disabled flag explicitly when a popup must close with its surrounding form, as described in [native popup boundaries](compatibility.md#popover-native-boundaries).
+Arrows, Home/End and typed prefixes move the highlight; Enter/Space chooses, and Escape dismisses. A closed single Select accepts typeahead selection. Popups fit their measured content up to `Popup.MaxHeight` (240 DIP by default), then scroll within the native available room. Short lists do not reserve the maximum height; descriptions and custom row content contribute their measured height. Placement/Offset/MatchAnchor apply on each opening; other bound presentation updates in place. Share an inherited disabled flag explicitly when a popup must close with its surrounding form, as described in [native popup boundaries](compatibility.md#popover-native-boundaries).
 
 ### SelectMultiple: several values
 
@@ -264,6 +264,8 @@ SelectMultiple takes the same options. Choosing toggles a value and keeps the po
 `InputMenu(theme, selected, items, props)` binds a string ID; empty means no selection and option IDs must be nonempty. `InputMenuMultiple` instead binds an ordered string slice signal. SearchTerm and Open optionally borrow app signals at mount; nil uses local state. The returned `InputMenuElement` exposes the native editor as Input; style its embedded Element to constrain the compound field's width. Mounted elements must not be stored in long-lived app models.
 
 Clicking focuses by default. Typing, arrows or the trailing button open suggestions; OpenOnClick/OpenOnFocus opt into opening on those events. The editor retains focus while choosing. Changing items updates the open list without discarding the draft. Disabled/read-only blocks edits and closes the popup.
+
+The popup fits its measured suggestions, including descriptions and custom rows, up to `Popup.MaxHeight` (240 DIP by default). Filtering to fewer matches or an empty status shrinks it in place. Longer results scroll within that limit and the available window space. This also applies to InputMenuMultiple and SearchSelect.
 
 | Action | Notification and state |
 | --- | --- |

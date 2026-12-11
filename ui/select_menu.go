@@ -233,9 +233,6 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 			if !sel.multiple() {
 				p.SelectionBehavior = SelectionReplace
 			}
-			if p.Height <= 0 {
-				p.Height = valueOr(o.Popup.MaxHeight, float32(240))
-			}
 			input := InputOptions{}
 			if p.FilterInput != nil {
 				input = *p.FilterInput
@@ -278,6 +275,7 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 		}
 		l = newListbox(t, sel, func() []ListboxItem { return source.Get().items }, listOpts, listOpts)
 		l.embedded = true
+		l.maxHeight = func() float32 { return valueOr(opts().Popup.MaxHeight, float32(240)) }
 		base := l.view
 		createLabel := namedMessage("createItem", func() string { return strings.TrimSpace(l.query.Get()) })
 		type creation struct{ enabled, always, top, loading bool }

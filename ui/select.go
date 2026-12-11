@@ -237,7 +237,7 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 		p.Slots = mergeSlots(p.Slots, Slots{Panel: panel()})
 		return p
 	}, func() {
-		rows.make().Style(s.Height(func() float32 {
+		rows.make().Style(s.MaxHeight(func() float32 {
 			p := opts().Popup
 			return max(0, valueOr(p.MaxHeight, float32(240))-t.Get().spacing(8))
 		}))

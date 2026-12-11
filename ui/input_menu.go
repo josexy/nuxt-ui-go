@@ -359,7 +359,7 @@ func makeInputMenu(t Theme, single *ui.Signal[string], many *ui.Signal[[]string]
 		p.Slots = mergeSlots(p.Slots, Slots{Panel: s.Of(s.Padding(t.Get().spacing(4)), s.Gap(0), o.Slots[Panel])})
 		return p
 	}, func() {
-		m.rows.make().Style(s.Height(func() float32 { return max(0, valueOr(opts().Popup.MaxHeight, float32(240))-t.Get().spacing(8)) }))
+		m.rows.make().Style(s.MaxHeight(func() float32 { return max(0, valueOr(opts().Popup.MaxHeight, float32(240))-t.Get().spacing(8)) }))
 	})
 	return &InputMenuElement{Element: m.root, Input: m.input}
 }

@@ -18,6 +18,7 @@ Open a dropdown list to pick one or more options.
 
 - App assignments and item updates are silent; an effective user change calls OnChange once. Loading shows a waiting status and blocks selection.
 - Publish immutable options and ordered selections. Styling does not rescan collections; publication, search and bulk selection remain data-dependent.
+- Popup height fits its content up to Popup.MaxHeight (240 DIP by default), scrolling beyond that limit or the available window space. Change Popup.MaxHeight in All fields to compare a short list with scrolling at a lower limit.
 - Popups use native dismissal and placement. Position changes apply on the next opening; content may mount afresh.
 
 ## API
@@ -143,7 +144,7 @@ nui.Select(theme, region, []nui.Option[nui.Optional[string]]{
 
 An unknown value without a cached label shows Placeholder. Leading, Trailing (default ChevronDown), Avatar, SelectedIcon, Loading and Highlight style the trigger and rows. Loading displays a waiting status and blocks choosing. `Open *ui.Signal[bool]` is borrowed at mount; nil keeps opening local. Native dismissal returns focus where appropriate. `Popup.Dismissible: Set(false)` refuses native dismissal, while app closing and explicit disabling still work.
 
-Arrows, Home/End and typed prefixes move the highlight; Enter/Space chooses, and Escape dismisses. A closed single Select accepts typeahead selection. Popups default to 240 DIP and use native available-room layout with scrolling. Placement/Offset/MatchAnchor apply on each opening; other bound presentation updates in place. Share an inherited disabled flag explicitly when a popup must close with its surrounding form, as described in [native popup boundaries](popover.md).
+Arrows, Home/End and typed prefixes move the highlight; Enter/Space chooses, and Escape dismisses. A closed single Select accepts typeahead selection. Popups fit their measured content up to `Popup.MaxHeight` (240 DIP by default), then scroll within the native available room. Short lists do not reserve the maximum height; descriptions and custom row content contribute their measured height. Placement/Offset/MatchAnchor apply on each opening; other bound presentation updates in place. Share an inherited disabled flag explicitly when a popup must close with its surrounding form, as described in [native popup boundaries](popover.md).
 
 ##### SelectMultiple: several values
 

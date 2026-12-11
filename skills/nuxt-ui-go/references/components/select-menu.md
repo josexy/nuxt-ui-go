@@ -16,6 +16,7 @@ Search and select one or more options inside a popup list.
 
 ## Things to know
 
+- The default vertical popup fits options, groups and search/status content up to Popup.MaxHeight (240 DIP by default). A positive Height still requests a fixed height. Type a query to see the list shrink.
 - Application writes to selection, query and Open are silent. User opening, accepted dismissal, selection and query edits report their respective events.
 - Local filtering reuses cancellable search work and blocks obsolete rows while pending. ExternalFilter bypasses local matching; the app owns remote cancellation, errors and stale results.
 - Missing options retain selection and last-known labels. Popup content mounts while open, and placement options apply on the next opening.
@@ -130,6 +131,8 @@ From the library documentation. Links point to other component references in thi
 `SelectMenu(theme, value, items, props)` binds a `*ui.Signal[string]`, with empty meaning none. `SelectMenuMultiple` binds a `*ui.Set[string]`. Supply immutable ListboxItem data through a slice, getter, signal or memo. There is no SelectMenuState or submission setter. Items retain the Listbox contract: unique nonempty IDs, groups, structural rows, custom Build and item-level OnSelect cancellation.
 
 Open optionally borrows a signal at mount; SearchTerm binds an app query signal. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
+
+The default vertical popup fits the measured rows, group headings and search/status content up to `Popup.MaxHeight` (240 DIP by default), then scrolls. Filtering to fewer results shrinks it without replacing the editor. A positive inherited `Height` still requests a fixed listbox height, capped by the popup; horizontal orientation keeps its fixed viewport.
 
 | Option | Behavior |
 | --- | --- |

@@ -269,10 +269,29 @@ func stringChoices(values []string) []nui.Option[string] {
 	return items
 }
 
+func paletteChoices(names []string) []nui.Option[string] {
+	items := stringChoices(names)
+	for i, name := range names {
+		items[i].Build = func(t nui.Theme) {
+			ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.NoShrink(true), s.AlignSelf(s.Center), s.Dynamic(func() s.Attr {
+				tk := t.Get()
+				color := tk.WithBlackPrimary().Primary
+				if p, ok := nui.PaletteByName(name); ok {
+					color = p.Shade(500)
+				}
+				// Match the lowercase labels' optical center, below the line-box center.
+				return s.Of(s.Background(color), s.Translate(0, tk.FontSize*tk.TextScale/14))
+			}))
+			ui.Text(name).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+		}
+	}
+	return items
+}
+
 func (a *State) themeControls(t nui.Theme) {
 	nui.Select(t, a.Mode, stringChoices([]string{"light", "dark", "system"}), nui.SelectOptions{Label: "Appearance"}).Style(s.Width(110))
-	nui.Select(t, a.Primary, stringChoices(showcase.PrimaryColors()), nui.SelectOptions{Label: "Primary color"}).Style(s.Width(115))
-	nui.Select(t, a.Neutral, stringChoices(nui.NeutralPaletteNames()), nui.SelectOptions{Label: "Neutral color"}).Style(s.Width(105))
+	nui.Select(t, a.Primary, paletteChoices(showcase.PrimaryColors()), nui.SelectOptions{Label: "Primary color"}).Style(s.Width(115))
+	nui.Select(t, a.Neutral, paletteChoices(nui.NeutralPaletteNames()), nui.SelectOptions{Label: "Neutral color"}).Style(s.Width(105))
 	nui.Switch(t, a.Animations, nui.SwitchOptions{Label: "Animations"})
 	nui.Switch(t, a.Compact, nui.SwitchOptions{Label: "Compact"})
 }

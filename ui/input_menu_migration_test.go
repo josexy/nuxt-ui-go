@@ -11,6 +11,73 @@ import (
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
+func TestInputMenuPopupFitsFilteredContent(t *testing.T) {
+	for _, multiple := range []bool{false, true} {
+		t.Run(fmt.Sprintf("multiple=%t", multiple), func(t *testing.T) {
+			value, query, open := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(false)
+			many := ui.NewSignalFunc([]string{}, slices.Equal)
+			items := ui.NewSignalFunc([]nui.Option[string]{
+				{Value: "go", Label: "Go", Description: "Backend services"},
+				{Value: "rust", Label: "Rust", Description: "Native applications"},
+				{Value: "ts", Label: "TypeScript", Description: "Web applications"},
+			}, nil)
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				opts := nui.InputMenuOptions{Label: "Language", EmptyText: "No matches", SearchTerm: query, Open: open, Popup: nui.PopoverOptions{Label: "Suggestions"}}
+				if multiple {
+					nui.InputMenuMultiple(th, many, items, opts).Style(s.Width(280))
+				} else {
+					nui.InputMenu(th, value, items, opts).Style(s.Width(280))
+				}
+			}, 420, 420)
+			access := func(role ui.AccessRole, name string) ui.Rect {
+				t.Helper()
+				a, ok := tt.AccessByRole(role, name)
+				if !ok {
+					t.Fatalf("missing %q with role %v", name, role)
+				}
+				return a.Bounds
+			}
+			fits := func(last string) float32 {
+				t.Helper()
+				list, row := access(ui.RoleList, "Language"), access(ui.RoleListItem, last)
+				if list.H <= 0 || list.Y+list.H-row.Y-row.H > 4 {
+					t.Fatalf("popup leaves blank space: list %+v last row %+v", list, row)
+				}
+				return list.H
+			}
+			click(t, tt, "Language")
+			tt.Key(0, ui.KeyDown)
+			full := fits("TypeScript")
+			long := slices.Clone(items.Peek())
+			for i := range 1000 {
+				long = append(long, nui.Option[string]{Value: fmt.Sprint(i), Label: fmt.Sprintf("Choice %d", i)})
+			}
+			items.Set(long)
+			tt.Frame()
+			if height := access(ui.RoleList, "Language").H; height <= full || height > 240 {
+				t.Fatalf("long results do not respect the maximum height: %g", height)
+			}
+			tt.Type("Rust")
+			if one := fits("Rust"); one >= full || !tt.Focused("Language") || query.Peek() != "Rust" {
+				t.Fatal("filtering did not shrink the popup while preserving the editor")
+			}
+			tt.Type("missing")
+			panel, ok := tt.AccessNamed("Suggestions")
+			if !ok || !tt.HasText("No matches") || panel.Bounds.H >= full {
+				t.Fatalf("empty popup kept the previous height: %+v", panel.Bounds)
+			}
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type("Rust")
+			tt.Key(0, ui.KeyEnter)
+			if multiple && (!slices.Equal(many.Peek(), []string{"rust"}) || !open.Peek()) || !multiple && (value.Peek() != "rust" || open.Peek()) {
+				t.Fatal("selection after filtering failed")
+			}
+			clean(t, tt)
+		})
+	}
+}
+
 func TestInputMenuSearchSelectionAndSilentUpdates(t *testing.T) {
 	value, query := ui.NewSignal(""), ui.NewSignal("")
 	open := ui.NewSignal(false)

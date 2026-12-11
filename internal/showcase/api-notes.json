@@ -1708,8 +1708,8 @@
     "en": "Called once when a user changes selection, not for external assignments, reselecting the same single value or toggling the popup."
   },
   "SelectOptions.Popup": {
-    "zh": "原生定位与弹层外观，默认 240 DIP 高并匹配触发器宽度；位置设置在下次打开生效。",
-    "en": "Native placement and appearance, defaulting to 240 DIP height and matching the trigger width. Position changes apply on the next opening."
+    "zh": "原生定位与弹层外观，匹配触发器宽度；高度随内容自适应，MaxHeight 默认上限 240 DIP，超出上限或窗口可用空间时滚动。位置设置在下次打开生效。",
+    "en": "Native placement and appearance, matching the trigger width. Height fits the content up to MaxHeight (240 DIP by default), scrolling beyond the limit or available window space. Position changes apply on the next opening."
   },
   "InputMenuOptions.Open": {
     "zh": "挂载时借用的开关信号；nil 使用实例内部状态。应用赋值不触发用户回调。",
@@ -1752,8 +1752,8 @@
     "en": "Default true restores the selected label or clears a multiple draft. Autocomplete always fills the chosen suggestion and ignores this option."
   },
   "InputMenuOptions.Popup": {
-    "zh": "原生定位与弹层外观，默认 240 DIP 高并匹配触发器宽度；位置设置在下次打开生效。",
-    "en": "Native placement and appearance, defaulting to 240 DIP height and matching the trigger width. Position changes apply on the next opening."
+    "zh": "原生定位与弹层外观，匹配触发器宽度；高度随筛选结果或状态内容自适应，MaxHeight 默认上限 240 DIP，超出上限或窗口可用空间时滚动。位置设置在下次打开生效。",
+    "en": "Native placement and appearance, matching the trigger width. Height fits filtered results or status content up to MaxHeight (240 DIP by default), scrolling beyond the limit or available window space. Position changes apply on the next opening."
   },
   "PopoverOptions.Mode": {
     "en": "Click is default; the anchor handler controls open. Hover uses native OnHover and keyboard focus with cancellable delays. It owns that anchor hover-handler slot.",
@@ -1964,8 +1964,8 @@
     "en": "Explicit viewport width; otherwise measured from a bounded descriptor prefix and highlighted target, at least 128 DIP. Recommended for custom Build content."
   },
   "MenuOptions.MaxHeight": {
-    "zh": "默认 320 DIP，限制到窗口高度减 24 DIP；长菜单滚动。显式 0 收起可见内容。",
-    "en": "Defaults to 320 DIP and is capped at window height minus 24 DIP. Long menus scroll; explicit zero collapses visible content."
+    "zh": "按实际行内容自适应高度，上限默认 320 DIP，且不超过窗口高度减 24 DIP；长菜单滚动。子菜单使用同一规则，显式 0 收起可见内容。",
+    "en": "Fits measured row content up to 320 DIP by default, capped at window height minus 24 DIP. Long menus scroll. Submenus follow the same rule; explicit zero collapses visible content."
   },
   "MenuOptions.Placement": {
     "zh": "下一次打开时应用原生位置；ContextMenu 原生触发使用指针/键盘坐标，应用打开锚定目标。",
@@ -4164,8 +4164,12 @@
     "en": "Opening signal borrowed at mount; nil keeps instance-local state. App writes emit no user callbacks."
   },
   "SelectMenuOptions.Popup": {
-    "zh": "原生定位与弹层外观，默认 240 DIP 高并匹配触发器宽度；位置设置在下次打开生效。",
-    "en": "Native placement and appearance, defaulting to 240 DIP height and matching the trigger width. Position changes apply on the next opening."
+    "zh": "原生定位与弹层外观，匹配触发器宽度。默认纵向列表随内容自适应，MaxHeight 默认上限为 240 DIP，超出可用空间时滚动；正数 Height 仍指定固定高度。位置设置在下次打开生效。",
+    "en": "Native placement and appearance, matching the trigger width. The default vertical list fits content up to MaxHeight (240 DIP by default), scrolling beyond available space; a positive Height still requests a fixed height. Position changes apply on the next opening."
+  },
+  "SelectMenuOptions.Height": {
+    "zh": "正数指定内部 Listbox 的固定高度，受 Popup.MaxHeight 和可用空间限制。未设置时纵向列表随内容自适应；横向列表保持固定视口。",
+    "en": "A positive value fixes the inner Listbox height, bounded by Popup.MaxHeight and available space. Unset vertical lists fit content; horizontal lists retain a fixed viewport."
   },
   "SelectMenuOptions.Slots": {
     "zh": "覆盖实际部件样式；可用部件见槽位编辑器。",

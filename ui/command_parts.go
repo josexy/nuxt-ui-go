@@ -99,7 +99,7 @@ func (p *commandPalette) mount(t Theme) {
 	root := ui.Column().Disabled(func() bool { return opts().Disabled || p.t.disabledIn() }).Style(s.MinWidth(0), s.Width(s.Fill))
 	root.Children(func() {
 		p.editor(t, size)
-		ui.Column().Style(partStyle(t, ComponentCommandPalette, Panel, slots, func() (look, s.Attr) { return look{}, s.Of(s.MinWidth(0), s.Height(280), s.MinHeight(0)) })).Children(func() {
+		ui.Column().Style(partStyle(t, ComponentCommandPalette, Panel, slots, func() (look, s.Attr) { return look{}, s.Of(s.MinWidth(0), s.MaxHeight(280), s.MinHeight(0)) })).Children(func() {
 			searching := message("searching")
 			waiting := announceShown(func() bool { return p.desired.Get().pending }, searching)
 			ui.Show(waiting, func() { statusText(searching).Style(hiddenStatus, s.Opacity(0)).IgnoreInput(true) })

@@ -251,7 +251,9 @@ type listbox struct {
 	// embedded lists draw no focus ring of their own, as in SelectMenu's
 	// popup (task 6.5).
 	embedded bool
-	c        *ui.Context
+	// A popup can cap the default vertical layout without reserving its height.
+	maxHeight func() float32
+	c         *ui.Context
 }
 
 func newListbox(t Theme, sel listboxSelection, items, props any, opts func() ListboxOptions) *listbox {
@@ -558,6 +560,9 @@ func (l *listbox) make(props any) ui.Element {
 	height := func() float32 {
 		h := opts().Height
 		if h <= 0 {
+			if l.maxHeight != nil {
+				return max(0, l.maxHeight())
+			}
 			h = 224
 			if horizontal() {
 				h = 64
@@ -569,7 +574,11 @@ func (l *listbox) make(props any) ui.Element {
 	root := ui.Column().Disabled(func() bool { return opts().Disabled })
 	root.Style(partStyle(t, ComponentListbox, Root, slots, func() (look, s.Attr) {
 		_, lk := l.look(t.Get(), opts(), ringed())
-		return lk[Root], s.Of(t.Get().fadeColors(), s.MinWidth(0), s.Height(height()), s.Overflow(s.Clip))
+		sizing := s.Height(height())
+		if l.maxHeight != nil && opts().Height <= 0 && !horizontal() {
+			sizing = s.MaxHeight(max(0, l.maxHeight()))
+		}
+		return lk[Root], s.Of(t.Get().fadeColors(), s.MinWidth(0), s.MinHeight(0), sizing, s.Overflow(s.Clip))
 	}))
 	root.Children(func() {
 		ui.Show(func() bool { return opts().Filter }, func() {

@@ -15,6 +15,63 @@ type choiceID struct{ n int }
 
 func (choiceID) String() string { return "same display key" }
 
+func TestSelectPopupFitsContentAndCapsLongLists(t *testing.T) {
+	items := ui.NewSignalFunc([]nui.Option[int]{{Value: 0, Label: "Light"}, {Value: 1, Label: "Dark"}, {Value: 2, Label: "System"}}, nil)
+	value := ui.NewSignal(0)
+	limit := ui.NewSignal(float32(240))
+	calls := 0
+	tt := tester(t, func() {
+		nui.Select(nui.App(nui.AppConfig{DisableAnimations: true}), value, items, func() nui.SelectOptions {
+			return nui.SelectOptions{Label: "Appearance", Popup: nui.PopoverOptions{MaxHeight: nui.Set(limit.Get())}, OnChange: func() { calls++ }}
+		}).Style(s.Width(260))
+	}, 400, 480)
+	access := func(role ui.AccessRole, name string) ui.AccessInfo {
+		t.Helper()
+		if a, ok := tt.AccessByRole(role, name); ok {
+			return a
+		}
+		t.Fatalf("missing role %v named %q", role, name)
+		return ui.AccessInfo{}
+	}
+	click(t, tt, "Appearance")
+	tt.Advance(time.Second)
+	list := access(ui.RoleList, "Appearance")
+	last := access(ui.RoleListItem, "System")
+	if list.Bounds.H <= 0 || list.Bounds.Y+list.Bounds.H-last.Bounds.Y-last.Bounds.H > 4 {
+		t.Fatalf("short popup leaves blank space: list %+v last %+v", list.Bounds, last.Bounds)
+	}
+	shortHeight := list.Bounds.H
+	long := make([]nui.Option[int], 1000)
+	for i := range long {
+		long[i] = nui.Option[int]{Value: i, Label: fmt.Sprintf("Choice %d", i)}
+	}
+	items.Set(long)
+	tt.Frame()
+	list = access(ui.RoleList, "Appearance")
+	if list.Bounds.H <= shortHeight || list.Bounds.H > limit.Peek() {
+		t.Fatalf("long popup not capped: %+v", list.Bounds)
+	}
+	limit.Set(160)
+	tt.Frame()
+	list = access(ui.RoleList, "Appearance")
+	if list.Bounds.H > 160 || !tt.Focused("Appearance") || calls != 0 {
+		t.Fatalf("resizing lost focus or changed selection: %+v calls %d", list.Bounds, calls)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != 999 || calls != 1 {
+		t.Fatal("last option is not reachable")
+	}
+	items.Set([]nui.Option[int]{{Value: 999, Label: "Detailed option", Description: "A second line"}})
+	click(t, tt, "Appearance")
+	list = access(ui.RoleList, "Appearance")
+	last = access(ui.RoleListItem, "Detailed option")
+	if last.Bounds.H <= shortHeight/3 || list.Bounds.H > last.Bounds.H+4 {
+		t.Fatalf("popup does not fit a taller row: list %+v row %+v", list.Bounds, last.Bounds)
+	}
+	clean(t, tt)
+}
+
 func TestSelectTypedKeysUpdatesAndNotifications(t *testing.T) {
 	value := ui.NewSignal(choiceID{})
 	items := ui.NewSignalFunc([]nui.Option[choiceID]{{Value: choiceID{}, Label: "Zero"}, {Value: choiceID{1}, Label: "One"}, {Value: choiceID{2}, Label: "Two", Disabled: true}}, nil)
