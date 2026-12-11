@@ -97,9 +97,15 @@ Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixe
 
 ### Forms, dates, and data components
 
+#### Numbers, tags, PINs, and ratings › InputTags (excerpt)
+
+| Option | Behavior |
+| --- | --- |
+| Separators | A set of delimiter characters, comma by default; no regular expressions |
+
 #### Numbers, tags, PINs, and ratings › PinInput (excerpt)
 
-One real editor sits behind the cells, so Tab enters it once and editing, paste, selection, and undo work as in an Input. Clicking a character selects it, typing replaces it and moves on, and a paste overwrites the following cells. `SeparatorEvery: 2` or `Separator: []int{3}` group the cells. OnComplete fires when the full length is reached and the value changed. The component does not read SMS or submit automatically.
+Length is 1–32, defaulting to five. Numeric accepts ASCII digits after native full-width Latin/digit folding; otherwise printable Unicode is accepted. SeparatorEvery and Separator split the native cells into groups. Cells stay left to right, including in an RTL window. Native editing overwrites occupied cells, and pasting a complete code replaces the whole value. Mask hides characters from copying and assistive technology.
 
 ### Migrating to the run-once API
 

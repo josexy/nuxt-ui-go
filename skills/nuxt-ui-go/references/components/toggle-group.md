@@ -170,7 +170,7 @@ From the library documentation. Links point to other component references in thi
 
 #### Components and parts › Toggle and ToggleGroup
 
-`Toggle` binds a `*ui.Signal[bool]` and takes `ToggleButtonOptions` (separate from the legacy `ToggleOptions` alias behind `CheckboxOptions` and `SwitchOptions`), or a function returning them, which it follows in place. `ToggleGroup` binds a `*ui.Signal[T]` and `ToggleGroupMultiple` a `*SelectionState[T]`, an ordered selection. Keep the bound state in your app model; icon-only toggles require `AccessibleLabel`.
+`Toggle` binds a `*ui.Signal[bool]` and takes `ToggleButtonOptions` (separate from the legacy `ToggleOptions` alias behind `CheckboxOptions` and `SwitchOptions`), or a function returning them, which it follows in place. `ToggleGroup` binds a `*ui.Signal[T]` and `ToggleGroupMultiple` a `*SelectionState[T]`, an ordered selection (see [reactive items and selection](select.md)). Keep the bound state in your app model; icon-only toggles require `AccessibleLabel`.
 
 ```go
 // The app model holds Favorite *ui.Signal[bool], Alignment *ui.Signal[string]
@@ -209,7 +209,13 @@ In groups, `Root` styles the container, `Item` styles each button, and `Label`, 
 
 | Component or option | Behavior |
 | --- | --- |
-| `ToggleGroup(*T)` / `ToggleGroupMultiple(*SelectionState[T])` | Single deselection writes the zero value of `T` unless `PreventDeselect: true` (ignored by multiple). Arrows move focus without selecting; `RovingFocus` and `Loop` default true |
+| `ToggleGroup(*ui.Signal[T])` / `ToggleGroupMultiple(*SelectionState[T])` | Single deselection writes the zero value of `T` unless `PreventDeselect: true` (ignored by multiple). Arrows move focus without selecting; `RovingFocus` and `Loop` default true |
+
+### Inputs, selection, and fields
+
+#### Select and InputMenu › Reactive items and selection (excerpt)
+
+ToggleGroupMultiple retains `SelectionState[T]`, an ordered selection backed by a signal. Its Values/Has/Len methods track reads; PeekValues/PeekHas/PeekLen are for handlers. Set/Add/Remove/Toggle/Clear change it silently, and Values returns an owned snapshot. This helper is distinct from the slice signals used by SelectMultiple/InputMenuMultiple.
 
 ### Migrating to the run-once API
 

@@ -1,11 +1,9 @@
 // Package apisource reads the nui package's source as the current build sees
-// it, for the generators. Files a build constraint excludes, such as those
-// tagged nui_legacy while the MyGo 1.0 migration is in progress, are left
-// out, so a generator describes only what users can call.
+// it, for the generators. Files excluded by build constraints are omitted;
+// generators reject catalog entries that reference unavailable declarations.
 package apisource
 
 import (
-	"fmt"
 	"go/ast"
 	"go/build"
 	"go/parser"
@@ -107,12 +105,4 @@ func (p *Package) Missing(names []string, texts ...string) []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// Skipped formats the catalog IDs a generator leaves out, for its output.
-func Skipped(ids []string) string {
-	if len(ids) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("Skipped %d catalog entries whose components are not migrated yet: %s", len(ids), strings.Join(ids, ", "))
 }

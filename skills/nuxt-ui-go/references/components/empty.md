@@ -78,6 +78,10 @@ From the library documentation. Links point to other component references in thi
 
 ### Forms, dates, and data components
 
+#### Numbers, tags, PINs, and ratings › InputNumber (excerpt)
+
+Value or getter options follow changes in place, preserving draft, caret and focus across theme, size and orientation edits. Different application values silently replace the draft; the same value is not a reset operation. Blur retains drafts and unmount drops them. Empty optional drafts clear the value; an empty float64 draft is incomplete and keeps the previous number.
+
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
 Empty and loading messages, here and in the other choice controls, are polite status regions: not read when they first appear, but read once when their text changes.

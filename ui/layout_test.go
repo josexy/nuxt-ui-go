@@ -256,9 +256,9 @@ func TestEmptyCardParts(t *testing.T) {
 func TestCardTokenSlotInDarkMode(t *testing.T) {
 	tt := tester(t, func() {
 		th := nui.App(nui.DefaultApp())
-		nui.Card(th, nui.CardOptions{Title: "Title", Decoration: nui.Decoration{Slots: nui.Slots{
+		nui.Card(th, nui.CardOptions{Title: "Title", Slots: nui.Slots{
 			nui.Header: th.Style(func(t nui.Tokens) s.Attr { return s.Background(t.Elevated) }),
-		}}}, nil).Style(s.Width(240))
+		}}, nil).Style(s.Width(240))
 	}, 300, 120)
 	// The title's box spans the header; its glyphs are at its start.
 	r := bounds(t, tt, "Title")
@@ -303,7 +303,7 @@ func TestCardSolidHasNoDividers(t *testing.T) {
 }
 
 func TestSeparatorAvatarDefaultAndLeadingSlot(t *testing.T) {
-	o := ui.NewSignalFunc(nui.SeparatorOptions{Avatar: &nui.AvatarOptions{Alt: "Separator avatar"}, Decoration: nui.Decoration{Slots: nui.Slots{nui.Leading: s.Background(s.RGB(255, 0, 255))}}}, nil)
+	o := ui.NewSignalFunc(nui.SeparatorOptions{Avatar: &nui.AvatarOptions{Alt: "Separator avatar"}, Slots: nui.Slots{nui.Leading: s.Background(s.RGB(255, 0, 255))}}, nil)
 	tt := tester(t, func() {
 		nui.Separator(nui.App(nui.DefaultApp()), o.Get)
 	}, 320, 100)
@@ -332,7 +332,7 @@ func TestSeparatorContentAndPosition(t *testing.T) {
 		tt := tester(t, func() {
 			th := nui.App(nui.DefaultApp())
 			named(nui.Separator(th, nui.SeparatorOptions{Label: "Section", Icon: lucide.Check(), Size: nui.LG, Type: nui.SeparatorSolid, Position: position,
-				Decoration: nui.Decoration{Slots: nui.Slots{nui.Indicator: s.Background(ink)}}}), "Separator").Style(s.Width(300))
+				Slots: nui.Slots{nui.Indicator: s.Background(ink)}}), "Separator").Style(s.Width(300))
 		}, 400, 100)
 		root, label := bounds(t, tt, "Separator"), bounds(t, tt, "Section")
 		mid := root.Y + root.H/2
@@ -457,7 +457,7 @@ func TestDIPSeparatorPatternsAndLabel(t *testing.T) {
 				t.Run(fmt.Sprintf("vertical=%v/%v/%v", vertical, pattern, size), func(t *testing.T) {
 					tt := tester(t, func() {
 						named(nui.Separator(nui.Fixed(nui.Light()), nui.SeparatorOptions{Label: "Continue", Vertical: vertical, Type: pattern, Size: size,
-							Decoration: nui.Decoration{Slots: nui.Slots{nui.Indicator: s.Background(ink)}}}), "Separator").
+							Slots: nui.Slots{nui.Indicator: s.Background(ink)}}), "Separator").
 							Style(s.Position(s.Absolute), s.Top(10.3), s.Left(10.3), s.Width(380), s.Height(380))
 					}, 480, 480)
 					dipScales(t, tt, func(t *testing.T, scale, zoom float32) {

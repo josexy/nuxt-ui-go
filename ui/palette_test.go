@@ -6,8 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 )
 
-// The generated palettes give the shades the MyGo 1.0 pilot copied from the
-// 0.x palettes, value for value.
+// The generated palettes match the pinned reference shades, value for value.
 func TestPalettesMatchPilot(t *testing.T) {
 	for _, c := range []struct {
 		name      string

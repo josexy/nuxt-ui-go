@@ -50,9 +50,6 @@ func validateFields(t reflect.Type, spec any, path string) error {
 					}
 				}
 				if n, ok := number(raw); ok {
-					if t.Name() == "DrawerOptions" && (key == "DismissDistance" || key == "DismissVelocity") && n < 0 {
-						return fmt.Errorf("%s.%s must be non-negative", path, key)
-					}
 					if key == "SearchDelay" && t.Name() == "CommandPaletteOptions" && n < 0 {
 						return fmt.Errorf("%s.SearchDelay must be non-negative", path)
 					}
@@ -130,21 +127,13 @@ func validateResolved(t reflect.Type, spec any, path string) error {
 			if label == "" && accessible == "" {
 				return fmt.Errorf("%s.AccessibleLabel is required for an icon-only toggle", path)
 			}
-		case "DateStep", "TimeStep":
-			for key := range m {
-				if num(key, 0) < 0 {
-					return fmt.Errorf("%s.%s must be non-negative", path, key)
-				}
-			}
 		case "ColorPickerOptions":
 			if num("Throttle", 50) < 0 {
 				return fmt.Errorf("%s: Throttle must be non-negative", path)
 			}
-		case "InputTimeOptions":
-			lo, _ := m["Min"].(string)
-			hi, _ := m["Max"].(string)
-			if lo != "" && hi != "" && lo > hi {
-				return fmt.Errorf("%s: Max time precedes Min", path)
+		case "RangeCalendarOptions":
+			if months := num("Months", 0); months < 0 || months > 3 {
+				return fmt.Errorf("%s: Months must be 0..3 (0 uses one month)", path)
 			}
 		case "SidebarOptions":
 			if num("MaxWidth", 480) < num("MinWidth", 160) || (m["Resizable"] == true && num("CollapsedWidth", 64) > num("MinWidth", 160)) {
@@ -156,9 +145,21 @@ func validateResolved(t reflect.Type, spec any, path string) error {
 			if num("Breakpoint", 0) < 0 || num("CollapsedWidth", 64) < 0 {
 				return fmt.Errorf("%s: Sidebar dimensions must be non-negative", path)
 			}
-		case "SliderOptions", "RangeSliderOptions":
+		case "SliderOptions":
 			if num("Max", 100) <= num("Min", 0) {
 				return fmt.Errorf("%s: Max must exceed Min", path)
+			}
+		case "RangeSliderOptions":
+			lo, hi := num("Min", 0), num("Max", 0)
+			if lo == 0 && hi == 0 {
+				hi = 100
+			}
+			step := num("Step", 0)
+			if step == 0 {
+				step = 1
+			}
+			if hi <= lo || max(0, num("MinStepsBetweenThumbs", 0))*step > hi-lo {
+				return fmt.Errorf("%s: require Min < Max and a thumb gap within that range", path)
 			}
 		case "MarqueeOptions":
 			if num("Repeat", 4) < 0 || num("Repeat", 4) > 100 {
@@ -175,29 +176,6 @@ func validateResolved(t reflect.Type, spec any, path string) error {
 		case "InputNumberOptions":
 			if num("Max", 1e7) < num("Min", 0) {
 				return fmt.Errorf("%s: Max must not be less than Min", path)
-			}
-		case "CalendarOptions":
-			if num("NumberOfMonths", 0) < 0 || num("NumberOfMonths", 0) > 12 || num("YearsPerPage", 0) < 0 || num("YearsPerPage", 0) > 120 || num("MaximumDays", 0) < 0 {
-				return fmt.Errorf("%s: NumberOfMonths must be 0..12, YearsPerPage 0..120, and MaximumDays nonnegative", path)
-			}
-			if num("WeekStart", 0) < 0 || num("WeekStart", 0) > 6 {
-				return fmt.Errorf("%s: WeekStart must be 0..6", path)
-			}
-			lo, _ := m["Min"].(string)
-			hi, _ := m["Max"].(string)
-			if lo != "" && hi != "" && lo > hi {
-				return fmt.Errorf("%s: Max date precedes Min", path)
-			}
-		case "DrawerOptions":
-			if points, ok := m["SnapPoints"].([]any); ok {
-				previous := float64(0)
-				for _, p := range points {
-					n, ok := number(p)
-					if !ok || n <= previous || n > 1 {
-						return fmt.Errorf("%s: SnapPoints must increase within (0, 1]", path)
-					}
-					previous = n
-				}
 			}
 		case "ProgressOptions":
 			if max, ok := number(m["Max"]); ok && max <= 0 {
@@ -228,9 +206,6 @@ func validateResolved(t reflect.Type, spec any, path string) error {
 							return fmt.Errorf("%s: IDs must be unique and non-empty", path)
 						}
 						ids[id] = true
-					}
-					if name == "FieldGroupItem" && m["Build"] == nil {
-						return fmt.Errorf("%s: each field-group item requires Build", path)
 					}
 					if strings.HasPrefix(name, "Option[") || strings.HasPrefix(name, "ToggleGroupItem[") {
 						key := fmt.Sprint(m["Value"])

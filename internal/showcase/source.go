@@ -95,8 +95,10 @@ func (d Demo) Source(input Settings) (string, string, error) {
 			configLines = append(configLines, lines...)
 		}
 	}
-	state := strings.TrimSpace(d.State)
-	setup := strings.TrimSpace(d.Setup)
+	var state strings.Builder
+	state.WriteString(strings.TrimSpace(d.State))
+	var setup strings.Builder
+	setup.WriteString(strings.TrimSpace(d.Setup))
 	keys := make([]string, 0, len(source.pointers))
 	for key := range source.pointers {
 		keys = append(keys, key)
@@ -104,12 +106,12 @@ func (d Demo) Source(input Settings) (string, string, error) {
 	slices.Sort(keys)
 	for _, key := range keys {
 		p := source.pointers[key]
-		state += "\n" + p.name + " " + p.typ
-		setup += "\napp." + p.name + " = " + p.init
+		state.WriteString("\n" + p.name + " " + p.typ)
+		setup.WriteString("\napp." + p.name + " = " + p.init)
 	}
 	window := ""
 	if source.window {
-		state += "\nWindow *mygo.Window"
+		state.WriteString("\nWindow *mygo.Window")
 		window = "app.Window = "
 	}
 	mode := map[string]string{"light": "LightMode", "dark": "DarkMode", "system": "SystemMode"}[cfg.Mode]
@@ -122,7 +124,7 @@ func (d Demo) Source(input Settings) (string, string, error) {
 	// main makes the model, then the window's configuration.
 	var mainLines []string
 	for _, block := range []string{
-		"app := &model{}\n" + setup,
+		"app := &model{}\n" + setup.String(),
 		"palettes := nui.DefaultPalettes()\n" + primaryPalette + "\n" + fmt.Sprintf("palettes.Neutral, _ = nui.PaletteByName(%q)", cfg.Neutral) + "\n" +
 			fmt.Sprintf("config := nui.AppConfig{Mode: nui.%s, Light: nui.NewTokens(false, palettes)%s, Dark: nui.NewTokens(true, palettes)%s}", mode, black, black) + "\n" +
 			strings.Join(configLines, "\n"),
@@ -156,7 +158,7 @@ func main() {
 		log.Fatal(err)
 	}
 }
-`, state, body, strings.Join(mainLines, "\n"), cfg.Locale, window, d.Name+" · NuxtUI Go")
+`, state.String(), body, strings.Join(mainLines, "\n"), cfg.Locale, window, d.Name+" · NuxtUI Go")
 	full, err := FormatSource("main", code)
 	if err != nil {
 		return "", "", fmt.Errorf("%s: %w\n%s", d.ID, err, code)
@@ -204,9 +206,11 @@ func PreviewSource() (string, error) {
 // given, and Dispose stops its work.
 type Example interface {
 	View(nui.Theme, showcase.Config)
+	Deactivate()
 	Dispose()
 	SetReport(func(string, []string))
 	SetWindow(*mygo.Window)
+	SetHostedToastViewport(bool)
 }
 `)
 	for _, demo := range Catalog() {
@@ -219,7 +223,13 @@ type Example interface {
 		fmt.Fprintf(&body, "func (app *%s) View(theme nui.Theme, cfg showcase.Config) {\n%s\n}\n", name, view)
 		fmt.Fprintf(&body, "func (app *%s) SetReport(fn func(string, []string)) { app.Live.SetReport(fn) }\n", name)
 		fmt.Fprintf(&body, "func (app *%s) SetWindow(window *mygo.Window) { app.Live.Window = window }\n", name)
+		fmt.Fprintf(&body, "func (app *%s) SetHostedToastViewport(hosted bool) { app.Live.HostedToastViewport = hosted }\n", name)
 		fmt.Fprintf(&body, "func (app *%s) Dispose() { app.Live.Dispose(%s) }\n", name, demo.disposeBody())
+		deactivate := deactivators[demo.ID]
+		if deactivate != "" {
+			deactivate += "; "
+		}
+		fmt.Fprintf(&body, "func (app *%s) Deactivate() { %sapp.Dispose() }\n", name, deactivate)
 		fmt.Fprintf(&cases, "case %q:\napp := &%s{}\n%s\nreturn app, nil\n", demo.ID, name, demo.Setup)
 	}
 	fmt.Fprintf(&body, "// New returns a new example of the catalog entry id.\nfunc New(id string) (Example, error) {\nswitch id {\n%s}\nreturn nil, fmt.Errorf(\"unknown example %%s\", id)\n}\n", cases.String())
@@ -232,7 +242,29 @@ type Example interface {
 
 // disposers stop an example's background work, by catalog ID, as Go
 // function literals. Components with jobs add theirs as they are migrated.
-var disposers = map[string]string{}
+var disposers = map[string]string{
+	"tree":            "func(){if app.Cleanup!=nil{app.Cleanup()}}",
+	"command-palette": "func(){if app.Cleanup!=nil{app.Cleanup()}}",
+}
+
+// Deactivation is an application action before a cached native page unmounts.
+// Close transient overlays and work, but preserve drafts, data and selections.
+var deactivators = map[string]string{
+	"select":          "app.Open.Set(false); app.ManyOpen.Set(false)",
+	"input-menu":      "app.Open.Set(false)",
+	"select-menu":     "app.Open.Set(false); app.Current++; app.RemoteLoading.Set(false)",
+	"popover":         "app.Open.Set(false)",
+	"modal":           "app.Open.Set(false)",
+	"slideover":       "app.Open.Set(false)",
+	"dropdown-menu":   "app.Open.Set(false)",
+	"context-menu":    "app.Open.Set(false)",
+	"command-palette": "app.Open.Set(false)",
+	"drawer":          "app.Open.Set(false)",
+	"sidebar":         "app.Sidebar.Open.Set(false)",
+	"header":          "app.Open.Set(false)",
+	"form":            "app.Form.Cancel()",
+	"file-upload":     "app.Files.Dispose()",
+}
 
 // disposeBody is what stops an example's background work, or nil.
 func (d Demo) disposeBody() string {

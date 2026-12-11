@@ -177,7 +177,7 @@ func TestListboxIgnoreFilterCancelsTheSearch(t *testing.T) {
 // The half of TestListboxSubmissionOwnsNestedDescriptors that still
 // applies: items without a unique ID, or of no known kind, are refused.
 // The app's slice is the listbox's to read, not to copy, so the
-// ownership half has no 1.0 counterpart.
+// ownership half has no counterpart in the current API.
 func TestListboxRejectsInvalidItems(t *testing.T) {
 	for _, invalid := range [][]ListboxItem{{{ID: ""}}, {{ID: "a"}, {ID: "a"}}, {{ID: "a", Kind: 255}}} {
 		func() {

@@ -13,9 +13,7 @@ import (
 
 // componentSlots are the parts each component styles, by the Options type
 // that carries its Slots: the slot editor offers only these. A test checks
-// that each listed slot of a migrated component changes its rendering.
-// Entries of components not yet migrated to MyGo 1.0 keep their 0.x parts
-// until the component's own migration reviews them.
+// that each listed slot changes its component's rendering.
 var componentSlots = map[string][]string{
 	"ButtonOptions":           {"root", "label", "leading", "trailing"},
 	"LinkOptions":             {"root", "label"},
@@ -40,28 +38,39 @@ var componentSlots = map[string][]string{
 	"ToggleGroupOptions":      {"root", "item", "label", "leading", "trailing"},
 	"InputOptions":            {"root", "editor", "leading", "trailing"},
 	"TextareaOptions":         {"root", "editor", "leading", "trailing"},
+	"FormFieldOptions":        {"root", "header", "body", "label", "hint", "description", "help", "error"},
+	"FieldGroupOptions":       {"root"},
+	"ScrollAreaOptions":       {"root", "body"},
+	"CheckboxOptions":         {"root", "indicator", "leading", "label", "description"},
+	"CheckboxTriOptions":      {"root", "indicator", "leading", "label", "description"},
+	"SwitchOptions":           {"root", "indicator", "thumb", "leading", "label", "description"},
+	"CheckboxGroupOptions":    {"root", "item", "indicator", "leading", "label", "description"},
+	"RadioGroupOptions":       {"root", "item", "indicator", "leading", "label", "description"},
+	"SliderOptions":           {"root", "indicator", "thumb"},
+	"RangeSliderOptions":      {"root", "indicator", "thumb"},
+	"SelectOptions":           {"root", "editor", "label", "leading", "trailing", "panel", "list", "item", "itemLeading", "itemLabel", "description", "indicator", "loading", "empty"},
+	"InputMenuOptions":        {"root", "editor", "leading", "trailing", "panel", "list", "item", "itemLeading", "itemLabel", "description", "indicator", "loading", "empty"},
 	"ListboxOptions":          {"root", "list", "editor", "loading", "loadingIcon", "label", "separator", "item", "leading", "body", "itemLabel", "description", "trailing", "indicator", "empty"},
 	"ListboxItemOptions":      {"label", "separator", "item", "leading", "body", "itemLabel", "description", "trailing", "indicator"},
 
-	"CalendarOptions":       {"root", "header", "heading", "body", "grid", "gridRow", "weekDay", "weekNumber", "item"},
-	"InputDateOptions":      {"root", "editor", "segment", "leading", "trailing", "separator"},
-	"InputTimeOptions":      {"root", "editor", "segment", "leading", "trailing"},
+	"CalendarOptions":       {"root"},
+	"RangeCalendarOptions":  {"root"},
+	"InputDateOptions":      {"root"},
+	"InputTimeOptions":      {"root"},
 	"PopoverOptions":        {"panel"},
 	"TooltipOptions":        {"panel", "label", "trailing"},
 	"ModalOptions":          {"backdrop", "panel", "header", "label", "description", "close", "body", "footer"},
 	"SlideoverOptions":      {"backdrop", "panel", "header", "label", "description", "close", "body", "footer"},
-	"ToastOptions":          {"panel", "body", "leading", "label", "description", "actions", "close"},
-	"ToastViewportOptions":  {"root"},
-	"ToastProgressOptions":  {"root", "indicator"},
-	"MenuOptions":           {"panel", "header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator", "editor", "empty"},
-	"MenuContentOptions":    {"panel", "header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator", "editor", "empty"},
+	"ToastViewportOptions":  {"root", "panel", "body", "label", "description", "actions", "close"},
+	"MenuOptions":           {"panel", "list", "loading", "header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator", "editor", "empty"},
+	"MenuContentOptions":    {"panel", "list", "loading", "header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator", "editor", "empty"},
 	"MenuItem":              {"header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator"},
 	"TabsOptions":           {"root", "list", "trigger", "leading", "label", "trailing", "indicator", "body"},
 	"TabItem":               {"trigger", "leading", "label", "trailing", "indicator", "body"},
 	"CollapsibleOptions":    {"root", "trigger", "leading", "label", "trailing", "body"},
 	"AccordionOptions":      {"root", "item", "header", "trigger", "leading", "label", "trailing", "body"},
 	"AccordionItem":         {"item", "header", "trigger", "leading", "label", "trailing", "body"},
-	"SidebarOptions":        {"root", "header", "label", "description", "actions", "trigger", "body", "footer", "separator", "panel", "backdrop", "close"},
+	"SidebarOptions":        {"root", "header", "label", "description", "actions", "trigger", "body", "footer", "separator", "indicator", "panel", "backdrop", "close", "thumb"},
 	"HeaderOptions":         {"root", "leading", "body", "label", "description", "actions"},
 	"FooterOptions":         {"root", "label", "actions"},
 	"FooterColumnsOptions":  {"root", "body", "label", "list", "item", "itemLeading", "itemLabel"},
@@ -74,18 +83,18 @@ var componentSlots = map[string][]string{
 	"DrawerOptions":         {"backdrop", "panel", "container", "thumb", "indicator", "header", "label", "description", "body", "footer", "close"},
 	"NavigationOptions":     {"root", "list", "label", "body", "item", "itemLeading", "itemLabel", "description", "itemTrailing", "indicator", "panel"},
 	"NavigationItem":        {"list", "label", "body", "item", "itemLeading", "itemLabel", "description", "itemTrailing", "indicator", "panel"},
-	"CommandPaletteOptions": {"root", "editor", "back", "panel", "list", "label", "item", "body", "itemLeading", "itemLabel", "itemLabelPrefix", "itemLabelSuffix", "description", "itemTrailing", "indicator", "empty", "loading", "loadingIcon"},
+	"CommandPaletteOptions": {"root", "editor", "back", "panel", "list", "label", "item", "body", "itemLeading", "itemLabel", "itemLabelPrefix", "itemLabelSuffix", "description", "itemTrailing", "indicator", "empty"},
 	"CommandAction":         {"item", "body", "itemLeading", "itemLabel", "itemLabelPrefix", "itemLabelSuffix", "description", "itemTrailing", "indicator"},
 	"TreeOptions":           {"root", "list", "item", "leading", "label", "trailing", "indicator", "empty"},
 	"TreeNode":              {"item", "leading", "label", "trailing"},
-	"TableOptions":          {"root", "caption", "body", "panel", "item", "label", "empty", "loading", "indicator"},
+	"TableOptions":          {"root", "caption", "body", "panel", "item", "label", "empty", "loading", "indicator", "separator"},
 	"ColorPickerOptions":    {"root", "panel", "body", "item", "label"},
 	"FormOptions":           {"root"},
 	"InputNumberOptions":    {"root", "editor", "leading", "trailing", "increment", "decrement"},
 	"InputTagsOptions":      {"root", "editor", "leading", "trailing", "body", "item", "label", "close", "indicator"},
-	"PinInputOptions":       {"root", "item", "label", "separator"},
+	"PinInputOptions":       {"root"},
 	"InputRatingOptions":    {"root", "item", "indicator", "icon", "emptyIcon"},
-	"SelectMenuOptions":     {"root", "trigger", "leading", "label", "trailing", "close", "editor", "list", "header", "separator", "item", "itemLeading", "body", "itemLabel", "description", "itemTrailing", "indicator", "empty"},
+	"SelectMenuOptions":     {"root", "trigger", "leading", "label", "trailing", "close", "editor", "panel", "list", "header", "separator", "item", "itemLeading", "body", "itemLabel", "description", "itemTrailing", "indicator", "loading", "loadingIcon", "empty"},
 	"BreadcrumbOptions":     {"root", "list", "item", "trigger", "leading", "label", "separator", "ellipsis"},
 	"BreadcrumbItem":        {"item", "trigger", "leading", "label", "separator"},
 	"PaginationOptions":     {"root", "list", "item", "first", "previous", "next", "last", "ellipsis", "leading", "label"},
@@ -100,6 +109,9 @@ var componentSlots = map[string][]string{
 // slotsOf returns the slots of the component an Options type styles, or of
 // the component a ComponentTheme is given for (component, as "ComponentButton").
 func slotsOf(owner, component string) []string {
+	if (owner == "ToggleOptions" || owner == "ChoiceGroupOptions") && component != "" {
+		owner = component + "Options"
+	}
 	if owner == "ComponentTheme" && component != "" {
 		owner = strings.TrimPrefix(component, "Component") + "Options"
 	}

@@ -330,7 +330,7 @@ func toggleGroup[T comparable](t Theme, items, props any, opts func() ToggleGrou
 					Disabled: o.Disabled || i.Disabled, Loading: i.Loading, Block: o.Block, Square: valueOr(i.Square, o.Square),
 					AccessibleLabel: i.AccessibleLabel, Leading: i.Leading, Trailing: i.Trailing, Avatar: i.Avatar,
 					LoadingIcon: i.LoadingIcon, LoadingTrailing: i.LoadingTrailing, Animate: o.Animate,
-					Decoration: Decoration{Slots: own},
+					Slots: own,
 				}.button(isSelected(key))
 			}, ComponentToggle, toggleFallback)
 		})

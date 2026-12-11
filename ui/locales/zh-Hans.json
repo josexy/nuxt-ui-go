@@ -117,5 +117,7 @@
   "previousYear": "上一年",
   "nextYear": "下一年",
   "calendarWeekNumber": "第 {number} 周",
-  "divider": "分隔条"
+  "divider": "分隔条",
+  "chooseDates": "选择日期",
+  "calendar": "日历"
 }

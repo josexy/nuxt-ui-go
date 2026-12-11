@@ -4,6 +4,7 @@ import (
 	"context"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -34,6 +35,8 @@ func (execution SearchExecution) background(candidates int) bool {
 // choiceSearchKey is what one search answers: data matched for query in
 // fields. The zero key asks for no search, and all the choices show.
 type choiceSearchKey struct {
+	limit     int
+	delay     time.Duration
 	data      *choiceSearchData
 	fields    choiceSearchFields
 	query     string
@@ -78,6 +81,8 @@ type choiceSearchJob struct {
 // that can be chosen (neither structural nor disabled), and how many have
 // a description.
 type choiceSearchResult struct {
+	key          choiceSearchKey
+	commandMarks map[int]commandMarks
 	ticket       uint64
 	index        *choiceSearchIndex
 	indices      []int
@@ -91,11 +96,15 @@ func runChoiceSearch(job choiceSearchJob, index *choiceSearchIndex) choiceSearch
 	if index == nil || index.data != key.data || index.fields != key.fields {
 		index = normalizeChoices(job.ctx, key.data, key.fields)
 	}
-	out := choiceSearchResult{ticket: job.ticket, index: index}
+	out := choiceSearchResult{key: key, ticket: job.ticket, index: index}
 	if index == nil || job.ctx.Err() != nil {
 		return out
 	}
-	out.indices = index.indices(job.ctx, key.query)
+	if key.data.kind == searchCommands {
+		out.indices, out.commandMarks = index.commandMatches(job.ctx, key.query, key.limit)
+	} else {
+		out.indices = index.indices(job.ctx, key.query)
+	}
 	if job.ctx.Err() != nil {
 		return out
 	}
@@ -158,7 +167,10 @@ func (w *choiceSearchWorker) submit(job choiceSearchJob) {
 
 // cancel cancels the search running and the one waiting, and forgets the
 // normalized choices, as the data may change before the next.
-func (w *choiceSearchWorker) cancel() {
+func (w *choiceSearchWorker) cancel() { w.cancelWork(true) }
+
+// cancelWork optionally retains the last normalized snapshot during a debounce.
+func (w *choiceSearchWorker) cancelWork(forget bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.active != nil {
@@ -167,7 +179,10 @@ func (w *choiceSearchWorker) cancel() {
 	if w.pending != nil {
 		w.pending.cancel()
 	}
-	w.pending, w.index = nil, nil
+	w.pending = nil
+	if forget {
+		w.index = nil
+	}
 }
 
 func (w *choiceSearchWorker) run() {
@@ -208,11 +223,13 @@ func (w *choiceSearchWorker) run() {
 // Context.Post. A ticket per search drops a result that a newer search, or
 // the component going (OnCleanup), superseded.
 type choiceSearch struct {
-	shown  *ui.Signal[choiceSearchState]
-	ticket uint64
-	index  *choiceSearchIndex
-	worker *choiceSearchWorker
-	post   func(choiceSearchResult)
+	c       *ui.Context
+	delayed func()
+	shown   *ui.Signal[choiceSearchState]
+	ticket  uint64
+	index   *choiceSearchIndex
+	worker  *choiceSearchWorker
+	post    func(choiceSearchResult)
 }
 
 // choiceSearchState is what a component shows of its search: without
@@ -228,7 +245,7 @@ type choiceSearchState struct {
 // the options (choiceSearchFor).
 func newChoiceSearch(key func() choiceSearchKey) *choiceSearch {
 	c := ui.Current()
-	s := &choiceSearch{shown: ui.NewSignal(choiceSearchState{})}
+	s := &choiceSearch{c: c, shown: ui.NewSignal(choiceSearchState{})}
 	s.post = func(r choiceSearchResult) {
 		c.Post(func() {
 			if r.ticket == s.ticket {
@@ -237,7 +254,14 @@ func newChoiceSearch(key func() choiceSearchKey) *choiceSearch {
 		})
 	}
 	ui.OnCleanup(s.stop)
-	ui.Watch(key, func(k, _ choiceSearchKey) { s.search(k) })
+	first := true
+	ui.Watch(key, func(k, old choiceSearchKey) {
+		if first || old.data != nil && (old.data != k.data || old.fields != k.fields || old.limit != k.limit) {
+			k.delay = 0
+		}
+		first = false
+		s.search(k)
+	})
 	return s
 }
 
@@ -246,6 +270,27 @@ func (s *choiceSearch) state() choiceSearchState { return s.shown.Get() }
 
 func (s *choiceSearch) search(key choiceSearchKey) {
 	s.ticket++
+	if s.delayed != nil {
+		s.delayed()
+		s.delayed = nil
+	}
+	if key.data != nil && key.delay > 0 {
+		if s.worker != nil {
+			s.worker.cancelWork(false)
+		}
+		s.shown.Set(choiceSearchState{active: true, pending: true})
+		ticket := s.ticket
+		s.delayed = s.c.After(key.delay, func() {
+			s.delayed = nil
+			if ticket == s.ticket {
+				s.run(key)
+			}
+		})
+		return
+	}
+	s.run(key)
+}
+func (s *choiceSearch) run(key choiceSearchKey) {
 	if key.data == nil {
 		s.stop()
 		s.shown.Set(choiceSearchState{})
@@ -277,6 +322,10 @@ func (s *choiceSearch) publish(r choiceSearchResult) {
 // matches the ticket.
 func (s *choiceSearch) stop() {
 	s.ticket++
+	if s.delayed != nil {
+		s.delayed()
+		s.delayed = nil
+	}
 	if s.worker != nil {
 		s.worker.cancel()
 	}

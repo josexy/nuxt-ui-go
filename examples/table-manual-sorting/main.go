@@ -1,5 +1,3 @@
-//go:build nui_legacy
-
 // Table manual sorting keeps expensive work outside the UI thread.
 // Copy this directory as a standalone program; it uses only public APIs.
 package main
@@ -12,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
@@ -29,10 +28,13 @@ type sortRequest struct {
 }
 
 type application struct {
-	table    nui.KeyedTableState[record, int]
+	items    *ui.Signal[[]record]
+	selected *ui.Set[int]
+	sort     *ui.Signal[ui.SortOrder]
+	cells    *ui.Signal[ui.ColumnRange]
 	original []record // immutable after setup, including while jobs read it
-	orders   []ui.SortOrder
-	busy     bool
+	orders   *ui.Signal[[]ui.SortOrder]
+	busy     *ui.Signal[bool]
 	closed   bool
 	version  uint64
 	lifetime context.Context
@@ -42,7 +44,13 @@ type application struct {
 	done     chan struct{}
 }
 
-func (a *application) start(window *mygo.Window) {
+func newApplication(rows []record) *application {
+	return &application{original: rows, items: ui.NewSignalFunc(rows, slices.Equal), selected: ui.NewSet[int](),
+		sort: ui.NewSignal(ui.SortOrder{}), cells: ui.NewSignal(ui.ColumnRange{}),
+		orders: ui.NewSignalFunc([]ui.SortOrder(nil), slices.Equal), busy: ui.NewSignal(false)}
+}
+
+func (a *application) start(post func(func())) {
 	a.lifetime, a.stop = context.WithCancel(context.Background())
 	a.pending, a.done = make(chan sortRequest, 1), make(chan struct{})
 	original, pending, lifetime, done := a.original, a.pending, a.lifetime, a.done
@@ -59,7 +67,7 @@ func (a *application) start(window *mygo.Window) {
 				}
 				// Only immutable output crosses this boundary. No Context,
 				// Element, callback builder or native selection runs in the job.
-				window.Update(func() { a.accept(request, rows) })
+				post(func() { a.accept(request, rows) })
 			}
 		}
 	}()
@@ -77,7 +85,7 @@ func (a *application) request(orders []ui.SortOrder) {
 	ctx, cancel := context.WithCancel(a.lifetime)
 	a.cancel = cancel
 	a.version++
-	a.busy = true
+	a.busy.Set(true)
 	request := sortRequest{ctx, a.version, slices.Clone(orders)}
 	select {
 	case a.pending <- request:
@@ -96,8 +104,8 @@ func (a *application) accept(request sortRequest, rows []record) {
 	if a.closed || request.ctx.Err() != nil || request.generation != a.version {
 		return
 	}
-	a.table.SetBorrowedRows(rows, func(r record) int { return r.ID })
-	a.busy = false
+	a.items.Set(rows)
+	a.busy.Set(false)
 }
 
 func (a *application) close() {
@@ -110,19 +118,28 @@ func (a *application) close() {
 	}
 }
 
-func (a *application) view(c *ui.Context) {
-	t := nui.App(c, nui.DefaultApp())
-	ui.Column(c.Key("root")).Fill().Padding(24).Gap(12).Children(func() {
-		nui.Button(c.Key("restore"), t, "Restore original order", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
-			a.orders, a.table.Sort = nil, ui.SortOrder{}
+func (a *application) view() {
+	c := ui.Current()
+	a.start(c.Post)
+	ui.OnCleanup(a.close)
+	t := nui.App(nui.DefaultApp())
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(12)).Children(func() {
+		nui.Button(t, "Restore original order", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+			a.orders.Set(nil)
+			a.sort.Set(ui.SortOrder{})
 			a.request(nil)
 		})
-		nui.Table(c.Key("records"), t, &a.table, []nui.TableColumn[record]{
+		nui.Table(t, a.items, func(r record) int { return r.ID }, []nui.TableColumn[record]{
 			{ID: "id", Title: "#", Width: 70, RowHeader: true, Value: func(r record) string { return fmt.Sprint(r.ID) }},
 			{ID: "name", Title: "Name", Width: 300, Sortable: nui.Set(true), Value: func(r record) string { return r.Name }},
 			{ID: "score", Title: "Score", Width: 120, Sortable: nui.Set(true), Value: func(r record) string { return fmt.Sprint(r.Score) }},
-		}, nui.KeyedTableOptions[int]{Label: "Records", ManualSorting: true, Loading: a.busy, OnSortChange: a.request}).Grow(1)
-		ui.Textf(c.Key("selection"), "Selected: %d. Shift-click headers for multiple sort keys.", a.table.Selection.Len())
+		}, func() nui.KeyedTableOptions[int] {
+			return nui.KeyedTableOptions[int]{Label: "Records", ManualSorting: true, Loading: a.busy.Get(),
+				Selected: a.selected, Sort: a.sort, SortBy: a.orders, Cells: a.cells, OnSortChange: a.request}
+		}).Style(s.Grow(1))
+		ui.Text(func() string {
+			return fmt.Sprintf("Selected: %d. Shift-click headers for multiple sort keys.", a.selected.Len())
+		})
 	})
 }
 
@@ -187,18 +204,14 @@ func sortedRecords(ctx context.Context, source []record, orders []ui.SortOrder) 
 }
 
 func main() {
-	a := &application{original: make([]record, 50000)}
-	for i := range a.original {
-		a.original[i] = record{i, fmt.Sprintf("Record %06d", len(a.original)-i), (i * 7919) % 1000}
+	rows := make([]record, 50000)
+	for i := range rows {
+		rows[i] = record{i, fmt.Sprintf("Record %06d", len(rows)-i), (i * 7919) % 1000}
 	}
-	a.table.SetBorrowedRows(a.original, func(r record) int { return r.ID })
-	a.table.List.SortBy = &a.orders
-	a.table.List.CellSelect = true
+	a := newApplication(rows)
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
-		window := mygo.NewWindow(mygo.WindowOptions{Title: "Cancellable manual sorting", Width: 820, Height: 620, Content: ui.View(a.view)})
-		a.start(window)
-		window.OnClosed(a.close)
+		mygo.NewWindow(mygo.WindowOptions{Title: "Cancellable manual sorting", Width: 820, Height: 620, Content: ui.View(a.view)})
 	})
 	err := mygo.App.Run()
 	a.close()

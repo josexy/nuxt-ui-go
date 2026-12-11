@@ -373,8 +373,7 @@ func TestTablePreservesNativeHeaderAndCellMenus(t *testing.T) {
 
 // Chosen rows show in the accent while the table has the focus, and in
 // the text's own colour otherwise; a cell's own slots stay; a disabled
-// table takes no input. The half with a popup the table owns waits for
-// Popover (6.4).
+// table takes no input.
 func TestTableSelectionEmphasisFollowsFocus(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprintf("dark=%v", dark), func(t *testing.T) {
@@ -390,7 +389,7 @@ func TestTableSelectionEmphasisFollowsFocus(t *testing.T) {
 			columns := []nui.TableColumn[string]{
 				{ID: "plain", Title: "Plain", Width: 130, Value: func(v string) string { return "Plain " + v }, Compare: strings.Compare},
 				{ID: "decorated", Title: "Decorated", Width: 150, Value: func(v string) string { return "Decorated " + v },
-					Decoration: nui.Decoration{Slots: nui.Slots{nui.Item: s.Background(marker), nui.Label: s.TextColor(s.RGB(255, 255, 255))}}},
+					Slots: nui.Slots{nui.Item: s.Background(marker), nui.Label: s.TextColor(s.RGB(255, 255, 255))}},
 			}
 			tt := tester(t, func() {
 				ui.Column().Style(s.Gap(12)).Children(func() {
@@ -442,6 +441,96 @@ func TestTableSelectionEmphasisFollowsFocus(t *testing.T) {
 	}
 }
 
+// A root-anchored popup currently makes native table selection inactive.
+// If that changes, update docs/compatibility.md, docs/forms-data.md,
+// docs/migration.md and the Table catalog notes. KeepAccent is caller-owned.
+func TestTableRootPopupSelectionLimitation(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, keepAccent := range []bool{false, true} {
+			t.Run(fmt.Sprintf("dark=%v/keepAccent=%v", dark, keepAccent), func(t *testing.T) {
+				tk := nui.Light()
+				if dark {
+					tk = nui.Dark()
+				}
+				tk.Motion.Disabled = true
+				open := ui.NewSignal(false)
+				selected := ui.NewSet[string]()
+				active := ui.NewSignal("")
+				otherSelected := ui.NewSet("separate")
+				otherActive := ui.NewSignal("separate")
+				var table *nui.TableElement[string, string]
+				var counts, otherCounts tableCounts
+				activated := ""
+				tt := tester(t, func() {
+					ui.Column().Style(s.Gap(12)).Children(func() {
+						ui.TextInput(ui.NewSignal("")).Label("Outside")
+						ui.Row().Style(s.Gap(16)).Children(func() {
+							table = nui.Table(nui.Fixed(tk), []string{"alpha", "bravo"}, func(v string) string { return v }, []nui.TableColumn[string]{stringColumn("name", "Name")},
+								nui.TableOptions{Selected: selected, Active: active, Height: 180,
+									OnChange: func() { counts.change++ }, OnSortChange: func([]ui.SortOrder) { counts.sort++ },
+									OnActivate: func(id string) { counts.activate++; activated = id }})
+							table.Style(s.Width(340))
+							if keepAccent {
+								table.Table.Rows.KeepAccent()
+							}
+							nui.Table(nui.Fixed(tk), []string{"separate"}, func(v string) string { return v }, []nui.TableColumn[string]{stringColumn("other", "Other")},
+								nui.TableOptions{Selected: otherSelected, Active: otherActive, Height: 180,
+									OnChange: func() { otherCounts.change++ }, OnSortChange: func([]ui.SortOrder) { otherCounts.sort++ },
+									OnActivate: func(string) { otherCounts.activate++ }}).Style(s.Width(340))
+						})
+						ui.PopoverBase(table.Table.Element, open, func(panel ui.Element) {
+							panel.Style(s.Padding(8), s.Background(s.Palette.Surface))
+							ui.Button("Owned action").AutoFocus()
+						})
+					})
+				}, 760, 420)
+				click(t, tt, "alpha")
+				initial := counts
+				open.Set(true)
+				tt.Frame()
+				if !tt.Focused("Owned action") {
+					t.Fatal("the owned popup did not take focus")
+				}
+				check := func(emphasized bool) {
+					t.Helper()
+					want := tk.Muted
+					if emphasized {
+						want = tk.Native().AccentText
+					}
+					if countWhere(tt.Image(), bounds(t, tt, "alpha"), func(v color.RGBA) bool { return near(v, rgba(want), 8) }) == 0 {
+						t.Fatalf("emphasized=%v: selected row text is not %v; if native popup focus behavior changed, update docs/compatibility.md, docs/forms-data.md, docs/migration.md and the Table catalog", emphasized, want)
+					}
+					if !selected.PeekHas("alpha") || active.Peek() != "alpha" || counts != initial {
+						t.Fatal("focus changed the selection, cursor or callbacks")
+					}
+					if otherSelected.PeekLen() != 1 || !otherSelected.PeekHas("separate") || otherActive.Peek() != "separate" || otherCounts != (tableCounts{}) {
+						t.Fatal("the popup changed another table's selection, cursor or callbacks")
+					}
+					if countWhere(tt.Image(), bounds(t, tt, "separate"), func(v color.RGBA) bool { return near(v, rgba(tk.Muted), 8) }) == 0 {
+						t.Fatal("the unrelated table lost its readable inactive selection text")
+					}
+				}
+				check(keepAccent)
+				tt.Key(0, ui.KeyEscape)
+				if open.Peek() || !table.Table.Rows.Focused() {
+					t.Fatal("closing the popup did not restore the table's focus")
+				}
+				check(true)
+				tt.Key(0, ui.KeyEnter)
+				if activated != "alpha" || counts != (tableCounts{change: initial.change, sort: initial.sort, activate: 1}) {
+					t.Fatalf("activation after popup close: %q, %+v", activated, counts)
+				}
+				initial = counts
+				if err := tt.Focus("Outside"); err != nil {
+					t.Fatal(err)
+				}
+				check(keepAccent)
+				clean(t, tt)
+			})
+		}
+	}
+}
+
 // Tab reaches a sortable header, where Enter sorts and Space reverses.
 func TestTableSortableHeaderKeyboardActivation(t *testing.T) {
 	sort := ui.NewSignal(ui.SortOrder{})
@@ -478,7 +567,7 @@ func TestTableCellSlots(t *testing.T) {
 	tt := tester(t, func() {
 		nui.Table(nui.App(nui.AppConfig{Mode: nui.LightMode, DisableAnimations: true}), []string{"A short cell"}, func(v string) string { return v },
 			[]nui.TableColumn[string]{{ID: "id", Title: "ID", Width: 60, Value: func(string) string { return "First" }}, {ID: "text", Title: "Text", Width: 190, Value: func(v string) string { return v }}}, func() nui.TableOptions {
-				return nui.TableOptions{Label: "Rows", Decoration: nui.Decoration{Slots: slots.Get()}}
+				return nui.TableOptions{Label: "Rows", Slots: slots.Get()}
 			}).Style(s.Width(280))
 	}, 300, 400)
 	cell := bounds(t, tt, "A short cell")
@@ -499,6 +588,46 @@ func TestTableCellSlots(t *testing.T) {
 		t.Fatalf("the Item slot did not pad the cell: %v from %v", moved, cell)
 	}
 	clean(t, tt)
+}
+
+func TestTableSeparatorFollowsBoundColor(t *testing.T) {
+	for _, scale := range []float32{1, 1.5, 2} {
+		t.Run(fmt.Sprint(scale), func(t *testing.T) {
+			magenta, cyan := s.RGB(206, 41, 159), s.RGB(20, 191, 203)
+			lineColor := ui.NewSignal(magenta)
+			changes := 0
+			tt := tester(t, func() {
+				nui.Table(nui.App(nui.AppConfig{DisableAnimations: true}), []string{"alpha"}, func(v string) string { return v },
+					[]nui.TableColumn[string]{stringColumn("name", "Name")}, nui.TableOptions{
+						Height: 120, OnChange: func() { changes++ },
+						Slots: nui.Slots{nui.SeparatorSlot: s.Background(lineColor)},
+					}).Style(s.Width(300))
+			}, 400, 200)
+			tt.SetScale(scale)
+			tt.Frame()
+			contains := func(want s.Color) bool {
+				img := tt.Image()
+				return countWhere(img, ui.Rect{W: float32(img.Bounds().Dx()), H: float32(img.Bounds().Dy())}, func(v color.RGBA) bool {
+					return v == rgba(want)
+				}) > 0
+			}
+			if !contains(magenta) {
+				t.Fatal("the separator did not show its bound color")
+			}
+			made := tt.Stats().Made
+			lineColor.Set(cyan)
+			tt.Frame()
+			if !contains(cyan) || contains(magenta) || tt.Stats().Made != made || changes != 0 {
+				t.Fatal("the separator color did not update in place silently")
+			}
+			lineColor.Set(s.Transparent)
+			tt.Frame()
+			if contains(cyan) {
+				t.Fatal("a transparent separator retained its previous color")
+			}
+			clean(t, tt)
+		})
+	}
 }
 
 // The app's same-key value edits sort again, silently, keeping the
@@ -588,6 +717,50 @@ func TestTableNumericKeysCallbacksAndFocus(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if len(activated) != before2 {
 		t.Fatal("an empty table activated a record that left")
+	}
+	clean(t, tt)
+}
+
+// Zero RowHeight fits the tallest cell both initially and after a fixed
+// height, without remaking the rows.
+func TestTableDefaultRowHeightFitsCustomCells(t *testing.T) {
+	height := ui.NewSignal(float32(0))
+	tt := tester(t, func() {
+		nui.Table(nui.App(nui.AppConfig{}), []string{"Tall", "Short"}, func(v string) string { return v }, []nui.TableColumn[string]{
+			{ID: "name", Title: "Name", Value: func(v string) string { return v }, Cell: func(v string) {
+				if v == "Tall" {
+					ui.Box().Style(s.Height(80)).Children(func() { ui.Text(v) })
+				} else {
+					ui.Text(v)
+				}
+			}},
+		}, func() nui.TableOptions { return nui.TableOptions{Label: "Custom heights", RowHeight: height.Get()} })
+	}, 400, 350)
+	check := func(fixed bool) {
+		t.Helper()
+		tall, tallOK := tt.AccessByRole(ui.RoleRow, "Tall")
+		short, shortOK := tt.AccessByRole(ui.RoleRow, "Short")
+		if !tallOK || !shortOK {
+			t.Fatal("custom rows are missing")
+		}
+		if fixed {
+			if tall.Bounds.H != 24 || short.Bounds.H != 24 {
+				t.Fatalf("fixed heights: tall %v, short %v", tall.Bounds, short.Bounds)
+			}
+		} else if tall.Bounds.H < 80 || short.Bounds.H != 32 {
+			t.Fatalf("automatic heights must fit the tallest cell with a 32 DIP minimum: tall %v, short %v", tall.Bounds, short.Bounds)
+		}
+	}
+	check(false)
+	made := tt.Stats().Made
+	height.Set(24)
+	tt.Frame()
+	check(true)
+	height.Set(0)
+	tt.Frame()
+	check(false)
+	if tt.Stats().Made != made {
+		t.Fatal("changing row height remade cells")
 	}
 	clean(t, tt)
 }
@@ -734,7 +907,7 @@ func TestTableLoadingPulsesAtReduced(t *testing.T) {
 	clean(t, tt)
 }
 
-// The header's line is one device pixel at every scale and zoom.
+// The native styled separator remains visible at one DIP across scale and zoom.
 func TestDIPTableHeader(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, font := range []float32{14, 21} {
@@ -750,8 +923,9 @@ func TestDIPTableHeader(t *testing.T) {
 			dipScales(t, tt, func(t *testing.T, scale, zoom float32) {
 				h := columnHeader(t, tt, "Value")
 				line := ui.Rect{X: h.X, Y: h.Y + h.H - 1, W: h.W, H: 2}
-				if got := strokePixels(tt.Image(), line, scale, false, rgba(tk.BorderAccented)); got != 1 {
-					t.Fatalf("dark=%v font=%g scale=%g zoom=%g: the header's line is %d pixels", dark, font, scale, zoom, got)
+				lo, hi := int(math.Floor(float64(scale*zoom))), int(math.Ceil(float64(scale*zoom)))
+				if got := strokePixels(tt.Image(), line, scale, false, rgba(tk.BorderAccented)); got < lo || got > hi {
+					t.Fatalf("dark=%v font=%g scale=%g zoom=%g: the header's one-DIP line is %d pixels, want %d–%d", dark, font, scale, zoom, got, lo, hi)
 				}
 			})
 			clean(t, tt)
@@ -782,6 +956,28 @@ func BenchmarkTableFrames(b *testing.B) {
 	}
 }
 
+// Default row virtualization still mounts every column of each visible row.
+func BenchmarkTableVisibleCells(b *testing.B) {
+	for _, columns := range []int{5, 50, 200} {
+		b.Run(fmt.Sprintf("Columns=%d", columns), func(b *testing.B) {
+			rows := make([]int, 100000)
+			for i := range rows {
+				rows[i] = i
+			}
+			built := 0
+			cols := make([]nui.TableColumn[int], columns)
+			for i := range cols {
+				cols[i] = nui.TableColumn[int]{ID: fmt.Sprint(i), Title: "Column", Width: 120, Cell: func(v int) {
+					built++
+					ui.Text(fmt.Sprint(v))
+				}}
+			}
+			tableFrames(b, rows, cols, nui.KeyedTableOptions[int]{Height: 320})
+			b.ReportMetric(float64(built), "mounted-cells")
+		})
+	}
+}
+
 // Cells of text, styled by slots, or made by Cell.
 func BenchmarkTableCells(b *testing.B) {
 	for _, columns := range []int{5, 50} {
@@ -807,9 +1003,9 @@ func BenchmarkTableCells(b *testing.B) {
 				o := nui.KeyedTableOptions[int]{Height: 320}
 				switch cells {
 				case "Label":
-					o.Decoration.Slots = nui.Slots{nui.Label: s.TextColor(s.RGB(220, 0, 0))}
+					o.Slots = nui.Slots{nui.Label: s.TextColor(s.RGB(220, 0, 0))}
 				case "Item":
-					o.Decoration.Slots = nui.Slots{nui.Item: s.Padding(0, 2)}
+					o.Slots = nui.Slots{nui.Item: s.Padding(0, 2)}
 				}
 				tableFrames(b, rows, cols, o)
 			})

@@ -1,306 +1,285 @@
-//go:build nui_legacy
-
 package nui
 
 import (
+	"cmp"
 	"maps"
+	"slices"
+	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
-
-// FormValues are explicit serialized values, independent of widget representation.
-type FormValues map[string]string
-type FormErrors map[string]string
-type FormValidator func(FormValues) FormErrors
-type FormFieldState struct {
-	Disabled                              bool
-	Value, Initial, Error                 string
-	controlError, editing, initialEditing string
-	controlErrorKey                       string
-	hasEditor, editorDirty, resetPending  bool
-	Dirty, Touched, Visible               bool
-	Handle                                ui.Handle
-	focused, initialized                  bool
-}
-type FormTicket struct {
-	owner   *byte
-	version uint64
-	Values  FormValues
-}
-type FormState struct {
-	identity              *byte
-	Fields                map[string]*FormFieldState
-	order                 []string
-	visible               map[string]bool
-	version               uint64
-	requested, focusError bool
-	dispatching           bool
-	unboundErrors         FormErrors
-	Submitting            bool
-}
-
-func (s *FormState) Field(name string) *FormFieldState {
-	if name == "" {
-		panic("nui: empty form field name")
-	}
-	if s.Fields == nil {
-		s.Fields = map[string]*FormFieldState{}
-	}
-	if s.Fields[name] == nil {
-		s.Fields[name] = &FormFieldState{}
-	}
-	return s.Fields[name]
-}
-func (s *FormState) Register(name, value string) *FormFieldState {
-	f := s.Field(name)
-	if f.Visible {
-		panic("nui: duplicate form field: " + name)
-	}
-	if message, ok := s.unboundErrors[name]; ok {
-		f.Error, f.Touched = message, true
-		delete(s.unboundErrors, name)
-	}
-	if !f.initialized || f.resetPending {
-		f.Initial = value
-		f.initialized = true
-	}
-	if f.Value != value {
-		f.Value = value
-		s.version++
-		s.Submitting = false
-	}
-	f.Dirty = f.Value != f.Initial || f.editorDirty
-	f.Visible = true
-	s.order = append(s.order, name)
-	return f
-}
-func (s *FormState) Values() FormValues {
-	out := FormValues{}
-	for name, f := range s.Fields {
-		if f.Visible && !f.Disabled {
-			out[name] = f.Value
-		}
-	}
-	return out
-}
-func (s *FormState) Touch(name string) { s.Field(name).Touched = true }
-
-// Errors returns a copy of errors for enabled, visible fields and form-wide errors.
-func (s *FormState) Errors() FormErrors {
-	errors := FormErrors{}
-	maps.Copy(errors, s.unboundErrors)
-	for name, f := range s.Fields {
-		if f.Visible && !f.Disabled && f.Error != "" {
-			errors[name] = f.Error
-		}
-	}
-	return errors
-}
-
-// SetErrors replaces validation errors; invalid editor drafts still take precedence.
-func (s *FormState) SetErrors(errors FormErrors) {
-	s.Cancel()
-	s.apply(errors)
-}
-
-// ClearErrors clears all validation errors, or just the named fields.
-// It does not make an invalid editor draft valid.
-func (s *FormState) ClearErrors(names ...string) {
-	s.Cancel()
-	clearName := func(name string) {
-		delete(s.unboundErrors, name)
-		if f := s.Fields[name]; f != nil {
-			f.Error = f.controlError
-		}
-	}
-	if len(names) == 0 {
-		clear(s.unboundErrors)
-		for name := range s.Fields {
-			clearName(name)
-		}
-		return
-	}
-	for _, name := range names {
-		clearName(name)
-	}
-}
-
-func (s *FormState) Reset() {
-	for _, f := range s.Fields {
-		f.Initial = f.Value
-		f.Dirty = false
-		f.initialEditing = f.editing
-		f.editorDirty = false
-		f.Touched = false
-		f.Error = ""
-		f.resetPending = true
-	}
-	clear(s.unboundErrors)
-	s.Cancel()
-}
-func (s *FormState) Submit() {
-	if !s.Submitting && !s.dispatching {
-		s.requested = true
-	}
-}
-func (s *FormState) Cancel() {
-	s.version++
-	s.Submitting = false
-	s.requested = false
-	s.focusError = false
-}
-func (s *FormState) apply(errors FormErrors) bool {
-	valid := true
-	s.unboundErrors = FormErrors{}
-	for name, message := range errors {
-		if f := s.Fields[name]; (f == nil || !f.initialized) && message != "" {
-			s.unboundErrors[name] = message
-			valid = false
-		}
-	}
-	for name, f := range s.Fields {
-		f.Error = errors[name]
-		if f.controlError != "" {
-			f.Error = f.controlError
-		}
-		if f.Visible && !f.Disabled {
-			f.Touched = true
-			if f.Error != "" {
-				valid = false
-			}
-		}
-	}
-	s.focusError = !valid
-	return valid
-}
-func (s *FormState) Validate(validate FormValidator) bool {
-	s.Cancel()
-	if validate == nil {
-		return s.apply(nil)
-	}
-	return s.apply(validate(s.Values()))
-}
-
-// BeginAsync and CompleteAsync run on the UI thread. Workers receive only ticket.Values.
-func (s *FormState) BeginAsync() FormTicket {
-	s.version++
-	s.Submitting = true
-	if s.identity == nil {
-		s.identity = new(byte)
-	}
-	return FormTicket{s.identity, s.version, s.Values()}
-}
-func (s *FormState) CompleteAsync(ticket FormTicket, errors FormErrors) bool {
-	if !s.Submitting || ticket.owner != s.identity || ticket.version != s.version {
-		return false
-	}
-	s.Submitting = false
-	valid := s.apply(errors)
-	if valid {
-		s.markClean()
-	}
-	return valid
-}
-
-func (s *FormState) markClean() {
-	for _, f := range s.Fields {
-		if f.Visible && !f.Disabled {
-			f.Initial, f.initialEditing = f.Value, f.editing
-			f.Dirty, f.editorDirty = false, false
-		}
-	}
-}
 
 type FormOptions struct {
 	Label    string
 	Disabled bool
-	// LoadingAuto defaults to true; pending async work disables the form's controls.
+	// LoadingAuto defaults to true; pending work disables controls, not values.
 	LoadingAuto Optional[bool]
 	Validate    FormValidator
 	OnSubmit    func(FormValues)
 	OnError     func(FormErrors)
 	Decoration
 }
+type FormProps interface {
+	FormOptions | func() FormOptions
+}
 
-// Hidden fields retain values/dirty state but do not validate or submit. Reappearing fields retain identity.
-func Form(c *ui.Context, t Theme, s *FormState, o FormOptions, content func(Theme)) ui.Element {
-	if s == nil {
+type formMount struct {
+	state    *FormState
+	c        *ui.Context
+	fields   []*fieldScope
+	byName   map[string]*fieldScope
+	disabled func() bool
+	closed   bool
+}
+
+type formEdit struct{ draft, error, key string }
+type formFieldInput struct {
+	name, value, draft, error, key string
+	disabled, hasEditor, focused   bool
+	reset                          uint64
+}
+
+// Form builds its fields once. Mounted scopes own their controls; FormState
+// holds only reactive data and rejects obsolete asynchronous results.
+func Form[P FormProps](t Theme, state *FormState, props P, content func(Theme)) ui.Element {
+	if state == nil {
 		panic("nui: Form requires state")
 	}
-	if s.visible == nil {
-		s.visible = make(map[string]bool, len(s.Fields))
-	}
-	clear(s.visible)
-	for name, f := range s.Fields {
-		if f.Visible && !f.Disabled {
-			s.visible[name] = true
-		}
-		f.Visible = false
-	}
-	s.order = s.order[:0]
-	root := ui.Column(c).MinWidth(0).Role(ui.RoleGroup).Label(o.Label).Disabled(o.Disabled || t.field.Disabled)
-	disabled := root.IsDisabled()
-	root.Disabled(disabled || s.Submitting && valueOr(o.LoadingAuto, true))
-	finish(t, ComponentForm, Root, root, PartStyle{Gap: Set(t.spacing(16)), Font: Set(t.Font), Foreground: Set(t.Text)}, o.Decoration)
-	inner := t
-	inner.form = s
-	inner.field.Disabled = disabled
+	state.init()
+	opts := options[FormOptions](props)
+	disabled := func() bool { return t.disabledIn() || opts().Disabled }
+	m := &formMount{state: state, c: ui.Current(), disabled: disabled, byName: make(map[string]*fieldScope)}
+	root := ui.Column().Role(ui.RoleGroup).Label(func() string { return opts().Label }).Disabled(func() bool { return disabled() || state.Submitting.Get() && valueOr(opts().LoadingAuto, true) })
+	root.Style(partStyle(t, ComponentForm, Root, func() Slots { return opts().Slots }, func() (look, s.Attr) {
+		tk := t.Get()
+		return look{base: part{Gap: Set(tk.spacing(16)), Font: Set(tk.Font), Foreground: Set(tk.Text)}}, s.MinWidth(0)
+	}))
+	inner := t.withScope(func(sc *scope) { sc.form = m; sc.field = nil; sc.disabled = disabled })
 	root.Children(func() {
 		if content != nil {
 			content(inner)
 		}
 	})
-	changedVisibility, visible := false, 0
-	for name, f := range s.Fields {
-		f.resetPending = false
-		if !f.Visible || f.Disabled {
-			f.Handle.CancelFocus(c)
-		} else {
-			visible++
-			changedVisibility = changedVisibility || !s.visible[name]
+	ui.Watch(state.requests.Get, func(request, _ uint64) {
+		if request == 0 {
+			return
 		}
-	}
-	changedVisibility = changedVisibility || len(s.visible) != visible
-	if changedVisibility {
-		s.version++
-		s.Submitting = false
-	}
-	if s.requested {
-		s.requested = false
-		if !disabled && !s.Submitting && !s.dispatching {
-			s.submit(o)
-			// Validation runs after the fields were built. Rebuild their error
-			// text and loading styles even when focus stays on the same button.
-			c.Services().Invalidate()
+		state.requests.Set(0)
+		if disabled() || state.Submitting.Peek() || state.dispatching {
+			return
 		}
-	}
-	root.Disabled(disabled || s.Submitting && valueOr(o.LoadingAuto, true))
-	if s.focusError {
-		for _, name := range s.order {
-			f := s.Fields[name]
-			if f.Error != "" && !f.Disabled {
-				f.Handle.Focus(c)
-				break
+		// A handler may change bound data and request submission in the same batch.
+		for _, f := range m.fields {
+			if !f.closed {
+				m.publish(f, ui.Untrack(f.formInput))
 			}
 		}
-		s.focusError = false
-	}
+		state.submit(ui.Untrack(opts))
+	})
+	ui.Watch(state.focus.Get, func(request, _ uint64) {
+		if request == 0 {
+			return
+		}
+		version := state.version
+		m.c.Post(func() {
+			if !m.closed && state.version == version {
+				m.focusInvalid()
+			}
+		})
+	})
+	ui.OnCleanup(func() {
+		m.closed = true
+		state.version++
+		version := state.version
+		m.c.Post(func() {
+			if state.version == version {
+				state.Cancel()
+			}
+		})
+	})
 	return root
 }
 
-func (s *FormState) submit(o FormOptions) {
-	s.dispatching = true
-	defer func() { s.dispatching = false }()
-	if !s.Validate(o.Validate) {
-		if o.OnError != nil {
-			o.OnError(s.Errors())
+// BindFormControl associates a custom native control with its enclosing
+// FormField, for caption activation, descriptions and validation focus.
+func BindFormControl(t Theme, e ui.Element) ui.Element { bindField(t, e, nil); return e }
+
+func (t Theme) disabledIn() bool {
+	if d := t.inScope().disabled; d != nil {
+		return d()
+	}
+	return false
+}
+
+func (f *fieldScope) formInput() formFieldInput {
+	o := f.rawOpts()
+	f.revision.Get()
+	v := formFieldInput{name: o.Name, value: o.Value, disabled: f.disabled(), focused: f.root.FocusWithin(), reset: f.form.state.reset.Get()}
+	for _, control := range f.controls {
+		if control.edit != nil {
+			edit := control.edit()
+			v.hasEditor = true
+			v.draft += strconv.Quote(edit.draft)
+			if v.error == "" {
+				v.error, v.key = edit.error, edit.key
+			}
 		}
+	}
+	return v
+}
+
+func (f *fieldScope) formError() string {
+	if f.form == nil {
+		return ""
+	}
+	state := f.form.state
+	state.membership.Get()
+	if model := state.fields[f.rawOpts().Name]; model != nil {
+		v := model.data.Get()
+		if v.Touched {
+			return v.Error
+		}
+	}
+	return ""
+}
+
+func (m *formMount) register(f *fieldScope) {
+	m.fields = append(m.fields, f)
+	ui.Watch(f.formInput, func(value, _ formFieldInput) { m.publish(f, value) })
+	ui.OnCleanup(func() {
+		m.release(f)
+		m.fields = slices.DeleteFunc(m.fields, func(item *fieldScope) bool { return item == f })
+	})
+}
+
+func (m *formMount) release(f *fieldScope) {
+	if f.formName == "" {
 		return
 	}
-	if o.OnSubmit != nil {
-		o.OnSubmit(s.Values())
-		if !s.Submitting {
-			s.markClean()
+	model := m.state.fields[f.formName]
+	if m.byName[f.formName] == f {
+		delete(m.byName, f.formName)
+	}
+	f.formName = ""
+	if model == nil || model.owner != f.formOwner {
+		return
+	}
+	model.owner = nil
+	m.state.version++
+	m.c.Post(func() {
+		if model.owner != nil {
+			return
+		}
+		value := model.data.Peek()
+		value.Visible = false
+		model.data.Set(value)
+		m.state.Submitting.Set(false)
+		m.state.membership.Set(m.state.membership.Peek() + 1)
+	})
+}
+
+func (m *formMount) publish(f *fieldScope, next formFieldInput) {
+	state := m.state
+	if f.formName != next.name {
+		m.release(f)
+	}
+	if next.name == "" {
+		return
+	}
+	m.byName[next.name] = f
+	f.formName = next.name
+	model := state.field(next.name)
+	v := model.data.Peek()
+	joined := model.owner != f.formOwner
+	model.owner = f.formOwner
+	if joined {
+		// DynamicOn constructs a replacement before releasing the old owner.
+		// Check uniqueness after that boundary, keeping simultaneous fields invalid.
+		name := next.name
+		m.c.Post(func() {
+			if m.closed || f.closed || f.formName != name {
+				return
+			}
+			if other := m.byName[name]; other != nil && other != f && !other.closed {
+				panic("nui: duplicate form field: " + name)
+			}
+		})
+	}
+	if !model.initialized || model.resetPending {
+		v.Initial = next.value
+		model.initialDraft = next.draft
+		model.initialized = true
+		model.resetPending = false
+	}
+	if next.hasEditor && !model.hasEditor {
+		model.initialDraft = next.draft
+	}
+	// Translating the same built-in error is presentation, not a new edit.
+	errorChanged := model.errorKey != next.key || (next.key == "" && model.controlError != next.error)
+	changed := joined || v.Value != next.value || v.Disabled != next.disabled || model.draft != next.draft || errorChanged
+	if changed {
+		state.version++
+		state.Submitting.Set(false)
+	}
+	if unknown := state.unbound.Peek(); unknown[next.name] != "" {
+		model.validation = unknown[next.name]
+		v.Touched = true
+		updated := maps.Clone(unknown)
+		delete(updated, next.name)
+		state.unbound.Set(updated)
+	}
+	if f.formFocused && !next.focused {
+		v.Touched = true
+	}
+	f.formFocused = next.focused
+	model.draft, model.controlError, model.errorKey, model.hasEditor = next.draft, next.error, next.key, next.hasEditor
+	v.Value, v.Visible, v.Disabled = next.value, true, next.disabled
+	v.Dirty = v.Value != v.Initial || next.hasEditor && next.draft != model.initialDraft
+	v.Error = model.validation
+	if model.controlError != "" {
+		v.Error = model.controlError
+	}
+	model.data.Set(v)
+	if joined {
+		state.membership.Set(state.membership.Peek() + 1)
+	}
+}
+
+func (m *formMount) focusInvalid() {
+	fields := slices.Clone(m.fields)
+	rtl := ui.Untrack(m.c.Direction) == ui.RightToLeft
+	// Layout order is the user's field order, including keyed reordering.
+	slices.SortStableFunc(fields, func(a, b *fieldScope) int {
+		ra, rb := a.root.Bounds(), b.root.Bounds()
+		if n := cmp.Compare(ra.Y, rb.Y); n != 0 {
+			return n
+		}
+		if rtl {
+			return cmp.Compare(rb.X, ra.X)
+		}
+		return cmp.Compare(ra.X, rb.X)
+	})
+	for _, f := range fields {
+		if f.closed || f.formName == "" {
+			continue
+		}
+		model := m.state.fields[f.formName]
+		v := model.data.Peek()
+		if !v.Visible || v.Disabled || v.Error == "" {
+			continue
+		}
+		target := f.first()
+		for _, control := range f.controls {
+			if control.edit != nil && ui.Untrack(control.edit).error != "" {
+				target = control
+				break
+			}
+		}
+		if target != nil {
+			target.element.Focus()
+			target.element.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			return
 		}
 	}
 }

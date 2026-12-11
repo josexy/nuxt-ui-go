@@ -1,6 +1,6 @@
 # NuxtUI Go website
 
-The bilingual component website is built with Nuxt 4, Nuxt UI 4, and Nuxt Content, and its live previews run this repository's Go components compiled to WASM. It has English and Chinese pages for 75 components and layouts, editors for every Options field, API tables, and complete Go examples you can copy.
+The bilingual component website is built with Nuxt 4, Nuxt UI 4, and Nuxt Content, and its live previews run this repository's Go components compiled to WASM. Its catalog covers 75 components and layouts. Migrated entries generate bilingual pages, complete API references, supported option editors and copyable Go examples. Reference coverage is distinct from interactive editor coverage.
 
 The output is a static site: neither visitors nor the host need Go or Node, and Go users install the library as usual.
 
@@ -44,7 +44,7 @@ The regression tests render every enum, toggle, numeric bound, and empty text th
 
 ## Where examples and docs come from
 
-`internal/showcase/catalog.json` is the single source for examples: bilingual descriptions, option definitions, persistent state, setup code, and view templates. While components move to MyGo 1.0, entries whose components are still in `nui_legacy` files are left out of the site, the previews and the skill; the generators print their IDs.
+`internal/showcase/catalog.json` is the single source for examples: bilingual descriptions, option definitions, persistent state, setup code, and view templates. Every catalog entry must have available public declarations and a generated descriptor. Missing entries fail generation rather than disappearing from the site, previews or skill.
 
 A template is the body of a view, and like every MyGo view it runs once. `{{parameter}}` becomes a validated Go literal in the copyable code. In the preview it becomes a read of the example's `showcase.Config`, which holds a signal for each setting, so a change updates only what reads it, in place, keeping input, focus and selection. A placeholder may therefore appear only where MyGo follows what it reads:
 
@@ -54,7 +54,7 @@ A template is the body of a view, and like every MyGo view it runs once. `{{para
 
 Anywhere else, such as a plain `if` in the body, would be read once, and the generator rejects it. A token change goes in a `theme.Derive`; when every branch is off, the copyable code drops the Derive.
 
-All fields edits the Options literals and list literals given to the example's components, either directly or through a variable that holds them. A list that the view reorders binds too, when it sits in a variable that a function given to the component reads as the list it returns, for example `func() []nui.ToggleGroupItem[string] { return ordered(items) }`. The preview reads the edited list there, and the copyable code shows the edit in the variable. The generated preview type of each example implements `Example`, whose `View(nui.Theme, showcase.Config)` builds the view once; switching components or resetting makes a new example.
+All fields edits supported Options and list literals given to the example's components, directly or through an unambiguous variable/getter. Borrowed signals and native state objects are documented as Go-only bindings, including opening and search signals, Table selection, sorting and column layout: their panel shows a bilingual reason and rejects override payloads that would detach the example controls. Theme-taking content builders are also Go-only: a callback recorder cannot build a retained region. Dedicated quick parameters can still select builders already authored in the example. FieldGroup collections can reorder or remove authored items; adding an item requires a Go builder. Their normal Go API remains supported. A list that the view reorders binds too, when it sits in a variable that a function given to the component reads as the list it returns, for example `func() []nui.ToggleGroupItem[string] { return ordered(items) }`. The preview reads the edited list there, and the copyable code shows the edit in the variable. The generated preview type of each example implements `Example`, whose `View(nui.Theme, showcase.Config)` builds the view once; switching components or resetting makes a new example.
 
 Each component's `description` states its purpose, `guide` is Markdown with basic usage and preview steps, and `note`, when non-empty, appears under "Things to know" with limitations and easy mistakes. Update both languages together, check button names, options, and preview results, and do not present example settings as component defaults.
 
@@ -93,7 +93,7 @@ Then open `http://127.0.0.1:4173/nuxt-ui-go/`; the variable must be set for both
 
 ## Known limits
 
-- Every public Options field is configurable, including nested objects, lists, slots, icons, images, pointers, and callbacks (from presets). Arbitrary Go code cannot be compiled online.
+- Every public Options field stays in the reference. Editors support validated nested values, lists, slots, icons, images and callback presets; Go-only bindings carry an explicit explanation. ScrollArea.State and opening signals keep the example's own mounted objects. Arbitrary Go code cannot be compiled online.
 - Unset fields keep the example's behavior, and reset removes overrides. An explicit `null` clears a value or unsets an Optional, while `false` and `0` stay explicit.
 - Lists hold at most 100 items, and images are limited to 2 MB and 4096 pixels. Invalid options show an error and keep the last valid preview, and out-of-sync code cannot be copied.
 - Changing color, size, or language keeps the preview's input and selections; switching components or resetting starts a new example. Editors keep each component's configuration for the browsing session.
@@ -101,3 +101,5 @@ Then open `http://127.0.0.1:4173/nuxt-ui-go/`; the variable must be set for both
 - Background choice search runs in batches on the JavaScript event loop, not in Web Workers, so native timings do not describe browser performance.
 - The page and option tables are keyboard-accessible HTML, but the Canvas preview is no substitute for accessibility testing on the desktop.
 - Only one WASM instance loads, for the current example. If it fails, the description, API, and code stay readable, with a retry option.
+
+The native Gallery also hosts the generated examples. It caches each window's models, calls `Deactivate` before a page leaves, and mounts its view anew on return. Transient opening signals and pending work stop while application drafts and selections remain. `SetHostedToastViewport(true)` leaves the notification layer to the Gallery's persistent window view; browser previews and copied programs install their own viewport as before.

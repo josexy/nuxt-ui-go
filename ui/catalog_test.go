@@ -96,8 +96,7 @@ func TestComponentCatalogs(t *testing.T) {
 
 // The app-oriented MyGo catalog checker does not inspect our library wrappers.
 // Check their literal keys as well as the bilingual catalog's internal parity.
-// The key is a lookup's first argument; files not migrated to MyGo 1.0 yet
-// pass a Context first and the key second.
+// The key is a lookup's first argument.
 func TestComponentMessageReferencesExist(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -123,9 +122,6 @@ func TestComponentMessageReferencesExist(t *testing.T) {
 				return true
 			}
 			literal, ok := call.Args[0].(*ast.BasicLit)
-			if !ok && len(call.Args) > 1 {
-				literal, ok = call.Args[1].(*ast.BasicLit)
-			}
 			if !ok || literal.Kind != token.STRING {
 				return true // Dynamic keys are covered by their component regressions.
 			}

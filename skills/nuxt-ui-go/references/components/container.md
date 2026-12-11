@@ -67,6 +67,10 @@ From the library documentation. Links point to other component references in thi
 
 ### Migrating to the run-once API
 
+#### Content callbacks (excerpt)
+
+Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
+
 #### Components (excerpt)
 
 | Component | Changes |
@@ -96,7 +100,7 @@ type model struct {
 func (app *model) view(theme nui.Theme) {
 	nui.Container(theme, nui.ContainerOptions{MaxWidth: nui.Set(float32(480))}, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(3), theme.Style(func(t nui.Tokens) s.Attr { return s.Background(t.Primary) })).Label("Content boundary")
-		ui.TextInput(app.Draft).Label("Container draft").Style(s.Width(s.Fill))
+		nui.Input(theme, app.Draft, nui.InputOptions{Label: "Container draft"}).Style(s.Width(s.Fill))
 	}).Label("Container preview")
 }
 

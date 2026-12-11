@@ -2,7 +2,7 @@
 
 # InputDate
 
-Edit year, month, and day segments directly or pick from a popup calendar.
+Choose a date or date range through a native popup calendar.
 
 - Category: Forms and data
 - Functions: `InputDate`, `InputDateRange`
@@ -12,105 +12,52 @@ Edit year, month, and day segments directly or pick from a popup calendar.
 
 ## Usage
 
-Bind `Optional[Date]` + `DateInputState` for a single date, or `DateSelection` + `DateRangeInputState` for a range. Incomplete or rejected drafts keep the last valid value. Use `OnValueChange` for single dates and `OnRangeChange` for ranges.
+InputDate binds a time.Time signal. InputDateRange binds ui.DateRange, including an empty range. Click the field or press Enter, Space or Down to open its native calendar.
 
 ## Things to know
 
-- `ShowCalendar` defaults to `false` and `HideCalendar` takes precedence; `Calendar` bounds and predicates also govern segment edits.
-- `PlaceholderValue` seeds empty segments when stepping; string `Placeholder`, `Password`, and `MaxLength` do not apply.
-- Represents Gregorian calendar dates only, without time of day or time zone.
+- Dates are selected, not typed. Date segments, step configuration, date-paste parsing, ReadOnly, optional single-date values, custom parts and calendar restrictions are removed. Root styling, field colors/sizes/variants, errors and Highlight remain.
+- Single dates retain their time of day and location. Ranges publish once on the second choice; the first choice only previews. Application writes are silent.
+- Each popup uses one native month for a compact layout. Closing destroys local browsing state; application value signals survive. Business rules belong to Form or application validation, not disabled calendar cells.
 
 ## API
 
 ```go
-func InputDate(c *ui.Context, t Theme, value *Optional[Date], s *DateInputState, o InputDateOptions) ui.Element
+// InputDate chooses a required date through a native calendar, without date
+// segments. Application writes never call OnValueChange.
+func InputDate[P InputDateProps](t Theme, value *ui.Signal[time.Time], props P) ui.Element
 
-func InputDateRange(c *ui.Context, t Theme, value *DateSelection, s *DateRangeInputState, o InputDateOptions) ui.Element
+// InputDateRange chooses a native range. A first choice starts a preview;
+// the second publishes once and closes. An empty range shows a prompt.
+func InputDateRange[P InputDateProps](t Theme, value *ui.Signal[ui.DateRange], props P) ui.Element
 ```
 
 ### InputDateOptions
 
 ```go
+// InputDateOptions configure date and range popup fields. Root is the sole
+// part. OnValueChange belongs to InputDate; OnRangeChange to InputDateRange.
 type InputDateOptions struct {
-	InputOptions
-	Step             DateStep
-	PlaceholderValue Optional[Date]
-	SeparatorIcon    *ui.SVG
-	BuildSeparator   func(*ui.Context, Theme)
-	// ShowCalendar adds a calendar button and popup. The default is a date field.
-	ShowCalendar bool
-	// HideCalendar overrides ShowCalendar; retained for existing callers.
-	HideCalendar  bool
-	Calendar      CalendarOptions
-	OnValueChange func(Optional[Date])
-	OnRangeChange func(DateSelection)
+	Label, ErrorMessage          string
+	Disabled, Invalid, Highlight bool
+	Color                        Color
+	Variant                      Variant
+	Size                         Size
+	OnValueChange                func(time.Time)
+	OnRangeChange                func(ui.DateRange)
+	Decoration
 }
 ```
 
 ### Related types
 
 ```go
-// Date is a civil Gregorian date; it has no timezone or time of day.
-type Date struct {
-	Year  int
-	Month time.Month
-	Day   int
-}
-
-func DateFromTime(v time.Time) Date
-
-func (d Date) AddDays(n int) Date
-
-func (d Date) AddMonths(n int) Date
-
-func (d Date) Compare(other Date) int
-
-func (d Date) String() string
-
-func (d Date) Valid() bool
-```
-
-```go
-type DateInputState struct {
-	// Text is the canonical ISO draft (or rejected pasted text), independent
-	// of the locale's visual segment order. Incomplete drafts retain the value.
-	Text, Error string
-	Calendar    CalendarState
-	Open        bool
+type InputDateProps interface {
+	InputDateOptions | func() InputDateOptions
 }
 ```
 
-```go
-type DateSelection struct{ Start, End Optional[Date] }
-
-// SelectDate rejects ranges crossing a disabled day; reverse selection is normalized.
-func SelectDate(value DateSelection, date Date, o CalendarOptions) (DateSelection, bool)
-```
-
-```go
-// DateRangeInputState owns two segmented endpoints and an optional shared calendar.
-type DateRangeInputState struct {
-	Start, End DateInputState
-	Calendar   CalendarState
-	Open       bool
-}
-```
-
-```go
-// DateStep configures segment cycling. Zero uses one; negative steps are invalid.
-type DateStep struct{ Year, Month, Day int }
-```
-
-```go
-type CalendarState struct {
-	Month, Active Date
-	View          CalendarView
-	Handle        ui.Handle
-	// contains filtered or unexported fields
-}
-```
-
-Types documented in other references: `CalendarOptions` → [calendar.md](calendar.md), `InputOptions` → [input.md](input.md), `Optional` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+Types documented in other references: `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md), `Variant` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -120,122 +67,161 @@ From the library documentation. Links point to other component references in thi
 
 #### Lifecycle and themes (excerpt)
 
-InputNumber, InputDate, and InputTime share Input's sizes, variants, colors, read-only and disabled states, icons, and error settings. Styles are listed in the style part index.
+InputNumber shares Input's editing options. InputDate and InputTime retain field sizes, variants, colors, disabled state and errors, with native date/time interaction. Styles are listed in the style part index.
 
 #### Calendar, InputDate, and InputTime
 
-##### Choose a value type
+These controls use native calendars and time segments. They bind application-owned signals and accept Options values or getters. Application writes are silent; effective user changes notify once.
 
-| Type | Represents |
-| --- | --- |
-| `Date{Year, Month, Day}` | A Gregorian date (years 1–9999) without time zone or time of day |
-| `Optional[Date]` | A date that can be empty |
-| `DateSelection{Start, End}` | A single date or a range; both ends are Optional[Date] |
-| `ClockTime{Hour, Minute, Second}` | A time of day without date or time zone; Hour is 0–23 |
+| Component | Value signal | Interaction |
+| --- | --- | --- |
+| Calendar | `*ui.Signal[time.Time]` | Browse with keys; click, Enter or Space chooses |
+| RangeCalendar | `*ui.Signal[ui.DateRange]` | Two choices complete a range in either direction; Escape cancels an unfinished choice |
+| InputDate | `*ui.Signal[time.Time]` | A field button opens a single-month native calendar |
+| InputDateRange | `*ui.Signal[ui.DateRange]` | A field button opens a single-month native range calendar |
+| InputTime | `*ui.Signal[time.Time]` | Native hours/minutes and, with a 12-hour clock, an AM/PM segment |
 
-Date has Valid, Compare, AddDays, AddMonths, String, and ParseDate. AddMonths clamps to the last day of a shorter month. `DateFromTime` reads the date in the time's own Location. Your app chooses time zones and handles daylight saving time.
+Initialize single-date/time signals to the intended value. They always have a value; Go's zero time is a real date, not an empty field. An empty range is `ui.DateRange{}`. Native choices preserve the existing time of day and location; time editing also retains seconds and subseconds. The application owns time-zone and business rules.
 
-##### InputDate: type a date
+##### InputDate and InputDateRange
 
-InputDate binds an `*Optional[Date]` with a DateInputState. Segment order and separators follow the window's locale. PlaceholderValue sets the reference date for the first adjustment of an empty segment.
+Click or press Enter, Space or Down to open the calendar. Choosing closes it and returns focus; Escape follows native cancellation/dismissal. Both popup types show one month to fit compact layouts. Closing discards the local browsing cursor; application signals survive. Theme and supported field presentation changes retain an open calendar. Bind Disabled to the application flag; the enclosing nui Form/FormField disabled scope also closes the popup.
 
-| Action | Behavior |
-| --- | --- |
-| ←→, Tab / Shift+Tab | Move between segments (arrows follow RTL) |
-| Digits | Fill the segment and move on; years take four digits |
-| ↑↓, Home / End | Step by DateStep, or go to the segment's limits, without carrying into neighbors |
-| Backspace / Delete | Clear the segment |
-| Ctrl/Cmd+C/X/V | Copy, cut, or paste the date; paste accepts ISO or locale-ordered dates |
+InputDateOptions keeps Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. InputDate calls OnValueChange(time.Time); InputDateRange calls OnRangeChange(ui.DateRange). There is no date text editor, OnChange draft callback or OnSubmit text callback.
 
-Calendar.Min/Max and the date predicates restrict typing as well as the calendar. An invalid value keeps the last valid one and shows an error; the value is cleared only when every segment is empty. OnChange reports the draft and OnValueChange the valid value; app assignments are silent. `ShowCalendar` adds a calendar button and popover that closes after a choice.
+##### Date and time scope
 
-##### InputDateRange: type a start and end date
+Removed APIs include Date/ClockTime/DateSelection and their parsing/selection helpers, CalendarState and date/time input states, optional single values, ReadOnly, custom date segments, seconds editing, TwelveHour/Granularity, custom steps/snapping, date/time predicates, min/max and range limits, fixed endpoints, week numbers, month/year picker views, custom builders and independent cell/segment/leading/trailing styles. Use time.Time methods and time.Parse, native regional formats, and application validation instead. Calendar inputs no longer embed InputOptions; text-specific options, adornment overrides and Clearable are not accepted.
 
-InputDateRange binds a `*DateSelection` with a DateRangeInputState. Both ends share one frame, and range rules such as MaximumDays apply to typing. Moving the start past the end clears the end. OnRangeChange reports each range change once, and Clearable clears both ends with one notification. Inside one FormField, an error focuses the start date; for separate errors per end, use two InputDates.
+Native Calendar and TimeInput treat Element.ReadOnly as accessibility metadata, not an editing lock. Use Disabled to prevent editing. For selectable, copyable read-only text, format the value and use ordinary Input with ReadOnly.
 
-##### Date and time styles and limits
+Business restrictions are validation rules, not disabled calendar cells. For example, serialize a booking date into a FormField and reject an earlier date from Form's Validate callback:
 
-The date and time inputs support Input's avatar, icons, loading, Highlight, and Clearable. Each segment is a stepper for assistive technology, named by field and unit. Root styles the frame, Editor the segment text, and Segment the placeholder and focus background. Segmented input has no text selection API, Placeholder, Password, MaxLength, or undo. For a time range, combine two InputTimes.
+```go
+nui.FormField(theme, func() nui.FormFieldOptions {
+    return nui.FormFieldOptions{
+        Name: "date", Label: "Booking date", Value: date.Get().Format("2006-01-02"),
+    }
+}, func(field nui.Theme) {
+    nui.InputDate(field, date, nui.InputDateOptions{})
+})
+```
+
+In the enclosing Form's Validate callback, compare the parsed date (or a fixed-width ISO date in the same calendar/time-zone policy) and return `nui.FormErrors{"date": "Choose a later date"}`.
 
 #### Style part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| InputDate / InputDateRange / InputTime | Root, Editor, Segment, Leading, Trailing; the range also has SeparatorSlot |
+| InputDate / InputDateRange / InputTime | Root |
 
 ### Options and defaults
 
-#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+#### Frequently checked defaults (excerpt)
 
 | Component | Defaults |
 | --- | --- |
-| InputDate / InputTime | ShowCalendar=false / clock from the locale, minute granularity. Step fields treat 0 as 1 |
+| InputDate / InputTime | Primary, Outline, MD. Date opens a single-month native calendar; time edits hours/minutes in the regional hour cycle |
+
+### Migrating to the run-once API
+
+#### Components (excerpt)
+
+| Component | Changes |
+| --- | --- |
+| Calendar / InputDate / InputTime | time.Time or ui.DateRange signals; native calendars, date popups and regional time segments replace custom date/time states, segments and constraints; use Form for business validation |
+
+#### Native Calendar, InputDate and InputTime
+
+Use `ui.NewSignal(time.Time)` for Calendar, InputDate and InputTime and `ui.NewSignal(ui.DateRange{})` for RangeCalendar and InputDateRange. Remove CalendarState/DateInputState/DateRangeInputState/TimeInputState and the old Date/ClockTime/DateSelection helpers. Native single date/time fields always hold a value; initialize the intended time. Use `time.Parse`, time.Time methods and application-owned time zones. Replace Calendar's Range option with RangeCalendar.
+
+InputDate and InputDateRange now open native calendars instead of editing date segments. InputTime edits hours/minutes and the regional AM/PM period, retaining the value's other fields. Options are direct fields, no longer embedded InputOptions. Root is the only style slot. Color, Size, field Variant/Highlight/errors, Disabled and effective user callbacks remain; application writes are silent.
+
+Remove ReadOnly, optional single values, date text/paste and draft callbacks, seconds editing, TwelveHour/Granularity, custom steps/snapping, min/max and unavailable-date/time predicates, range-length/fixed-end constraints, week numbers, custom month/year views/builders and individual cell/segment/adornment styles. Native regional formats own week starts and the hour cycle. Native cells keep their geometry. RangeCalendar Months supports one to three; popup fields use one month. Use Form/application validation for booking rules rather than disabled date cells.
+
+Native Calendar/TimeInput ReadOnly metadata does not prevent editing; use Disabled, or format the value in a regular read-only Input for selectable text. The native time editor has numeric key/touch input, without text composition, clipboard editing, clearing or undo. Regional layout changes follow native segment lifetime.
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-Numeric PinInput, InputNumber, InputDate, and InputTime do not enable IME.
+InputNumber and PinInput retain native text composition. InputDate/InputDateRange select from a calendar and have no text editor. InputTime uses native numeric keys/touch input and ignores text composition.
 
-### Internationalization
+#### Native date and time boundaries (excerpt)
 
-#### Formats and language coverage › Dates and times (excerpt)
-
-Calendar uses MyGo's date formatting. InputDate and InputTime use MyGo's CLDR formats for segment order, separators, and AM/PM text. Digits are always ASCII.
+Calendar, RangeCalendar, InputDate, InputDateRange and InputTime use native date/range/time interaction with Root styling. Native Calendar and TimeInput do not enforce Element.ReadOnly; their current read-only metadata behavior is guarded by TestNativeDateTimeReadOnlyMetadataBoundary. nui removes that option and uses Disabled for interaction blocking. InputTime uses numeric keys and touch input, ignores text composition and does not offer clipboard editing or undo. Regional format changes can rebuild native time segments; ordinary appearance changes keep them mounted.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Value                         nui.Optional[nui.Date]
-	Date                          nui.DateInputState
-	Range                         nui.DateSelection
-	RangeInput                    nui.DateRangeInputState
-	Changes, RangeChanges, Clears int
+type model struct {
+	Date                                   *ui.Signal[time.Time]
+	Range                                  *ui.Signal[ui.DateRange]
+	Changes, RangeChanges, Submits, Errors *ui.Signal[int]
+	Form                                   *nui.FormState
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	var avatar *nui.AvatarOptions
-
-	avatar = &nui.AvatarOptions{Text: "Ada"}
-
-	calendar := nui.CalendarOptions{}
-
-	o := nui.InputDateOptions{InputOptions: nui.InputOptions{Avatar: avatar, Label: "Date", LoadingTrailing: true, Clearable: true, OnClear: func() { s.Clears++ }}, Calendar: calendar, Step: nui.DateStep{Day: 1}, OnValueChange: func(nui.Optional[nui.Date]) { s.Changes++ }}
-	r := nui.InputDateOptions{InputOptions: nui.InputOptions{Avatar: avatar, Label: "Date range", LoadingTrailing: true, Clearable: true, OnClear: func() { s.Clears++ }}, Calendar: calendar, Step: nui.DateStep{Day: 1}, OnRangeChange: func(nui.DateSelection) { s.RangeChanges++ }}
-	nui.InputDate(c.Key("date"), t, &s.Value, &s.Date, o)
-	nui.InputDateRange(c.Key("range"), t, &s.Range, &s.RangeInput, r)
-	ui.Textf(c, "Date: %s · Changes: %d", s.Value.Value.String(), s.Changes)
-	ui.Textf(c, "Range: %s to %s · Changes: %d · Clears: %d", s.Range.Start.Value.String(), s.Range.End.Value.String(), s.RangeChanges, s.Clears)
+func (app *model) view(theme nui.Theme) {
+	nui.Form(theme, app.Form, nui.FormOptions{Validate: func(values nui.FormValues) nui.FormErrors {
+		if values["date"] < "2024-02-20" {
+			return nui.FormErrors{"date": "Choose February 20 or later"}
+		}
+		return nil
+	}, OnError: func(nui.FormErrors) { app.Errors.Set(app.Errors.Peek() + 1) }, OnSubmit: func(nui.FormValues) { app.Submits.Set(app.Submits.Peek() + 1) }}, func(inner nui.Theme) {
+		nui.FormField(inner, func() nui.FormFieldOptions {
+			return nui.FormFieldOptions{Name: "date", Value: app.Date.Get().Format("2006-01-02"), Label: "Booking date"}
+		}, func(field nui.Theme) {
+			nui.InputDate(field, app.Date, nui.InputDateOptions{Label: "Date", OnValueChange: func(time.Time) { app.Changes.Set(app.Changes.Peek() + 1) }})
+		})
+		nui.InputDateRange(inner, app.Range, nui.InputDateOptions{Label: "Date range", OnRangeChange: func(ui.DateRange) { app.RangeChanges.Set(app.RangeChanges.Peek() + 1) }})
+		nui.Button(inner, "Validate booking", nui.ButtonOptions{Variant: nui.Outline}).OnClick(app.Form.Submit)
+	})
+	ui.Text(func() string {
+		return fmt.Sprintf("Date: %s · Changes: %d", app.Date.Get().Format("2006-01-02"), app.Changes.Get())
+	})
+	ui.Text(func() string {
+		r := app.Range.Get()
+		return fmt.Sprintf("Range: %s to %s · Changes: %d", r.Start.Format("01-02"), r.End.Format("01-02"), app.RangeChanges.Get())
+	})
+	ui.Text(func() string { return fmt.Sprintf("Submits: %d · Errors: %d", app.Submits.Get(), app.Errors.Get()) })
+	nui.Button(theme, "Set dates externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+		app.Date.Set(time.Date(2024, time.February, 22, 0, 0, 0, 0, time.UTC))
+		app.Range.Set(ui.DateRange{Start: time.Date(2024, time.February, 20, 0, 0, 0, 0, time.UTC), End: time.Date(2024, time.February, 25, 0, 0, 0, 0, time.UTC)})
+	})
 }
 
 func main() {
-	s := &example{}
-
-	s.Value = nui.Set(nui.Date{Year: 2024, Month: time.February, Day: 15})
+	app := &model{}
+	app.Date = ui.NewSignal(time.Date(2024, time.February, 15, 0, 0, 0, 0, time.UTC))
+	app.Range = ui.NewSignal(ui.DateRange{Start: time.Date(2024, time.February, 10, 0, 0, 0, 0, time.UTC), End: time.Date(2024, time.February, 12, 0, 0, 0, 0, time.UTC)})
+	app.Changes, app.RangeChanges, app.Submits, app.Errors = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
+	app.Form = nui.NewFormState()
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "InputDate · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "InputDate · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

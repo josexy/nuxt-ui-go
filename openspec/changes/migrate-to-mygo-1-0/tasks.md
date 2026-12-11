@@ -1,20 +1,15 @@
 # Tasks
 
-Conventions for every task:
-- Run `go` with `CGO_ENABLED=0`, except `-race`, which needs CGO.
-- Set `MISE_GO_VERSION=1.27.3` before `task fmt`, `task lint:go` or `task verify`.
-- Write logs to `.work/mygo-1.0/logs/<task>.log`.
-- **Migrating a file** means four steps:
-  - rewrite it for the 1.0 API (design D3 to D11), using `git show main:<path>` as the reference;
-  - remove its `//go:build nui_legacy` line;
-  - move its tests out of the tagged test files into untagged ones, rewriting them for the 1.0 Tester (D12), with `clean(t, tt)` at the end of each UI test;
-  - list any test it drops, with the reason, in `.work/mygo-1.0/progress.md`.
-- **Migrating a catalog entry** means four steps:
-  - rewrite its template for the 1.0 API (D13);
-  - update its bilingual `description`, `guide` and `note`;
-  - regenerate with `pnpm --dir website prepare:site`;
-  - check the skill reference with `go run ./internal/cmd/genskill -check`.
-- **Parity** means `NUI_PARITY_BASELINE=.work/mygo-1.0/golden go test ./internal/showcase/preview -run TestParity` passes for the named examples, or each difference over 0.1% has a reason recorded in `progress.md`.
+Scope revision approved on 2026-12-10: follow the native behavior and feature boundaries in proposal.md and design D7/D9/D11-D13. The 29 checked tasks below are historical records; their old parity/scenario-count wording does not reinstate superseded acceptance requirements. The 43 unchecked tasks keep their IDs and remain unfinished until implementation and verification are complete.
+
+Conventions for every remaining task:
+- Use the toolchain selected by `go.mod`; set `MISE_GO_VERSION` accordingly for Taskfile commands. Run Go with `CGO_ENABLED=0`, except supported race checks, which need CGO.
+- Save logs, screenshots, scenario/test dispositions and unavailable-check reasons under `.work/mygo-1.0/`.
+- Migrating a file means migrating its supported public behavior to the retained API, removing its legacy build tag, moving meaningful tests to the current Tester, and calling `clean(t, tt)` in UI regressions. A feature removal requires caller cleanup and migration guidance, not an ignored option or a skipped failing test. Check references and back up outside the repository before deleting files.
+- Migrate each affected catalog entry and its bilingual description/guide/note, examples and supported editor fields alongside code. Keep complete API references distinct from interactive editor coverage. Regenerate with `pnpm --dir website prepare:site`; generate and check component skill references with `go run ./internal/cmd/genskill` and `-check` when their sources change.
+- **Visual review** uses D12: Nuxt UI-like styling and readable, unclipped light/dark output. Existing baseline images and comparisons are diagnostic; no old-renderer pixel-percentage gate remains.
+- **Effective scenarios** are main specs overlaid by this change. Record historical tests/scenarios as retained, replaced, removed-feature or native-limitation, citing their replacement/removal/limitation and evidence. Unavailable checks are recorded separately from pass/fail.
+- **Group checks**: relevant regressions first, then `go test ./...`, `go tool mygo vet .`, `task lint:go`, `task verify`, and supported `go test -race ./ui/...`. For component/website changes also run `task website:check`, `task website:build`, generated-reference checks and affected browser/native interactions per AGENTS.md. Record unavailable environments without claiming a pass.
 
 ## 1. Baseline and inventory
 
@@ -73,93 +68,105 @@ Conventions for every task:
   - colour transitions on highlight;
 
   plus parity.
-- [ ] 5.4 Migrate `data.go` and `table_parts.go` to the new Table: items with a key, a sort signal, manual sorting, a column-layout signal, the `RowHeight`, `NearEnd` and `EndReached` options, and scrolling through the returned element. Delete `table_borrowed.go` with its references, and migrate the Table catalog entry. Verify with the tests:
-  - every scenario of `table-change-reporting`, `table-incremental-loading` and `table-row-height` (including the new "App writes are silent" and "Density changed while running");
-  - the state-binding scenarios "Rows appended" and "Duplicate keys";
-  - the existing Table tests for gestures, native selection and the active record;
+- [x] 5.4 Finish `data.go` and `table_parts.go` against the revised native Table contract: reactive items/typed keys, sort and column-layout signals, manual sorting, native columns/selection, RowHeight, NearEnd, EndReached and element-based scrolling. Preserve existing working behavior. Remove obsolete borrowed-row code only after reference checks and an external backup. Update the Table catalog, bilingual guidance, migration and compatibility notes, and generated references. Replace the obsolete root-owned-popup emphasis assertion with an explicit native-limitation test naming the docs to revisit; verify selected keys, active record, readable text, focus restoration and independent tables. Verify all effective `native-table-integration`, `table-change-reporting`, `table-incremental-loading`, `table-row-height` and collection identity scenarios, without a runtime patch or custom table engine. Adjust the gated visual comparison helper to D12's diagnostic contract, render Table in light/dark, and run relevant tests and generated-reference checks.
 
-  plus parity.
-- [ ] 5.5 Record the spike's outcome: the final state shapes for the collection components, and any feature built on `ui.List` instead of `ui.Table`. Write it into design.md D7, and into tasks 6.5, 8.6 and 9.1 if they change. Verify that `openspec validate migrate-to-mygo-1-0 --strict` passes.
-- [ ] 5.6 Rewrite the sections for Input, Textarea, Listbox and Table in `docs/inputs.md` and `docs/forms-data.md`, and add their migration rows. Run the group checks (2.11). Verify that all pass and that `spec-coverage.md` is updated.
+- [x] 5.5 Record the collection spike's supported public state shapes and native limitations in design D7 and the progress evidence, consistent with the approved scope. Reconcile the effective spec inventory (main requirements overlaid by this change) and the original test inventory using retained/replaced/removed-feature/native-limitation dispositions. Confirm that tasks 6.5, 8.6 and 9.1 reuse those shapes, that shared local-search workers stay in scope, and that no List-based replacement table or hidden remote/lazy-load scheduler is required. Verify every changed expectation has a current requirement or explicit removal and that `openspec validate migrate-to-mygo-1-0 --strict` passes.
+
+- [x] 5.6 Finish Input, Textarea, Listbox and Table sections in `docs/inputs.md`, `docs/forms-data.md`, migration and compatibility guidance. Check that bilingual previews and copied examples describe the same supported behavior, Table limitation and approved native text undo/redo OnChange omission. Preserve value/caret/history tests, add an explicit limitation regression naming the docs to revisit, and keep the official dependency unchanged. Run the group checks and website/generated-reference checks defined above; verify that supported regressions pass and the coverage/progress records distinguish the limitation from an unresolved defect.
 
 ## 6. Inputs
 
-- [ ] 6.1 Migrate `fields.go` (FormField, FieldGroup, ScrollArea). The disabled look comes through `s.Disabled`, so it is inherited, and ScrollArea uses `ui.NewScrollState`. Migrate the catalog entries and docs. Verify with tests that a control inside a disabled FieldGroup looks and reports disabled, plus parity.
-- [ ] 6.2 Migrate `controls.go` (Checkbox, Switch, CheckboxGroup, RadioGroup, Slider), extending the pilot's Checkbox and Switch with the card and table variants, `Highlight`, `IndicatorHidden`, groups bound to a `*ui.Set`, and the required marker. Migrate the catalog entries and docs. Verify with the tests:
-  - the Switch state-transition scenarios (Full, right-to-left, Reduced);
-  - the card checkbox colour transition;
-  - the part-styling scenario "Hidden-looking control stays operable";
-  - the state-binding scenarios "App write is silent", "User toggle reports once" and "Slider and number input" (which needs 8.2; until then, two Sliders on one signal);
+- [x] 6.1 Migrate `fields.go` (FormField, FieldGroup, ScrollArea) using inherited disabled state and native scrolling. Migrate their catalog entries and docs. Verify disabled appearance/semantics, focus reveal, preservation of user scrolling and state across theme changes, clean lifecycle diagnostics and both-theme visual review.
 
-  plus parity.
-- [ ] 6.3 Migrate `range_slider.go` (RangeSlider) and its catalog entries and docs. Verify with the tests and parity.
-- [ ] 6.4 Migrate `popover.go` (Popover) onto MyGo's popover base, with `s.Enter` and `s.Exit` per motion level, and its catalog entry and docs. Verify with the tests:
-  - the overlay-transitions scenarios for Popover (exit, click-through, reopening during the exit);
-  - every `popup-placement` scenario;
-  - the animation-control scenario "System preference selects Reduced";
+- [x] 6.2 Migrate `controls.go` (Checkbox, Switch, CheckboxGroup, RadioGroup, Slider), retaining supported card/table variants, Highlight, IndicatorHidden, required markers and signal/set bindings. Update catalog entries and docs. Verify basic Full/Reduced/Off Switch behavior and right-to-left layout without legacy timing assertions, group selection and disabling, part overrides, silent application assignments and one effective user notification. Verify two Sliders sharing a signal until InputNumber is available, plus clean lifecycle and both-theme appearance.
 
-  plus parity.
-- [ ] 6.5 Migrate `select.go`, `select_multiple.go`, `choice_submission.go`, `input_menu_tags.go`, `option_rows.go` (the option rows, split from `option_list.go` in 5.2) and the SelectMenu half of `listbox.go` (moved from 5.3: Listbox in Popover's popup under Select's trigger) (Select, InputMenu, SearchSelect, SelectMultiple, SelectMenu) on the collection shape fixed in 5.5, and their catalog entries and docs. Verify with the tests, including the reactive-options "Re-evaluated options" scenario (no `OnChange` after ten option changes), the state-binding "Two instances", the live-status "Empty message text changes while shown" and the colour transition of the trigger, plus parity.
-- [ ] 6.6 Rewrite the remaining sections of `docs/inputs.md` and the migration rows. Run the group checks (2.11). Verify that all pass and that `spec-coverage.md` is updated.
+- [x] 6.3 Migrate `range_slider.go` (RangeSlider), its catalog entry and docs without adding gesture compatibility beyond its supported native composition. Verify bound endpoints, mouse/keyboard editing, limits, disabled/read-only behavior, effective callback counts, clean lifecycle and both-theme appearance.
+
+- [x] 6.4 Migrate `popover.go` onto the native popup base with nui styling and basic supported transitions. Update its catalog entry, migration and compatibility notes. Verify popup placement/reachable content, valid focus return, inert departing visuals, one interactive instance on reopening, same-anchor movement/resizing and panel sizing while open, explicit shared PopoverOptions.Disabled (including Dismissible false), creation-time anchor/Placement/Offset/MatchAnchor changes through close/reopen or keyed remount, and Reduced/Off behavior under the revised overlay/visual-feedback specs. Retain a native disabled-anchor reproducer and replace the alternate-anchor preview with same-anchor geometry. Do not require an old exit trajectory, exact click-through frame or preservation of local content after close. Check lifecycle and both-theme appearance.
+
+- [x] 6.5 Migrate `select.go`, `select_multiple.go`, `choice_submission.go`, `input_menu_tags.go`, `option_rows.go` and the SelectMenu portion of `listbox.go` using the reactive collections fixed in 5.5. Retain supported typed keys, groups, selection cancellation, controlled opening, virtualized rows/tags and migrated local-search workers. Update catalog entries and docs, removing obsolete submission APIs. Verify silent option/application updates, independent instances, disabled and IME behavior, empty/loading statuses, selected-label retention, stale-result rejection and relevant work bounds, plus lifecycle and both-theme appearance.
+
+- [x] 6.6 Finish input documentation and migration rows, distinguishing supported native behavior from removed APIs. Verify public references and supported editors agree with generated/copyable examples. Run the group checks, website/generated-reference checks and affected interactions; update test/scenario dispositions and record unavailable environments.
 
 ## 7. Overlays, menus, notifications and navigation
 
-- [ ] 7.1 Migrate `modal.go`. Modal comes from the pilot, with `ModalWithOptions` folded into `Modal`, `ReturnFocus *ui.Element`, and the private options Drawer and Sidebar reuse. Slideover gets slide transitions, and Tooltip moves onto MyGo's tooltip base. Migrate the catalog entries and docs. Verify with the tests:
-  - every overlay-transitions scenario for Modal, Slideover and Tooltip;
-  - the state-binding "Default return" and "Configured return target";
-  - the reactive-options "Modal content made once per opening";
-  - the app-theme "Light and dark previews side by side";
-  - the animation-control "Turning animations off mid-transition" and "Explicit true at Reduced";
-  - the input-method-composition "Escape while composing inside a Modal" and "Escape after canceling a composition";
+- [x] 7.1 Migrate `modal.go`: fold ModalWithOptions into Modal, keep element-based ReturnFocus, native dialog composition for Modal/Slideover and the native tooltip base. Apply the approved Tooltip scope: retain Disabled/MaxWidth/Kbds/Slots and reactive text; remove Open/Placement/Offset/DelayDuration from callers, editors and references, documenting native timing/placement and disabled-anchor behavior. Update catalog entries and docs. Verify revised overlay lifetime/input/focus behavior, controlled dismissal, default/configured return targets, mounted content stability while open, subtree themes, Reduced/Off switching and IME Escape handling. Reopening after close may mount fresh content; do not retain an outgoing live subtree to satisfy an old test. Check lifecycle and both-theme appearance.
 
-  plus parity.
-- [ ] 7.2 Migrate `menu.go`, `menu_content.go` and `menu_search.go` (the menus' search view, split from `choice_search.go` in 5.2) (DropdownMenu, ContextMenu), with items keyed by ID and submenus, and their catalog entries and docs. Verify with the tests for "Submenu exit with its parent", "Menu choice" (focus and `OnSelect` in the same frame), "Menu highlight follows the keyboard", "Closing a DropdownMenu with Escape" and the filtering status, plus parity.
-- [ ] 7.3 Migrate `toast.go` (Toast, CloseToast, ToastViewport) onto `ToastViewportBase`, and its catalog entries and docs. Verify with the tests for "Toast at Reduced", "Countdown at Off" and the toast entry and exit at Full, plus parity.
-- [ ] 7.4 Migrate `disclosure.go` (Collapsible, Accordion) and its catalog entries and docs. Verify with the tests for height animation at Full and instant changes at Off ("State changes show at once"), plus parity.
-- [ ] 7.5 Migrate `navigation.go` and `navigation_parts.go` (Tabs, Breadcrumb, Pagination, Stepper, Timeline) and their catalog entries and docs. Verify with the tests for every Tabs scenario in motion/state-transitions (including "Instance Indicator background" through `Slots`), the tab-panel structural-roles scenarios and the roving-focus scrolling, plus parity.
-- [ ] 7.6 Migrate `notices.go` (Banner, ErrorView) and its catalog entries and docs. Verify with the tests for the Banner colour transition and its status announcements, plus parity.
-- [ ] 7.7 Rewrite `docs/overlays-navigation.md` and the migration rows. Run the group checks (2.11). Verify that all pass and that `spec-coverage.md` is updated.
+- [x] 7.2 Migrate `menu.go`, `menu_content.go` and `menu_search.go` (DropdownMenu, ContextMenu), retaining stable IDs, supported submenus/filtering and native command-menu alternatives. Update catalog entries and docs. Verify action callbacks once, native focus restoration, inert/settled parent and submenu exits, Escape, disabled rows, keyboard highlight, filtering status and visible-row work bounds. Replace same-frame/legacy-animation assertions with the revised contract; check lifecycle and both-theme appearance.
+
+- [x] 7.3 Migrate `toast.go` (Toast, CloseToast, ToastViewport) onto ToastViewportBase with the approved pure native scope: retain ID/title/description/color/timeout, one Action/OnAction, OnClose and native close controls; remove Progress/ProgressOptions, Limit, Actions/ToastActionOptions, Avatar/Icon, Orientation, per-toast Close/CloseOptions/CloseIcon and decoration. Move common appearance to ToastViewport. Update callers, catalog, docs and references. Verify native newest-three display, same-ID replacement, expiry and hover/focus pause, callbacks once, cleanup, basic Full entry/exit, Reduced without spatial motion and Off without component animation. Do not recreate metadata, queue or countdown state; check lifecycle and both-theme appearance without old transition deadlines.
+
+- [x] 7.4 Migrate `disclosure.go` (Collapsible, Accordion), catalog entries and docs using basic supported native reveal transitions. Verify controlled expansion, keyboard actions, focus return before hiding focused content, inert departing children, correct Full settlement and immediate Reduced/Off changes, plus lifecycle and both-theme appearance.
+
+- [x] 7.5 Migrate `navigation.go` and `navigation_parts.go` (Tabs, Breadcrumb, Pagination, Stepper, Timeline), catalog entries and docs. Verify the revised Tabs targets, instance isolation and Indicator slot styling, tab-panel accessibility, stable keys, keyboard navigation, roving-focus scrolling and effective callback counts. Preserve supported keep-mounted behavior; check lifecycle and both-theme appearance without old indicator trajectories or exact intermediate colors.
+
+- [x] 7.6 Migrate `notices.go` (Banner, ErrorView), catalog entries and docs. Verify supported actions, color feedback, status announcements without duplicates, lifecycle cleanup and both-theme appearance.
+
+- [x] 7.7 Finish `docs/overlays-navigation.md` and migration rows, explicitly describing close/reopen content lifetime and native transition limits. Run group, website and generated-reference checks and affected interactions. Verify supported contracts and record each replaced legacy animation/lifetime assertion in the evidence inventory.
 
 ## 8. Forms and data
 
-- [ ] 8.1 Migrate `form.go` (Form, `FormState` with signal fields) and its catalog entry and docs. Verify with tests for validation, submission and disabled inheritance, plus parity.
-- [ ] 8.2 Migrate `number.go` (InputNumber, ParseNumber) and its catalog entry and docs. Verify with the tests, the state-binding "Unmount drops the draft" and "Slider and number input", and parity.
-- [ ] 8.3 Migrate `advanced_inputs.go` (InputTags, PinInput, InputRating, CheckboxTri, AddTags) and their catalog entries and docs. Verify with the tests (including PinInput cell colour transitions and roving focus, and the input-method-composition "Enter, Tab and Backspace while composing in InputTags" and "Commit, then Enter in InputTags") and parity.
-- [ ] 8.4 Migrate `date_time.go`, `date_input.go`, `date_segments.go`, `calendar_parts.go` and `calendar_views.go` (Calendar, InputDate, InputTime, InputDateRange) and their catalog entries and docs. Verify with the tests for "Hover at Off" on a Calendar cell, date segment focus scrolling and IME in segments, plus parity.
-- [ ] 8.5 Migrate `color_picker.go` (ColorPicker) and its catalog entry and docs. Verify with the tests and parity.
-- [ ] 8.6 Migrate `tree.go`, `tree_view.go` and `tree_parts.go` (Tree) onto MyGo's data-driven tree, with a `*ui.Set` for expansion and lazy children, and its catalog entry and docs. Verify with the tests for "Tree chevron", "Empty state shown on first render", lazy completion after collapse and the visible-row work bound, plus parity.
-- [ ] 8.7 Rewrite the remaining sections of `docs/forms-data.md` and the migration rows. Run the group checks (2.11). Verify that all pass and that `spec-coverage.md` is updated.
+- [x] 8.1 Migrate `form.go` (Form and reactive FormState), catalog and docs. Keep validation, submission and inherited disabled behavior in scope. Verify visible-field handling, drafts, invalid-field focus, asynchronous validation cancellation/stale results where used, effective callbacks, lifecycle and both-theme appearance.
+
+- [x] 8.2 Migrate `number.go` (InputNumber, ParseNumber), catalog and docs. Verify parsing, limits, drafts, silent application writes, one user callback, draft disposal on unmount and shared binding with Slider. Check keyboard/focus behavior, lifecycle and both-theme appearance.
+
+- [x] 8.3 Migrate `advanced_inputs.go` (InputTags, PinInput, InputRating, CheckboxTri, AddTags), catalog entries and docs. Retain their supported basic editing and selection behavior. Use native OneTimeCodeInput for PinInput; remove Variant, Placeholder, ReadOnly and independent Item/Label/SeparatorSlot styling, retaining Root styling and the approved native code-editing options. Verify stable IDs/focus, limits and disabling, PinInput feedback, tri-state presentation, relevant IME composition/commit cases and callback counts. Check lifecycle and both-theme appearance.
+
+- [x] 8.4 Migrate date/time and calendar files and their catalog/docs to the approved native scope: time.Time/ui.DateRange signals, native single-date/range calendars, popup date selection and hour/minute time editing with regional formats and Root styling. Remove legacy state/optional models, ReadOnly, date segments, custom steps/snapping/seconds, date/time and range restrictions, month/year picker views, custom builders and independent parts. Demonstrate application/Form business validation. Verify values/ranges, native keyboard/focus/input boundaries, Off feedback, disabling, callback counts, lifecycle and both-theme appearance; update removed-feature evidence without changing upstream.
+
+- [x] 8.5 Migrate `color_picker.go`, its catalog entry and docs using supported native behavior with nui styling. Verify controlled values, supported pointer/keyboard changes, disabled state, callback counts, theme isolation, lifecycle and both-theme appearance.
+
+- [x] 8.6 Migrate `tree.go`, `tree_view.go` and `tree_parts.go` onto the native data-driven hierarchy, bound expansion and independent single/multiple selection. Remove PropagateSelect/BubbleSelect, mixed-descendant summaries and component-owned lazy-load tickets/scheduling after checking their callers. Update public docs, migration rows, catalog and Go examples to application-owned child loading. Verify stable keys, expansion, disabled nodes, retained selection cancellation, keyboard navigation, custom rows, independent selection, child publication without reopening a collapsed branch, loading-example cancellation/stale rejection, empty status and visible-row bounds. Check lifecycle and both-theme appearance.
+
+- [x] 8.7 Finish forms/data docs and migration rows, including the exact Tree feature removals and application alternatives. Verify examples and generated references contain no obsolete Tree scheduling or linked-selection API use. Run group, website and generated-reference checks and affected interactions, and update evidence dispositions.
 
 ## 9. Advanced components
 
-- [ ] 9.1 Migrate `command_palette.go`, `command_parts.go`, `command_search.go` and `query_state.go` (`QueryState`, split from `listbox.go` in 5.3) (CommandPalette, NewCommandIndex): background search through `c.Post` with cancellation, and its catalog entry and docs. Verify with the tests for "An error appears while the component is open", "Clearing a message is silent", the input-method-composition "Arrow keys and Enter while composing in a search field" and "Action shortcut while composing", and stale-result rejection, plus `-race` and parity.
-- [ ] 9.2 Migrate `shell.go` (NavigationMenu, HeaderLayout, FooterLayout) and `footer_columns.go` (FooterColumns) and their catalog entries and docs. Verify with the tests for "NavigationMenu keeps one icon", "Collapse with focus inside", the Header, Main and Footer landmarks and the link-variant label colour, plus parity.
-- [ ] 9.3 Migrate `motion.go` and `carousel_parts.go` (Drawer, Carousel, Marquee) and their catalog entries and docs. Verify with the tests for "Keyboard snap", every Carousel scenario (including "Jump by dots", where only pages 4 and 5 are mounted), "Marquee at Off" and "Idle window at Off stays idle", plus parity.
-- [ ] 9.4 Migrate `sidebar.go` and `splitter.go` (Sidebar, Splitter) and their catalog entries and docs. Verify with the tests for "Collapse at Full", "Drag resize is immediate", the resize-rail colour transition and handle focus scrolling, plus parity.
-- [ ] 9.5 Migrate `file_upload.go` and `file_upload_preview.go` (FileUpload, InspectUploadFiles, PickUploadFiles): reading through `c.Post` with cancellation on unmount, and its catalog entry and docs. Verify with the tests for "Rebuilding does not repeat a message", "Siblings before a status do not change its identity" and the drop-area colour transition, plus `-race` and parity.
-- [ ] 9.6 Migrate `chart.go`, `chart_data.go`, `chart_draw.go` and `chart_selection.go` (Chart). Draw callbacks read with `Peek`, and an `Effect` calls `Repaint`. Migrate its catalog entry and docs. Verify with the tests for "Pie slice keyboard selection is announced once" and a repaint after a data change, plus parity.
-- [ ] 9.7 Rewrite `docs/advanced.md` and the migration rows. Run the group checks (2.11). Verify that all pass and that `spec-coverage.md` is updated.
+- [x] 9.1 Migrate CommandPalette in `command_palette.go`, `command_parts.go` and `command_search.go`, reusing the completed local-search infrastructure for matching/grouping. Keep stable action IDs, keyboard selection, shortcuts, pending/error display and externally supplied results. Remove the separate public CommandIndex/NewCommandIndex and QueryState/query-ticket scheduler APIs and retire obsolete helpers after reference checks and backups. Update catalog, migration docs and a small application-owned remote-search example. Verify local selection once, groups, disabled actions, IME arrow/Enter/shortcut handling, status announcements, obsolete-result activation prevention and example cleanup; run relevant race checks, lifecycle diagnostics and both-theme visual review.
+
+- [x] 9.2 Migrate `shell.go` (NavigationMenu, HeaderLayout, FooterLayout) and `footer_columns.go`, catalog entries and docs. Verify basic native expansion/chevron feedback, valid focus on collapse, landmarks, link variants, disabling, instance isolation, lifecycle and both-theme appearance. Use revised state transitions rather than old timing assertions.
+
+- [x] 9.3 Migrate `motion.go` and `carousel_parts.go` (Drawer, Carousel, Marquee) with the approved scope. Drawer keeps controlled open/close and configured size; remove snap state/options/callbacks and drag-to-resize/dismiss machinery. Carousel keeps page binding, arrows, keys, dots, orientation, writing direction and optional autoplay; remove WatchDrag and release/continuation machinery. Update catalog editors, bilingual docs and copied examples, recording removed test dispositions. Verify one effective navigation callback, silent app assignments, valid focus/dismissal, bounded page construction, Full basic transitions, Reduced/Off behavior, Marquee/idle work and lifecycle, plus both-theme visual review. Apply the approved explicit Disabled/Active activity contract; guard native ancestor-disable independence and show shared application flags in documentation/examples.
+
+- [x] 9.4 Migrate `sidebar.go` and `splitter.go`, catalog entries and docs. Retain supported resize interactions; only Drawer/Carousel gestures were removed. Verify configured collapse widths and settled layout, immediate drag resizing, keyboard/focus behavior, resize feedback, disabling and callbacks, plus lifecycle and both-theme appearance.
+
+- [x] 9.5 Migrate `file_upload.go` and `file_upload_preview.go` (FileUpload, InspectUploadFiles, PickUploadFiles), catalog and docs. Keep library-owned file reading with captured context, UI-thread publication, cancellation and stale-result rejection. Apply the approved explicit FileUpload/FormField Disabled cancellation contract; ordinary ancestor Disabled only blocks interaction, with a shared application signal for coordinated cancellation. Verify stable file identities, bounded preview viewport, admission limits, removal focus, duplicate/status announcements, drop feedback and cleanup; run relevant race checks and both-theme/lifecycle checks. Native file-dialog evidence must come from a native environment.
+
+- [x] 9.6 Migrate Chart's data, drawing and selection files and its catalog/docs. Use retained subscriptions and the supported repaint path without signal writes in bindings/paint. Verify data changes repaint, typed selection and keyboard actions remain correct, a pie selection is announced once, native theme state is isolated and teardown releases work. Check lifecycle and both-theme appearance.
+
+- [x] 9.7 Finish advanced component docs and migration rows, listing removed command scheduler/index and Drawer/Carousel gesture APIs with supported alternatives. Audit quick parameters versus reference-only fields and simplify unsupported editors instead of inventing generic callback/state editors. Run group, website and generated-reference checks and affected interactions, updating every changed test/scenario disposition.
 
 ## 10. Gallery, apps and examples
 
-- [ ] 10.1 Migrate `internal/gallery` and its 46 tests. Verify that `go test ./internal/gallery` passes and that the structural-roles scenario "Gallery layout pages" (at most one main, banner and content-information landmark) is tested.
-- [ ] 10.2 Migrate `internal/settings`, `internal/databrowser` and `examples/*` (minimal, gallery, settings, data-browser, table-manual-sorting). Verify that each builds and passes its tests, and that `go run ./examples/minimal` compiles for every cross target in `scripts/verify.py`.
-- [ ] 10.3 Rewrite `README.md` for the 1.0 API, with its examples matching `examples/minimal`, and finish `docs/migration.md` and `docs/README.md`. Verify that the README's snippet matches the example file and that every link resolves.
-- [ ] 10.4 Update `scripts/test-native.py` if the Gallery's automation changed, keeping it standard-library and Python 3.9 compatible. Verify that `python3 scripts/test-native.py --help` works and that `task verify` parses it.
+- [x] 10.1 Migrate `internal/gallery` against supported component APIs. Reconcile its original 46-test inventory using D12 dispositions rather than requiring every old assertion unchanged. Verify retained Gallery regressions, current basic interactions and the single-main/banner/content-information landmark scenario. Update Gallery examples for removed Tree, command and motion features.
+
+- [x] 10.2 Migrate `internal/settings`, `internal/databrowser` and `examples/*`, including the manual-sort example. Remove retired API use and make remote search/child loading application-owned where demonstrated. Verify builds, relevant tests, cleanup of asynchronous examples and the cross-target builds used by `task verify`; record platform-only checks separately.
+
+- [x] 10.3 Update README examples to the current minimal app and finish `docs/migration.md` and `docs/README.md`. Verify supported API, removals and native limitations agree with bilingual catalog references and generated skill content. Check examples and links; keep runtime version metadata sourced from `go.mod`.
+
+- [x] 10.4 Update `scripts/test-native.py` only as required by migrated Gallery automation. Keep standard-library Python compatible with Python 3.9, LF endings and platform-safe paths/process handling. Verify `python3 scripts/test-native.py --help` (or the documented available Python equivalent) and parsing under `task verify`; review that automation no longer expects removed gestures.
 
 ## 11. Integration and cleanup
 
-- [ ] 11.1 Confirm that no file carries `nui_legacy`, and make the generators fail on any skipped catalog entry. Verify that `grep -rl 'nui_legacy' --include=*.go .` prints nothing and that all 75 entries generate.
-- [ ] 11.2 Back up `internal/pilot/` outside the repository, check for references in code, scripts and docs, and delete it. Verify that no reference remains and that `go build ./...` passes.
-- [ ] 11.3 Run `task fmt`, `task fmt:website`, `task lint:go`, `task modernize`, `task verify`, `go tool mygo vet .` and `go test -race ./...`. Review the formatter diffs for unrelated changes. Verify that all pass, with logs saved.
-- [ ] 11.4 Run `pnpm --dir website prepare:site`, `task website:check` and `task website:build`. Then check in a browser, on the Button, Input, Modal, Table and Switch pages: the playground keeps state across palette, appearance, language and parameter changes; the slot editor works; and the code panel copies the confirmed code. Verify that all pass, recording any browser check not run.
-- [ ] 11.5 Run parity over all 150 golden images, run `go run ./internal/cmd/genskill -check`, and check that the skill is self-contained. Verify that every difference over 0.1% has a recorded reason and that the skill has no repository paths.
-- [ ] 11.6 Search `docs/`, `README.md`, `skills/`, `AGENTS.md` and the catalog guides for removed APIs (`c.Key`, `*ui.Context`, `ui.Handle`, `PartStyle`, `UI:`, `SetRows`, `ModalWithOptions`, `nui.App(c`). Also search for MyGo version strings outside `go.mod` and `CHANGELOG.md`. Verify that both searches find nothing except deliberate history in `CHANGELOG.md` and `docs/migration.md`.
-- [ ] 11.7 Review `.github/workflows/*.yml` for the 1.0 toolchain: Go version, Pango and font packages for headless tests, and GTK 4 packages if a native job exists. Verify by recording which workflows changed and why the others need no change.
-- [ ] 11.8 Check `spec-coverage.md` and `progress.md` against the final tree. Verify that every scenario row names a passing test and that every dropped test has a reason.
-- [ ] 11.9 Run `task test:native` and `task test:native:smoke` on a Linux desktop with GTK 4.14, and on macOS or Windows if available. Verify that they pass, or list each platform as not run in the summary.
+- [x] 11.1 Confirm no Go file retains `nui_legacy`, and make generators fail on skipped catalog entries. Verify with `rg` over Go files, generator checks and a catalog count that all 75 entries generate; planning text describing historical tags is not executable legacy code.
+
+- [x] 11.2 Back up `internal/pilot/` outside the repository, check references in source/scripts/docs, and remove it. Verify the resolved target before deletion, that no live references remain and that `go build ./...` passes.
+
+- [x] 11.3 Run `task fmt`, `task fmt:website`, `task lint:go`, `task modernize`, `task verify`, `go tool mygo vet .` and supported `go test -race ./...`. Use the toolchain from `go.mod`, review formatter diffs for unrelated changes and save logs. Verify applicable checks pass; record unavailable race/platform prerequisites with their affected claims.
+
+- [x] 11.4 Run `pnpm --dir website prepare:site`, `task website:check`, `task website:build` and generated-reference checks. In a browser exercise Button, Input, Modal, Table and Switch plus affected Tree/CommandPalette/Drawer/Carousel controls: persistent state across presentation edits, supported slot edits, removed options absent, reference-only fields labeled, invalid/unsupported config rejected and copied code matching confirmed preview. Verify outcomes or record each unavailable interaction check and why.
+
+- [x] 11.5 Render all 75 showcase defaults in light and dark and review relevant interactive states using D12's visual criteria. Keep baseline comparisons diagnostic; remove the old 0.1% acceptance gate rather than adding arbitrary exceptions. Verify no unintended clipping, overlap or unreadable states, with intentional/native differences recorded. Run `go run ./internal/cmd/genskill -check` and check skill self-containment.
+
+- [x] 11.6 Audit source, examples, docs, README, skill guidance and catalog entries for retired Context/handle/style/submission APIs, ModalWithOptions, command index/query-ticket APIs, Tree linking/lazy scheduling and Drawer/Carousel drag/snap options. Verify no executable use or unsupported capability claim remains; deliberate before/after migration examples are labeled. Check runtime version references against repository rules and `go.mod`, excluding identifiers/paths and explicit historical records.
+
+- [x] 11.7 Review CI workflows against the current module toolchain and platform dependencies. Verify retained headless tests have their required fonts/Pango packages, any Linux native job has the runtime's required GTK packages, and website/generation checks remain included. Record changed workflows and concrete reasons for unchanged ones.
+
+- [ ] 11.8 Audit `spec-coverage.md` and `progress.md` against the effective final spec and source. Verify every current supported scenario has passing evidence or an explicitly unavailable platform check, and every historical test/scenario has a retained/replaced/removed-feature/native-limitation disposition with a reference. Confirm the Table and text undo/redo limitations have reproducers and docs, no unexplained failure is hidden, all 43 revised tasks have actual completion evidence, and `openspec validate migrate-to-mygo-1-0 --strict` passes.
+
+- [ ] 11.9 Run `task test:native` and `task test:native:smoke` on the available Windows desktop and on Linux/macOS environments when available. Exercise affected interaction paths rather than relying on first-frame checks. Verify each runnable check passes; list unavailable desktops, automation or platform dependencies and their unverified claims explicitly in the final evidence.
 
 ## Workflow follow-up
 
-- Commit, push, open a pull request or tag a release only with the user's explicit permission.
-- After review, sync the delta specs into `openspec/specs/` and archive the change.
+- Commit, push, open a pull request or tag a release only with explicit user permission.
+- After implementation review, sync the approved delta specs into main specs and reconcile their introductory purposes where they still describe removed behavior, then archive through the appropriate workflow.

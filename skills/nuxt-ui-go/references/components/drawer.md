@@ -2,30 +2,30 @@
 
 # Drawer
 
-Bottom sheet drawer with a drag handle and customizable snap heights.
+Native bottom sheet with controlled opening, configured height and a decorative handle.
 
 - Category: Advanced interaction and layout
 - Functions: `Drawer`
-- Types: `DrawerOptions`, `DrawerState`
+- Types: `DrawerOptions`
 - Theme key: `nui.ComponentDrawer` (for `Theme.WithComponent`)
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
 ## Usage
 
-Keep `DrawerState` persistent, controlling visibility with `Open` and height stop with `Snap`. `SnapPoints` are ascending fractions of available height (e.g. `0.5`, `0.85`). Keep calling `Drawer` while closed for exit animation and focus return.
+`Drawer(theme, open, options, content)` accepts an opening signal. Extent is height in DIP; unset uses half the available window height. Inset adds a 16 DIP margin. Content mounts once per opening; store durable drafts in application signals.
 
 ## Things to know
 
-- Opens from the bottom only and drags via its handle. `SnapPoints` accepts fractions in `(0, 1]` (default `0.5`, `0.85`), not pixel strings.
-- `DismissDistance` and `DismissVelocity` are native dismissal thresholds (`0` uses defaults). `Overlay: false` hides the backdrop while keeping modal focus trapping.
-- Inherited `Width`, `MaxHeight`, and `Fullscreen` from `ModalOptions` do not apply.
+- DrawerState, SnapPoints, OnSnap, drag thresholds and drag resize/dismiss are removed. The handle is decorative and has no focus or arrow-key action. Applications own custom snap/gesture interaction.
+- Native Dialog owns lifetime, focus return and transitions. Closing unmounts content; rapid reopening does not retain local editor history or scrolling.
+- Close is hidden by default unless Close options enable it. Dismissible does not block an explicit close button or app assignment. Header/Footer stay outside the scrolling Body. Inherited Width, MaxHeight and Fullscreen do not size the bottom sheet.
 
 ## API
 
 ```go
-// Drawer is a bottom sheet. Only its handle drags; scrolling body content cannot dismiss it.
-// Call every frame, including while closed, as for Slideover.
-func Drawer(c *ui.Context, t Theme, s *DrawerState, o DrawerOptions, content func(Theme)) ui.Element
+// Drawer is a native bottom sheet. Content mounts once per opening; durable
+// data belongs in application signals. The handle is presentation-only.
+func Drawer[P DrawerProps](t Theme, open *ui.Signal[bool], props P, content func(Theme))
 ```
 
 ### DrawerOptions
@@ -33,22 +33,19 @@ func Drawer(c *ui.Context, t Theme, s *DrawerState, o DrawerOptions, content fun
 ```go
 type DrawerOptions struct {
 	ModalOptions
+	// Extent is the panel height in DIP; unset uses half the available height.
+	Extent Optional[float32]
+	// Handle shows a decorative bar, without a resize or drag action.
 	Handle Optional[bool]
 	Inset  bool
-	// SnapPoints are ascending fractions of available window height, in (0,1].
-	SnapPoints                       []float32
-	DismissDistance, DismissVelocity float32
-	OnSnap                           func(int)
 }
 ```
 
-### DrawerState
+### Related types
 
 ```go
-type DrawerState struct {
-	Open bool
-	Snap int
-	// contains filtered or unexported fields
+type DrawerProps interface {
+	DrawerOptions | func() DrawerOptions
 }
 ```
 
@@ -62,33 +59,32 @@ From the library documentation. Links point to other component references in thi
 
 #### Drawer
 
-##### Control the open state and height
+`Drawer(theme, open, options, content)` binds a native bottom sheet to an opening signal. `Extent` is its height in DIP; unset uses half the available window height. `Inset` leaves theme-scaled 16 DIP margins. The handle is decorative and has no drag, focus or keyboard action. DrawerState, SnapPoints, OnSnap and drag thresholds are removed; applications needing snap points or gesture physics own that custom interaction.
 
-Drawer is a modal bottom sheet with a drag handle. Your app keeps a DrawerState and controls `Open` and the snap position `Snap`. The title, body, and footer scroll together, so the actions stay reachable at the lowest height. For other edges, use Slideover.
+Content builds once per opening. Keep durable drafts in application signals; closing unmounts local content, and reopening during native exit can create a fresh editor and scroll position. Header and Footer stay outside the scrolling Body. `Dismissible: nui.Set(false)` blocks Escape/backdrop closing and calls OnClosePrevent. An explicit close button still works; it is hidden by default unless Close enables it. OnClose reports user dismissal once, while application assignments stay silent. Focus restoration and Full/Reduced/Off transitions reuse native Dialog behavior.
 
-SnapPoints default to 50% and 85% of the window height; they must be strictly increasing fractions in `(0, 1]`. `Inset: true` adds a 16 DIP margin.
-
-##### Dragging and closing
-
-Only the handle drags. On release, a snap point is chosen from the height and velocity. The drawer closes below half the lowest snap point, or when flung down more than DismissDistance (80 DIP) faster than DismissVelocity (900 DIP/s); 0 keeps the defaults.
-
-`Dismissible: nui.Set(false)` blocks closing by drag, overlay click, and Escape, and fires OnClosePrevent. The close button is off by default but appears when you pass Close options. The handle is focusable: Up/Down switch snap points and Home/End go to the ends. OnSnap and OnClose report user actions only.
-
-At Full, snap changes ease over 200 ms while a drag follows the pointer; under reduced motion and at Off they are immediate. Opening and closing animate like Slideover. Call Drawer on every build, including when closed. There is no dragging from other edges, spring physics, or touch gestures linked to scrolling.
+Slots cover Backdrop, Panel, Thumb (decorative handle container), Indicator (bar), Header, Label, Description, Body, Footer and Close. Width, MaxHeight and Fullscreen are inherited Modal fields that do not determine this sheet's size; use Extent and Inset.
 
 #### State and part index (excerpt)
 
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
-| Drawer | DrawerState | Backdrop, Panel, ContainerSlot, Thumb (handle area), Indicator (handle bar), Header, Label, Description, Body, Footer, Close |
+| Drawer | Opening signal | Backdrop, Panel, Thumb (decorative area), Indicator (bar), Header, Label, Description, Body, Footer, Close |
+
+### Migrating to the run-once API
+
+#### Drawer, Carousel and Marquee
+
+- Replace DrawerState with an opening signal: `Drawer(theme, open, options, content)`. Use Extent in DIP for the sheet height (unset is half the available height). SnapPoints, OnSnap, drag thresholds and drag resizing/dismissal are removed. The handle is decorative. Native dialog lifetime, dismissal and focus restoration apply; Header/Footer remain outside the scrolling Body.
+- Replace CarouselState.Index with `*ui.Signal[int]` passed to `Carousel(theme, index, items, options)`. Optional `CarouselOptions.Paused` borrows a signal at mount. Publish immutable keyed items; Build takes Theme and runs only when the current page mounts. Keep cross-page drafts in application signals. WatchDrag and release continuation are removed; arrows, keys, dots, orientation, RTL, Wrap and optional autoplay remain.
+- Replace MarqueeState with an optional phase signal passed to `Marquee(theme, offset, options, content)` and optional `MarqueeOptions.Paused`. Content mounts once per copy, not once per frame. ContentKey remounts copies and resets phase. The phase accepts normalized assignments and receives snapshots on pause/configuration changes; native paint-time values carry travel between them.
+- Share a container's disabling flag with Carousel/Marquee Disabled, or bind its inverse to Active, when automatic activity must stop too. Native ancestor Disabled only blocks input; independent animations/timers keep running. Full permits travel/autoplay; Reduced/Off stop both and reset Marquee to the start. No upstream patch is required.
 
 ### Overlays, menus, and navigation
 
 #### Modal and Slideover › Slideover: open from an edge (excerpt)
 
-The panel slides over 200 ms; under reduced motion it fades in place, and at Off or with `Transition: nui.Set(false)` it changes at once. As it closes, the window behind takes input and focus returns at once, while the leaving panel keeps its scroll position and local state until it is gone. Drawer and the narrow-window Sidebar leave the same way.
-
-A Backdrop Background override fades in and out too. To hide only the overlay, use `Overlay: nui.Set(false)` or a transparent background, not Backdrop opacity, which also affects the panel. Slideover cannot be resized by dragging; for a draggable bottom sheet, use Drawer.
+Backdrop Background overrides affect its paint; Overlay false removes only the paint. Backdrop opacity also affects its children. Slideover has no dragging; Drawer also follows the reduced native sheet scope without snap points or drag dismissal.
 
 ### Compatibility and known limitations
 
@@ -96,61 +92,68 @@ A Backdrop Background override fades in and out too. To hide only the overlay, u
 
 | Area | Current behavior and limits |
 | --- | --- |
-| Drawer | Dragged by a bottom handle; the content scrolls as a whole. No other edges, Vaul background scaling, or scroll-linked gestures. SnapPoints are height fractions, and snapping eases over 200 ms instead of a spring |
+| Drawer | Controlled bottom sheet with a configured DIP height and decorative handle. Native Dialog lifetime and focus return; Header/Footer stay outside the scrolling Body. No snap points or drag resizing/dismissal |
+
+#### Native date and time boundaries › Native activity and ancestor disabling (excerpt)
+
+Drawer uses a configured height and controlled opening with a decorative handle. Snap points and drag resizing/dismissal are removed. Carousel retains buttons, keys, dots and autoplay, with no dragging or release continuation. Native transitions and closing lifetimes need not reproduce legacy trajectories or retained local editors.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Drawer                   nui.DrawerState
-	Opener                   ui.Handle
-	Draft                    string
-	Snaps, Closed, Prevented int
+type model struct {
+	Open              *ui.Signal[bool]
+	Draft             *ui.Signal[string]
+	Closed, Prevented *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	var parts nui.Styles
-
-	nui.Button(c.Key("open"), t, "Open drawer", nui.ButtonOptions{}).Bind(&s.Opener).OnClick(func() { s.Drawer.Open = true })
-	nui.Drawer(c.Key("drawer"), t, &s.Drawer, nui.DrawerOptions{ModalOptions: nui.ModalOptions{Title: "Quick actions", CloseButton: nui.Set(false), ReturnFocus: &s.Opener, OnClose: func() { s.Closed++ }, OnClosePrevent: func() { s.Prevented++ }, Decoration: nui.Decoration{UI: parts}, Footer: func(c *ui.Context, t nui.Theme) {
-		nui.Button(c.Key("close"), t, "Done", nui.ButtonOptions{}).OnClick(func() { s.Drawer.Open = false })
-		ui.Textf(c, "Snap: %d · Changes: %d · Closed: %d · Prevented: %d", s.Drawer.Snap, s.Snaps, s.Closed, s.Prevented)
-	}}, Handle: nui.Set(true), SnapPoints: []float32{0.5, 0.8}, OnSnap: func(int) { s.Snaps++ }}, func(t nui.Theme) {
-		nui.Input(c.Key("draft"), t, &s.Draft, nui.InputOptions{Label: "Drawer draft"})
-		ui.Text(c, "Drag the bottom drawer handle.")
+func (app *model) view(theme nui.Theme) {
+	nui.Button(theme, "Open drawer", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(true) })
+	nui.Drawer(theme, app.Open, func() nui.DrawerOptions {
+		var slots nui.Slots
+		return nui.DrawerOptions{ModalOptions: nui.ModalOptions{Title: "Quick actions", CloseButton: nui.Set(false), OnClose: func() { app.Closed.Set(app.Closed.Peek() + 1) }, OnClosePrevent: func() { app.Prevented.Set(app.Prevented.Peek() + 1) }, Decoration: nui.Decoration{Slots: slots}, Footer: func(t nui.Theme) {
+			nui.Button(t, "Done", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(false) })
+		}}, Handle: nui.Set(true), Extent: nui.Set(float32(320))}
+	}, func(t nui.Theme) {
+		nui.Input(t, app.Draft, nui.InputOptions{Label: "Drawer draft"})
+		ui.Text("A configured bottom sheet; the handle is decorative.")
 		for i := range 8 {
-			ui.Textf(c, "Review item %02d", i+1)
+			ui.Text(fmt.Sprintf("Review item %02d", i+1))
 		}
 	})
-	ui.Textf(c, "Snap: %d · Changes: %d · Closed: %d · Prevented: %d", s.Drawer.Snap, s.Snaps, s.Closed, s.Prevented)
+	ui.Textf("Closed: %d · Prevented: %d", app.Closed, app.Prevented)
 }
 
 func main() {
-	s := &example{}
-
-	s.Draft = "Review build"
+	app := &model{}
+	app.Open = ui.NewSignal(false)
+	app.Draft = ui.NewSignal("Review build")
+	app.Closed, app.Prevented = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Drawer · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Drawer · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -170,8 +170,7 @@ func unionOptions(iface *ast.InterfaceType) string {
 	return found
 }
 
-// extract reads the API of the files the build includes: while components
-// are being migrated, those in nui_legacy files are left out.
+// extract reads the public API of the files included by the current build.
 func extract(root string) *extractor {
 	pkg, err := apisource.Load(root, parser.ParseComments)
 	if err != nil {
@@ -350,7 +349,4 @@ func main() {
 	}
 	write(filepath.Join(*root, "website/app/data/catalog.json"), append(data, '\n'))
 	fmt.Printf("Generated %d examples, %d bilingual pages and public API tables\n", len(pages), len(pages)*2)
-	if skipped := apisource.Skipped(showcase.Skipped()); skipped != "" {
-		fmt.Println(skipped)
-	}
 }

@@ -1,33 +1,71 @@
 # Spec Delta
 
+## MODIFIED Requirements
+
+### Requirement: All fields editor exposes every Options field
+The collapsed-by-default All fields area SHALL provide discoverable reference coverage for every bound public Options field, grouped by binding with accurate counts and search. Only declared supported fields SHALL require interactive editors. Complex callbacks, reactive/native objects and unsupported nested structures SHALL be identified as reference/example-only with localized guidance, rather than nonfunctional controls.
+
+#### Scenario: Filter nested fields
+- **WHEN** a visitor searches for a documented nested field
+- **THEN** its relevant parent group and reference or supported editor are shown
+- **AND** unrelated groups are hidden without implying that every nested value is interactively editable
+
+#### Scenario: Complex field without an editor
+- **WHEN** a visitor opens a callback or native state field
+- **THEN** its API reference and Go configuration guidance remain available
+- **AND** the page explains that it is configured in application code instead of presenting an ignored control
+
+### Requirement: All fields editor distinguishes unset, null, false and zero
+For supported editable fields, All fields SHALL distinguish unset, explicit null/None where valid, false and zero. Only actual overrides SHALL have reset controls. Reset SHALL remove the override. Values a field cannot accept SHALL report a configuration error rather than silently falling back or copying misleading code.
+
+#### Scenario: Explicit false is kept
+- **WHEN** a visitor explicitly sets an editable optional boolean to false
+- **THEN** it has a reset control and the preview receives false rather than the default
+
+#### Scenario: Reset a single field
+- **WHEN** a visitor resets one override
+- **THEN** it returns to the example setting while other overrides remain
+
+### Requirement: Fields that do not apply are disabled with a reason
+An interactive field whose applicability depends on another setting SHALL be disabled with a localized condition until it applies. A field without interactive editor support SHALL instead be identified as reference/example-only. Removed component options SHALL not appear as supported fields.
+
+#### Scenario: Conditional field
+- **WHEN** an editable field's mode condition is unmet
+- **THEN** its controls are disabled and explain the condition
+
+#### Scenario: Removed Drawer gesture option
+- **WHEN** a visitor opens the migrated Drawer page
+- **THEN** snap and drag options are absent from the supported editor and API fields
+- **AND** the migration note explains their removal and supported open/close alternative
+
 ## ADDED Requirements
 
 ### Requirement: Parameter changes update the running preview
-Changing a quick parameter or an All fields value SHALL update the running preview in place, keeping typed text, selections, open overlays and counters. Only a change to a parameter that the example's data setup uses SHALL rerun that setup, which replaces the example's collection but keeps the rest of its state.
+Changing a supported quick parameter or field override SHALL update the running preview in place, retaining unrelated text, selection, open overlays and counters. Data-setup changes SHALL replace only their keyed setup. Reset SHALL intentionally start fresh. Closing and reopening an overlay SHALL follow its documented native content lifetime rather than retain a previous opening's local state.
 
 #### Scenario: Count survives a colour change
-- **GIVEN** the visitor clicked the Button preview three times
-- **WHEN** the visitor changes the Button's colour quick parameter
-- **THEN** the preview shows the new colour and still shows a count of three
+- **GIVEN** a Button preview clicked three times
+- **WHEN** its color quick parameter changes
+- **THEN** it uses the new color and keeps the count of three
 
 #### Scenario: Typed text survives a structural change
-- **GIVEN** the visitor typed text into the Input preview
-- **WHEN** the visitor sets a leading icon through All fields
-- **THEN** the preview shows the icon and still contains the typed text
+- **GIVEN** an Input preview containing typed text
+- **WHEN** a supported leading-icon field is changed
+- **THEN** it shows the icon and retains the editor and text
 
 ### Requirement: All fields editor edits part slots as style properties
-For an Options field of part slots, the All fields editor SHALL list the slots that the component has. For each slot it SHALL offer background, text colour, border colour and width, radius, horizontal and vertical padding, gap, font size, line height, weight, opacity and shadow. A slot with no property set SHALL be left out. The preview SHALL apply them, and the copyable code SHALL express them as MyGo style attributes for that slot.
+For a supported part-slots field, the editor SHALL list that component's slots and offer background, text color, border color/width, radius, padding, gap, font size, line height, weight, opacity and shadow. Empty slots SHALL be omitted. Preview and copied code SHALL express the same supported style properties without exposing arbitrary native style callbacks as editable data.
 
 #### Scenario: Set a slot background
 - **GIVEN** the Button page
-- **WHEN** the visitor sets the root slot's background to the Info colour in All fields
-- **THEN** the preview's button background is Info, and the confirmed code sets the root slot's background in the Button's options
+- **WHEN** the root slot background is set to Info
+- **THEN** the preview and confirmed copied options use Info for that slot
 
 #### Scenario: Slots of the component only
-- **WHEN** the visitor expands the slot field of the Switch page
-- **THEN** it lists the Switch's slots and no slot that the Switch does not have
+- **WHEN** a visitor expands Switch slot editing
+- **THEN** only Switch slots are listed
 
 #### Scenario: Clearing the last property
-- **GIVEN** a slot whose only property is a radius the visitor set
-- **WHEN** the visitor resets that property
-- **THEN** the slot disappears from the confirmed code and the preview uses nui's radius
+- **GIVEN** a slot with only an overridden radius
+- **WHEN** that property is reset
+- **THEN** the slot is absent from confirmed copied code and the preview uses its default radius

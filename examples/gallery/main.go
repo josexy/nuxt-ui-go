@@ -1,5 +1,3 @@
-//go:build nui_legacy
-
 // Gallery displays components and application examples. Run: go run ./examples/gallery
 package main
 
@@ -25,13 +23,13 @@ func main() {
 	open = func() {
 		count++
 		state := gallery.New()
-		state.Animations = !*static
+		state.Animations.Set(!*static)
 		state.NewWindow = open
 		window := mygo.NewWindow(mygo.WindowOptions{Title: fmt.Sprintf("NuxtUI Go Gallery %d", count), Width: *width, Height: *height, Hidden: true, Content: ui.View(state.View)})
-		state.FileDialog.Parent = window
+		state.SetWindow(window)
 		window.OnClosed(state.Dispose)
 		window.OnHide(func() { window.Update(state.Deactivate) })
-		window.OnShow(func() { window.Update(func() { state.WindowInactive = false }) })
+		window.OnShow(func() { window.Update(state.Activate) })
 		if !*hidden {
 			window.OnReadyToShow(func() {
 				window.Show()

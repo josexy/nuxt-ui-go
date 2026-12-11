@@ -56,12 +56,14 @@ type cachedValue struct {
 // and decoded images), where events are reported, and the window. It keeps no
 // element and no Context.
 type Runtime struct {
-	Window   *mygo.Window
-	theme    nui.Theme
-	values   map[string]cachedValue
-	mu       sync.Mutex
-	report   func(string, []string)
-	disposed bool
+	Window *mygo.Window
+	// HostedToastViewport leaves the window service to a persistent host.
+	HostedToastViewport bool
+	theme               nui.Theme
+	values              map[string]cachedValue
+	mu                  sync.Mutex
+	report              func(string, []string)
+	disposed            bool
 }
 
 // SetReport sets where the example's events go; the default prints them.
@@ -152,26 +154,44 @@ func number(value any) (float64, bool) {
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$`)
 
 var (
-	colorType        = reflect.TypeFor[s.Color]()
-	slotsType        = reflect.TypeFor[nui.Slots]()
-	windowType       = reflect.TypeFor[*mygo.Window]()
-	stringSignalType = reflect.TypeFor[*ui.Signal[string]]()
+	colorType  = reflect.TypeFor[s.Color]()
+	slotsType  = reflect.TypeFor[nui.Slots]()
+	windowType = reflect.TypeFor[*mygo.Window]()
 )
 
-// binding is a signal or set an option lends that no editor writes, as
-// Table's Selected and Sort: the app makes it, and the component reads and
-// writes it. code makes one in copied code, and make in the preview.
-type binding struct {
-	code string
-	make func() any
+// These objects identify an app-owned relationship chosen at mount. A fresh
+// object from JSON would detach the example's opening or scrolling controls.
+func referenceOnly(typ reflect.Type) bool {
+	// These values are borrowed at mount. Replacing a signal/set in Options
+	// would leave the live control attached to its old owner.
+	if mountedBindings[typ] {
+		return true
+	}
+	// Theme-taking builders run inside a retained component scope. A generic
+	// callback recorder cannot construct their content or safely write signals
+	// during mounting; the example's Go builder owns that relationship.
+	if typ.Kind() == reflect.Func {
+		for in := range typ.Ins() {
+			if in == reflect.TypeFor[nui.Theme]() {
+				return true
+			}
+		}
+	}
+	return false
 }
 
-var bindings = map[reflect.Type]binding{
-	reflect.TypeFor[*ui.Set[string]]():           {"ui.NewSet[string]()", func() any { return ui.NewSet[string]() }},
-	reflect.TypeFor[*ui.Signal[ui.SortOrder]]():   {"ui.NewSignal(ui.SortOrder{})", func() any { return ui.NewSignal(ui.SortOrder{}) }},
-	reflect.TypeFor[*ui.Signal[[]ui.SortOrder]](): {"ui.NewSignalFunc([]ui.SortOrder(nil), slices.Equal)", func() any { return ui.NewSignalFunc([]ui.SortOrder(nil), slices.Equal) }},
-	reflect.TypeFor[*ui.Signal[ui.TableLayout]](): {"ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)", func() any { return ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal) }},
-	reflect.TypeFor[*ui.Signal[ui.ColumnRange]](): {"ui.NewSignal(ui.ColumnRange{})", func() any { return ui.NewSignal(ui.ColumnRange{}) }},
+var mountedBindings = map[reflect.Type]bool{
+	reflect.TypeFor[*ui.Signal[string]]():             true,
+	reflect.TypeFor[*ui.Signal[bool]]():               true,
+	reflect.TypeFor[*ui.Set[string]]():                true,
+	reflect.TypeFor[*ui.Signal[ui.SortOrder]]():       true,
+	reflect.TypeFor[*ui.Signal[[]ui.SortOrder]]():     true,
+	reflect.TypeFor[*ui.Signal[ui.TableLayout]]():     true,
+	reflect.TypeFor[*ui.Signal[ui.ColumnRange]]():     true,
+	reflect.TypeFor[*ui.Signal[nui.CommandResults]](): true,
+	reflect.TypeFor[*ui.Element]():                    true,
+	reflect.TypeFor[*ui.ScrollState]():                true,
+	reflect.TypeFor[*nui.SidebarState]():              true,
 }
 
 // value converts the JSON form of a value to a typed Go value and a Go
@@ -179,6 +199,9 @@ var bindings = map[reflect.Type]binding{
 // runtime is nil while validating, and source nil in the preview.
 func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {
 	zero := reflect.Zero(typ)
+	if referenceOnly(typ) {
+		return zero, "", fmt.Errorf("%s: %s is configured in Go; the example's mounted binding cannot be overridden", path, goType(typ))
+	}
 	fail := func() (reflect.Value, string, error) {
 		return zero, "", fmt.Errorf("%s: invalid %s", path, goType(typ))
 	}
@@ -205,10 +228,6 @@ func value(typ reflect.Type, spec any, path string, runtime *Runtime, source *va
 		return reflect.ValueOf(s.Hex(str)), "s.Hex(" + strconv.Quote(str) + ")", nil
 	case typ == slotsType:
 		return slotsValue(spec, path, runtime, source)
-	case typ == stringSignalType:
-		return stringSignalValue(spec, path, runtime, source)
-	case bindings[typ].code != "":
-		return bindingValue(typ, spec, path, runtime, source)
 	case typ == reflect.TypeFor[time.Duration]():
 		n, ok := number(spec)
 		if !ok || math.Abs(n) > float64(24*time.Hour/time.Millisecond)*365 {
@@ -416,43 +435,6 @@ func svgValue(spec any, path string, runtime *Runtime, source *valueSource) (ref
 		return cached, code, err
 	}
 	return reflect.ValueOf(v), code, nil
-}
-
-// stringSignalValue is a signal an option lends, as SearchTerm: the
-// copied program makes it once, in its model, and the preview keeps one
-// for each value.
-func stringSignalValue(spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {
-	str, ok := spec.(string)
-	if !ok || len(str) > 65536 {
-		return reflect.Zero(stringSignalType), "", fmt.Errorf("%s: invalid %s", path, goType(stringSignalType))
-	}
-	code := "ui.NewSignal(" + strconv.Quote(str) + ")"
-	if source != nil {
-		code = source.pointer(path, goType(stringSignalType), code)
-	}
-	if runtime != nil {
-		cached, err := runtime.persistent(path, str, func() (reflect.Value, error) { return reflect.ValueOf(ui.NewSignal(str)), nil })
-		return cached, code, err
-	}
-	return reflect.ValueOf(ui.NewSignal(str)), code, nil
-}
-
-// bindingValue is the app's binding for an option, "app" in JSON: the
-// copied program makes it once, in its model, and the preview keeps one.
-func bindingValue(typ reflect.Type, spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {
-	b := bindings[typ]
-	if spec != "app" {
-		return reflect.Zero(typ), "", fmt.Errorf("%s: invalid %s", path, goType(typ))
-	}
-	code := b.code
-	if source != nil {
-		code = source.pointer(path, goType(typ), code)
-	}
-	if runtime != nil {
-		cached, err := runtime.persistent(path, spec, func() (reflect.Value, error) { return reflect.ValueOf(b.make()), nil })
-		return cached, code, err
-	}
-	return reflect.ValueOf(b.make()), code, nil
 }
 
 func bitmapValue(spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {

@@ -6,85 +6,71 @@ Show brief non-blocking notifications in a corner of the window.
 
 - Category: Overlays and navigation
 - Functions: `Toast`, `ToastViewport`, `CloseToast`
-- Types: `ToastOptions`, `ToastViewportOptions`, `ToastActionOptions`, `ToastProgressOptions`
+- Types: `ToastOptions`, `ToastViewportOptions`
 - Theme key: `nui.ComponentToast` (for `Theme.WithComponent`)
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
 ## Usage
 
-Render `ToastViewport` once per window and call `nui.Toast` from actions or UI callbacks. Pass the returned ID to `CloseToast` to dismiss it, or publish with the same ID to update in place and reset the timer.
+Install `ToastViewport(theme, options)` once in the window view. Capture `ui.Current()` while mounting, then call `Toast(c, theme, options)` from handlers or `c.Post`. Pass its returned ID to `CloseToast`.
 
 ## Things to know
 
-- Default duration is 5 seconds: `Timeout == 0` uses 5s, while a **negative** value stays open (unlike Nuxt UI where `duration=0` persists).
-- MyGo shows up to 3 toasts at once; older queued items keep timing and may appear as slots free up.
-- Each toast snapshots its theme and options when published; give `ToastActionOptions` stable `ID`s to keep button focus across updates.
+- Default is 5 seconds; zero uses the default and negative persists.
+- The native queue shows the newest three; hidden older entries keep timing and can reappear as newer ones close. Hovering the viewport or focusing native action/close buttons pauses queue timers.
+- One action and the native close control are supported. There is no countdown, custom limit, avatar/icon, multiple actions or orientation. Common Slots live on the viewport and follow the current theme.
+- Same-ID replacement may rebuild content and need not retain button focus. Hiding the window does not promise to pause expiry: OnClose may run while hidden, so it must not depend on the window becoming visible again. A headless regression checks expiry once; real desktop scheduling and screen readers still need target-platform verification.
+- Native notifications can cover modal controls. Choose a suitable position or explicitly close old notices before starting a new modal action.
 
 ## API
 
 ```go
-// Toast adds or replaces a notification in this window's native queue. Call from an action.
+// Toast posts from an action on c's window thread. Zero Timeout uses five
+// seconds; a negative duration persists until closed. Capture c while mounting.
+// Reposting an ID replaces its content and timer without the old OnClose.
 func Toast(c *ui.Context, t Theme, o ToastOptions) string
 
-func ToastViewport(c *ui.Context, t Theme, o ToastViewportOptions) ui.Element
+// ToastViewport installs the window's native toast presentation. Call it once
+// in the window view, before posting notifications, not in a transient branch.
+// The native toast buttons preserve expiry pausing while they have focus.
+func ToastViewport[P ToastViewportProps](t Theme, props P)
 
-// CloseToast closes the ID, or all notifications for an empty ID.
+// CloseToast closes one native notification, or all of them for an empty ID.
 func CloseToast(c *ui.Context, id string)
 ```
 
 ### ToastOptions
 
 ```go
+// ToastOptions is one native notification. Appearance belongs to its window's
+// ToastViewport; the queue, replacement, expiry and pause behavior belong to MyGo.
 type ToastOptions struct {
 	ID, Title, Description, Action string
 	Color                          Color
-	Icon                           *ui.SVG
-	Avatar                         *AvatarOptions
 	Timeout                        time.Duration
 	OnAction, OnClose              func()
-	UI                             Styles
-	Orientation                    Optional[Orientation]
-	Close, Progress                Optional[bool]
-	CloseOptions                   *ButtonOptions
-	CloseIcon                      *ui.SVG
-	ProgressOptions                *ToastProgressOptions
-	Actions                        []ToastActionOptions
 }
 ```
 
 ### ToastViewportOptions
 
 ```go
+// ToastViewportOptions configures all native notifications in this window.
+// The native queue displays its newest three; there is no separate nui limit.
 type ToastViewportOptions struct {
 	Position ToastPosition
 	Width    Optional[float32]
-	Limit    int
 	Decoration
 }
 ```
 
-### ToastActionOptions
-
-```go
-type ToastActionOptions struct {
-	ID       string
-	Label    string
-	OnAction func()
-	Close    Optional[bool]
-	ButtonOptions
-}
-```
-
-### ToastProgressOptions
-
-```go
-type ToastProgressOptions struct {
-	Color Color
-	UI    Styles
-}
-```
-
 ### Related types
+
+```go
+type ToastViewportProps interface {
+	ToastViewportOptions | func() ToastViewportOptions
+}
+```
 
 ```go
 type ToastPosition uint8
@@ -99,7 +85,7 @@ const (
 )
 ```
 
-Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `ButtonOptions` → [button.md](button.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Orientation` → [theme.md](theme.md), `ProgressOptions` → [progress.md](progress.md), `Styles` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+Types documented in other references: `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -107,91 +93,82 @@ From the library documentation. Links point to other component references in thi
 
 ### Overlays, menus, and navigation
 
-#### Shared conventions › Styles and callbacks (excerpt)
-
-Most components return a `ui.Element`; Toast returns the notification ID. Styles follow the usual [override order](theme.md). Each component's parts are listed in the part index. Use click and selection callbacks for business actions, never Style.
-
 #### Toast
 
-##### Add a notification area and post notifications
-
-Build one ToastViewport per window and call Toast from user actions:
+Install `ToastViewport` once in the window view, before posting notifications. Capture the window context while mounting; Toast and CloseToast are action services.
 
 ```go
-t := nui.App(c, config)
-// Put this before other overlays so modal overlays can cover notifications.
-nui.ToastViewport(c, t, nui.ToastViewportOptions{})
-nui.Button(c, t, "Save", nui.ButtonOptions{}).OnClick(func() {
-    previous := state.Value
-    state.Value = state.Draft
+c := ui.Current()
+t := nui.App(nui.AppConfig{})
+nui.ToastViewport(t, nui.ToastViewportOptions{})
+nui.Button(t, "Save", nui.ButtonOptions{}).OnClick(func() {
     nui.Toast(c, t, nui.ToastOptions{
-        ID: "saved",
-        Title: "Saved",
-        Color: nui.Success,
-        Action: "Undo",
-        OnAction: func() { state.Value = previous },
+        ID: "saved", Title: "Saved", Description: "Your changes were saved.",
+        Color: nui.Success, Action: "Undo",
+        OnAction: func() { /* restore application state */ },
     })
 })
 ```
 
-**Never call Toast unconditionally in the view**, or every rebuild posts a notification. For background results, write them to the model through `Window.Update`, then post from a UI action or controlled event.
-
-##### IDs, duration, and actions
+Post from handlers, or from `c.Post` / `Window.Update` for background results. Do not post from a component body, binding or paint. Install the viewport at window scope, rather than in a transient branch.
 
 | Option | Behavior |
 | --- | --- |
-| ID | Generated when empty. Posting an existing ID replaces that toast entirely (unset fields return to defaults) and restarts its timer, without calling the old OnClose |
-| Timeout | 5 seconds; negative makes the toast persistent |
-| Action / OnAction | One action that closes the toast |
-| Actions | Several ToastActionOptions (XS Solid buttons in the toast's color). Each closes the toast unless it sets `Close: nui.Set(false)`. Give them stable IDs if they change |
-| Close / CloseOptions / CloseIcon | `Close: nui.Set(false)` hides the close button; the others configure it |
-| Avatar / Icon | Avatar takes precedence. No status icon is added automatically |
-| Progress / ProgressOptions | The countdown bar; `Progress: nui.Set(false)` hides it |
-| OnClose / CloseToast | The close button, the timeout, and `CloseToast` call OnClose; `CloseToast(c, "")` closes all |
+| ID | Generated when empty. The same ID replaces content and restarts timing without calling the old OnClose. Replacement can rebuild the content and need not retain focus |
+| Title / Description / Color | Notification text and semantic color; omitted Color uses the configured Toast default |
+| Timeout | Zero uses 5 seconds; a negative duration persists until closed |
+| Action / OnAction | One action. Native dismissal calls OnClose first, then OnAction once |
+| OnClose / CloseToast | Close button, timeout, Escape, action and CloseToast close once; `CloseToast(c, "")` also closes hidden queued entries |
 
-Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. `UI[Actions]` styles the action container; style each button through its ButtonOptions.UI. The queue keeps the callbacks and each action's ButtonOptions.Style, so they must capture only model data and services, never Elements, parts, or Contexts.
+The native queue displays the newest three, with the newest nearest the selected screen edge. Hidden older entries keep timing and may reappear as newer ones close. Hovering the viewport or focusing a native action/close button pauses the queue's timers. Background-window behavior follows the native runtime and requires verification on the target desktop. Native notifications can appear above dialogs; choose a position that leaves controls accessible, or close a previous notice before a new modal action.
 
-Each toast keeps a copy of the theme and options from when it was posted. To update a visible toast, post it again with the same ID.
+ToastViewport defaults to bottom-right and 384 DIP wide; it supports all six physical corner/center positions. RTL does not swap them. Width is constrained by available window width. Position, width, theme and common Slots update existing notifications without replacing their controls. Root styles the viewport; Panel, Body, Label, Description, Actions and Close style every notification. Use the viewport theme for common appearance; a post does not snapshot that theme.
 
-##### Position, pausing, and limits
+Full uses a basic fade/scale transition; Reduced fades without spatial motion; Off starts no component animation and still expires notifications. Departing content is inert, and already departing native visuals may finish naturally. Toasts use native status announcements and accessible buttons; real screen readers remain unverified.
 
-ToastViewport defaults to the bottom right and 384 DIP wide; it also supports bottom left and center, and the three top positions. Positions are physical and are not swapped in RTL. The newest toast is nearest the screen edge.
+Hiding the window is not a timeout pause: native expiry can call OnClose while it is hidden. Keep the callback valid until the owning window closes; do not rely on it waiting for the next visible frame. The headless hidden-window regression checks that expiry closes once; desktop scheduling remains platform-dependent.
 
-`Limit` accepts 1–3 (default 3): at most 3 toasts show, and older ones keep counting down in the queue and can reappear when newer ones close. Nuxt UI instead defaults to 5 and discards the oldest.
-
-The timer pauses while the pointer is over the notifications, or while focus is in a toast and the window has focus. It keeps running while the window is in the background. A window out of sight draws no frames, so a toast that expires meanwhile closes, and runs OnClose, when the window shows again. Under reduced motion and at Off the countdown bar moves in 250 ms steps. Toasts fade and slide in over 200 ms (fade only under reduced motion, nothing at Off).
-
-Toasts use RoleStatus, and their buttons are keyboard accessible; real screen reader announcements are unverified. There is no duplicate pulse, collapsed stacking, swipe to dismiss, or arbitrary content slot.
+Removed: countdown/progress and ToastProgressOptions, custom Limit, multiple Actions/ToastActionOptions, Avatar/Icon, Orientation, per-toast Close/CloseOptions/CloseIcon and decoration. Use a regular application panel for richer content. The library keeps no parallel metadata registry, queue or timer.
 
 #### Part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| Toast | Root (viewport only), Panel, Body, Leading, Label, Description, Actions, Close. ProgressOptions.UI uses Progress's parts |
+| Toast | ToastViewport Slots: Root, Panel, Body, Label, Description, Actions, Close |
 
 ### Options and defaults
 
-#### Unset, zero, and default values (excerpt)
-
-For example, `Close: nui.Set(false)` hides the Toast close button, and `SiblingCount: nui.Set(0)` shows no sibling pages, whereas `Siblings: 0` means the default of 2.
-
-#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+#### Frequently checked defaults (excerpt)
 
 | Component | Defaults |
 | --- | --- |
-| Popover / Toast | Dismissible=true / Close and Progress true |
+| Popover / Toast | Dismissible=true / native close control, 5-second timeout |
 
 #### Common options by component › Overlays and notifications (excerpt)
 
 | Component | Common options and behavior |
 | --- | --- |
-| Toast | Close and Progress toggle the close button and countdown bar. An action with `Close: nui.Set(false)` keeps the toast open |
+| Toast | One native action closes before OnAction; the native close button is always available. Common styling belongs to ToastViewport Slots |
+
+### Advanced interaction, charts, and layout
+
+#### Examples (excerpt)
+
+Each window owns its models; changing pages preserves drafts and selections while closing transient overlays and canceling page-owned work. A single window-owned Toast viewport follows the Toast example's controls and returns to defaults on other pages.
 
 ### Themes and basic components
 
-#### App and theme › Create the config once, use it in the view (excerpt)
+#### App and theme › Create the config once, give it to App (excerpt)
 
-`App` sets the window's native theme from the config and the system preferences, so call it before any `Window` or `Themed` call in the same build. You still create windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
+`App` sets the window's native theme from the configuration and the desktop's preferences, so MyGo's own widgets and `s.Palette` take the same colors. You still create windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
+
+### Migrating to the run-once API
+
+#### Components › Toast
+
+Install `ToastViewport(theme, optionsOrGetter)` once per window; it has no Context argument or returned handle. `Toast(c, theme, options)` and `CloseToast(c, id)` remain action services using the Context captured while mounting. ID/title/description/color/timeout, one Action/OnAction and OnClose remain. Native same-ID replacement may rebuild content.
+
+Removed: Progress/ProgressOptions and ToastProgressOptions, Limit, Actions/ToastActionOptions, Avatar/Icon, Orientation, Close/CloseOptions/CloseIcon and per-toast UI/Style/Decoration. Put common Slots on ToastViewport. Native queuing, newest-three display, pause, expiry and callbacks are used directly; there is no countdown or replacement queue. Put richer interactive content in application UI.
 
 ### Internationalization
 
@@ -201,7 +178,7 @@ Text you pass, such as `Label`, `Description`, `Placeholder`, `ErrorMessage`, `E
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -212,67 +189,65 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Used, Closed, Published int
-	Last                    string
-	Reversed                bool
+type model struct {
+	Used, Closed, Published *ui.Signal[int]
+	Last                    *ui.Signal[string]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.ToastViewport(c.Key("viewport"), t, nui.ToastViewportOptions{Position: nui.ToastBottomRight, Width: nui.Set(float32(384)), Limit: int(3)})
+func (app *model) view(theme nui.Theme) {
+	c := ui.Current()
+	nui.ToastViewport(theme, nui.ToastViewportOptions{Position: nui.ToastBottomRight, Width: nui.Set(float32(384))})
 	publish := func() {
-		var progressUI nui.Styles
-
-		progress := &nui.ToastProgressOptions{UI: progressUI}
-		var actions []nui.ToastActionOptions
-
-		actions = []nui.ToastActionOptions{{ID: "keep", Label: "Keep", ButtonOptions: nui.ButtonOptions{AccessibleLabel: "Keep notification"}, Close: nui.Set(false), OnAction: func() { s.Used++ }}, {ID: "done", Label: "Done", ButtonOptions: nui.ButtonOptions{AccessibleLabel: "Done notification"}, OnAction: func() { s.Used++ }}}
-
-		horizontal := false
-		if s.Reversed {
-			horizontal = !horizontal
-			if len(actions) == 2 {
-				actions[0], actions[1] = actions[1], actions[0]
-			}
-		}
-		orientation := nui.Vertical
-		if horizontal {
-			orientation = nui.Horizontal
-		}
-		id := ""
-
-		id = "example-notification"
-
-		timeout := 4 * time.Second
-
-		s.Last = nui.Toast(c, t, nui.ToastOptions{ID: id, Title: "Saved successfully", Description: "Changes have been saved.", Icon: lucide.Info(), CloseIcon: lucide.X(), Progress: nui.Set(true), ProgressOptions: progress, Orientation: nui.Set(orientation), Actions: actions, Timeout: timeout, OnClose: func() { s.Closed++ }})
-		s.Published++
+		ui.Untrack(func() bool {
+			app.Last.Set(nui.Toast(c, theme, nui.ToastOptions{
+				ID: func() string {
+					return "example-notification"
+				}(),
+				Title: "Saved successfully", Description: "Changes have been saved.",
+				Action: func() string {
+					return "Undo"
+				}(),
+				Timeout: func() time.Duration {
+					return 4 * time.Second
+				}(),
+				OnAction: func() { app.Used.Set(app.Used.Peek() + 1) }, OnClose: func() { app.Closed.Set(app.Closed.Peek() + 1) },
+			}))
+			app.Published.Set(app.Published.Peek() + 1)
+			return true
+		})
 	}
-	nui.Button(c.Key("notify"), t, "Show notification", nui.ButtonOptions{}).OnClick(publish)
-	nui.Button(c.Key("update"), t, "Update focused notification", nui.ButtonOptions{Variant: nui.Outline}).KeepFocus().OnClick(func() { s.Reversed = !s.Reversed; publish() })
-	nui.Button(c.Key("close"), t, "Close latest notification", nui.ButtonOptions{Variant: nui.Outline, Disabled: s.Last == ""}).OnClick(func() { nui.CloseToast(c, s.Last) })
-	nui.Button(c.Key("clear"), t, "Clear notifications", nui.ButtonOptions{Variant: nui.Ghost}).OnClick(func() { nui.CloseToast(c, "") })
-	ui.Text(c, fmt.Sprintf("Published: %d · Actions: %d · Closed: %d", s.Published, s.Used, s.Closed))
+	nui.Button(theme, "Show notification", nui.ButtonOptions{}).OnClick(publish)
+	nui.Button(theme, "Close latest notification", func() nui.ButtonOptions {
+		return nui.ButtonOptions{Variant: nui.Outline, Disabled: app.Last.Get() == ""}
+	}).OnClick(func() { nui.CloseToast(c, app.Last.Peek()) })
+	nui.Button(theme, "Clear notifications", nui.ButtonOptions{Variant: nui.Ghost}).OnClick(func() { nui.CloseToast(c, "") })
+	ui.Text(func() string {
+		return fmt.Sprintf("Published: %d · Actions: %d · Closed: %d", app.Published.Get(), app.Used.Get(), app.Closed.Get())
+	})
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Used = ui.NewSignal(0)
+	app.Closed = ui.NewSignal(0)
+	app.Published = ui.NewSignal(0)
+	app.Last = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Toast · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Toast · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

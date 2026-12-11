@@ -1,11 +1,10 @@
-//go:build nui_legacy
-
 package main
 
 import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -27,6 +26,54 @@ func TestStableSortOwnsResultsAndLeavesInputOrder(t *testing.T) {
 	}
 }
 
+func TestManualSortPublishesAndCleansUp(t *testing.T) {
+	a := newApplication([]record{{0, "b", 2}, {1, "a", 1}, {2, "c", 0}})
+	tt := ui.NewTester(a.view, 820, 620)
+	t.Cleanup(tt.Close)
+	settle := func() {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		for a.busy.Peek() && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+			tt.Frame()
+		}
+		if a.busy.Peek() {
+			t.Fatal("the sort did not publish")
+		}
+	}
+	if err := tt.Click("Name"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if a.items.Peek()[0].ID != 1 || a.version != 1 {
+		t.Fatal("the header did not request and publish one manual sort")
+	}
+	if err := tt.Click("Restore original order"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if !slices.Equal(a.items.Peek(), a.original) || a.version != 2 {
+		t.Fatal("restoring input order started an extra sort or retained the old order")
+	}
+	clean(t, tt)
+	tt.Close()
+	select {
+	case <-a.done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("unmount did not stop the sorting worker")
+	}
+	if !a.closed || a.lifetime.Err() != context.Canceled {
+		t.Fatal("unmount did not cancel the example lifetime")
+	}
+}
+
+func clean(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if len(tt.Untracked())+len(tt.OwnedWrites())+len(tt.StaticEffects()) != 0 {
+		t.Fatalf("lifecycle: untracked=%v writes=%v effects=%v", tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())
+	}
+}
+
 type cancelDuringWork struct {
 	context.Context
 	checks int
@@ -45,25 +92,26 @@ func TestSortCancellationAndObsoletePublication(t *testing.T) {
 	if rows, err := sortedRecords(ctx, make([]record, 1024), []ui.SortOrder{{Column: "score"}}); err != context.Canceled || rows != nil {
 		t.Fatal("canceled merge published rows")
 	}
-	a := &application{version: 2, busy: true}
-	a.table.SetRows([]record{{0, "Current", 0}}, func(r record) int { return r.ID })
+	a := newApplication([]record{{0, "Current", 0}})
+	a.version = 2
+	a.busy.Set(true)
 	a.accept(sortRequest{ctx: context.Background(), generation: 1}, []record{{1, "Old", 0}})
-	if a.table.RowID(0) != 0 || !a.busy {
+	if a.items.Peek()[0].ID != 0 || !a.busy.Peek() {
 		t.Fatal("obsolete generation published")
 	}
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	a.accept(sortRequest{ctx: canceled, generation: 2}, []record{{1, "Canceled", 0}})
-	if a.table.RowID(0) != 0 {
+	if a.items.Peek()[0].ID != 0 {
 		t.Fatal("canceled result published")
 	}
 	a.accept(sortRequest{ctx: context.Background(), generation: 2}, []record{{2, "Latest", 0}})
-	if a.table.RowID(0) != 2 || a.busy {
+	if a.items.Peek()[0].ID != 2 || a.busy.Peek() {
 		t.Fatal("latest result was not accepted")
 	}
 	a.close()
 	a.accept(sortRequest{ctx: context.Background(), generation: 2}, nil)
-	if a.table.Len() != 1 {
+	if len(a.items.Peek()) != 1 {
 		t.Fatal("closed owner accepted a delayed result")
 	}
 }

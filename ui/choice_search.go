@@ -18,6 +18,7 @@ const (
 	searchOptions choiceSearchKind = iota
 	searchListbox
 	searchMenu
+	searchCommands
 )
 
 // choiceSearchRecord is what a search knows of a choice: immutable
@@ -25,6 +26,7 @@ const (
 // goroutine can read it while the window goes on.
 type choiceSearchRecord struct {
 	id, label, description, group, shortcut string
+	suffix, keywords                        string
 	structural                              bool
 	disabled                                bool
 }
@@ -41,6 +43,9 @@ type choiceSearchData struct {
 type choiceSearchFields uint8
 
 func choiceFields(kind choiceSearchKind, fields []string) choiceSearchFields {
+	if kind == searchCommands && len(fields) == 0 {
+		return 15
+	}
 	if fields == nil {
 		return 1
 	}
@@ -51,7 +56,11 @@ func choiceFields(kind choiceSearchKind, fields []string) choiceSearchFields {
 			mask |= 1
 		case field == "description":
 			mask |= 2
-		case field == "value" && kind != searchMenu, field == "id" && kind != searchOptions:
+		case field == "suffix" && kind == searchCommands:
+			mask |= 4
+		case field == "keywords" && kind == searchCommands:
+			mask |= 8
+		case field == "value" && kind != searchMenu && kind != searchCommands, field == "id" && kind != searchOptions && kind != searchCommands:
 			mask |= 4
 		case field == "group" && kind == searchListbox:
 			mask |= 8
@@ -96,9 +105,10 @@ func choiceQuery(kind choiceSearchKind, query string) string {
 }
 
 type choiceSearchIndex struct {
-	data   *choiceSearchData
-	fields choiceSearchFields
-	text   [][5]string
+	commandRunes [][4][]rune
+	data         *choiceSearchData
+	fields       choiceSearchFields
+	text         [][5]string
 }
 
 // Go's js/wasm goroutines share the browser event loop. Only background
@@ -128,11 +138,18 @@ func choiceSearchCancelled(ctx context.Context, at int) bool {
 
 func normalizeChoices(ctx context.Context, data *choiceSearchData, fields choiceSearchFields) *choiceSearchIndex {
 	index := &choiceSearchIndex{data: data, fields: fields, text: make([][5]string, len(data.records))}
+	if data.kind == searchCommands {
+		index.commandRunes = make([][4][]rune, len(data.records))
+	}
 	for i, record := range data.records {
 		if choiceSearchCancelled(ctx, i) {
 			return nil
 		}
-		for field, value := range [5]string{record.label, record.description, record.id, record.group, record.shortcut} {
+		values := [5]string{record.label, record.description, record.id, record.group, record.shortcut}
+		if data.kind == searchCommands {
+			values = [5]string{record.label, record.description, record.suffix, record.keywords}
+		}
+		for field, value := range values {
 			if fields&(1<<field) == 0 {
 				continue
 			}
@@ -142,6 +159,9 @@ func normalizeChoices(ctx context.Context, data *choiceSearchData, fields choice
 				value = strings.ToLower(value)
 			}
 			index.text[i][field] = value
+			if data.kind == searchCommands && field < 4 {
+				index.commandRunes[i][field] = []rune(value)
+			}
 		}
 	}
 	return index

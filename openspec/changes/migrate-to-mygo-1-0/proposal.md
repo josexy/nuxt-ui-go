@@ -2,56 +2,67 @@
 
 ## Why
 
-MyGo 1.0 (now in beta) replaces the immediate-mode `ui` engine that NuxtUI Go is built on with a retained, signal-based one. Views run once, state lives in signals, and only the properties bound to a changed signal update. A trial build of the library against `v1.0.0-beta.8` fails with about 2,200 compile errors in `ui/` alone. `mygo migrate-ui` would leave about 1,800 TODOs across 126 files. The library's core design (`*ui.Context` everywhere, styles resolved every frame from `Hovered()` and `FocusVisible()`, pointer-bound values, `ui.Local` and `ui.Handle` state) has no direct counterpart in 1.0. Staying on the 0.x engine means the library falls behind MyGo's supported line, its performance gains (idle views do no work) and its GTK 4 and Vulkan Linux backend.
-
-The pilot on branch `pilot/mygo-1.0` (`internal/pilot/`) migrated the theme, the style layer, Button, Checkbox, Switch and Modal. In headless tests, a theme or option change restyled components in place without making new elements, and hover ran no bindings. Rendered output matched the previous version to 0.009% of pixels. The user accepted the pilot's three design decisions and asked to start the full migration now.
+MyGo's retained, signal-based engine requires a breaking migration of NuxtUI Go's immediate-mode APIs. Preserving every legacy behavior would also require new widget engines and compatibility machinery; the approved scope instead prioritizes Nuxt UI appearance, dependable everyday interaction, and a small native integration layer.
 
 ## What Changes
 
-- **Dependency.** Move `github.com/egoist/mygo` and the `mygo` tool to `v1.0.0-beta.8`. Later betas are taken by follow-up changes, not tracked silently. The module path stays `github.com/josexy/nuxt-ui-go`; the library is pre-1.0 and releases this as a minor version with breaking changes.
-- **BREAKING. Run-once components.** All 75 cataloged components and their helpers drop the `*ui.Context` parameter and `c.Key`. They make retained elements once and follow signals afterwards, so a component's elements, focus, drafts and selection survive any change of theme, options or bound values.
-- **BREAKING. Theme and Tokens.** The `Theme` value type is renamed `Tokens`, with unchanged fields. `Theme` becomes a reactive handle that components read in bindings. `nui.App(config)` takes an `AppConfig`, a function returning one, or a signal of one. It follows the system appearance, the configuration and the desktop preferences without remaking anything. `Themed(theme, children)` keeps local themes.
-- **BREAKING. Options as values or functions.** Each component takes `props P` with `P` constrained to `XOptions | func() XOptions`. A static literal compiles as before. A function is followed: the component updates in place, and remakes only the parts whose structure changed, such as a leading icon appearing. Labels take `ui.StringValue`.
-- **BREAKING. Bound values are signals.** Values the user edits (`*bool`, `*string`, `*float64`, `*[]string`, `*Optional[Date]`, selections, open state) become `*ui.Signal[T]` or `*ui.Set[K]`. `OnChange` and similar callbacks run only for the user's edits, never for the app's writes.
-- **BREAKING. Part styling through `Slots` only.** `PartStyle`, `Styles`, the `UI` fields, `Decoration.Style` and every per-component `Style func(…ui.Element)` callback are removed. `Slots map[Slot]s.Attr` replaces them: MyGo style attributes per part, merged over nui's look in every interactive state. Global per-component overrides move from `ComponentTheme.UI` to `ComponentTheme.Slots` on the tokens. `Optional[T]` stays for option fields.
-- **BREAKING. State types.** `XState` types no longer hold `ui.Handle`, `ui.ListState`, `ui.Selection`, `ui.OutlineState` or `*ui.ScrollState`. They hold signals and sets, or are removed where 1.0's widgets keep that state themselves. `ReturnFocus *ui.Handle` becomes `ReturnFocus *ui.Element`, which the app fills with `.Ref`. Without it, an overlay returns focus to the element that had it before opening. Table, Tree, Listbox and the other list components take their items as a slice, a function or a signal, plus a key function. This replaces `SetRows` and `SetBorrowedRows`, and their row height, `NearEnd` and `EndReached` settings move onto the component.
-- **BREAKING. Callbacks that built content** (`content func(Theme)`, `Header func(*ui.Context, Theme)`, row and item builders) become `func()` or take the item. They run once per mount.
-- **BREAKING. Platform.** Through MyGo, Linux needs GTK 4.14 or newer, and WebKitGTK 6.0 for web views. Ubuntu 22.04, which the compatibility page records as verified, is no longer supported.
-- **Unchanged look and behavior.** Nuxt UI v4 appearance, the motion levels, accessibility roles and announcements, popup placement, IME handling and i18n keep their current specs. Only wording tied to "builds" and removed APIs changes.
-- **Tooling and content.**
-  - `genpalettes` emits `style.Color`.
-  - The showcase, website and skill generators and the 75 catalog templates move to the run-once model.
-  - The Gallery, the examples, `docs/`, `README.md`, the `nuxt-ui-go` skill and `AGENTS.md` are rewritten for the new model.
-  - A migration guide for library users and a CHANGELOG entry are added.
-  - The pilot directory is removed once its code is in `ui/`.
+- **Dependency.** Use the official MyGo dependency and tool pinned in `go.mod`. This revision does not upgrade them or require a fork, local replacement, or upstream patch.
+- **BREAKING. Retained components.** Keep all 75 catalog entries. Components drop the Context parameter and keys used for per-frame construction. Preserve the completed Theme/Tokens, signal and set bindings, value-or-function options, and per-part `Slots` architecture. Content builders run once per mount. User edits notify once, except the documented native text undo/redo OnChange limitation; application assignments stay silent.
+- **Appearance and core interaction.** Keep Nuxt UI-like palettes, typography, spacing, radii, sizes, variants, light/dark themes and recognizable states. Keep ordinary keyboard interaction, disabled/read-only behavior, controlled values, focus restoration, basic accessibility, IME handling, i18n and safe asynchronous cleanup. Old-engine pixel equality is not an acceptance condition.
+- **Native text undo/redo limitation (approved 2026-12-10).** Undo and redo restore the value and editing history but can omit Input/Textarea OnChange. Document and test that bounded exception; preserve other effective edit notifications and silent application writes. Keep the official dependency unchanged and do not introduce an event-compatibility layer or signal watcher to manufacture user callbacks.
+- **Native Table.** Keep selection, typed row identity, cursor reconciliation, sorting, column capabilities already supported by the native table, virtualization, row height and incremental loading. A popup anchored to the table root can make selection look inactive; document and test that limitation without losing keys, the active row, readable text or focus restoration. Do not replace the table with a custom list/header engine to reproduce unsupported behavior.
+- **BREAKING. Tree scope.** Keep hierarchy, expansion, single or unlinked multiple selection, row customization and native keyboard navigation. Remove propagation/bubbling selection and library-owned lazy-load tickets/scheduling. Applications provide child data and own asynchronous loading.
+- **BREAKING. Drawer and Carousel scope.** Keep Drawer open/close and basic presentation; remove snap points and drag-to-resize/dismiss. Keep Carousel buttons, keys, dots, page binding and optional autoplay; remove dragging and drag-release continuation. Keep basic native transitions and motion preferences without recreating old trajectories or exact timings.
+- **Native activity disabling (approved 2026-12-11).** Carousel autoplay and Marquee travel use explicit Disabled or Active inputs. Native ancestor disabling still blocks interaction but does not stop independent timers or animation values. Applications share the disabling signal with the activity input when both should stop; no upstream change or inherited-state compatibility layer is required.
+- **File inspection cancellation (approved 2026-12-11).** FileUpload.Disabled or its FormField's Disabled cancels pending file inspection/selection and rejects late results. Ordinary ancestor Disabled blocks interaction without canceling independent work. Share the same application signal when both should stop; unmount still cancels inspection and upload contexts. Do not patch upstream or inspect private disabled state.
+- **BREAKING. CommandPalette scope.** Keep local search, grouping, shortcuts and action selection, reusing the migrated search infrastructure. Remove the separate public command-index and query-ticket scheduling APIs. Applications own remote requests and publish results, loading and errors through reactive values.
+- **Overlay lifecycle.** Use native mounting, dismissal and transition behavior. Retain safe focus and input handling, a single active instance, and Reduced/Off behavior. Closing is a lifetime boundary: reopening during an exit need not preserve the previous content's local draft, scroll offset or animation position. Ordinary option/theme changes while open still preserve mounted state.
+- **Popover native boundaries (approved 2026-12-10).** Bind `PopoverOptions.Disabled` explicitly to the anchor's application-owned disabled/loading flag; disabling the anchor alone does not implicitly close the native popup. Disabled closes and blocks opening even when dismissal is prevented. Keep the same mounted anchor and native placement configuration for an opening: anchor geometry, panel width/max-height, theme and ordinary styles update in place, while another anchor or native placement configuration uses close/reopen or a narrowly keyed remount. Preserve app-owned signals across that boundary; do not promise preserved local focus, selection or scroll after remounting. Keep upstream unchanged.
+- **BREAKING. Native Tooltip scope (approved 2026-12-10).** Keep Tooltip appearance, Disabled, MaxWidth and shortcut text on TooltipBase. Remove Open, Placement, Offset and DelayDuration; timing, placement, suppression and disabled-anchor behavior follow MyGo. Do not rebuild a tooltip controller or patch upstream to retain those controls.
+- **BREAKING. Native Toast scope (approved 2026-12-11).** Keep ID, title/description, semantic color, timeout, one native Action/OnAction and OnClose, with CloseToast and ToastViewportBase. Remove countdown Progress/ProgressOptions, custom Limit, multiple Actions/ToastActionOptions, Avatar/custom Icon, Orientation, per-toast Close/CloseOptions/CloseIcon and per-toast decoration. Configure common appearance and placement at ToastViewport; use the native newest-three policy and native timers/pause behavior. Do not add a metadata registry, replacement queue or mirrored countdown timer.
+- **BREAKING. Native date/time scope (approved 2026-12-11).** Calendar uses native single-date/range selection; InputDate and InputDateRange use popup calendar selection instead of date segments; InputTime edits native hours/minutes and the regional AM/PM period. Bind time.Time and ui.DateRange signals directly. Remove optional single-date/time values, ReadOnly, date-segment typing/paste, custom steps/snapping, seconds editing, per-day/time predicates and range limits, month/year picker views and custom cell/segment builders/styles. Keep native theme, disabled state, focus/keyboard operation, effective callbacks and Root styling; regional formats own week starts and hour cycle. Application/Form validation owns business limits; keep upstream unchanged.
+- **BREAKING. Native PinInput scope (approved 2026-12-11).** Use native OneTimeCodeInput for editing, composition, cell selection and caret feedback. Retain length, numeric/text acceptance, mask, disabled state, semantic color, size, highlight, grouping and callbacks. Remove Variant, Placeholder, ReadOnly and independent Item/Label/SeparatorSlot styling; Root is the supported style part. Do not maintain a second cell renderer.
+- **Website and migration content.** Keep all component pages, common parameter and slot editors, bilingual references and accurate copyable Go programs. Complex callbacks, signals and native state objects need references and examples, not universal interactive editors. Remove unsupported fields instead of accepting them as no-ops.
+- **Verification.** Test the revised supported contract. Classify every old scenario/test as retained, replaced, removed with its feature, or a documented native limitation. Keep Go, website, generated-source and available interaction checks; scope reduction alone never marks a task complete.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `theming/app-theme`: how a window's theme is configured and followed. Covers `App` with a value, function or signal; the system appearance, the mode and the desktop preferences; local `Themed` subtrees; per-component defaults; and the guarantee that theme changes restyle components in place.
-- `components/reactive-options`: how components take their options and labels, as values set once or functions followed, and what a change does: updating in place, remaking only parts whose structure changed, and never re-running callbacks.
-- `components/state-binding`: how components read and write app state. Covers signals and sets for edited values and open state, callbacks for user edits only, and state that lives with the component instead of in handles.
-- `components/part-styling`: how apps restyle a component's parts with `Slots`, at the instance and as theme-wide defaults, and how overrides combine with nui's interactive looks.
+- `theming/app-theme`: reactive window and subtree themes and defaults.
+- `components/reactive-options`: retained options, labels and content lifetime.
+- `components/state-binding`: signals, sets, user notifications and instance state.
+- `components/part-styling`: named part overrides and native state-style precedence.
+- `components/native-scope`: supported native component behavior, visual acceptance and explicit feature boundaries.
 
 ### Modified Capabilities
 
-- `motion/animation-control`: motion levels are resolved from the followed theme rather than per build, and "no rebuilds or frames at rest" is stated as no bindings run and no frames painted. Scenarios use the new `App` signature.
-- `motion/color-transitions`: Off and text-only colour changes are stated without view builds.
-- `motion/activity-indicators`: the idle Marquee scenario is stated without view builds.
-- `motion/state-transitions`: Tabs indicator overrides use `Slots` instead of `UI[Indicator]`. The Carousel scenario counts pages made, not built.
-- `focus-scrolling`: "focus kept across rebuilds" becomes focus kept while options or bound values change.
-- `table-incremental-loading`: `EndReached`, `NearEnd` and app-driven scrolling are on the Table rather than `TableState.List`, and rows change through the Table's items instead of `SetRows`.
-- `table-row-height`: row height is a Table setting rather than `TableState.List.RowHeight`.
-- `table-change-reporting`: app writes to rows, selection, sort and layout, not view rebuilds, call no callbacks.
-- `accessibility/live-status-announcements`: messages are not repeated when unrelated state changes, instead of when the view rebuilds.
-- `accessibility/structural-roles`: the landmark role is replaced on the returned element when it is made, not "in the same build".
-- `website/component-playground`: the All fields editor edits `Slots` as per-part style attributes. Changing a parameter keeps the example's state.
+- `native-text-editing`: explicit undo/redo OnChange limitation, with correct bound values/history and unchanged other edit notifications.
+
+- `motion/animation-control`: reactive motion levels and native transition settlement without legacy overlay deadlines.
+- `motion/color-transitions`: retained property updates and immediate text-only changes.
+- `motion/activity-indicators`: idle behavior in the retained engine.
+- `motion/state-transitions`: native/basic transitions, Carousel navigation without drag, and removal of Drawer snaps.
+- `motion/overlay-transitions`: native transition timing and fresh content lifetimes after close.
+- `native-visual-feedback`: retained style/focus behavior and explicit overlay lifetime boundaries.
+- `focus-scrolling`: preserve focus and scrolling across reactive updates.
+- `native-table-integration`: signal-based rows and native capabilities; qualified popup selection emphasis.
+- `table-incremental-loading`: component-level loading options and element-based scrolling.
+- `table-row-height`: reactive component-level row height.
+- `table-change-reporting`: silent application assignments and layout-signal reporting.
+- `tree-selection-summaries`: independent selection and application-owned child loading; remove linked-selection summaries.
+- `submitted-choice-models`: reactive collection publication in place of legacy submission containers; retain identity and safe search.
+- `accessibility/live-status-announcements`: stable announcements across reactive updates.
+- `accessibility/read-only-reporting`: native calendar/time semantics and removal of legacy date/time read-only and segment requirements.
+- `accessibility/structural-roles`: retained element roles.
+- `website/component-playground`: supported editors and correct references for fields edited only in Go.
+- `showcase-configuration-contracts`: declared editor coverage, supported examples and accurate capability limits.
+- `performance-verification`: evidence for supported retained behavior, representative workloads and explicit legacy-test dispositions.
 
 ## Impact
 
-- **Code:** all of `ui/` (about 24,000 lines of source and 29,000 lines of tests, 695 test functions), `ui/locales` (unchanged keys), `icons/lucide` (generated code unchanged), `internal/cmd/{genpalettes,genshowcase,genwebsite,genskill,sitepreview}`, `internal/showcase` including `catalog.json` and `preview/`, `internal/gallery`, `internal/settings`, `internal/databrowser`, `examples/*`, and `internal/pilot` (removed).
-- **Public API:** every exported component function, Options type, state type and the theme types change, as listed above. Apps migrate by following the new migration guide. `go.mod` gains no new direct dependencies.
-- **Docs and website:** `docs/*.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md`, `docs/compatibility.md` (platform table and verification records), the bilingual guides in `catalog.json`, the generated website pages and WASM previews, and the `skills/nuxt-ui-go` references.
-- **Verification:** `task verify`, `task lint:go`, `task website:check` and `task website:build` go green again only at the end of the migration. While it runs, unmigrated files are excluded by a build tag, so `go build ./...` and `go test ./...` keep passing (see design). Native checks need a desktop with GTK 4.14 or newer; checks that cannot run are reported.
-- **CI:** the Linux job keeps its Pango and font packages for headless tests. Native jobs, where they exist, need GTK 4 packages.
+- **Implementation:** `ui/`, showcase generators/templates, Gallery, applications and examples continue the same staged migration. The completed foundation and search work remain in place. Removal of legacy state/gesture APIs affects their callers and tests; public alternatives must be documented in the same component task.
+- **Content:** migration guide, component docs, compatibility notes, bilingual website examples, generated skill references and CHANGELOG describe retained features, removals and native limits. Existing generated files are regenerated from their sources.
+- **Progress:** the 29 completed tasks remain historical records. The 43 unfinished tasks are revised in place, starting with Table closure; no implementation checkbox is changed by this planning revision.
+- **Validation:** keep lifecycle diagnostics, relevant regressions, lint, repository verification, website checks/builds, generated references, and supported race checks. Screenshots verify style and readable layout in both appearances. Browser/native checks record their actual environment and remain unverified when unavailable.
+- **Delivery:** the module path stays unchanged and no new direct dependency is required. Linux runtime prerequisites follow the pinned dependency. Commits, publication, spec sync and archive remain separate actions requiring the appropriate user instruction.

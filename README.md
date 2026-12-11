@@ -34,24 +34,24 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
 func main() {
-	config := nui.DefaultApp()
-	count := 0
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
+		count := ui.NewSignal(0)
 		mygo.NewWindow(mygo.WindowOptions{
 			Title: "NuxtUI Go minimal", Width: 480, Height: 240,
-			Content: ui.View(func(c *ui.Context) {
-				theme := nui.App(c, config)
-				nui.Container(c, theme, nui.ContainerOptions{}, func() {
-					ui.Textf(c, "Saved %d times", count)
-					nui.Button(c.Key("save"), theme, "Save", nui.ButtonOptions{}).
-						OnClick(func() { count++ })
-				}).PaddingY(24)
+			Content: ui.View(func() {
+				theme := nui.App(nui.DefaultApp())
+				nui.Container(theme, nui.ContainerOptions{}, func() {
+					ui.Textf("Saved %d times", count)
+					nui.Button(theme, "Save", nui.ButtonOptions{}).
+						OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
+				}).Style(s.PaddingY(24))
 			}),
 		})
 	})
@@ -63,9 +63,9 @@ func main() {
 
 Three things to note:
 
-- `count` and `config` live outside the view function, so they keep their values when the UI rebuilds.
-- `nui.App(c, config)` prepares the theme for the current window. Pass the returned `theme` to every component.
-- `OnClick` changes the data after a click, and MyGo rebuilds the UI from the new data.
+- `count` is a signal created for this window. The view runs once, and the signal keeps its value.
+- `nui.App(nui.DefaultApp())` prepares the window theme. Pass the returned `theme` to every component.
+- `OnClick` updates the signal; the text that reads it updates in place.
 
 ### 3. Run the app
 
@@ -96,6 +96,7 @@ Run these commands from the **repository root**. First set `CGO_ENABLED` to `0`:
 | The smallest window, theme, and button setup | `go run ./examples/minimal` | [Minimal app](examples/minimal/main.go) |
 | Form validation, edit dialogs, menus, and notifications | `go run ./examples/settings` | [Settings](examples/settings/) |
 | Search, filters, pagination, tables, and trees | `go run ./examples/data-browser` | [Data browser](examples/data-browser/) |
+| Application-owned remote command search and cancellation | `go run ./examples/command-search` | [Command search](examples/command-search/) |
 | Cancellable background Table sorting | `go run ./examples/table-manual-sorting` | [Manual sorting](examples/table-manual-sorting/) |
 
 ## Documentation by task

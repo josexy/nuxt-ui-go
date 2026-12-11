@@ -80,6 +80,14 @@ Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inver
 | --- | --- |
 | Kbd | `Kbd(theme, keys, props)`: `keys` a `[]string` or a function, signal or memo returning one |
 
+### Overlays, menus, and navigation
+
+#### Tooltip (excerpt)
+
+| Option | Supported behavior |
+| --- | --- |
+| Kbds | Displays formatted shortcut labels; does not install shortcuts |
+
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.

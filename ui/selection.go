@@ -1,6 +1,7 @@
 package nui
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -73,9 +74,7 @@ func (s *SelectionState[K]) Add(key K) bool {
 		return false
 	}
 	positions := make(map[K]int, len(cur.values)+1)
-	for k, at := range cur.positions {
-		positions[k] = at
-	}
+	maps.Copy(positions, cur.positions)
 	positions[key] = len(cur.values)
 	return s.replace(selection[K]{append(slices.Clip(cur.values), key), positions})
 }

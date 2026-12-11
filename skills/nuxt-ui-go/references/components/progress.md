@@ -112,13 +112,13 @@ From the library documentation. Links point to other component references in thi
 
 #### FileUpload and resource ownership › The component handles selection and state; your app handles transfer (excerpt)
 
-`FileUploadState.Files` holds metadata, not open files: Path, Name, MIME, Size, status, Progress (0–1), Error, and an optional Avatar. Add assigns stable IDs and ignores duplicate paths; if you assign Files directly, provide unique IDs yourself. The component does not load preview images.
+`FileUpload(theme, state, options)` takes a state created outside the view by `NewFileUploadState()` and Options as a value or getter. `FileUploadState.Files` is a `*ui.Signal[[]UploadFile]`, and Error is a string signal. Files holds metadata, not open files: Path, Name, MIME, Size, status, Progress (0–1), Error, and an optional Avatar. Add assigns stable IDs and ignores duplicate paths; when publishing an immutable snapshot with Files.Set, provide unique, non-empty IDs yourself. Keep one State per mounted instance/window; it contains no Context or Element. The component does not load preview images.
 
 ### Forms, dates, and data components
 
 #### Table › Filtering and scope (excerpt)
 
-EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over the existing data (LoadingColor, and LoadingAnimation with Progress's presets); with no data, BuildLoading replaces the empty content. Caption describes the table to assistive technology, and BuildCaption shows a visible title. Height defaults to 320 DIP; the header stays fixed while the body scrolls.
+EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over existing data; LoadingColor and LoadingAnimation configure it using Progress's presets. With no data, BuildLoading replaces the empty content. Caption supplies an accessible description and BuildCaption makes a visible title. Content callbacks run once per mount. Height defaults to 320 DIP; the header stays above the scrolling body and is unaffected by RowHeight changes.
 
 ### Migrating to the run-once API
 
@@ -128,13 +128,9 @@ EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over
 | --- | --- |
 | Progress | `Progress(theme, value, props)`: `value` a number or a function, signal or memo giving one. The fill color is a constant `s.Background` in the `Indicator` slot, in place of `UI[Indicator].Background` |
 
-### Overlays, menus, and navigation
+#### Components › Toast (excerpt)
 
-#### Toast › IDs, duration, and actions (excerpt)
-
-| Option | Behavior |
-| --- | --- |
-| Progress / ProgressOptions | The countdown bar; `Progress: nui.Set(false)` hides it |
+Removed: Progress/ProgressOptions and ToastProgressOptions, Limit, Actions/ToastActionOptions, Avatar/Icon, Orientation, Close/CloseOptions/CloseIcon and per-toast UI/Style/Decoration. Put common Slots on ToastViewport. Native queuing, newest-three display, pause, expiry and callbacks are used directly; there is no countdown or replacement queue. Put richer interactive content in application UI.
 
 ## Complete example
 

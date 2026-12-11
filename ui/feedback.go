@@ -2,6 +2,7 @@ package nui
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -775,9 +776,7 @@ type progressLegend struct {
 // overSlots returns a new Slots: those of b over those of a, slot by slot.
 func overSlots(a, b Slots) Slots {
 	out := make(Slots, len(a)+len(b))
-	for slot, attr := range a {
-		out[slot] = attr
-	}
+	maps.Copy(out, a)
 	for slot, attr := range b {
 		out[slot] = s.Of(out[slot], attr)
 	}

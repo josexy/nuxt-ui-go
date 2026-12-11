@@ -1,24 +1,31 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const env = { ...process.env, CGO_ENABLED: '0' }
 delete env.GOOS
 delete env.GOARCH
-execFileSync('go', ['run', './internal/cmd/genwebsite', '-snippets', '.work/website/snippets'], {
-  cwd: root,
-  env,
-  stdio: 'inherit'
-})
-execFileSync('go', ['build', '-p', '2', './.work/website/snippets/...'], {
-  cwd: root,
-  env,
-  stdio: 'inherit'
-})
-console.log('Every standalone example compiles against the public library')
 const work = path.join(root, '.work', 'website')
 mkdirSync(work, { recursive: true })
+// A fresh output directory excludes snippets left by removed or renamed
+// catalog entries. Keep the generated programs as verification artifacts.
+const snippets = mkdtempSync(path.join(work, 'snippets-'))
+execFileSync('go', ['run', './internal/cmd/genwebsite', '-snippets', snippets], {
+  cwd: root,
+  env,
+  stdio: 'inherit'
+})
+execFileSync(
+  'go',
+  ['build', '-p', '2', `./${path.relative(root, snippets).replaceAll('\\', '/')}/...`],
+  {
+    cwd: root,
+    env,
+    stdio: 'inherit'
+  }
+)
+console.log('Every standalone example compiles against the public library')
 const configured = mkdtempSync(path.join(work, 'configured-'))
 try {
   execFileSync(
@@ -36,7 +43,33 @@ try {
       stdio: 'inherit'
     }
   )
-  // There are over 3,000 configured programs. go vet type-checks each one against
+  // Test-name drift must fail instead of silently checking only a few unrelated
+  // examples. Reports include zero for components with no corresponding fields.
+  const componentIDs = JSON.parse(
+    readFileSync(path.join(root, 'internal/showcase/catalog.json'), 'utf8')
+  ).map(component => component.id)
+  const fieldReport = JSON.parse(readFileSync(path.join(configured, 'field-report.json'), 'utf8'))
+  const nestedReport = JSON.parse(readFileSync(path.join(configured, 'nested-report.json'), 'utf8'))
+  let fieldCases = 0
+  let nestedCases = 0
+  for (const id of componentIDs) {
+    const cases = readdirSync(path.join(configured, id))
+    const fields = cases.filter(name => name.startsWith('field_') || name.startsWith('data_'))
+    const nested = cases.filter(name => name.startsWith('nested_'))
+    if (
+      !cases.includes('cleared') ||
+      fields.length !== fieldReport[id] ||
+      nested.length !== nestedReport[id]
+    ) {
+      throw new Error(`${id}: missing field, cleared or nested configuration tests`)
+    }
+    fieldCases += fields.length
+    nestedCases += nested.length
+  }
+  console.log(
+    `Generated ${fieldCases} field/data and ${nestedCases} nested cases across ${componentIDs.length} components`
+  )
+  // go vet type-checks each configured program against
   // the compiled library without compiling it, which is several times faster than
   // go test. These analyzers are the subset go test runs by default.
   const vetAnalyzers = [
@@ -66,8 +99,11 @@ try {
     }
   )
   console.log(
-    'Every public field configuration and data example type-checks against the public library'
+    'Every generated supported-field, cleared, nested and data example type-checks against the public library'
   )
 } finally {
+  if (path.resolve(path.dirname(configured)) !== path.resolve(work)) {
+    throw new Error(`Refusing to remove configuration output outside ${work}`)
+  }
   rmSync(configured, { recursive: true, force: true })
 }

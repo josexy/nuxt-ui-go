@@ -71,7 +71,7 @@ A view and every component run once, when their elements are made. The elements 
 | --- | --- |
 | Values the user edits, open flags, selections: `*ui.Signal[T]`, `*ui.Set[K]` | Signals only that instance uses, such as a hover flag or a draft |
 | The configuration: `*ui.Signal[nui.AppConfig]` | Memos derived from signals: `ui.NewMemo(func() T { … })` |
-| Library state types where a component takes one (`FormState`, `QueryState`, …) | — |
+| Library state types where a component takes one (`FormState`, …) | — |
 
 - Use `ui.NewSignal` for comparable values and `ui.NewSignalFunc(v, nil)` for values `==` cannot compare, such as structs holding slices or maps.
 - Keep each window's editing and interaction state separate, and give every component instance its own signals or state.
@@ -174,7 +174,7 @@ ui.Watch(query.Get, func(q, _ string) {
 ```
 
 - `ui.NewAsync(source, fetch)` does this bookkeeping for one value that depends on signals: it fetches again when the source changes and cancels the previous request.
-- Library helpers: Form's `BeginAsync`/`CompleteAsync` (`components/form.md`), `QueryState` for async option lists (`components/select-menu.md`), `nui.NewCommandIndex`, immutable and safe to search on a worker (`components/command-palette.md`), and FileUpload tickets (`components/file-upload.md`).
+- Form exposes `BeginAsync`/`CompleteAsync` (see [Form](components/form.md)). Choice results belong to the application; [CommandPalette](components/command-palette.md) accepts a CommandResults signal and uses the shared worker for local matching. Remote fetching, cancellation and request-generation checks stay in the application.
 - Never use an element from a goroutine; post a function that changes signals instead.
 
 ## 9. Overlays and notifications

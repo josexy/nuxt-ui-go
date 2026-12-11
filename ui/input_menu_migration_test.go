@@ -1,0 +1,192 @@
+package nui_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	nui "github.com/josexy/nuxt-ui-go/ui"
+)
+
+func TestInputMenuSearchSelectionAndSilentUpdates(t *testing.T) {
+	value, query := ui.NewSignal(""), ui.NewSignal("")
+	open := ui.NewSignal(false)
+	items := ui.NewSignalFunc([]nui.Option[string]{{Value: "go", Label: "Go"}, {Value: "rust", Label: "Rust"}, {Value: "ruby", Label: "Ruby", Disabled: true}}, nil)
+	edits, selections := 0, 0
+	invalid := ui.NewSignal(false)
+	tt := tester(t, func() {
+		nui.InputMenu(nui.App(nui.AppConfig{DisableAnimations: true}), value, items, func() nui.InputMenuOptions {
+			return nui.InputMenuOptions{Label: "Language", Invalid: invalid.Get(), Clearable: true, OnChange: func(string) { edits++ }, SearchTerm: query, Open: open, OnSelect: func(string) { selections++ }}
+		}).Style(s.Width(280))
+	}, 420, 350)
+	click(t, tt, "Language")
+	tt.Type("ru")
+	if !open.Peek() {
+		t.Fatal("typing did not open options")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != "rust" || query.Peek() != "Rust" || edits != 1 || selections != 1 || open.Peek() {
+		t.Fatalf("selected=%q query=%q edits=%d selections=%d open=%t", value.Peek(), query.Peek(), edits, selections, open.Peek())
+	}
+	query.Set("go")
+	tt.Frame()
+	invalid.Set(true)
+	tt.SetDark(true)
+	tt.Frame()
+	if edits != 1 || selections != 1 || !tt.Focused("Language") {
+		t.Fatal("application/presentation updates emitted events or lost focus")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != "go" || selections != 2 {
+		t.Fatal("controlled query did not filter current options")
+	}
+	items.Set(nil)
+	tt.Frame()
+	if value.Peek() != "go" {
+		t.Fatal("empty data cleared selected model")
+	}
+	click(t, tt, "Clear Language")
+	if query.Peek() != "" || value.Peek() != "" || edits != 2 || selections != 2 {
+		t.Fatalf("clear callbacks/state: query %q selected %q edits %d selections %d", query.Peek(), value.Peek(), edits, selections)
+	}
+	clean(t, tt)
+}
+
+func TestInputMenuCompositionReadOnlyAndAncestorDisabling(t *testing.T) {
+	value := ui.NewSignal("")
+	readOnly, disabled, open := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	selections := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Column().Disabled(disabled).Children(func() {
+			nui.InputMenu(th, value, []nui.Option[string]{{Value: "zh", Label: "中文"}}, func() nui.InputMenuOptions {
+				return nui.InputMenuOptions{Label: "Language", ReadOnly: readOnly.Get(), Open: open, OnSelect: func(string) { selections++ }}
+			}).Style(s.Width(280))
+		})
+		nui.Button(th, "Outside", nui.ButtonOptions{})
+	}, 420, 350)
+	click(t, tt, "Language")
+	tt.Compose("中", 1)
+	tt.Key(0, ui.KeyEnter)
+	if selections != 0 {
+		t.Fatal("IME preedit selected an option")
+	}
+	tt.Type("中")
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != "zh" || selections != 1 {
+		t.Fatal("committed IME query did not select")
+	}
+	readOnly.Set(true)
+	open.Set(true)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	if open.Peek() {
+		t.Fatal("read-only input opened choices")
+	}
+	readOnly.Set(false)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	disabled.Set(true)
+	tt.Frame()
+	if open.Peek() {
+		t.Fatal("ancestor disabling left an active popup")
+	}
+	value.Set("application")
+	tt.Frame()
+	if selections != 1 {
+		t.Fatal("disabled app value emitted selection")
+	}
+	clean(t, tt)
+}
+
+func TestInputMenuMultipleTagsClearAndKeyboard(t *testing.T) {
+	selected := ui.NewSignalFunc([]string{"go", "rust"}, slices.Equal)
+	query := ui.NewSignal("")
+	changes, clears, edits, selections := 0, 0, 0, 0
+	tt := tester(t, func() {
+		nui.InputMenuMultiple(nui.App(nui.AppConfig{DisableAnimations: true}), selected, []nui.Option[string]{{Value: "go", Label: "Go"}, {Value: "rust", Label: "Rust"}, {Value: "zig", Label: "Zig"}}, nui.InputMenuOptions{Label: "Languages", Clearable: true, OnChange: func(string) { edits++ }, OnClear: func() { clears++ }, SearchTerm: query, OnValuesChange: func() { changes++ }, OnSelect: func(string) { selections++ }}).Style(s.Width(300))
+	}, 440, 350)
+	click(t, tt, "Languages")
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Remove Rust") {
+		t.Fatal("Shift Tab did not reveal/focus the last tag")
+	}
+	tt.Key(0, ui.KeyDelete)
+	if !slices.Equal(selected.Peek(), []string{"go"}) || changes != 1 || !tt.Focused("Languages") || selections != 0 {
+		t.Fatal("tag removal lost focus or notified selection")
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if len(selected.Peek()) != 0 || changes != 2 {
+		t.Fatal("empty-query Backspace did not remove the last tag")
+	}
+	selected.Set([]string{"zig"})
+	tt.Frame()
+	click(t, tt, "Clear Languages")
+	if len(selected.Peek()) != 0 || changes != 3 || clears != 1 || edits != 0 || selections != 0 {
+		t.Fatalf("clear selection callbacks changes %d clear %d edits %d selections %d", changes, clears, edits, selections)
+	}
+	clean(t, tt)
+}
+
+func TestInputMenuTagsAndFilteredRowsBoundWork(t *testing.T) {
+	keys := make([]string, 100000)
+	data := make([]nui.Option[string], len(keys))
+	built := 0
+	for i := range keys {
+		keys[i] = fmt.Sprintf("id-%06d", i)
+		data[i] = nui.Option[string]{Value: keys[i], Label: fmt.Sprintf("Option %06d", i), Build: func(nui.Theme) { built++; ui.Text("Row") }}
+	}
+	selected := ui.NewSignalFunc(keys, slices.Equal)
+	query := ui.NewSignal("")
+	open := ui.NewSignal(false)
+	invalid := ui.NewSignal(false)
+	reads := 0
+	tt := tester(t, func() {
+		nui.InputMenuMultiple(nui.App(nui.AppConfig{DisableAnimations: true}), selected, func() []nui.Option[string] { reads++; return data }, func() nui.InputMenuOptions {
+			return nui.InputMenuOptions{Label: "Many", Invalid: invalid.Get(), SearchTerm: query, Open: open}
+		}).Style(s.Width(300))
+	}, 440, 400)
+	if n := len(tt.AccessAll()); n > 160 {
+		t.Fatalf("tag viewport built all selected values: %d accessible nodes", n)
+	}
+	click(t, tt, "Many")
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Remove Option 099999") {
+		t.Fatal("last virtual tag could not be focused")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Type("09999")
+	tt.Advance(time.Second)
+	before := built
+	invalid.Set(true)
+	tt.SetDark(true)
+	tt.Frame()
+	if reads != 1 || built != before {
+		t.Fatalf("unrelated updates rescanned/rebuilt filtered rows: reads %d built %d/%d", reads, built, before)
+	}
+	if built > 100 {
+		t.Fatalf("unbounded visible option rows %d", built)
+	}
+	clean(t, tt)
+}
+
+func TestInputMenuFocusedTagRemovedByApplication(t *testing.T) {
+	selected := ui.NewSignalFunc([]string{"a", "b"}, slices.Equal)
+	tt := tester(t, func() {
+		nui.InputMenuMultiple(nui.App(nui.AppConfig{DisableAnimations: true}), selected, []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}, nui.InputMenuOptions{Label: "Tags"}).Style(s.Width(300))
+	}, 440, 300)
+	click(t, tt, "Tags")
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Remove Beta") {
+		t.Fatal("tag not focused")
+	}
+	selected.Set([]string{"a"})
+	tt.Frame()
+	if !tt.Focused("Tags") && !tt.Focused("Remove Alpha") {
+		t.Fatal("removing focused tag lost focus")
+	}
+	clean(t, tt)
+}

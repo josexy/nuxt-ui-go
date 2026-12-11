@@ -155,7 +155,7 @@ func TestBadgeSquareKeepsInstancePadding(t *testing.T) {
 	tt := tester(t, func() {
 		th := nui.App(nui.DefaultApp())
 		ui.Row().Children(func() {
-			nui.Badge(th, "", nui.BadgeOptions{Leading: lucide.Check(), Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.PaddingX(20)}}}).
+			nui.Badge(th, "", nui.BadgeOptions{Leading: lucide.Check(), Slots: nui.Slots{nui.Root: s.PaddingX(20)}}).
 				Role(ui.RoleGroup).Label("Badge")
 		})
 	}, 200, 100)
@@ -172,7 +172,7 @@ func TestBadgeUnknownSlot(t *testing.T) {
 		tt := tester(t, func() {
 			th := nui.App(nui.DefaultApp())
 			ui.Row().Style(s.Padding(8)).Children(func() {
-				nui.Badge(th, "New", nui.BadgeOptions{Leading: lucide.Check(), Decoration: nui.Decoration{Slots: slots}})
+				nui.Badge(th, "New", nui.BadgeOptions{Leading: lucide.Check(), Slots: slots})
 			})
 		}, 120, 50)
 		defer clean(t, tt)
@@ -308,7 +308,7 @@ func TestAvatarImageFillsStyledRoot(t *testing.T) {
 	tt := tester(t, func() {
 		th := nui.App(nui.DefaultApp())
 		ui.Column().Style(s.Align(s.Start)).Children(func() {
-			nui.Avatar(th, nui.AvatarOptions{Image: bitmap, Alt: "Photo", Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Of(s.Width(48), s.Height(48))}}})
+			nui.Avatar(th, nui.AvatarOptions{Image: bitmap, Alt: "Photo", Slots: nui.Slots{nui.Root: s.Of(s.Width(48), s.Height(48))}})
 		})
 	}, 100, 100)
 	r := bounds(t, tt, "Photo")
@@ -371,7 +371,7 @@ func TestAvatarGroupItemSlotIncludesOverflow(t *testing.T) {
 	tt := tester(t, func() {
 		th := nui.App(nui.DefaultApp())
 		ui.Row().Children(func() {
-			nui.AvatarGroup(th, items, nui.AvatarGroupOptions{Max: nui.Set(2), Decoration: nui.Decoration{Slots: nui.Slots{nui.Item: s.Of(s.Width(40), s.Height(40))}}})
+			nui.AvatarGroup(th, items, nui.AvatarGroupOptions{Max: nui.Set(2), Slots: nui.Slots{nui.Item: s.Of(s.Width(40), s.Height(40))}})
 		})
 	}, 240, 100)
 	for _, label := range []string{"A", "B", "1 more person"} {
@@ -506,7 +506,7 @@ func TestChipTextWidthIncludesIndicatorSlot(t *testing.T) {
 		attrs := s.Of(s.Font(nui.Light().MonoFont), s.FontSize(24), s.FontWeight(s.Bold))
 		want = ui.Current().ShapeText("99+", attrs, 0).Width
 		ui.Column().Style(s.Align(s.Start)).Children(func() {
-			nui.Chip(th, nui.ChipOptions{Text: "99+", Decoration: nui.Decoration{Slots: nui.Slots{nui.Indicator: s.Of(attrs, s.PaddingX(4))}}}, nil).
+			nui.Chip(th, nui.ChipOptions{Text: "99+", Slots: nui.Slots{nui.Indicator: s.Of(attrs, s.PaddingX(4))}}, nil).
 				Role(ui.RoleGroup).Label("Standalone")
 		})
 	}, 180, 100)
@@ -514,6 +514,29 @@ func TestChipTextWidthIncludesIndicatorSlot(t *testing.T) {
 		t.Fatalf("chip width %g, want the text's %g + padding 8", got, want)
 	}
 	clean(t, tt)
+}
+
+func TestChipLabelStaysCenteredAtEverySize(t *testing.T) {
+	for _, size := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL} {
+		for _, scale := range []float32{1, 1.5, 2} {
+			t.Run(fmt.Sprintf("size-%d/scale-%g", size, scale), func(t *testing.T) {
+				tt := tester(t, func() {
+					th := nui.App(nui.DefaultApp()).Derive(func(tokens nui.Tokens) nui.Tokens {
+						tokens.TextScale = scale
+						return tokens
+					})
+					ui.Column().Style(s.Padding(20), s.Align(s.Start)).Children(func() {
+						nui.Chip(th, nui.ChipOptions{Text: "3", Size: size}, nil).Role(ui.RoleGroup).Label("Marker")
+					})
+				}, 160, 100)
+				marker, label := bounds(t, tt, "Marker"), bounds(t, tt, "3")
+				if dy := (label.Y + label.H/2) - (marker.Y + marker.H/2); math.Abs(float64(dy)) > .5 {
+					t.Fatalf("chip text is displaced vertically by %g DIP: marker=%+v label=%+v", dy, marker, label)
+				}
+				clean(t, tt)
+			})
+		}
+	}
 }
 
 func TestChipHiddenKeepsHostFocusAndClick(t *testing.T) {
@@ -678,10 +701,11 @@ func TestUserInteractiveAvatarScalesOnHover(t *testing.T) {
 
 func TestUserChipFollowsAvatarAndSize(t *testing.T) {
 	showAvatar := ui.NewSignal(true)
+	text := ui.NewSignal("")
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode})
 		nui.User(th, func() nui.UserOptions {
-			o := nui.UserOptions{Name: "Member", Size: nui.XS, Chip: &nui.ChipOptions{Text: "9", Size: nui.XL, Inset: false}}
+			o := nui.UserOptions{Name: "Member", Size: nui.XS, Chip: &nui.ChipOptions{Text: text.Get(), Size: nui.XL, Inset: false}}
 			if showAvatar.Get() {
 				o.Avatar = nui.AvatarOptions{Text: "AU", Alt: "Member avatar", Size: nui.XL}
 			}
@@ -690,9 +714,15 @@ func TestUserChipFollowsAvatarAndSize(t *testing.T) {
 	}, 240, 90)
 	av := bounds(t, tt, "Member avatar")
 	chip := colorBox(tt.Image(), nui.Light().Primary, 40)
+	// Measure the dot before adding text, whose ink changes its colored pixels.
 	// An XS chip is 6 DIPs tall; its round edge rows blend with the avatar.
 	if av.W != 24 || chip.H < 5 || chip.H > 7 || chip.X < av.X || chip.Y < av.Y || chip.X+chip.W > av.X+av.W+.5 {
 		t.Fatalf("the user's size or inset did not override the nested options: avatar=%+v chip=%+v", av, chip)
+	}
+	text.Set("9")
+	tt.Frame()
+	if !tt.HasText("9") {
+		t.Fatal("the avatar chip did not update its text")
 	}
 	showAvatar.Set(false)
 	tt.Frame()

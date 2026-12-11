@@ -21,8 +21,8 @@ import (
 // value its quick parameters offer, with no placeholder left.
 func TestCatalogAndStandaloneCode(t *testing.T) {
 	demos := Catalog()
-	if len(demos)+len(Skipped()) != len(all()) || len(demos) == 0 {
-		t.Fatalf("%d active and %d skipped of %d entries", len(demos), len(Skipped()), len(all()))
+	if len(demos) != 75 || len(activeDemos) != len(demos) {
+		t.Fatalf("want all 75 entries, got %d catalog and %d generated", len(demos), len(activeDemos))
 	}
 	seen := map[string]bool{}
 	for _, demo := range demos {
@@ -256,9 +256,8 @@ func TestSlotCode(t *testing.T) {
 	}
 }
 
-// Every public field of each Options type an entry lists has an editor,
-// and every editor's type has a schema.
-func TestEveryPublicOptionsFieldHasAnEditor(t *testing.T) {
+// Complete references include Go-only bindings; supported editors have schemas.
+func TestEveryPublicOptionsFieldHasReferenceAndSupportedEditor(t *testing.T) {
 	schemas := Schemas()
 	for _, demo := range Catalog() {
 		bindings := demo.Bindings()
@@ -292,6 +291,9 @@ func TestEveryPublicOptionsFieldHasAnEditor(t *testing.T) {
 		for _, field := range schema.Fields {
 			if _, ok := schemas[field.Type]; !ok {
 				t.Errorf("%s.%s has no schema for %s", name, field.Name, field.Type)
+			}
+			if schemas[field.Type].Kind == "reference" && (field.Hint == nil || field.Hint.ZH == "" || field.Hint.EN == "") {
+				t.Errorf("%s.%s has no bilingual reason for Go-only configuration", name, field.Name)
 			}
 		}
 	}

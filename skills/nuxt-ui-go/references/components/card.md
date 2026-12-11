@@ -71,7 +71,7 @@ From the library documentation. Links point to other component references in thi
 
 #### Content callbacks (excerpt)
 
-Callbacks that make a component's content, such as a Modal's content or a Card's body, become `func()` and run once each time the content is mounted. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. The app's `Theme` reaches them by closure.
+Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
 
 #### Components (excerpt)
 
@@ -102,7 +102,7 @@ type model struct {
 func (app *model) view(theme nui.Theme) {
 	nui.Card(theme, nui.CardOptions{Title: "Project overview", Description: "A native Go component"}, func() {
 		ui.Text("A focused space for related content.")
-		ui.TextInput(app.Draft).Label("Card draft").Style(s.Width(s.Fill))
+		nui.Input(theme, app.Draft, nui.InputOptions{Label: "Card draft"}).Style(s.Width(s.Fill))
 	})
 	ui.Textf("Draft: %s", app.Draft)
 }

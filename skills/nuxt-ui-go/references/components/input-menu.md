@@ -5,39 +5,23 @@
 Type to filter suggestions inside an input and choose or submit a value.
 
 - Category: Inputs and selection
-- Functions: `InputMenu`, `SearchSelect`
-- Types: `InputMenuOptions`
+- Functions: `InputMenu`, `InputMenuMultiple`, `SearchSelect`, `SearchSelect`
+- Types: `InputMenuOptions`, `InputMenuElement`
 - Theme key: `nui.ComponentInputMenu` (for `Theme.WithComponent`)
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
 ## Usage
 
-`SearchState.Query` holds the input draft, `Selected` / `SelectedValues` store single or multiple IDs, and `Open` optionally controls the popup. Supports both combobox (`InputMenuCombobox`) and autocomplete (`InputMenuAutocomplete`) modes.
-
-#### Submitted options and selected tags
-
-Keep one SearchState per control and call SetOptions during setup or when the options change; the view passes only the state. SelectedValues is a SelectionState[string]. OnValuesChange takes no arguments, and changes made from code are silent.
-
-Selected tags scroll inside an area up to 96 DIP tall, with the editor below. Tab, Shift+Tab, the arrow keys, Home, and End move between tags; removing a tag returns focus to the editor and keeps the draft. Read-only and disabled states prevent removal.
-
-#### Local search execution
-
-Set Local search execution to background and type into the filter to watch a background search. SearchAuto, the default, searches in the background above 2,048 items. While a search runs, the list shows a loading message and the query stays editable, but Enter and clicks are ignored so that a stale result cannot be chosen. A newer query, closing, or unmounting cancels the search; call Close() when you dispose of the state yourself.
+`InputMenu` binds a selected ID signal; `InputMenuMultiple` binds an ordered ID slice signal. Supply SearchTerm and Open signals at mount to borrow query and opening state. Option IDs must be nonempty. `InputMenuElement.Input` exposes the native editor.
 
 ## Things to know
 
-- Callbacks: `OnChange` tracks draft edits, `OnSelect` item activation, `OnValuesChange` multi-select changes, and `OnClear` clear clicks (removing tags does not fire `OnSelect`).
-- Built-in filtering is case-insensitive and preserves item order without relevance ranking. Updating options closes the old popup.
-- Creating an item only notifies your callback; your app decides whether to add it. `SearchSelect` keeps legacy click-to-open behavior.
+- Tags are virtualized in a viewport capped at 96 text-scaled DIP; the editor stays outside it.
+- Read-only and disabled controls do not edit selection. App writes emit no input or selection events.
+- Native undo/redo restores text and caret without OnChange; ordinary user edits notify once.
+- Autocomplete allows free-text submission; selection, query and multiple values remain separate. Closing and reopening may remount the list.
 
 ## API
-
-```go
-func InputMenu(c *ui.Context, t Theme, state *SearchState, o InputMenuOptions) ui.Element
-
-// SearchSelect is a convenience wrapper; use InputMenu for additional options.
-func SearchSelect(c *ui.Context, t Theme, state *SearchState, label string) ui.Element
-```
 
 ### InputMenuOptions
 
@@ -46,9 +30,8 @@ type InputMenuOptions struct {
 	InputOptions
 	EmptyText                                      string
 	Popup                                          PopoverOptions
-	AllowCustom                                    bool
-	Multiple, ExternalFilter                       bool
-	FilterFields                                   []string // label, description, value; nil uses label.
+	AllowCustom, ExternalFilter                    bool
+	FilterFields                                   []string
 	SearchExecution                                SearchExecution
 	Mode                                           InputMenuMode
 	OpenOnClick, OpenOnFocus                       Optional[bool]
@@ -56,37 +39,36 @@ type InputMenuOptions struct {
 	ResetModelValueOnClear                         Optional[bool]
 	HighlightOnHover                               Optional[bool]
 	Loop                                           bool
-	Open                                           *bool
+	Open                                           *ui.Signal[bool]
+	SearchTerm                                     *ui.Signal[string]
 	SelectedIcon, DeleteIcon, ClearIcon            *ui.SVG
 	OnValuesChange                                 func()
 	OnCreate                                       func(string)
-	CreateWhenAlways                               bool
-	CreateAtTop                                    bool
+	CreateWhenAlways, CreateAtTop                  bool
 	OnSelect                                       func(string)
 }
 ```
 
-### Related types
+### InputMenuElement
 
 ```go
-// SearchState separates a draft query from its last committed stable ID. Empty Selected means no choice.
-type SearchState struct {
-	Query, Selected string
-	SelectedValues  SelectionState[string] // Used when InputMenuOptions.Multiple is true.
-	Open            bool
+// InputMenuElement is a mounted compound field. Style Element to constrain its
+// width; Input exposes native editing. Neither belongs in a persistent app model.
+type InputMenuElement struct {
+	ui.Element
+	Input *ui.TextInputElement
 }
 
-// Close dismisses InputMenu and cancels search/activation/focus requests. When
-// an external Open pointer is bound, its owner must also set that binding false.
-// Submitted data, the draft and selection remain available on remount.
-func (s *SearchState) Close()
+func InputMenu[I ui.ListValue[Option[string]], P InputMenuProps](t Theme, selected *ui.Signal[string], items I, props P) *InputMenuElement
 
-func (s *SearchState) Searching() bool
+func InputMenuMultiple[I ui.ListValue[Option[string]], P InputMenuProps](t Theme, selected *ui.Signal[[]string], items I, props P) *InputMenuElement
 
-// SetOptions owns an InputMenu dataset with unique, nonempty string IDs.
-// Query, selection and opening are independent of the submitted descriptors.
-func (s *SearchState) SetOptions(options []Option[string])
+func SearchSelect[I ui.ListValue[Option[string]], V ui.StringValue](t Theme, selected *ui.Signal[string], items I, label V) *InputMenuElement
+
+func (e *InputMenuElement) Focus(options ...ui.FocusOptions)
 ```
+
+### Related types
 
 ```go
 // SearchExecution controls where local choice filtering runs. Empty queries
@@ -97,7 +79,11 @@ const (
 	// SearchAuto runs normalization and matching in the background above
 	// 2,048 submitted candidates, and immediately for smaller datasets.
 	SearchAuto SearchExecution = iota
+	// SearchImmediate matches on the main thread as the query changes,
+	// whatever the number of candidates.
 	SearchImmediate
+	// SearchBackground always matches on a goroutine: the choices show
+	// once its result lands, and until then none can be chosen.
 	SearchBackground
 )
 ```
@@ -112,52 +98,12 @@ const (
 ```
 
 ```go
-// SelectionState owns an ordered, unique selection. Its zero value is empty.
-// Keep it in persistent application state and do not copy it after use. While
-// mounted, mutate it on the UI thread. Methods never emit component callbacks.
-// Values makes an explicit O(S) snapshot; Len, Has and Revision do not copy it.
-type SelectionState[K comparable] struct {
-	// contains filtered or unexported fields
-}
-
-// Add appends a missing key, returning whether the selection changed.
-func (s *SelectionState[K]) Add(key K) bool
-
-// Clear releases the selection's storage and reports an effective change.
-func (s *SelectionState[K]) Clear() bool
-
-// Has reports membership without enumerating selected values.
-func (s *SelectionState[K]) Has(key K) bool
-
-func (s *SelectionState[K]) Len() int
-
-// Remove preserves the order of surviving keys, returning whether it changed
-// the selection. Moving the remaining ordered keys can take O(S) work.
-func (s *SelectionState[K]) Remove(key K) bool
-
-func (s *SelectionState[K]) Revision() uint64
-
-// Set owns a snapshot, deduplicating in first-occurrence order. It returns true
-// and advances Revision only when the ordered selection changes. Invalid keys
-// panic before replacing the previous selection. Nil and empty both clear it.
-func (s *SelectionState[K]) Set(values []K) bool
-
-// Values returns an owned ordered snapshot. Mutating it cannot change s.
-func (s *SelectionState[K]) Values() []K
-```
-
-```go
-// Option identity is independent of its label. Build is an optional synchronous content builder.
-type Option[T comparable] struct {
-	Value              T
-	Label, Description string
-	Disabled           bool
-	Icon               *ui.SVG
-	Build              func(*ui.Context, Theme)
+type InputMenuProps interface {
+	InputMenuOptions | func() InputMenuOptions
 }
 ```
 
-Types documented in other references: `InputOptions` → [input.md](input.md), `Mode` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `PopoverOptions` → [popover.md](popover.md), `Theme` → [theme.md](theme.md).
+Types documented in other references: `InputOptions` → [input.md](input.md), `Mode` → [theme.md](theme.md), `Option` → [checkbox-group.md](checkbox-group.md), `Optional` → [theme.md](theme.md), `PopoverOptions` → [popover.md](popover.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -171,80 +117,73 @@ Input, Textarea, Select, and InputMenu support these variants:
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
+Build runs once for each mounted ID. Pass a new slice, signal or getter to reorder items without losing focus or drafts; bindings inside Build update its content. Change an ID to replace its builder. Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 #### Select and InputMenu
 
 ##### Choose an interaction
 
-| What you need | Use |
+| What you need | Component and selection |
 | --- | --- |
-| Pick one item from a list | `Select`, bound to `*T` |
-| Pick several items | `SelectMultiple`, bound to `*SelectionState[T]` |
-| Suggestions while typing | `InputMenu`, bound to `*SearchState` |
-| A trigger with a search field in the popup | [SelectMenu](select-menu.md) |
+| Pick one typed value | `Select`, `*ui.Signal[T]` |
+| Pick several typed values in order | `SelectMultiple`, `*ui.Signal[[]T]` |
+| Suggestions while typing | `InputMenu`, `*ui.Signal[string]` |
+| Suggestions with selected tags | `InputMenuMultiple`, `*ui.Signal[[]string]` |
+| A trigger with search inside the popup | [SelectMenu / SelectMenuMultiple](select-menu.md), signal / set |
 
-Select and InputMenu share `Option[T comparable]` with Value, Label, Description, Disabled, Icon, and Build. Value is the identity: it must be unique and equal to itself (so not NaN). Fill in Label even with a custom Build, for search and assistive technology. Lists are virtualized and call Build only for rows near the viewport, so never put business logic in it.
+`Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations.
 
-##### Submitted data and SelectionState
+##### Reactive items and selection
 
-Choice controls read their data from persistent state instead of a slice on every build:
-
-| Component | Submit data with | Selection |
-| --- | --- | --- |
-| Select | `SelectState[T].SetOptions` | `*T` |
-| SelectMultiple | `SelectState[T].SetOptions` | `*SelectionState[T]` |
-| InputMenu, SearchSelect | `SearchState.SetOptions` | `SearchState.Selected`, or `SelectedValues` with Multiple |
-| [Listbox, SelectMenu](listbox.md) | `SetItems` on their state | `*SelectionState[string]` |
-| [DropdownMenu, ContextMenu](dropdown-menu.md) | `MenuState.SetItems` | None |
-
-Call the setter during setup or in the action that changes the data, **never unconditionally in the view**. It copies what you pass, so later edits to your slice need another call. Callbacks and icons are kept by reference and run later, so capture app state in them, never an Element or Context. Invalid data (a duplicate ID, a NaN value, or an empty string ID) panics and keeps the previous data. Passing nil clears the data but keeps the selection and query. Keep one state per control and window, and do not copy a state after use.
-
-`SelectionState[K]` is an ordered set of keys; its zero value is empty. Set, Add, Remove, and Clear report whether the selection changed; Has and Len read it without copying; Values returns a copy. Selected keys missing from the data stay selected with their last known labels. Code changes never fire callbacks; a user change fires the parameterless OnChange (OnValuesChange for InputMenu) once.
+Pass immutable items as a slice, getter, signal or memo. Publish a replacement slice when labels, callbacks or disabled flags change; do not mutate a published slice. Duplicate keys, non-reflexive values and empty IDs where forbidden are programming errors. There are no SelectState, SearchState, SelectMenuState, SetOptions or SetItems submission containers for these controls.
 
 ```go
-// Persistent app state: Status nui.SelectionState[int], StatusOptions nui.SelectState[int].
-// In app setup, or an action that replaces the options:
-app.StatusOptions.SetOptions([]nui.Option[int]{{Value: 0, Label: "Draft"}, {Value: 1, Label: "Published"}})
+// Application setup; retain these signals in the app model.
+status := ui.NewSignal(0)
+choices := ui.NewSignalFunc([]nui.Option[int]{
+    {Value: 0, Label: "Draft"}, {Value: 1, Label: "Published"},
+}, nil)
 
-// In the view:
-nui.SelectMultiple(c, theme, &app.Status, &app.StatusOptions, nui.SelectOptions{
-    Label: "Status",
-    OnChange: func() { app.SaveStatus(app.Status.Values()) },
-})
+// In the component:
+nui.Select(theme, status, choices, nui.SelectOptions{Label: "Status"})
 ```
+
+SelectMultiple and InputMenuMultiple deduplicate their ordered slice projection, preserving the first occurrence without rewriting app-owned values. Publish a new slice from handlers. Selected values missing from the current options retain their last known labels. App writes and presentation changes are silent; effective user changes notify once. Each component owns its local highlight, scroll and search state.
+
+ToggleGroupMultiple retains `SelectionState[T]`, an ordered selection backed by a signal. Its Values/Has/Len methods track reads; PeekValues/PeekHas/PeekLen are for handlers. Set/Add/Remove/Toggle/Clear change it silently, and Values returns an owned snapshot. This helper is distinct from the slice signals used by SelectMultiple/InputMenuMultiple.
+
+Unchanged collections are not rescanned on unrelated style changes. Data publication, searching, bulk selection and explicit selected-key snapshots remain data-dependent operations; virtualized construction is bounded by visible rows plus overscan.
 
 ##### Search in large lists
 
-Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where:
+Listbox, InputMenu and SelectMenu share local search over immutable item snapshots:
 
-| Value | Behavior |
+| SearchExecution | Behavior |
 | --- | --- |
-| `SearchAuto` (default) | In the background for more than 2,048 items, otherwise immediately |
-| `SearchImmediate` | Always during the build, on the UI thread |
-| `SearchBackground` | Always in the background |
+| SearchAuto | Background above 2,048 candidates; immediate otherwise |
+| SearchImmediate | UI-thread matching |
+| SearchBackground | Background matching |
 
-While a background search runs, the list shows a loading message and the query stays editable, but Enter, clicks, and creation are ignored so a stale result cannot be chosen. A new query cancels the previous search, and `Searching()` reports pending work. Closing the popup, removing the control, or closing the window cancels it; call the state's `Close()` when you dispose of a state yourself. On the browser backend, background search runs in short slices on the JavaScript event loop.
-
-FilterFields nil means the default (label only); an explicit empty list matches nothing for a non-empty query.
+A pending search keeps the query editable and blocks activation of obsolete rows. New queries/data cancel preceding work; closing the popup or unmounting cancels its worker. WASM background work yields in short batches. ExternalFilter bypasses local matching; [remote requests](listbox.md) belong to the app. FilterFields nil means label only; an explicit empty list matches no nonempty query.
 
 ##### InputMenu: drafts versus selected values
 
-`SearchState.Query` holds the text being edited and `Selected` the selected ID, so InputMenu IDs cannot be empty strings. With Multiple, `SelectedValues` holds the selection and the values show as tags above the editor. Submit options with `SearchState.SetOptions`, then call `InputMenu(c, theme, &state, options)`. A draft being edited is kept until the menu closes or loses focus; otherwise an outside change to Selected updates the display.
+`InputMenu(theme, selected, items, props)` binds a string ID; empty means no selection and option IDs must be nonempty. `InputMenuMultiple` instead binds an ordered string slice signal. SearchTerm and Open optionally borrow app signals at mount; nil uses local state. The returned `InputMenuElement` exposes the native editor as Input; style its embedded Element to constrain the compound field's width. Mounted elements must not be stored in long-lived app models.
 
-InputMenuOptions embeds InputOptions and adds EmptyText, Popup, Open, AllowCustom, OnSelect, and the options below. By default clicking only focuses the input; typing, the arrow keys, or the trailing button open the panel (`OpenOnClick: nui.Set(true)` opens it on click). The input keeps focus throughout.
+Clicking focuses by default. Typing, arrows or the trailing button open suggestions; OpenOnClick/OpenOnFocus opt into opening on those events. The editor retains focus while choosing. Changing items updates the open list without discarding the draft. Disabled/read-only blocks edits and closes the popup.
 
-| Action | Callbacks and state |
+| Action | Notification and state |
 | --- | --- |
-| Editing the draft | OnChange reports the text |
-| Choosing a suggestion | OnSelect once; no free text is submitted |
-| Enter with AllowCustom and no suggestion chosen | `InputOptions.OnSubmit(Query)`; Selected and OnSelect are untouched |
-| Clear button | Clears Query, clears the selection unless `ResetModelValueOnClear` is false, and calls OnClear |
-| Removing a tag | Its ×, Delete or Backspace on the tag, or Backspace in an empty draft. OnValuesChange reports the change |
+| Ordinary native text edit | OnChange(text) once; undo/redo updates text without this callback |
+| Choose a suggestion | OnSelect(ID); multiple edits also call OnValuesChange once |
+| Enter without a chosen suggestion, AllowCustom true | OnSubmit(query), without selecting a business ID |
+| Clear | Clears query; resets selection unless ResetModelValueOnClear is false; OnClear once |
+| Remove a tag | OnValuesChange once; focus returns to the editor |
+| App updates query or selection | No user callback |
 
-Tags scroll once they are taller than 96 DIP; Tab, Shift+Tab, the arrow keys, Home, and End move between them. Submitting new options while the panel is open closes it, so a stale suggestion cannot be accepted. The component does not cancel network requests itself. For multiple selection, creating options, autocomplete, and reset policies, see InputMenu values and search.
+Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End reveal/focus tags. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
 
-InputMenu has Input's four parts plus Panel, Item, and EmptySlot; style the panel through `Popup.Decoration`. `SearchSelect(c, theme, &state, label)` is an older shortcut that searches label and description and opens on click; new code should use InputMenu.
+OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See reset policies. `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
 
 ##### Option row appearance
 
@@ -264,112 +203,115 @@ A highlighted row uses Elevated at 50% with Highlighted text, and the background
 
 ##### Choose what to store
 
-| Mode | State fields |
+| API / mode | Application state |
 | --- | --- |
-| Single selection | `SearchState.Selected` holds the selected ID; Query holds the draft |
-| Multiple selection | `SelectedValues` (a `SelectionState[string]`) holds the IDs, shown as tags |
-| InputMenuAutocomplete | Query is free text, and Selected keeps the last chosen ID. Forces single selection and allows custom text |
+| InputMenu | Selected ID in `*ui.Signal[string]`; optional SearchTerm query signal |
+| InputMenuMultiple | Ordered IDs in `*ui.Signal[[]string]`, shown as virtualized tags |
+| InputMenuAutocomplete | Allows free text and fills a chosen suggestion's label; selection remains separate from query |
 
-OnValuesChange reports changes to a multiple selection, and OnSelect the ID just chosen.
+OnValuesChange reports user changes to the multiple selection; OnSelect reports the ID activated. Application assignments are silent.
 
 ##### Local or external search
 
-By default the search is a case-insensitive substring match on Label. FilterFields can list `label`, `description`, and `value`. `ExternalFilter: true` shows the options you pass without filtering; use QueryState or your own service for requests. Changing an option's identity, label, description, or disabled state closes an open panel.
+The default is case-insensitive substring matching on Label. FilterFields accepts label, description and value. ExternalFilter displays supplied options directly; applications own requests and stale-result rejection. Publishing a new item snapshot refreshes the open popup, preserving query and selection. Local pending searches cannot activate obsolete rows.
 
 ##### Creating options
 
-With OnCreate, a keyboard-reachable create row appears when nothing matches; with CreateWhenAlways, whenever no option has the query as its value. Creating only sends a request: the query and open state stay, nothing is selected, and your app adds the option to the data.
+OnCreate adds an actionable row when nothing matches; CreateWhenAlways allows it whenever no option has the query as its ID. CreateAtTop moves it first. It reports the trimmed query without adding or selecting anything. The application publishes the resulting item snapshot.
 
 ##### Opening and resetting
 
-OpenOnClick and OpenOnFocus default to false; typing, the arrows, and the trailing button still open the menu. Loop defaults to false and HighlightOnHover to true.
+OpenOnClick/OpenOnFocus default false; typing, arrows and the trailing button open the panel. Loop defaults false and HighlightOnHover true. Open/SearchTerm signals are borrowed at mount.
 
-ResetSearchTermOnSelect and ResetSearchTermOnBlur (both true) control the draft after a selection and after closing: single selection restores the selected label, and multiple selection clears the draft. Autocomplete ignores Multiple, ResetSearchTermOnSelect, and ResetModelValueOnClear, fills in the chosen suggestion's text, and keeps free text on blur.
+ResetSearchTermOnSelect/ResetSearchTermOnBlur default true: a single selection restores its label and multiple selection clears the draft. Autocomplete fills the chosen label and retains free text on blur. Use InputMenuMultiple explicitly for multiple IDs; Mode no longer changes the selection type.
 
-ResetModelValueOnClear (true) affects only the clear button. Deleting text with the keyboard never clears the selection.
+ResetModelValueOnClear defaults true and controls the clear button. Autocomplete clears the model on Clear. Deleting query text with the keyboard never clears selection. Read-only or disabled controls reject selection/tag edits. Native undo/redo updates the query without OnChange.
 
-### Forms, dates, and data components
+### Migrating to the run-once API
 
-#### Listbox, SelectMenu, and async search › QueryState: reject stale search results (excerpt)
+#### Components › Select, InputMenu and SelectMenu
 
-QueryState[T] can feed SelectMenu or InputMenu from a remote source. Your app sends requests; QueryState handles cancellation, loading state, and stale results.
+Use `Select(theme, valueSignal, items, props)` and `SelectMultiple(theme, orderedSliceSignal, items, props)`. SelectState and SetOptions are removed; publish immutable option snapshots directly. Typed zero keys remain valid; use Optional[T] to represent absence explicitly.
 
-```go
-// Start on the UI thread; queryState is stored per window.
-ctx, ticket := queryState.Start(parentContext, query)
-go func() {
-    items, err := fetchItems(ctx, ticket.Query)
-    window.Update(func() {
-        if queryState.Complete(ticket, items, err) {
-            menuState.SetItems(queryState.Items)
-        }
-    })
-}()
-```
+Use InputMenu / InputMenuMultiple with a selected string / ordered slice signal. SearchState and the Multiple option are removed. SearchTerm and Open are optional signals borrowed at mount. The return value is InputMenuElement: its embedded Element is the compound layout, and Input is the native editor. SearchSelect now takes `(theme, selectedSignal, items, label)`. Autocomplete permits free text but does not change the selected-state type.
+
+Use SelectMenu / SelectMenuMultiple with a string signal / native set and reactive ListboxItem data. SelectMenuState, SetItems and Handles are removed. Open borrows a signal; OnOpenChange reports user changes only. Both Loading and a pending local search block choosing obsolete results. Item cancellation, groups and virtualized rows remain supported.
+
+Use Slots in place of UI/Style. Popups follow the [native lifetime/placement boundary](popover.md). Keep durable selections/queries in the app; app assignments and option changes are silent. Native query undo/redo updates bound values without change callbacks.
 
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
 
-Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+Affected: Input, Textarea, InputMenu, InputTags, PinInput, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
 	"log"
+	"slices"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Search                                       nui.SearchState
-	Open                                         bool
-	Queries, Selections, Values, Clears, Submits int
-	Created                                      string
+type model struct {
+	Value, Query, Created                        *ui.Signal[string]
+	Many                                         *ui.Signal[[]string]
+	Items                                        *ui.Signal[[]nui.Option[string]]
+	Open                                         *ui.Signal[bool]
+	Queries, Selections, Values, Clears, Submits *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	disabled, readOnly := false, false
-	var avatar *nui.AvatarOptions
-
-	avatar = &nui.AvatarOptions{Text: "GO", Alt: "Search avatar"}
-
-	var selectedIcon, deleteIcon, clearIcon *ui.SVG
-
-	selectedIcon = lucide.Heart()
-	deleteIcon = lucide.Minus()
-	clearIcon = lucide.Eraser()
-
-	nui.InputMenu(c.Key("menu"), t, &s.Search, nui.InputMenuOptions{SearchExecution: nui.SearchAuto, InputOptions: nui.InputOptions{Label: "Project name", Placeholder: "Type something…", LoadingTrailing: true, Avatar: avatar, Clearable: true, OnChange: func(string) { s.Queries++ }, OnClear: func() { s.Clears++ }, OnSubmit: func(string) { s.Submits++ }}, Mode: nui.InputMenuCombobox, Open: &s.Open, SelectedIcon: selectedIcon, DeleteIcon: deleteIcon, ClearIcon: clearIcon, OnSelect: func(string) { s.Selections++ }, OnValuesChange: func() { s.Values++ }})
-	ui.Textf(c, "Query: %s · Selected: %s · IDs: %v", s.Search.Query, s.Search.Selected, s.Search.SelectedValues.Values())
-	ui.Textf(c, "Events: query %d · select %d · values %d · clear %d · submit %d", s.Queries, s.Selections, s.Values, s.Clears, s.Submits)
-	ui.Textf(c, "Open: %v · Create request: %s", s.Open, s.Created)
-	nui.Button(c.Key("toggle"), t, "Toggle search list", nui.ButtonOptions{Variant: nui.Outline, Disabled: disabled || readOnly}).OnClick(func() { s.Open = !s.Open })
+func (app *model) view(theme nui.Theme) {
+	options := func() nui.InputMenuOptions {
+		var avatar *nui.AvatarOptions
+		var selected, remove, clear *ui.SVG
+		avatar = &nui.AvatarOptions{Text: "GO", Alt: "Search avatar"}
+		selected = lucide.Heart()
+		remove = lucide.Minus()
+		clear = lucide.Eraser()
+		return nui.InputMenuOptions{InputOptions: nui.InputOptions{Avatar: avatar, Label: "Project name", Placeholder: "Type something…", LoadingTrailing: true, Clearable: true, OnChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnClear: func() { app.Clears.Set(app.Clears.Peek() + 1) }, OnSubmit: func(string) { app.Submits.Set(app.Submits.Peek() + 1) }}, SelectedIcon: selected, DeleteIcon: remove, ClearIcon: clear, SearchExecution: nui.SearchAuto, Mode: nui.InputMenuCombobox, SearchTerm: app.Query, Open: app.Open, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnValuesChange: func() { app.Values.Set(app.Values.Peek() + 1) }}
+	}
+	ui.DynamicOn(func() bool { return false }, func(multiple bool) {
+		if multiple {
+			nui.InputMenuMultiple(theme, app.Many, app.Items, options)
+		} else {
+			nui.InputMenu(theme, app.Value, app.Items, options)
+		}
+	})
+	ui.Textf("Query: %s · Selected: %s · IDs: %v", app.Query, app.Value, app.Many)
+	ui.Textf("Events: query %d · select %d · values %d · clear %d · submit %d", app.Queries, app.Selections, app.Values, app.Clears, app.Submits)
+	ui.Textf("Open: %v · Create request: %s", app.Open, app.Created)
+	nui.Button(theme, "Toggle search list", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Open.Set(!app.Open.Peek()) })
 }
 
 func main() {
-	s := &example{}
-
-	s.Search.SetOptions([]nui.Option[string]{{Value: "go", Label: "Go", Description: "Backend services", Icon: lucide.Code()}, {Value: "rust", Label: "Rust", Description: "Native applications", Icon: lucide.Code()}, {Value: "blocked", Label: "Disabled language", Disabled: true}, {Value: "typescript", Label: "TypeScript", Description: "Web applications", Icon: lucide.Code()}})
-	defer func() { s.Open = false; s.Search.Close() }()
+	app := &model{}
+	app.Value, app.Query, app.Created = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
+	app.Many = ui.NewSignalFunc([]string{}, slices.Equal)
+	app.Items = ui.NewSignalFunc([]nui.Option[string]{{Value: "go", Label: "Go", Description: "Backend services", Icon: lucide.Code()}, {Value: "rust", Label: "Rust", Description: "Native applications", Icon: lucide.Code()}, {Value: "blocked", Label: "Disabled language", Disabled: true}, {Value: "typescript", Label: "TypeScript", Description: "Web applications", Icon: lucide.Code()}}, nil)
+	app.Open = ui.NewSignal(false)
+	app.Queries, app.Selections, app.Values, app.Clears, app.Submits = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "InputMenu · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "InputMenu · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

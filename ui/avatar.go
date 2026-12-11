@@ -31,14 +31,14 @@ func avatarText(o AvatarOptions) string {
 	if o.Text != "" {
 		return o.Text
 	}
-	text := ""
+	var text strings.Builder
 	for word := range strings.SplitSeq(o.Alt, " ") {
 		for _, r := range word {
-			text += string(r)
+			text.WriteString(string(r))
 			break
 		}
 	}
-	runes := []rune(text)
+	runes := []rune(text.String())
 	return string(runes[:min(2, len(runes))])
 }
 

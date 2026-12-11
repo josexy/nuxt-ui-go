@@ -45,11 +45,7 @@ function asObject(v: JSONValue | undefined): Record<string, JSONValue> {
 }
 function zero(type: string): JSONValue {
   const s = schemas[type]!
-  if (
-    ['optional', 'pointer', 'icon', 'image', 'handle', 'function', 'scroll', 'window'].includes(
-      s.kind
-    )
-  )
+  if (['optional', 'pointer', 'icon', 'image', 'function', 'reference', 'window'].includes(s.kind))
     return null
   if (['number', 'integer', 'duration'].includes(s.kind)) return 0
   if (s.kind === 'color') return '#00000000'
@@ -65,7 +61,8 @@ function sample(type: string): JSONValue {
     for (const field of s.fields || []) {
       if (['Label', 'Title', 'Value'].includes(field.name) && schemas[field.type]?.kind === 'text')
         value[field.name] = 'Example'
-      if (field.name === 'Build') value.Build = { mode: 'content', text: 'Example' }
+      if (field.name === 'Build' && schemas[field.type]?.kind !== 'reference')
+        value.Build = { mode: 'content', text: 'Example' }
     }
     return value
   }
@@ -136,11 +133,9 @@ function callback(nextMode: string) {
   }
   const next: Record<string, JSONValue> = { mode: nextMode }
   if (nextMode === 'content') next.text = 'Example'
-  if (nextMode === 'style') next.parts = { [props.slots?.[0] || 'root']: {} }
   if (nextMode === 'format')
     Object.assign(next, { text: '', suffix: '', precision: 2, layout: '2006-01-02' })
   if (nextMode === 'result') next.results = (schema.value.returns || []).map(sample)
-  if (nextMode === 'search' || nextMode === 'load') next.items = []
   set(next)
 }
 function result(index: number, value: JSONValue | undefined) {
@@ -170,7 +165,13 @@ async function upload(event: Event) {
     class="value-editor"
     :data-kind="schema.kind"
   >
-    <template v-if="schema.kind === 'object'">
+    <p
+      v-if="schema.kind === 'reference'"
+      class="text-xs text-muted"
+    >
+      {{ t('configuredInGo') }}
+    </p>
+    <template v-else-if="schema.kind === 'object'">
       <component
         :is="fields ? 'div' : 'details'"
         class="nested-fields"
@@ -343,15 +344,6 @@ async function upload(event: Event) {
       </p>
     </div>
     <select
-      v-else-if="schema.kind === 'handle'"
-      :id="id"
-      :value="current || ''"
-      @change="set(text($event) || null)"
-    >
-      <option value="">{{ t('none') }}</option>
-      <option value="target">{{ t('focusTarget') }}</option>
-    </select>
-    <select
       v-else-if="schema.kind === 'window'"
       :id="id"
       :value="current || ''"
@@ -360,22 +352,6 @@ async function upload(event: Event) {
       <option value="">{{ t('none') }}</option>
       <option value="current">{{ t('currentWindow') }}</option>
     </select>
-    <div
-      v-else-if="schema.kind === 'scroll'"
-      class="config-grid"
-    >
-      <label
-        v-for="axis in ['X', 'Y']"
-        :key="axis"
-        >{{ axis
-        }}<input
-          type="number"
-          min="0"
-          :aria-label="`${id}.${axis}`"
-          :value="object[axis] ?? 0"
-          @change="replaceMember(axis, Number(text($event)))"
-      /></label>
-    </div>
     <div
       v-else-if="schema.kind === 'flags'"
       class="flag-values"
@@ -516,21 +492,6 @@ async function upload(event: Event) {
         :value="object.text"
         rows="2"
         @input="replaceMember('text', text($event))"
-      />
-      <ValueEditor
-        v-if="mode === 'style'"
-        :id="`${id}.parts`"
-        type="nui.Styles"
-        :choices="slots"
-        :model-value="object.parts"
-        @update:model-value="replaceMember('parts', $event)"
-      />
-      <ValueEditor
-        v-if="mode === 'search' || mode === 'load'"
-        :id="`${id}.items`"
-        :type="mode === 'search' ? '[]nui.CommandAction' : '[]nui.TreeNode'"
-        :model-value="object.items"
-        @update:model-value="replaceMember('items', $event)"
       />
       <div
         v-if="mode === 'format'"

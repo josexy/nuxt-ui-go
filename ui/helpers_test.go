@@ -23,7 +23,7 @@ func tester(t testing.TB, view func(), w, h float32, o ...ui.TesterOptions) *ui.
 	return tt
 }
 
-// clean fails t for the mistakes MyGo 1.0 reports: signals read once in a
+// clean fails t for the mistakes MyGo reports: signals read once in a
 // view's body, writes to signals outside handlers, and effects that read
 // nothing and never run again. Call it at the end of each UI test.
 func clean(t testing.TB, tt *ui.Tester) {

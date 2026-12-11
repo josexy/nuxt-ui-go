@@ -312,7 +312,7 @@ func TestButtonSlotInstanceBackground(t *testing.T) {
 		theme := nui.App(nui.DefaultApp())
 		ui.Column().Style(s.Gap(8), s.Align(s.Start)).Children(func() {
 			nui.Button(theme, "Plain", nui.ButtonOptions{})
-			nui.Button(theme, "Info", nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Of(s.Background(info), s.Radius(0))}}})
+			nui.Button(theme, "Info", nui.ButtonOptions{Slots: nui.Slots{nui.Root: s.Of(s.Background(info), s.Radius(0))}})
 		})
 	}, 240, 120)
 	plain, r := bounds(t, tt, "Plain"), bounds(t, tt, "Info")
@@ -338,7 +338,7 @@ func TestButtonSlotUnknown(t *testing.T) {
 		theme := nui.App(nui.DefaultApp())
 		ui.Column().Style(s.Gap(8), s.Align(s.Start)).Children(func() {
 			nui.Button(theme, "One", nui.ButtonOptions{})
-			nui.Button(theme, "Two", nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Thumb: s.Background(nui.Light().Error)}}})
+			nui.Button(theme, "Two", nui.ButtonOptions{Slots: nui.Slots{nui.Thumb: s.Background(nui.Light().Error)}})
 		})
 	}, 240, 120)
 	one, two := bounds(t, tt, "One"), bounds(t, tt, "Two")
@@ -351,7 +351,7 @@ func TestButtonSlotUnknown(t *testing.T) {
 // slotted shows one solid button named Save with root slot root.
 func slotted(t *testing.T, root s.Attr, o ...ui.TesterOptions) *ui.Tester {
 	return tester(t, func() {
-		nui.Button(nui.App(nui.DefaultApp()), "Save", nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: root}}})
+		nui.Button(nui.App(nui.DefaultApp()), "Save", nui.ButtonOptions{Slots: nui.Slots{nui.Root: root}})
 	}, 240, 80, o...)
 }
 
@@ -433,7 +433,7 @@ func TestButtonThemeSlots(t *testing.T) {
 		theme := nui.App(nui.DefaultApp()).WithComponent(nui.ComponentButton, nui.ComponentTheme{Slots: nui.Slots{nui.Root: s.Of(s.Radius(0), s.Background(light.Warning))}})
 		ui.Column().Style(s.Gap(8), s.Align(s.Start)).Children(func() {
 			nui.Button(theme, "Theme", nui.ButtonOptions{})
-			nui.Button(theme, "Instance", nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Background(light.Error)}}})
+			nui.Button(theme, "Instance", nui.ButtonOptions{Slots: nui.Slots{nui.Root: s.Background(light.Error)}})
 		})
 	}, 240, 120)
 	for label, want := range map[string]s.Color{"Theme": light.Warning, "Instance": light.Error} {
@@ -453,9 +453,9 @@ func TestButtonThemeSlots(t *testing.T) {
 func TestButtonSlotFollowsTokens(t *testing.T) {
 	tt := tester(t, func() {
 		theme := nui.App(nui.DefaultApp())
-		nui.Button(theme, "Save", nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{
+		nui.Button(theme, "Save", nui.ButtonOptions{Slots: nui.Slots{
 			nui.Root: theme.Style(func(tk nui.Tokens) s.Attr { return s.Background(tk.Elevated) }),
-		}}})
+		}})
 	}, 240, 80)
 	p := edge(t, tt, "Save")
 	if got := pixel(tt, p); !shows(got, nui.Light().Elevated) {
@@ -497,7 +497,7 @@ func TestButtonSlotsFollowOptions(t *testing.T) {
 func TestButtonSlotKeepsBehavior(t *testing.T) {
 	clicks := 0
 	tt := tester(t, func() {
-		nui.Button(nui.App(nui.DefaultApp()), "Save", nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Opacity(0)}}}).
+		nui.Button(nui.App(nui.DefaultApp()), "Save", nui.ButtonOptions{Slots: nui.Slots{nui.Root: s.Opacity(0)}}).
 			OnClick(func() { clicks++ })
 	}, 240, 80)
 	if err := tt.Focus("Save"); err != nil {
@@ -586,10 +586,10 @@ func TestButtonLoadingSideAndSquare(t *testing.T) {
 			tt := tester(t, func() {
 				theme := nui.App(nui.DefaultApp())
 				ui.Column().Style(s.Align(s.Start), s.Gap(8)).Children(func() {
-					nui.Button(theme, "Saving", nui.ButtonOptions{Loading: true, LoadingTrailing: trailing, LoadingIcon: lucide.RefreshCw(), Animate: nui.Set(false), Decoration: nui.Decoration{Slots: icons}}).
+					nui.Button(theme, "Saving", nui.ButtonOptions{Loading: true, LoadingTrailing: trailing, LoadingIcon: lucide.RefreshCw(), Animate: nui.Set(false), Slots: icons}).
 						OnClick(func() { clicks++ })
 					nui.Button(theme, "", nui.ButtonOptions{AccessibleLabel: "Icon", Leading: lucide.Check()})
-					nui.Button(theme, "", nui.ButtonOptions{AccessibleLabel: "Wide icon", Leading: lucide.Check(), Square: true, Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.PaddingX(20)}}})
+					nui.Button(theme, "", nui.ButtonOptions{AccessibleLabel: "Wide icon", Leading: lucide.Check(), Square: true, Slots: nui.Slots{nui.Root: s.PaddingX(20)}})
 				})
 			}, 400, 160)
 			if r := bounds(t, tt, "Icon"); r.W != r.H {
@@ -622,7 +622,7 @@ func TestButtonActivation(t *testing.T) {
 	tt := tester(t, func() {
 		theme := nui.App(nui.DefaultApp())
 		ui.Column().Style(s.Padding(12), s.Gap(12), s.Align(s.Start)).Children(func() {
-			nui.Button(theme, "Save", nui.ButtonOptions{Leading: lucide.Check(), Decoration: nui.Decoration{Slots: nui.Slots{nui.Label: s.FontWeight(700)}}}).OnClick(func() { clicks++ })
+			nui.Button(theme, "Save", nui.ButtonOptions{Leading: lucide.Check(), Slots: nui.Slots{nui.Label: s.FontWeight(700)}}).OnClick(func() { clicks++ })
 			nui.Button(theme, "Disabled", nui.ButtonOptions{Disabled: true}).OnClick(func() { blocked++ })
 			nui.Button(theme, "Loading", nui.ButtonOptions{Loading: true, Animate: nui.Set(false)}).OnClick(func() { blocked++ })
 		})
@@ -850,7 +850,7 @@ func TestButtonAvatarOnlyAndRTL(t *testing.T) {
 		theme := nui.App(nui.DefaultApp())
 		ui.Row().Style(s.Gap(12)).Children(func() {
 			nui.Button(theme, "", nui.ButtonOptions{Avatar: avatar, AccessibleLabel: "Account"}).OnClick(func() { calls++ })
-			nui.Button(theme, "Profile", nui.ButtonOptions{Avatar: avatar, Trailing: lucide.ChevronDown(), Decoration: nui.Decoration{Slots: nui.Slots{nui.Leading: s.Background(magenta)}}})
+			nui.Button(theme, "Profile", nui.ButtonOptions{Avatar: avatar, Trailing: lucide.ChevronDown(), Slots: nui.Slots{nui.Leading: s.Background(magenta)}})
 		})
 	}, 400, 120)
 	if r := bounds(t, tt, "Account"); r.W != r.H {
@@ -885,7 +885,7 @@ func TestButtonLinkAndBlockRecipe(t *testing.T) {
 		ui.Column().Style(s.Padding(20), s.Gap(12), s.Align(s.Start)).Children(func() {
 			nui.Button(theme, "Docs", nui.ButtonOptions{Variant: nui.LinkVariant})
 			ui.Box().Style(s.Width(300)).Children(func() {
-				nui.Button(theme, "Continue", nui.ButtonOptions{Block: true, Trailing: lucide.ArrowRight(), AccessibleLabel: "Wide", Decoration: nui.Decoration{Slots: nui.Slots{nui.Trailing: s.TextColor(magenta)}}})
+				nui.Button(theme, "Continue", nui.ButtonOptions{Block: true, Trailing: lucide.ArrowRight(), AccessibleLabel: "Wide", Slots: nui.Slots{nui.Trailing: s.TextColor(magenta)}})
 			})
 		})
 	}, 400, 200)
@@ -1034,9 +1034,9 @@ func TestButtonChangingSlotAtRest(t *testing.T) {
 	light := nui.Light()
 	tt := tester(t, func() {
 		theme := nui.App(nui.DefaultApp())
-		nui.Button(theme, "Save", nui.ButtonOptions{Decoration: nui.Decoration{Slots: nui.Slots{
+		nui.Button(theme, "Save", nui.ButtonOptions{Slots: nui.Slots{
 			nui.Root: theme.Style(func(tk nui.Tokens) s.Attr { return s.Background(tk.Warning) }),
-		}}})
+		}})
 	}, 240, 80)
 	p := edge(t, tt, "Save")
 	if got := pixel(tt, p); !shows(got, light.Warning) {

@@ -79,6 +79,12 @@ From the library documentation. Links point to other component references in thi
 
 User is a keyboard-activatable button when it is made with `OnActivate`; whether it is one is decided then, so make the User anew to change it. It then scales its avatar by 1.15 on hover and keyboard focus, through painting alone, over `Motion.Transition` at Full and at once otherwise; its name and description change color at once. Without any `AvatarOptions` field set, no avatar is shown; set `Avatar: nui.AvatarOptions{Alt: name}` for initials. `User.Size` overrides the nested avatar and chip sizes. `Leading` and `Body` replace the avatar and the text, and run once each time their part is made. OnActivate does not route or open URLs.
 
+### Forms, dates, and data components
+
+#### Numbers, tags, PINs, and ratings › RangeSlider (excerpt)
+
+User edits snap to the step and stop at the other endpoint, leaving `Step × MinStepsBetweenThumbs` between them. Thumbs keep their identities when they meet. Application assignments remain silent and are not normalized; keep low ≤ high and the desired minimum gap in your model. Rendering clamps positions to the displayed range.
+
 ### Inputs, selection, and fields
 
 #### Slider (excerpt)
@@ -92,6 +98,16 @@ The accessible name is Label, then the FormField label, then a localized "Slider
 | Component | Changes |
 | --- | --- |
 | User | `User(theme, props)`. Whether it is a button is decided by `OnActivate` when it is made. `Leading` and `Body` run once each time their part is made |
+
+#### Components › Choice controls and sliders (excerpt)
+
+Slider takes `*ui.Signal[float64]`. Presentation changes preserve its focus and current value. It renders an out-of-range assignment at the nearest endpoint without rewriting app state; clamp application values yourself if needed. User edits clamp and snap. The value tooltip follows native placement/timing beside the slider. With Slots, Indicator styles the track and Thumb styles its own fill/border; set both colors explicitly when they should match. Full Switch motion uses the theme transition, Reduced snaps its thumb while fading the track, and Off settles without interpolation.
+
+### Overlays, menus, and navigation
+
+#### Shared conventions › Styles and callbacks (excerpt)
+
+Use Slots and the usual [override order](theme.md). Modal, Slideover and Tooltip return no transient panel. Apply their part styles through options. User notifications run for their documented actions; app state assignments remain silent.
 
 ## Complete example
 

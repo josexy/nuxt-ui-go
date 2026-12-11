@@ -3,76 +3,90 @@
 ## MODIFIED Requirements
 
 ### Requirement: Three motion levels
-Every nui component SHALL follow one motion level from the theme it receives, and SHALL use the level the theme gives at each moment:
-- **Off** when the theme's motion is disabled;
-- **Reduced** when it is not disabled and either the theme asks for reduced motion or the desktop does;
-- **Full** otherwise.
-
-Full SHALL be the default for a zero `AppConfig` and for `Light()` and `Dark()`.
+Components SHALL follow the current theme's motion level: Off when disabled; Reduced when enabled and requested by theme or desktop; Full otherwise. Full SHALL remain the default for a zero AppConfig and the default light/dark themes. Reduced SHALL suppress spatial movement; nonspatial native fades or immediate changes SHALL be permitted.
 
 #### Scenario: Default themes animate
-- **GIVEN** a view that calls `nui.App(nui.AppConfig{})` on a desktop that does not ask for reduced motion
+- **GIVEN** a default AppConfig with no reduced-motion preference
 - **WHEN** a Switch is toggled
-- **THEN** its thumb moves over several frames rather than in one
+- **THEN** its basic Full transition moves the thumb over successive frames
 
 #### Scenario: System preference selects Reduced
-- **GIVEN** a Tester created with `Preferences{ReduceMotion: true}` and a default `AppConfig`
+- **GIVEN** a desktop requesting reduced motion
 - **WHEN** a Popover opens
-- **THEN** the panel fades in without scaling
+- **THEN** it appears at its final geometry, fading or appearing immediately without scaling
 
 #### Scenario: Disabled wins over the preferences
-- **GIVEN** a theme with motion disabled and `Motion.Reduce` also set, on a desktop that asks for reduced motion
+- **GIVEN** disabled motion and a reduced-motion request
 - **WHEN** a Popover opens
-- **THEN** the panel shows fully opaque, at full scale, in the first frame it appears
+- **THEN** its first committed open frame shows its final appearance without an entrance animation
 
 #### Scenario: Desktop preference changes while running
-- **GIVEN** a window at Full showing a Switch
-- **WHEN** the desktop starts asking for reduced motion and the Switch is then toggled
-- **THEN** the thumb moves at once while the track colour fades, and the Switch was not made anew
+- **GIVEN** a mounted Switch at Full
+- **WHEN** the desktop requests reduced motion and the user next toggles it
+- **THEN** its thumb changes position immediately, its track may fade, and the component was not remounted
 
 ### Requirement: One app-wide switch turns animation off
-`AppConfig` SHALL provide one switch that disables motion in both the light and dark themes it resolves, whatever the window's mode. Setting motion disabled in the tokens of a single `Theme` SHALL disable animation for the components given that theme, including a subtree shown with `Themed`.
+AppConfig SHALL disable motion across both resolved appearances. Disabling motion in a subtree's tokens SHALL apply to components themed by that subtree. An appearance or palette change SHALL not silently re-enable motion.
 
 #### Scenario: AppConfig switch covers both modes
-- **GIVEN** an `AppConfig` with `DisableAnimations: true` and `Mode: SystemMode`
-- **WHEN** the system switches from light to dark
-- **THEN** the resolved dark theme also has motion disabled, and an opened Modal appears without animation
+- **GIVEN** system appearance following with animations disabled
+- **WHEN** the system changes to dark and a Modal opens
+- **THEN** the Modal uses the dark theme without an entrance animation
 
 #### Scenario: A subtree can opt out
-- **GIVEN** a window at Full, and a `Themed` subtree whose theme has motion disabled
-- **WHEN** a Switch inside the subtree and a Switch outside it are toggled in the same frame
-- **THEN** only the Switch outside the subtree animates its thumb
+- **GIVEN** a Full window with a motion-disabled Themed subtree
+- **WHEN** a Switch inside and one outside that subtree toggle
+- **THEN** only the outside Switch animates its thumb
 
 ### Requirement: Off schedules no frames for motion
-At Off, no nui component SHALL request animation frames, `After` frames or painted frames to animate. This covers transitions, poses, loops, pulses, spinners, countdown interpolation, autoplay and marquee travel. State changes SHALL appear in the first frame painted after them.
+While Off, components SHALL start no transitions, poses, activity loops, autoplay or interpolated countdowns. State changes SHALL appear in the first committed frame. Already-running native transitions SHALL settle under the runtime-level switching contract; after settlement Off SHALL request no animation frames or work.
 
 #### Scenario: Idle window at Off stays idle
-- **GIVEN** a window at Off that shows a loading Button, a Skeleton, an indeterminate Progress, a loading Table, a Marquee and a Carousel with Autoplay
-- **WHEN** the Tester's clock advances by 2 s with no input
-- **THEN** no element is made, no binding runs and no frame is painted after the first
+- **GIVEN** an Off window showing loading indicators, Skeleton, Progress, Table, Marquee and an autoplay-configured Carousel
+- **WHEN** two seconds pass with no input
+- **THEN** no element is made, no binding runs and no frame is painted after initial settlement
 
 #### Scenario: State changes show at once
-- **GIVEN** a window at Off
-- **WHEN** a Tabs selection changes, an Accordion item opens and a Modal closes, from one handler
-- **THEN** the next painted frame shows the moved indicator, the fully open item and no Modal, with no intermediate frame
+- **GIVEN** a settled window at Off
+- **WHEN** Tabs selection changes, Accordion opens and Modal closes
+- **THEN** the first committed frame shows their new states without intermediate component animation
 
 ### Requirement: Switching levels at run time
-A change of motion level SHALL take effect for the next state change, without remounting components or losing focus, drafts or selection. Turning motion off while an animation runs SHALL settle that animation within its remaining duration and SHALL start no new one.
+Changing motion level SHALL affect subsequent state changes without remounting live components or losing focus, drafts or selection. An existing transition SHALL settle through supported native cancellation or completion and SHALL not restart disallowed motion. The contract SHALL not require the old transition deadline or exact intermediate pose.
 
 #### Scenario: Turning animations off mid-transition
-- **GIVEN** a Modal 50 ms into its 200 ms entrance at Full, with focus in its input and a draft typed
-- **WHEN** the app sets `DisableAnimations` in the configuration `App` follows
-- **THEN** the Modal is fully shown by 200 ms after it opened, its input keeps focus and the draft, and no further frames are requested
+- **GIVEN** a Modal entering at Full with a focused editor holding a draft
+- **WHEN** the application disables animation
+- **THEN** the native transition settles without restarting motion, and the mounted editor retains its draft and focus
+- **AND** no further component animation work remains after settlement
 
 #### Scenario: Turning animations back on
-- **GIVEN** a window at Off with a closed Collapsible
-- **WHEN** the app clears `DisableAnimations` and then opens the Collapsible
-- **THEN** the content height animates open
+- **GIVEN** an Off window with a closed Collapsible
+- **WHEN** the application enables animation and opens it
+- **THEN** the supported Full reveal transition runs normally
+
+### Requirement: Component options cannot exceed the level
+Supported Animate or Transition options SHALL disable their effect when false, but SHALL not enable animation at Off or spatial motion at Reduced. Explicit true SHALL use only the effect allowed by the current level and native capability.
+
+#### Scenario: Explicit true at Off
+- **GIVEN** an Off window with an explicitly animated Skeleton
+- **WHEN** time advances
+- **THEN** it does not pulse or request motion frames
+
+#### Scenario: Explicit false at Full
+- **GIVEN** a Full window with a Modal whose transition is explicitly disabled
+- **WHEN** it opens and closes
+- **THEN** each committed state appears without an enter/exit animation
+
+#### Scenario: Explicit true at Reduced
+- **GIVEN** reduced motion and a Modal with transition explicitly enabled
+- **WHEN** it opens
+- **THEN** it fades or appears immediately at its final geometry without scaling
 
 ### Requirement: Settled components request no frames
-At every level, once a component's animations have reached their targets it SHALL request no further frames, except for continuous activity indicators that the activity-indicator capability allows.
+At every level, components whose effects have settled SHALL request no further animation frames or bindings, except for the continuous activity indicators permitted by the activity-indicator contract.
 
 #### Scenario: Hovered button after its fade
-- **GIVEN** a window at Full and a Button that the pointer moved onto
-- **WHEN** 1 s passes with the pointer still
-- **THEN** no binding runs and no frames are painted after the colour transition ends
+- **GIVEN** a Full window with a hovered Button whose fade has settled
+- **WHEN** time advances while the pointer stays still
+- **THEN** the settled visual causes no bindings or painted frames

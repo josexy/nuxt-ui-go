@@ -2,6 +2,7 @@ package nui
 
 import (
 	"maps"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -27,8 +28,8 @@ func widthStep(breakpoints []float32, steps []float32) *ui.Memo[float32] {
 	size := ui.Current().Size()
 	return ui.NewMemo(func() float32 {
 		w := size.Get().Width
-		for i := len(breakpoints) - 1; i >= 0; i-- {
-			if w >= breakpoints[i] {
+		for i, breakpoint := range slices.Backward(breakpoints) {
+			if w >= breakpoint {
 				return steps[i+1]
 			}
 		}

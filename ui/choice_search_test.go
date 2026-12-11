@@ -116,7 +116,7 @@ func TestChoiceSearchKeepsUnrankedComponentRules(t *testing.T) {
 func TestChoiceSearchASCIIAndCancellation(t *testing.T) {
 	// Exhaust the ASCII fast path against Unicode case folding, including
 	// punctuation and controls, rather than assuming it only sees letters.
-	for ch := byte(0); ch < 128; ch++ {
+	for ch := range byte(128) {
 		text := string([]byte{'A', ch, 'Z'})
 		if got, want := foldListboxSearch(text), cases.Fold().String(text); got != want {
 			t.Fatalf("fold %q = %q, want %q", text, got, want)

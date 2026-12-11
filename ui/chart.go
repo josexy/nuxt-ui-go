@@ -1,302 +1,367 @@
-//go:build nui_legacy
-
 package nui
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	plot "github.com/egoist/mygo/ui/chart"
 )
 
 type ChartOptions struct {
-	Label, Description, EmptyText string
-	XLabel, YLabel                string
-	Kind                          ChartKind
-	Curve                         ChartCurve
-	// Stack applies to bars and areas; other types ignore it.
+	Label, Description, EmptyText   string
+	XLabel, YLabel                  string
+	Kind                            ChartKind
+	Curve                           ChartCurve
 	Stack                           ChartStackMode
 	Height, Width, AspectRatio      float32
 	XAxis, YAxis, Tooltip           Optional[bool]
 	TooltipOptions                  *TooltipOptions
 	Points                          bool
-	Colors                          []ui.Color
+	Colors                          []s.Color
 	Thickness                       Optional[float32]
 	Legend, InteractiveLegend, Grid Optional[bool]
 	FormatX, FormatY                func(float64) string
 	FormatTime                      func(time.Time) string
-	// Animate defaults to true and respects theme/system reduced motion.
-	Animate                 Optional[bool]
-	AnimationDuration       time.Duration     // default 350ms
-	BarPadding              Optional[float32] // category band inner padding, default .25
-	DonutInnerRadius        Optional[float64] // Explicit fraction overrides Thickness.
-	SlicePadding            Optional[float64] // angle in radians, default .02
-	LineWidth, PointSize    Optional[float32]
-	OnLegendChange          func(id string, visible bool)
-	OnFocusChange, OnSelect func(ChartSelection)
-	Center                  func(*ui.Context, Theme)
+	Animate                         Optional[bool]
+	AnimationDuration               time.Duration
+	BarPadding                      Optional[float32]
+	DonutInnerRadius, SlicePadding  Optional[float64]
+	LineWidth, PointSize            Optional[float32]
+	OnLegendChange                  func(id string, visible bool)
+	OnFocusChange, OnSelect         func(ChartSelection)
+	Center                          func(Theme)
 	Decoration
 }
-
-func Chart(c *ui.Context, t Theme, s *ChartState, o ChartOptions) ui.Element {
-	if s == nil {
-		panic("nui: Chart requires state")
-	}
-	if o.Kind > ChartDonut || o.Curve > ChartCurveStep || o.Stack > ChartStackCenter {
-		panic("nui: invalid chart kind, curve or stack")
-	}
-	for _, dimension := range []float32{o.Height, o.Width, o.AspectRatio, valueOr(o.Thickness, float32(24)), valueOr(o.LineWidth, float32(2)), valueOr(o.PointSize, float32(7))} {
-		if !chartFinite(float64(dimension)) {
-			panic("nui: chart dimensions must be finite")
-		}
-	}
-	if o.Label == "" {
-		labels := []string{}
-		if chartRadial(o.Kind) {
-			for _, slice := range s.slices {
-				labels = append(labels, slice.Label)
-			}
-		} else {
-			for _, series := range s.series {
-				labels = append(labels, series.Label)
-			}
-		}
-		o.Label = strings.Join(labels, ", ")
-		if o.Label == "" {
-			o.Label = message(c, "chart")
-		}
-	}
-	// Committed bounds are unknown before the first layout, and stay empty while
-	// an ancestor is Hidden (a KeepMounted tab or collapsible). Build with a
-	// guess, and let the first paint with a real box ask for one more build:
-	// a hidden chart paints nothing, so it never asks.
-	frameWidth := s.frame.Bounds(c).W
-	guessed := frameWidth <= 0
-	if o.Width > 0 {
-		frameWidth = o.Width
-	}
-	if frameWidth <= 0 {
-		frameWidth = 640
-	}
-	h := o.Height
-	if h <= 0 {
-		h = 300
-		if o.AspectRatio > 0 {
-			h = frameWidth / o.AspectRatio
-		}
-	}
-	width := int(s.handle.Bounds(c).W)
-	if width <= 0 {
-		width = int(frameWidth)
-		guessed = true
-	}
-	services := c.Services()
-	config := chartConfig{width: width, kind: o.Kind, curve: o.Curve, stack: o.Stack, padding: valueOr(o.BarPadding, .25), pad: valueOr(o.SlicePadding, .02)}
-	config.rtl = c.Direction() == ui.RightToLeft
-	if o.Kind == ChartDonut {
-		outer := chartRadius(ui.Rect{W: frameWidth, H: h})
-		if outer > 0 {
-			config.inner = max(0, 1-float64(max(0, valueOr(o.Thickness, float32(24))))/float64(outer))
-		}
-		if o.DonutInnerRadius.Set {
-			config.inner = max(0, min(.95, o.DonutInnerRadius.Value))
-		}
-	}
-	if o.Kind != ChartBar && o.Kind != ChartArea {
-		config.stack = ChartStackNone
-	}
-	if !chartFinite(float64(config.padding)) || !chartFinite(config.pad) || !chartFinite(config.inner) {
-		panic("nui: chart dimensions must be finite")
-	}
-	config.padding, config.inner, config.pad = max(0, min(1, config.padding)), max(0, min(1, config.inner)), max(0, config.pad)
-	p := s.prepareChart(config)
-	palette := slices.Clone(o.Colors)
-	duration := o.AnimationDuration
-	if duration <= 0 {
-		duration = 350 * time.Millisecond
-	}
-	s.animation.set(p.scene, c.Now(), duration, t.moves(c) && valueOr(o.Animate, true))
-	root := ui.Column(c).MinWidth(0).Gap(t.spacing(8)).Role(ui.RoleGroup).Bind(&s.frame)
-	if o.Width > 0 {
-		root.Width(o.Width)
-	}
-	finish(t, ComponentChart, Root, root, PartStyle{}, o.Decoration)
-	root.Children(func() {
-		var description string
-		if o.YLabel != "" && !chartRadial(o.Kind) && valueOr(o.YAxis, true) {
-			finish(t, ComponentChart, YAxisSlot, ui.Text(c.Key("y-title"), o.YLabel), PartStyle{Foreground: Set(t.Muted), FontSize: Set(t.text(12))}, o.Decoration)
-		}
-		buildArea := func(area ui.Element) {
-			area.Bind(&s.handle).Label(o.Label).Description(o.Description).Role(ui.RoleGroup).Focusable().Clip().FocusRing(true)
-			finish(t, ComponentChart, Body, area, PartStyle{}, o.Decoration)
-			before := s.chartSelection(o.Kind)
-			if chartRadial(o.Kind) && !area.IsDisabled() {
-				description = s.selectSlice(c, area, p, o)
-			} else if !chartRadial(o.Kind) && !p.scene.empty && !area.IsDisabled() {
-				describe := func(i int) string { return s.describePoint(c, p, o, i) }
-				s.selectChartPoint(c, area, p.positions, config.rtl, describe)
-				description = describe(s.Selected)
-			} else if p.scene.empty {
-				s.Selected = -1
-				s.SelectedSlice = ""
-			}
-			selection := s.chartSelection(o.Kind)
-			if before != selection && o.OnFocusChange != nil {
-				area.SetChanged().OnChange(func() { o.OnFocusChange(selection) })
-			}
-			if o.OnSelect != nil {
-				activate := func() { o.OnSelect(selection) }
-				area.OnClick(activate).OnShortcut(0, ui.KeyEnter, activate).OnShortcut(0, ui.KeySpace, activate)
-			}
-			animation := s.animation
-			selected := s.SelectedSlice
-			ticks := p.y.Ticks(4)
-			lineWidth, pointSize := valueOr(o.LineWidth, float32(2)), valueOr(o.PointSize, float32(7))
-			measure := guessed
-			area.Draw(func(painter *ui.Painter, r ui.Rect) {
-				if measure && r.W > 0 && r.H > 0 {
-					// Once per build: Draw may run again in frames that only paint.
-					measure = false
-					services.Invalidate()
-				}
-				if !chartRadial(o.Kind) && !p.scene.empty && valueOr(o.Grid, true) {
-					for _, tick := range ticks {
-						painter.Fill(lineRect(ui.Rect{X: r.X, Y: plot.Y(r, tick.At) - .5, W: r.W, H: 1}, painter.Scale(), false, true, 0), t.BorderMuted, 0)
-					}
-				}
-				layers, active := animation.layers(painter.Now())
-				for _, layer := range layers {
-					drawChartScene(painter, r, t, layer.scene, layer.alpha, selected, max(0, lineWidth), max(0, pointSize), o.Points, palette)
-				}
-				if active {
-					painter.AnimationFrame()
-				}
-			})
-			if p.scene.empty {
-				text := o.EmptyText
-				if text == "" {
-					text = message(c, "noChartData")
-				}
-				finish(t, ComponentChart, EmptySlot, statusText(c, "empty", text).Absolute().Left(0).Top(8), PartStyle{Foreground: Set(t.Muted)}, o.Decoration)
-			}
-			if description != "" && valueOr(o.Tooltip, true) {
-				tooltip := TooltipOptions{}
-				if o.TooltipOptions != nil {
-					tooltip = *o.TooltipOptions
-				}
-				if !tooltip.Placement.Set {
-					tooltip.Placement = Set(TopCenter)
-				}
-				if !tooltip.Offset.Set {
-					tooltip.Offset = Set(float32(12))
-				}
-				if !tooltip.DelayDuration.Set {
-					tooltip.DelayDuration = Set(time.Duration(0))
-				}
-				Tooltip(c, t, area, description, tooltip)
-			}
-			if o.Center != nil {
-				center := ui.Column(c.Key("center")).Absolute().Left(0).Right(0).Top(0).Bottom(0).Center().IgnoreInput(true)
-				finish(t, ComponentChart, CenterSlot, center, PartStyle{}, o.Decoration)
-				center.Children(func() { o.Center(c, t) })
-			}
-			if !chartRadial(o.Kind) && s.Selected >= 0 && s.Selected < len(p.positions) && !p.scene.empty {
-				x := p.positions[s.Selected]
-				if config.rtl {
-					x = 1 - x
-				}
-				plot.RuleX(c, x, 1).Background(t.Muted).IgnoreInput(true)
-				for i, ys := range p.highs {
-					if !math.IsNaN(float64(ys[s.Selected])) {
-						index := p.indices[i]
-						plot.Point(c, x, ys[s.Selected], 7, 7).Background(chartColorWithPalette(t, s.series[index].Color, index, palette)).Radius(4).IgnoreInput(true)
-					}
-				}
-			}
-		}
-		if chartRadial(o.Kind) {
-			area := ui.Box(c.Key("plot")).Height(h).MinWidth(0)
-			area.Children(func() { buildArea(area) })
-		} else {
-			y := p.y
-			y.Format = o.FormatY
-			if y.Format == nil && config.stack == ChartStackNormalized {
-				y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", v*100) }
-			}
-			axes := plot.Axes{}
-			if !p.scene.empty {
-				count := max(2, min(8, int(float32(width)/t.text(90))))
-				if valueOr(o.YAxis, true) {
-					if config.rtl {
-						axes.Right = y.Ticks(4)
-					} else {
-						axes.Left = y.Ticks(4)
-					}
-				}
-				if valueOr(o.XAxis, true) {
-					axes.Bottom = s.chartTicks(p, o, count)
-					if config.rtl {
-						for i := range axes.Bottom {
-							axes.Bottom[i].At = 1 - axes.Bottom[i].At
-						}
-					}
-				}
-				axes.Label = func(side plot.Side, tick plot.Tick) {
-					label := ui.Text(c, tick.Label).NoWrap().FontSize(t.text(12)).TextColor(t.Muted)
-					if config.rtl {
-						label.Direction(ui.RightToLeft)
-					}
-					slot := YAxisSlot
-					if side == plot.Bottom {
-						slot = XAxisSlot
-					}
-					finish(t, ComponentChart, slot, label, PartStyle{}, o.Decoration)
-					if side == plot.Bottom {
-						label.SingleLine().MaxWidth(max(t.text(20), float32(width)/float32(count)-t.spacing(8))).Shrink(0)
-						if tick.At < .05 {
-							label.AlignSelf(ui.Start)
-						}
-						if tick.At > .95 {
-							label.AlignSelf(ui.End)
-						}
-					}
-				}
-			}
-			// Plot axes are physical. Prevent inherited RTL layout from reversing
-			// the already mirrored tick positions and Y-axis side a second time.
-			ui.Column(c.Key("plot-host")).MinWidth(0).Direction(ui.LeftToRight).Children(func() {
-				plot.Plot(c.Key("plot"), axes, buildArea).Height(h).Gap(t.spacing(8)).MinWidth(0)
-			})
-		}
-		if o.XLabel != "" && !chartRadial(o.Kind) && valueOr(o.XAxis, true) {
-			finish(t, ComponentChart, XAxisSlot, ui.Text(c.Key("x-title"), o.XLabel).AlignSelf(ui.Center), PartStyle{Foreground: Set(t.Muted), FontSize: Set(t.text(12))}, o.Decoration)
-		}
-		// Reserve a stable line so pointer selection does not resize the chart or legend.
-		// Plain text, not a live status: keyboard moves are announced once where
-		// they happen, and pointer hover is not read aloud.
-		finish(t, ComponentChart, Description, ui.Text(c, description).MinHeight(t.text(16)), PartStyle{Foreground: Set(t.Text), FontSize: Set(t.text(12))}, o.Decoration)
-		legendCount := len(s.series)
-		if chartRadial(o.Kind) {
-			legendCount = len(s.slices)
-		}
-		if valueOr(o.Legend, legendCount > 1) {
-			s.chartLegend(c, t, o)
-		}
-	})
-	return root
+type ChartProps interface {
+	ChartOptions | func() ChartOptions
+}
+type chartView struct {
+	t             Theme
+	c             *ui.Context
+	state         *ChartState
+	opts          func() ChartOptions
+	prepared      *ui.Memo[*chartPrepared]
+	root, area    ui.Element
+	height, width func() float32
+	rtl           func() bool
+	animation     chartAnimation
 }
 
-func (s *ChartState) chartTicks(p *chartPrepared, o ChartOptions, count int) []plot.Tick {
+func Chart[P ChartProps](t Theme, state *ChartState, props P) ui.Element {
+	if state == nil || state.revision == nil || state.Selected == nil || state.SelectedSlice == nil {
+		panic("nui: initialize ChartState with NewChartState")
+	}
+	raw := options[ChartOptions](props)
+	opts := func() ChartOptions {
+		o := raw()
+		if o.Kind > ChartDonut || o.Curve > ChartCurveStep || o.Stack > ChartStackCenter {
+			panic("nui: invalid chart kind, curve or stack")
+		}
+		for _, v := range []float32{o.Height, o.Width, o.AspectRatio, valueOr(o.Thickness, float32(24)), valueOr(o.LineWidth, float32(2)), valueOr(o.PointSize, float32(7)), valueOr(o.BarPadding, float32(.25))} {
+			if !chartFinite(float64(v)) {
+				panic("nui: chart dimensions must be finite")
+			}
+		}
+		for _, v := range []Optional[float64]{o.DonutInnerRadius, o.SlicePadding} {
+			if v.Set && !chartFinite(v.Value) {
+				panic("nui: chart dimensions must be finite")
+			}
+		}
+		return o
+	}
+	c := ui.Current()
+	direction := *c
+	b := &chartView{t: t, c: c, state: state, opts: opts, rtl: func() bool { return direction.Direction() == ui.RightToLeft }}
+	b.root = ui.Column().Role(ui.RoleGroup).Style(partStyle(t, ComponentChart, Root, b.slots, func() (look, s.Attr) {
+		a := s.Of(s.MinWidth(0), s.Gap(t.Get().spacing(8)))
+		if width := opts().Width; width > 0 {
+			a = s.Of(a, s.Width(width))
+		}
+		return look{}, a
+	}))
+	size := b.root.Size()
+	b.width = func() float32 {
+		if v := opts().Width; v > 0 {
+			return v
+		}
+		if v := size.Get().Width; v > 0 {
+			return v
+		}
+		return 640
+	}
+	b.height = func() float32 {
+		if v := opts().Height; v > 0 {
+			return v
+		}
+		if v := opts().AspectRatio; v > 0 {
+			return b.width() / v
+		}
+		return 300
+	}
+	b.prepared = ui.NewMemo(func() *chartPrepared {
+		o := opts()
+		config := chartConfig{width: int(b.width()), kind: o.Kind, curve: o.Curve, stack: o.Stack, padding: max(0, min(1, valueOr(o.BarPadding, float32(.25)))), pad: max(0, valueOr(o.SlicePadding, .02)), rtl: b.rtl()}
+		if o.Kind == ChartDonut {
+			outer := chartRadius(ui.Rect{W: b.width(), H: b.height()})
+			if outer > 0 {
+				config.inner = max(0, 1-float64(max(0, valueOr(o.Thickness, float32(24))))/float64(outer))
+			}
+			if o.DonutInnerRadius.Set {
+				config.inner = max(0, min(.95, o.DonutInnerRadius.Value))
+			}
+		}
+		if o.Kind != ChartBar && o.Kind != ChartArea {
+			config.stack = ChartStackNone
+		}
+		return state.prepareChart(config)
+	})
+	b.root.Children(func() {
+		ui.Show(func() bool { return opts().YLabel != "" && !chartRadial(opts().Kind) && valueOr(opts().YAxis, true) }, func() { ui.Text(func() string { return opts().YLabel }).Style(b.axisStyle(YAxisSlot)) })
+		// Plot's axes are physical; mirror positions once and keep its grid LTR.
+		ui.Column().Direction(ui.LeftToRight).Style(s.MinWidth(0)).Children(func() {
+			plot.Plot(plot.Axes{Ticks: b.ticks, Label: b.tickLabel}, b.buildArea).Style(s.MinWidth(0), s.Width(s.Fill), s.Height(b.height), s.Dynamic(func() s.Attr { return s.Gap(t.Get().spacing(8)) }))
+		})
+		ui.Show(func() bool { return opts().XLabel != "" && !chartRadial(opts().Kind) && valueOr(opts().XAxis, true) }, func() {
+			ui.Text(func() string { return opts().XLabel }).Style(b.axisStyle(XAxisSlot), s.AlignSelf(s.Center))
+		})
+		ui.Text(b.description).Style(partStyle(t, ComponentChart, Description, b.slots, func() (look, s.Attr) {
+			tk := t.Get()
+			return look{base: part{Foreground: Set(tk.Text), FontSize: Set(tk.text(12)), LineHeight: Set(float32(4.0 / 3))}}, s.Of(s.Height(tk.text(16)), s.SingleLine(true), s.MinWidth(0), s.NoShrink(true))
+		}))
+		ui.Show(func() bool {
+			state.revision.Get()
+			count := len(state.series)
+			if chartRadial(opts().Kind) {
+				count = len(state.slices)
+			}
+			return valueOr(opts().Legend, count > 1)
+		}, b.legend)
+	})
+	return b.root
+}
+func (b *chartView) slots() Slots { return b.opts().Slots }
+func (b *chartView) name() string {
+	o := b.opts()
+	if o.Label != "" {
+		return o.Label
+	}
+	b.state.revision.Get()
+	labels := []string{}
+	if chartRadial(o.Kind) {
+		for _, v := range b.state.slices {
+			labels = append(labels, v.Label)
+		}
+	} else {
+		for _, v := range b.state.series {
+			labels = append(labels, v.Label)
+		}
+	}
+	if name := strings.Join(labels, ", "); name != "" {
+		return name
+	}
+	return componentMessages().Format(b.c.Locale(), "chart", nil)
+}
+func (b *chartView) selection() ChartSelection {
+	b.state.revision.Get()
+	return b.state.chartSelection(b.opts().Kind)
+}
+func (b *chartView) buildArea(area ui.Element) {
+	b.area = area
+	area.Label(b.name).Description(func() string { return b.opts().Description }).Role(ui.RoleGroup).Focusable().FocusRing(true).Value(b.description).Style(partStyle(b.t, ComponentChart, Body, b.slots, func() (look, s.Attr) { return look{}, s.Of(s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)) }))
+	b.interact()
+	ui.Watch(func() struct {
+		scene    *chartScene
+		moving   bool
+		duration time.Duration
+	} {
+		o := b.opts()
+		d := o.AnimationDuration
+		if d <= 0 {
+			d = 350 * time.Millisecond
+		}
+		return struct {
+			scene    *chartScene
+			moving   bool
+			duration time.Duration
+		}{b.prepared.Get().scene, b.t.Get().moves() && valueOr(o.Animate, true), d}
+	}, func(v, _ struct {
+		scene    *chartScene
+		moving   bool
+		duration time.Duration
+	}) {
+		b.animation.set(v.scene, b.c.Now(), v.duration, v.moving)
+		area.Repaint()
+	})
+	// Draw reads snapshots. This watch follows the inputs whose changes require
+	// a paint; the painter itself never changes signals or builds elements.
+	ui.WatchFunc(func() struct {
+		theme     Tokens
+		options   ChartOptions
+		selection ChartSelection
+	} {
+		return struct {
+			theme     Tokens
+			options   ChartOptions
+			selection ChartSelection
+		}{b.t.Get(), b.opts(), b.selection()}
+	}, func(_, _ struct {
+		theme     Tokens
+		options   ChartOptions
+		selection ChartSelection
+	}) {
+		area.Repaint()
+	}, nil)
+	ui.OnCleanup(func() { b.animation = chartAnimation{} })
+	area.Draw(b.draw)
+	ui.Watch(func() struct {
+		prepared  *chartPrepared
+		selection ChartSelection
+		index     int
+		slice     string
+	} {
+		return struct {
+			prepared  *chartPrepared
+			selection ChartSelection
+			index     int
+			slice     string
+		}{b.prepared.Get(), b.selection(), b.state.Selected.Get(), b.state.SelectedSlice.Get()}
+	}, func(v, _ struct {
+		prepared  *chartPrepared
+		selection ChartSelection
+		index     int
+		slice     string
+	}) {
+		if v.prepared.scene.empty {
+			b.state.Selected.Set(-1)
+			b.state.SelectedSlice.Set("")
+			return
+		}
+		if chartRadial(v.prepared.scene.config.kind) {
+			visible := slices.ContainsFunc(v.prepared.scene.wedges, func(w chartWedge) bool { return w.id == v.slice })
+			if !visible && v.slice != "" {
+				b.state.SelectedSlice.Set("")
+			}
+		} else if v.selection.Index < 0 && v.index != -1 {
+			b.state.Selected.Set(-1)
+		}
+	})
+	ui.Show(func() bool { return b.prepared.Get().scene.empty }, func() {
+		statusText(func() string {
+			if v := b.opts().EmptyText; v != "" {
+				return v
+			}
+			return componentMessages().Format(b.c.Locale(), "noChartData", nil)
+		}).Style(partStyle(b.t, ComponentChart, EmptySlot, b.slots, func() (look, s.Attr) {
+			return look{base: part{Foreground: Set(b.t.Get().Muted)}}, s.Of(s.Position(s.Absolute), s.Left(0), s.Top(8))
+		}))
+	})
+	Tooltip(b.t, area, b.description, func() TooltipOptions {
+		o := b.opts()
+		var tip TooltipOptions
+		if o.TooltipOptions != nil {
+			tip = *o.TooltipOptions
+		}
+		tip.Disabled = tip.Disabled || !valueOr(o.Tooltip, true) || b.description() == ""
+		return tip
+	})
+	ui.Show(func() bool { return b.opts().Center != nil }, func() {
+		ui.Column().IgnoreInput(true).Style(partStyle(b.t, ComponentChart, CenterSlot, b.slots, func() (look, s.Attr) {
+			return look{}, s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center))
+		})).Children(func() { ui.Untrack(b.opts).Center(b.t) })
+	})
+}
+func (b *chartView) draw(painter *ui.Painter, r ui.Rect) {
+	p, o, tk := b.prepared.Peek(), ui.Untrack(b.opts), b.t.Peek()
+	if !chartRadial(o.Kind) && !p.scene.empty && valueOr(o.Grid, true) {
+		for _, tick := range p.y.Ticks(4) {
+			painter.Fill(lineRect(ui.Rect{X: r.X, Y: plot.Y(r, tick.At) - .5, W: r.W, H: 1}, painter.Scale(), false, true, 0), tk.BorderMuted, 0)
+		}
+	}
+	layers, active := b.animation.layers(painter.Now())
+	for _, layer := range layers {
+		drawChartScene(painter, r, tk, layer.scene, layer.alpha, b.state.SelectedSlice.Peek(), max(0, valueOr(o.LineWidth, float32(2))), max(0, valueOr(o.PointSize, float32(7))), o.Points, o.Colors)
+	}
+	if active {
+		painter.AnimationFrame()
+	}
+	i := b.state.Selected.Peek()
+	if !chartRadial(o.Kind) && !p.scene.empty && i >= 0 && i < len(p.positions) {
+		x := p.positions[i]
+		if p.scene.config.rtl {
+			x = 1 - x
+		}
+		painter.Fill(lineRect(ui.Rect{X: plot.X(r, x) - .5, Y: r.Y, W: 1, H: r.H}, painter.Scale(), true, true, 0), tk.Muted, 0)
+		for j, ys := range p.highs {
+			if chartFinite(float64(ys[i])) {
+				index := p.indices[j]
+				painter.Fill(ui.Rect{X: plot.X(r, x) - 3.5, Y: plot.Y(r, ys[i]) - 3.5, W: 7, H: 7}, chartColorWithPalette(tk, b.state.series[index].Color, index, o.Colors), 4)
+			}
+		}
+	}
+}
+func (b *chartView) axisStyle(slot Slot) s.Attr {
+	return partStyle(b.t, ComponentChart, slot, b.slots, func() (look, s.Attr) {
+		tk := b.t.Get()
+		return look{base: part{Foreground: Set(tk.Muted), FontSize: Set(tk.text(12))}}, s.MinWidth(0)
+	})
+}
+func (b *chartView) ticks(side plot.Side) []plot.Tick {
+	p, o := b.prepared.Get(), b.opts()
+	if p.scene.empty || chartRadial(o.Kind) {
+		return nil
+	}
+	if side == plot.Bottom && valueOr(o.XAxis, true) {
+		ticks := b.state.chartTicks(p, o, max(2, min(8, int(b.width()/b.t.Get().text(90)))))
+		if b.rtl() {
+			for i := range ticks {
+				ticks[i].At = 1 - ticks[i].At
+			}
+		}
+		return ticks
+	}
+	if valueOr(o.YAxis, true) && ((side == plot.Left && !b.rtl()) || (side == plot.Right && b.rtl())) {
+		y := p.y
+		y.Format = o.FormatY
+		if y.Format == nil && p.scene.config.stack == ChartStackNormalized {
+			y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", v*100) }
+		}
+		return y.Ticks(4)
+	}
+	return nil
+}
+func (b *chartView) tickLabel(side plot.Side, tick plot.Tick) {
+	slot := YAxisSlot
+	if side == plot.Bottom {
+		slot = XAxisSlot
+	}
+	label := ui.Text(tick.Label).Style(b.axisStyle(slot), s.NoWrap(true))
+	if ui.Untrack(b.rtl) {
+		label.Direction(ui.RightToLeft)
+	}
+	if side == plot.Bottom {
+		label.Style(s.SingleLine(true), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			count := max(2, min(8, int(b.width()/b.t.Get().text(90))))
+			return s.MaxWidth(max(b.t.Get().text(20), b.width()/float32(count)-b.t.Get().spacing(8)))
+		}))
+		if tick.At < .05 {
+			label.Style(s.AlignSelf(s.Start))
+		}
+		if tick.At > .95 {
+			label.Style(s.AlignSelf(s.End))
+		}
+	}
+}
+func (state *ChartState) chartTicks(p *chartPrepared, o ChartOptions, count int) []plot.Tick {
 	var ticks []plot.Tick
-	switch s.axis {
+	switch state.axis {
 	case chartCategory:
-		step := max(1, (len(s.categories)+max(1, count)-1)/max(1, count))
-		for i := 0; i < len(s.categories); i += step {
-			ticks = append(ticks, plot.Tick{At: p.band.At(i), Value: float64(i), Label: s.categories[i]})
+		step := max(1, (len(state.categories)+max(1, count)-1)/max(1, count))
+		for i := 0; i < len(state.categories); i += step {
+			ticks = append(ticks, plot.Tick{At: p.band.At(i), Value: float64(i), Label: state.categories[i]})
 		}
 	case chartTime:
 		x := p.time
@@ -307,7 +372,6 @@ func (s *ChartState) chartTicks(p *chartPrepared, o ChartOptions, count int) []p
 		x.Format = o.FormatX
 		ticks = x.Ticks(count)
 	}
-	// Scale tick counts are approximate; enforce a density limit for native labels.
 	step := max(1, (len(ticks)+max(1, count)-1)/max(1, count))
 	if step == 1 {
 		return ticks
@@ -318,153 +382,150 @@ func (s *ChartState) chartTicks(p *chartPrepared, o ChartOptions, count int) []p
 	}
 	return sparse
 }
-
-func (s *ChartState) describePoint(c *ui.Context, p *chartPrepared, o ChartOptions, i int) string {
-	if i < 0 || i >= len(s.x) {
+func (b *chartView) description() string {
+	p, o, state := b.prepared.Get(), b.opts(), b.state
+	if chartRadial(o.Kind) {
+		id := state.SelectedSlice.Get()
+		total := 0.0
+		var chosen *ChartSlice
+		for _, w := range p.scene.wedges {
+			v := &state.slices[w.index]
+			total += v.Value
+			if w.id == id {
+				chosen = v
+			}
+		}
+		if chosen == nil || total <= 0 {
+			return ""
+		}
+		value := fmt.Sprintf("%.3g", chosen.Value)
+		if o.FormatY != nil {
+			value = o.FormatY(chosen.Value)
+		}
+		return fmt.Sprintf("%s: %s (%.1f%%)", chosen.Label, value, chosen.Value/total*100)
+	}
+	i := state.Selected.Get()
+	if i < 0 || i >= len(state.x) || p.scene.empty {
 		return ""
 	}
-	x := fmt.Sprintf("%g", s.x[i])
+	x := fmt.Sprintf("%g", state.x[i])
 	if o.FormatX != nil {
-		x = o.FormatX(s.x[i])
+		x = o.FormatX(state.x[i])
 	}
-	if s.axis == chartCategory {
-		x = s.categories[i]
+	if state.axis == chartCategory {
+		x = state.categories[i]
 	}
-	if s.axis == chartTime {
-		x = s.times[i].Format("2006-01-02 15:04:05")
+	if state.axis == chartTime {
+		x = state.times[i].Format("2006-01-02 15:04:05")
 		if o.FormatTime != nil {
-			x = o.FormatTime(s.times[i])
+			x = o.FormatTime(state.times[i])
 		}
 	}
 	parts := []string{x}
 	for _, index := range p.indices {
-		series := s.series[index]
+		series := state.series[index]
 		v := series.Values[i]
 		value := fmt.Sprintf("%.3g", v)
 		if o.FormatY != nil {
 			value = o.FormatY(v)
 		}
 		if !chartFinite(v) {
-			value = message(c, "missingValue")
+			value = componentMessages().Format(b.c.Locale(), "missingValue", nil)
 		}
 		parts = append(parts, series.Label+": "+value)
 	}
 	return strings.Join(parts, " · ")
 }
 
-func (s *ChartState) selectSlice(c *ui.Context, area ui.Element, p *chartPrepared, o ChartOptions) string {
-	area.Focusable().FocusRing(true)
-	wedges := p.scene.wedges
-	index := -1
-	for i, wedge := range wedges {
-		if wedge.id == s.SelectedSlice {
-			index = i
-		}
-	}
-	before := index
-	switch {
-	case len(wedges) == 0:
-		index = -1
-	case area.Shortcut(0, ui.KeyRight), area.Shortcut(0, ui.KeyDown):
-		index = min(len(wedges)-1, index+1)
-	case area.Shortcut(0, ui.KeyLeft), area.Shortcut(0, ui.KeyUp):
-		if index < 0 {
-			index = len(wedges)
-		}
-		index = max(0, index-1)
-	case area.Shortcut(0, ui.KeyHome):
-		index = 0
-	case area.Shortcut(0, ui.KeyEnd):
-		index = len(wedges) - 1
-	case area.Shortcut(0, ui.KeyEscape):
-		index = -1
-	}
-	keyboard := before != index
-	x, y, over := area.PointerPosition()
-	if !keyboard && over && (!s.pieHovered || s.piePointer.X != x || s.piePointer.Y != y) {
-		bounds := area.Bounds()
-		arcs := make([]plot.Slice, len(wedges))
-		for i, wedge := range wedges {
-			arcs[i] = wedge.arc
-		}
-		outer := chartRadius(bounds)
-		if at, ok := plot.SliceAt(arcs, x-bounds.W/2, y-bounds.H/2, outer*float32(p.scene.config.inner), outer); ok {
-			index = at
-		} else {
-			index = -1
-		}
-	} else if !over && s.pieHovered && !keyboard {
-		index = -1
-	}
-	s.pieHovered, s.piePointer = over, ui.Point{X: x, Y: y}
-	if index < 0 || index >= len(wedges) {
-		s.SelectedSlice = ""
-		return ""
-	}
-	s.SelectedSlice = wedges[index].id
-	v := s.slices[wedges[index].index]
-	total := 0.0
-	for _, wedge := range wedges {
-		total += s.slices[wedge.index].Value
-	}
-	value := fmt.Sprintf("%.3g", v.Value)
-	if o.FormatY != nil {
-		value = o.FormatY(v.Value)
-	}
-	description := fmt.Sprintf("%s: %s (%.1f%%)", v.Label, value, v.Value/total*100)
-	area.Value(description)
-	if keyboard {
-		c.Announce(description)
-	}
-	return description
+type chartLegendItem struct {
+	id, label string
+	color     Color
+	index     int
+	visible   bool
 }
 
-func (s *ChartState) chartLegend(c *ui.Context, t Theme, o ChartOptions) {
-	legend := ui.Row(c.Key("legend")).Wrap().Justify(ui.Center)
-	finish(t, ComponentChart, List, legend, PartStyle{Gap: Set(t.spacing(16))}, o.Decoration)
-	legend.Children(func() {
-		item := func(id, label string, color Color, index int, visible bool, toggle func()) {
-			var row ui.Element
-			if valueOr(o.InteractiveLegend, true) {
-				// The button owns its identity; no build value escapes to an action.
-				row = ui.ButtonBase(c.Key("toggle-" + id)).Role(ui.RoleCheckBox).Checked(visible).Label(label).Gap(6).AlignItems(ui.Center).FocusRing(true).OnClick(toggle)
-			} else {
-				row = ui.Row(c.Key(id)).Gap(6).AlignItems(ui.Center)
-			}
-			foreground := t.Muted
-			if !visible {
-				foreground = t.Dimmed
-			}
-			finish(t, ComponentChart, Item, row, PartStyle{PaddingX: Set(t.spacing(6)), PaddingY: Set(t.spacing(4)), Radius: Set(t.radius(4)), Foreground: Set(foreground)}, o.Decoration)
-			row.Children(func() {
-				dot := ui.Box(c).Size(t.spacing(8), t.spacing(8)).Radius(t.radius(4)).Background(chartColorWithPalette(t, color, index, o.Colors))
-				if !visible {
-					dot.Opacity(.25)
-				}
-				finish(t, ComponentChart, Indicator, dot, PartStyle{}, o.Decoration)
-				finish(t, ComponentChart, Label, ui.Text(c, label), PartStyle{Foreground: Set(foreground), FontSize: Set(t.text(12))}, o.Decoration)
-			})
-		}
-		if chartRadial(o.Kind) {
-			for i, v := range s.slices {
-				visible := !s.hiddenSlices[v.ID]
-				item(v.ID, v.Label, v.Color, i, visible, func() {
-					s.SetSliceVisible(v.ID, !visible)
-					if o.OnLegendChange != nil {
-						o.OnLegendChange(v.ID, !visible)
-					}
-				})
+func (b *chartView) legend() {
+	items := ui.NewMemoFunc(func() []chartLegendItem {
+		b.state.revision.Get()
+		out := []chartLegendItem{}
+		if chartRadial(b.opts().Kind) {
+			for i, v := range b.state.slices {
+				out = append(out, chartLegendItem{v.ID, v.Label, v.Color, i, !b.state.hiddenSlices[v.ID]})
 			}
 		} else {
-			for i, v := range s.series {
-				visible := !s.hidden[v.ID]
-				item(v.ID, v.Label, v.Color, i, visible, func() {
-					s.SetSeriesVisible(v.ID, !visible)
-					if o.OnLegendChange != nil {
-						o.OnLegendChange(v.ID, !visible)
-					}
-				})
+			for i, v := range b.state.series {
+				out = append(out, chartLegendItem{v.ID, v.Label, v.Color, i, !b.state.hidden[v.ID]})
 			}
 		}
+		return out
+	}, slices.Equal[[]chartLegendItem])
+	ids := ui.NewMemoFunc(func() []string {
+		list := items.Get()
+		ids := make([]string, len(list))
+		for i, v := range list {
+			ids[i] = v.id
+		}
+		return ids
+	}, slices.Equal[[]string])
+	ui.Row().Style(partStyle(b.t, ComponentChart, List, b.slots, func() (look, s.Attr) {
+		return look{base: part{Gap: Set(b.t.Get().spacing(16))}}, s.Of(s.Wrap(true), s.Justify(s.Center), s.MinWidth(0))
+	})).Children(func() {
+		ui.DynamicOn(func() bool { return valueOr(b.opts().InteractiveLegend, true) }, func(interactive bool) {
+			ui.For(ids, func(id string) string { return id }, func(id string) {
+				item := func() chartLegendItem {
+					for _, v := range items.Get() {
+						if v.id == id {
+							return v
+						}
+					}
+					return chartLegendItem{id: id}
+				}
+				var row ui.Element
+				if interactive {
+					row = ui.ButtonBase().Role(ui.RoleCheckBox).Checked(func() bool { return item().visible }).Label(func() string { return item().label }).FocusRing(true).OnClick(func() {
+						it := ui.Untrack(item)
+						visible := !it.visible
+						o := ui.Untrack(b.opts)
+						changed := false
+						if chartRadial(o.Kind) {
+							changed = b.state.SetSliceVisible(id, visible)
+						} else {
+							changed = b.state.SetSeriesVisible(id, visible)
+						}
+						if changed && o.OnLegendChange != nil {
+							o.OnLegendChange(id, visible)
+						}
+					})
+				} else {
+					row = ui.Row()
+				}
+				row.Style(partStyle(b.t, ComponentChart, Item, b.slots, func() (look, s.Attr) {
+					tk := b.t.Get()
+					fg := tk.Muted
+					if !item().visible {
+						fg = tk.Dimmed
+					}
+					return look{base: part{PaddingX: Set(tk.spacing(6)), PaddingY: Set(tk.spacing(4)), Radius: Set(tk.radius(4)), Foreground: Set(fg)}}, s.Of(s.Direction(s.Horizontal), s.Gap(tk.spacing(6)), s.Align(s.Center))
+				}))
+				row.Children(func() {
+					ui.Box().Style(partStyle(b.t, ComponentChart, Indicator, b.slots, func() (look, s.Attr) {
+						tk, it := b.t.Get(), item()
+						alpha := float32(1)
+						if !it.visible {
+							alpha = .25
+						}
+						return look{base: part{Background: Set(chartColorWithPalette(tk, it.color, it.index, b.opts().Colors)), Radius: Set(tk.radius(4))}}, s.Of(s.Width(tk.spacing(8)), s.Height(tk.spacing(8)), s.Opacity(alpha))
+					}))
+					ui.Text(func() string { return item().label }).Style(partStyle(b.t, ComponentChart, Label, b.slots, func() (look, s.Attr) {
+						tk := b.t.Get()
+						fg := tk.Muted
+						if !item().visible {
+							fg = tk.Dimmed
+						}
+						return look{base: part{Foreground: Set(fg), FontSize: Set(tk.text(12))}}, s.Attr{}
+					}))
+				})
+			})
+		})
 	})
 }

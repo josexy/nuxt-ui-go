@@ -1,136 +1,228 @@
-//go:build nui_legacy
-
 package nui
 
 import (
+	"fmt"
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
-// Split from option_list.go as it moved to MyGo 1.0 (task 5.2): the
-// option rows draw with Select's row look, so task 6.5 migrates them with
-// select.go, on MyGo 1.0's List.
-
-type optionListState[T comparable] struct {
+// optionSource is validated only when a new immutable slice is published.
+// Its typed business keys never pass through a string representation.
+type optionSource[T comparable] struct {
+	items []Option[T]
 	optionMetadata[T]
-	list   ui.ListState
-	active Optional[T]
+	search *choiceSearchData
 }
 
-func (s *optionListState[T]) update(options []Option[T]) bool {
-	return s.updateRows(len(options), func(i int) Option[T] { return options[i] })
+func newOptionSource[T comparable](items []Option[T]) *optionSource[T] {
+	identities := make([]optionIdentity[T], len(items))
+	search := &choiceSearchData{kind: searchOptions, candidates: len(items), records: make([]choiceSearchRecord, len(items))}
+	for i, o := range items {
+		identities[i] = optionIdentity[T]{o.Value, o.Label, o.Description, o.Disabled}
+		search.records[i] = choiceSearchRecord{id: fmt.Sprint(o.Value), label: o.Label, description: o.Description, disabled: o.Disabled}
+	}
+	return &optionSource[T]{items, newOptionMetadata(identities), search}
 }
 
-func (s *optionListState[T]) updateRows(count int, option func(int) Option[T]) bool {
-	changed := count != len(s.identities)
-	if !changed {
-		for i := range count {
-			o := option(i)
-			if s.identities[i] != (optionIdentity[T]{o.Value, o.Label, o.Description, o.Disabled}) {
-				changed = true
-				break
-			}
-		}
-	}
-	if !changed {
-		return false
-	}
-	s.identities = make([]optionIdentity[T], count)
-	s.index = make(map[T]int, count)
-	s.keys = make([]any, count)
-	s.descriptions, s.enabledCount = 0, 0
-	for i := range count {
-		o := option(i)
-		if _, exists := s.index[o.Value]; o.Value != o.Value || exists {
-			panic("nui: selection values must be unique and reflexive")
-		}
-		s.identities[i] = optionIdentity[T]{o.Value, o.Label, o.Description, o.Disabled}
-		s.index[o.Value] = i
-		s.keys[i] = optionKey[T]{o.Value}
-		if o.Description != "" {
-			s.descriptions++
-		}
-		if !o.Disabled {
-			s.enabledCount++
-		}
-	}
-	return true
+type optionRowsOptions struct {
+	label, empty                        string
+	size                                Size
+	disabled, loading, highlightOnHover bool
+	selectedIcon                        *ui.SVG
+	slots                               Slots
+}
+type optionRows[T comparable] struct {
+	t      Theme
+	id     Component
+	owner  ui.Element
+	source func() *optionSource[T]
+	opts   func() optionRowsOptions
+	chosen func(T) bool
+	choose func(T)
+	active *ui.Signal[Optional[T]]
+	lit    *ui.Selector[Optional[T]]
+	reveal func(int)
+	prefix string
+	typed  time.Time
+	c      *ui.Context
 }
 
-func (s *optionListState[T]) enabled(value T) (int, bool) {
-	i, ok := s.index[value]
-	return i, ok && !s.identities[i].disabled
-}
-
-func (s *optionListState[T]) highlight(value T, scroll bool) {
-	if i, ok := s.enabled(value); ok {
-		s.active = Set(value)
-		if scroll {
-			s.list.ScrollIntoView(i)
+func newOptionRows[T comparable](t Theme, id Component, owner ui.Element, source func() *optionSource[T], opts func() optionRowsOptions, chosen func(T) bool, choose func(T)) *optionRows[T] {
+	r := &optionRows[T]{t: t, id: id, owner: owner, source: source, opts: opts, chosen: chosen, choose: choose, active: ui.NewSignal(Optional[T]{}), c: ui.Current()}
+	r.lit = ui.NewSelector(r.active)
+	ui.Watch(source, func(data, _ *optionSource[T]) {
+		current := r.active.Peek()
+		if _, ok := data.enabled(current.Value); current.Set && !ok {
+			r.active.Set(Optional[T]{})
 		}
-	}
-}
-
-func (s *optionListState[T]) move(key ui.Key) {
-	at, ok := s.enabled(s.active.Value)
-	if !s.active.Set || !ok {
-		at = -1
-	}
-	delta := 1
-	switch key {
-	case ui.KeyHome:
-		at = -1
-	case ui.KeyEnd:
-		at, delta = len(s.identities), -1
-	case ui.KeyUp:
-		delta = -1
-		if at < 0 {
-			at = len(s.identities)
-		}
-	}
-	for i := at + delta; i >= 0 && i < len(s.identities); i += delta {
-		if !s.identities[i].disabled {
-			s.highlight(s.identities[i].value, true)
-			return
-		}
-	}
-}
-
-func (s *optionListState[T]) moveWrapped(key ui.Key, loop bool) {
-	previous := s.active
-	s.move(key)
-	if loop && s.active == previous {
-		switch key {
-		case ui.KeyDown:
-			s.move(ui.KeyHome)
-		case ui.KeyUp:
-			s.move(ui.KeyEnd)
-		}
-	}
-}
-
-func optionList[T comparable](c *ui.Context, t Theme, s *optionListState[T], owner ui.Element, count int, option func(int) Option[T], height float32, component Component, decoration Decoration, size Size, selectedIcon *ui.SVG, highlightOnHover bool, chosen func(T) bool, choose func(T)) {
-	m := optionRecipe(t, size)
-	// Rows are a line and their padding; a description adds a line of the same size.
-	estimate := float32(count)*(m.Line+2*m.Pad) + float32(s.descriptions)*m.Line
-	list := ui.List(c.Key("options"), &s.list, count).ItemKey(func(i int) any { return s.keys[i] })
-	list.MinWidth(0).FillWidth().Height(min(height, estimate)).KeepFocus()
-	list.Rows(func(r ui.ListRow) {
-		o := option(r.Index)
-		item := ui.Row(r.Context).KeepFocus().Role(ui.RoleListItem).Label(o.Label).Description(o.Description).Disabled(o.Disabled).Selected(chosen(o.Value))
-		highlighted := s.active.Set && s.active.Value == o.Value && !o.Disabled
-		if highlighted {
-			owner.ActiveDescendant(item)
-		}
-		optionStyle(item, t, component, decoration, size, highlighted)
-		t.fadeColors(r.Context, item)
-		item.HandleInput(func(ev ui.InputEvent) bool {
-			if highlightOnHover && ev.Kind == ui.InputPointerMove && !o.Disabled && (!s.active.Set || s.active.Value != o.Value) {
-				s.highlight(o.Value, false)
-				return true
-			}
-			return false
-		})
-		item.OnClick(func() { choose(o.Value) })
-		item.Children(func() { optionContent(r.Context, t, o, chosen(o.Value), highlighted, size, selectedIcon) })
 	})
+	return r
+}
+func (r *optionRows[T]) highlight(value T) {
+	data := ui.Untrack(r.source)
+	at, ok := data.enabled(value)
+	if !ok {
+		return
+	}
+	r.active.Set(Set(value))
+	if r.reveal != nil {
+		r.reveal(at)
+	}
+}
+func (r *optionRows[T]) start(preferred Optional[T], last bool) {
+	r.prefix = ""
+	r.active.Set(Optional[T]{})
+	if preferred.Set {
+		r.highlight(preferred.Value)
+	}
+	if !r.active.Peek().Set {
+		key := ui.KeyHome
+		if last {
+			key = ui.KeyEnd
+		}
+		r.move(key, false)
+	}
+}
+func (r *optionRows[T]) move(key ui.Key, loop bool) {
+	if value, ok := ui.Untrack(r.source).step(r.active.Peek(), key, loop); ok {
+		r.highlight(value)
+	}
+}
+func (r *optionRows[T]) activate() {
+	if v := r.active.Peek(); v.Set {
+		r.choose(v.Value)
+	}
+}
+func (r *optionRows[T]) typeahead(key ui.Key) (T, bool) {
+	var zero T
+	ch := keyRune(key)
+	if ch == 0 {
+		return zero, false
+	}
+	now := r.c.Now()
+	if now.Sub(r.typed) > time.Second {
+		r.prefix = ""
+	}
+	r.typed = now
+	r.prefix += strings.ToLower(string(ch))
+	data := ui.Untrack(r.source)
+	at := -1
+	if v := r.active.Peek(); v.Set {
+		if i, ok := data.index[v.Value]; ok {
+			at = i
+		}
+	}
+	at = typeaheadIndex(r.prefix, at, len(data.items), func(i int) (string, bool) { o := data.items[i]; return o.Label, !o.Disabled })
+	if at < 0 {
+		return zero, false
+	}
+	return data.items[at].Value, true
+}
+func (r *optionRows[T]) make() ui.Element {
+	t, opts := r.t, r.opts
+	loading := ui.NewMemo(func() bool { return opts().loading })
+	slots := func() Slots { return opts().slots }
+	size := func() Size { return opts().size }
+	root := ui.Column().Style(s.MinHeight(0), s.Grow(1))
+	root.Children(func() {
+		ui.Show(func() bool { return opts().loading }, func() {
+			statusText(message("loading")).Style(partStyle(t, r.id, LoadingSlot, slots, func() (look, s.Attr) {
+				m := optionRecipe(t.Get(), size())
+				return look{base: part{Foreground: Set(t.Get().Muted), PaddingX: Set(m.Pad), PaddingY: Set(m.Pad)}}, s.Attr{}
+			}))
+		})
+		empty := emptyMessage("noData", "noOptions")
+		ui.Show(func() bool { return !opts().loading && len(r.source().items) == 0 }, func() {
+			statusText(func() string {
+				if text := opts().empty; text != "" {
+					return text
+				}
+				return empty()
+			}).Style(partStyle(t, r.id, EmptySlot, slots, func() (look, s.Attr) {
+				return look{base: part{Foreground: Set(t.Get().Muted), PaddingX: Set(t.Get().spacing(8)), PaddingY: Set(t.Get().spacing(12))}}, s.TextAlign(s.Center)
+			}))
+		})
+		list := ui.List(func() []Option[T] {
+			if loading.Get() {
+				return nil
+			}
+			return r.source().items
+		}, func(o Option[T]) T { return o.Value }, func(o Option[T], lr ui.ListRow) {
+			it := lr.Element().Role(ui.RoleOption).Label(o.Label).Description(o.Description).Disabled(o.Disabled).KeepFocus().Checked(func() bool { return r.chosen(o.Value) }).AccessSelected(func() bool { return r.chosen(o.Value) })
+			lit := func() bool { return r.lit.Is(Set(o.Value)) && !o.Disabled }
+			it.OnPointerMove(func(float32, float32) {
+				p := ui.Untrack(opts)
+				if p.highlightOnHover && !p.disabled && !p.loading && !o.Disabled {
+					r.highlight(o.Value)
+				}
+			}).OnClick(func() {
+				p := ui.Untrack(opts)
+				if !p.disabled && !p.loading && !o.Disabled {
+					r.highlight(o.Value)
+					r.choose(o.Value)
+				}
+			})
+			ui.Watch(lit, func(on, _ bool) {
+				if on {
+					r.owner.ActiveDescendant(it)
+				}
+			})
+			ui.Row().IgnoreInput(false).Style(partStyle(t, r.id, Item, slots, func() (look, s.Attr) {
+				tk := t.Get()
+				m := optionRecipe(tk, size())
+				return look{base: optionItem(tk, m, lit())}, s.Of(tk.fadeColors(), s.Align(s.Start), s.MinWidth(0))
+			})).Children(func() {
+				metric := func() s.Attr {
+					m := optionRecipe(t.Get(), size())
+					return s.Of(s.Width(m.Icon), s.Height(m.Icon), s.NoShrink(true))
+				}
+				if o.Build != nil {
+					o.Build(t)
+				} else {
+					if o.Icon != nil {
+						ui.Icon(o.Icon).Style(partStyle(t, r.id, ItemLeadingSlot, slots, func() (look, s.Attr) {
+							return look{base: part{Foreground: Set(optionLeadingColor(t.Get(), lit()))}}, metric()
+						}))
+					}
+					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Text(o.Label).Style(partStyle(t, r.id, ItemLabelSlot, slots, func() (look, s.Attr) { return look{}, s.Of(s.SingleLine(true), s.MinWidth(0)) }))
+						if o.Description != "" {
+							ui.Text(o.Description).Style(partStyle(t, r.id, Description, slots, func() (look, s.Attr) {
+								return look{base: part{Foreground: Set(t.Get().Muted)}}, s.Of(s.SingleLine(true), s.MinWidth(0))
+							}))
+						}
+					})
+				}
+				ui.Show(func() bool { return r.chosen(o.Value) }, func() {
+					ui.DynamicOn(func() *ui.SVG {
+						icon := opts().selectedIcon
+						if icon == nil {
+							icon = lucide.Check()
+						}
+						return icon
+					}, func(icon *ui.SVG) {
+						ui.Icon(icon).Style(partStyle(t, r.id, Indicator, slots, func() (look, s.Attr) { return look{}, metric() }))
+					})
+				})
+			})
+		})
+		list.Role(ui.RoleListBox).Label(func() string { return opts().label }).KeepFocus().Style(partStyle(t, r.id, List, slots, func() (look, s.Attr) { return look{}, s.Of(s.MinHeight(0), s.Grow(1)) }))
+		list.RowStyle(s.Of(s.Background(s.Transparent), s.Radius(0)))
+		r.reveal = func(at int) { list.ScrollTo(at, 0) }
+		ui.Watch(r.active.Get, func(v, _ Optional[T]) {
+			if v.Set {
+				if at, ok := ui.Untrack(r.source).index[v.Value]; ok {
+					r.reveal(at)
+				}
+			} else {
+				r.owner.ActiveDescendant(ui.Element{})
+			}
+		})
+		ui.OnCleanup(func() { r.reveal = nil; r.owner.ActiveDescendant(ui.Element{}) })
+	})
+	return root
 }

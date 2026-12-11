@@ -15,7 +15,7 @@ func tester(t testing.TB, view func(), w, h float32) *ui.Tester {
 	return tt
 }
 
-// clean fails t for the mistakes MyGo 1.0 reports, as helpers_test.go's.
+// clean fails t for the mistakes MyGo reports, as helpers_test.go's.
 func clean(t testing.TB, tt *ui.Tester) {
 	t.Helper()
 	if u := tt.Untracked(); len(u) > 0 {

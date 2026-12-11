@@ -6,29 +6,29 @@ This page covers form validation, specialized inputs, dates and times, and lists
 | --- | --- |
 | Validate and submit several fields | [Form](#form) |
 | Enter numbers, tags, codes, or ratings | [Specialized inputs](#numbers-tags-pins-and-ratings) |
-| Search and select list items, including remote search | [Listbox, SelectMenu, QueryState](#listbox-selectmenu-and-async-search) |
+| Search and select list items, including remote search | [Listbox, SelectMenu, and async search](#listbox-selectmenu-and-async-search) |
 | Enter a date, time, or color | [Dates and times](#calendar-inputdate-and-inputtime), [ColorPicker](#colorpicker) |
 | Show a sortable table or hierarchical data | [Table](#table), [Tree](#tree) |
 
 ## Lifecycle and themes
 
-Keep values and component state per window, do not recreate them on every build, and do not copy a state a component has used. Never keep Elements or Contexts in the model or in background tasks.
+Keep values in signals and sets per window. Components run once and own their interaction state for the lifetime of their mounted elements. Publish immutable collection snapshots instead of editing a slice behind a signal. Elements and window contexts belong to the mounting component, not an application model shared by windows.
 
-FormTicket, QueryTicket, and TreeTicket identify async work. Return each result to the state that issued the ticket; stale or cancelled results are rejected. Background work should use only data snapshots and return to the UI thread through `Window.Update`. Cancel business tasks when the window closes.
+Background work reads data snapshots and returns through a context captured with `ui.Current()` while mounting, using `c.Post`, or through `Window.Update`. Cancel work on component cleanup and reject obsolete results. MyGo's `ui.NewAsync` provides those lifetime rules for application-owned requests. The library's local-search workers follow the same rules; remote search and child loading belong to the application.
 
-InputNumber, InputDate, and InputTime share Input's sizes, variants, colors, read-only and disabled states, icons, and error settings. Styles are listed in the [style part index](#style-part-index).
+InputNumber shares Input's editing options. InputDate and InputTime retain field sizes, variants, colors, disabled state and errors, with native date/time interaction. Styles are listed in the [style part index](#style-part-index).
 
 ## Form
 
 ### Register fields and submit
 
-Form manages validation, error display, and focusing the first invalid field. FormState records each field's initial value, Dirty and Touched state, visibility, error, and Handle.
+Form builds once and manages validation, error display and native focus reveal. Keep a `*FormState` from `NewFormState()` and value signals in the window model. Its `Field(name)` returns a reader of an immutable FormFieldState snapshot; `Submitting` is a boolean signal. State never stores an Element or Context.
 
-Register a field through FormField's Name and Value. Name must be non-empty and unique within the form, and Value is a string your app converts explicitly.
+Register fields through FormField options getters. Name must be non-empty and unique among mounted fields; Value is a string your application serializes explicitly.
 
 ```go
-// form nui.FormState and name string are stored in the window model.
-nui.Form(c, theme, &form, nui.FormOptions{
+// app.Form = nui.NewFormState(); app.Name = ui.NewSignal("")
+nui.Form(theme, app.Form, nui.FormOptions{
     Validate: func(values nui.FormValues) nui.FormErrors {
         if values["name"] == "" {
             return nui.FormErrors{"name": "Enter a name"}
@@ -37,117 +37,124 @@ nui.Form(c, theme, &form, nui.FormOptions{
     },
     OnSubmit: func(values nui.FormValues) { save(values["name"]) },
 }, func(inner nui.Theme) {
-    nui.FormField(c, inner, nui.FormFieldOptions{
-        Name: "name",
-        Value: name,
-        Label: "Name",
-        Required: true,
+    nui.FormField(inner, func() nui.FormFieldOptions {
+        return nui.FormFieldOptions{Name: "name", Value: app.Name.Get(), Label: "Name", Required: true}
     }, func(field nui.Theme) {
-        nui.Input(c, field, &name, nui.InputOptions{})
+        nui.Input(field, app.Name, nui.InputOptions{})
     })
-    nui.Button(c, inner, "Save", nui.ButtonOptions{}).OnClick(form.Submit)
+    nui.Button(inner, "Save", nui.ButtonOptions{}).OnClick(app.Form.Submit)
 })
 ```
 
-FormValues and FormErrors are `map[string]string` types, so cross-field validation reads Values directly. Your app provides `save`; run slow saves in the background.
-
-An invalid submission calls `OnError` once and a valid one `OnSubmit` once, each with its own snapshot. Errors for unregistered names also block submission; read them with `form.Errors()` to show global errors. Explicit Validate, SetErrors, and CompleteAsync calls trigger neither callback.
+FormValues and FormErrors are `map[string]string`. Values and Errors return independent snapshots; read them and `form.Field(name).Get()` in bindings, and use `ui.Untrack(form.Values)`, `ui.Untrack(form.Errors)` or `form.Field(name).Peek()` in handlers. An invalid submission calls OnError once; a valid submission calls OnSubmit once. Errors for unknown names, including `""` for a global error, also block submission. Explicit Validate, SetErrors and CompleteAsync do not call these notifications.
 
 ### Validating, hiding, and resetting
 
 | Action or state | Behavior |
 | --- | --- |
-| First registration | The current value becomes the initial value for Dirty |
-| Blur or `Touch(name)` | Marks the field Touched |
-| `Submit()` / `Validate(...)` | Validates, marks fields Touched, and focuses the first invalid field |
-| Hidden or disabled field | Keeps its state but is left out of Values, validation, and error focus |
-| `Reset()` | Cancels pending work, clears errors and interaction state, and takes the next build's values as the new baseline. It does not change your data |
-| `Errors()` / `SetErrors(errors)` / `ClearErrors(names...)` | Read a copy of, replace, or clear validation errors |
+| First registration | Current serialized value and editor draft become the clean baseline |
+| Blur or Touch(name) | Marks the field Touched |
+| Submit / Validate | Validates mounted enabled fields, marks them Touched, and focuses/reveals the first invalid control |
+| Field removed with Show | Keeps data but is excluded from Values, validation and focus; offscreen mounted fields remain included |
+| FormField.Disabled or enclosing nui disabled scope | Excludes the field; native tree inheritance also blocks interaction |
+| Reset | Cancels work, clears validation/interaction state, and takes the next published values/drafts as the baseline; does not change app data |
+| Errors / SetErrors / ClearErrors | Read a copy of, replace or clear validation errors; invalid editor drafts still block submission |
 
-Validation runs on Submit or an explicit Validate, not on every keystroke. An invalid number, date, or other draft always blocks submission, so a stale value is never submitted.
+Validation runs on Submit or explicit Validate. A built-in input's invalid draft blocks submission even when the serialized value still holds an earlier valid value. Locale-only presentation changes do not count as edits. Restore bound application signals before calling Reset. Dirty clears after a synchronous OnSubmit returns without beginning async work, or after CompleteAsync succeeds. Nested Forms use separate state.
 
-To restore initial values, restore your bound data first and then reset the form. Dirty clears when a synchronous OnSubmit returns without starting async work, or when CompleteAsync succeeds. Nested Forms are independent; your app coordinates them.
+Pass the same disabled application flag to FormOptions.Disabled when submissions requested from outside the native subtree must also be blocked. LoadingAuto defaults to true: pending work disables controls without removing their values or invalidating its own ticket. False allows edits that invalidate the ticket. Duplicate Submit calls are ignored while pending; put cancellation controls outside the Form.
+
+Built-in controls register their mounted focus targets automatically. For a custom native control, call `nui.BindFormControl(fieldTheme, element)` while building the FormField content. References stay with the mounted field. Form uses native Focus and ScrollIntoView; it does not maintain its own scroll engine or HTML submission behavior.
 
 ### Async validation
 
-1. On the UI thread, call `ticket := form.BeginAsync()` to snapshot the fields.
-2. The background task reads only `ticket.Values`.
-3. In `Window.Update`, call `form.CompleteAsync(ticket, errors)`.
-4. A true result means the result is current and has no errors; your app then saves.
+1. On the UI thread, call `ticket := form.BeginAsync()` to copy the current values.
+2. A background operation reads only `ticket.Values`.
+3. Publish through a captured `c.Post` or `Window.Update`, calling `form.CompleteAsync(ticket, errors)` on the UI thread.
+4. True means the ticket is current and validation succeeded; the application can then save.
 
-A change to a field, its draft, or its visibility invalidates the ticket, as do Cancel, Validate, SetErrors, ClearErrors, Reset, and a new request. `Cancel()` only makes the form reject old results; cancel the actual I/O yourself. Call Cancel before unmounting the form or closing the window.
+Field value, draft, name, membership or semantic disabled changes invalidate the ticket, as do Cancel, Validate, SetErrors, ClearErrors, Reset and a newer request. Unmounting invalidates tickets automatically. Ticket rejection does not cancel actual I/O: register OnCleanup to cancel your operation, and never put Context or Element values in the app model. Do not submit, validate or start work from a binding.
 
-`LoadingAuto` defaults to true: after BeginAsync, controls inside the form are disabled. With `LoadingAuto: nui.Set(false)`, editing stays possible and invalidates the ticket. Repeated Submit calls are ignored while waiting. Put cancel buttons outside the Form.
-
-Built-in inputs are associated with the field Handle automatically. For a custom control, bind `form.Field(name).Handle` to its focusable element. There is no HTML form submission, schema conversion, or automatic debounced validation.
-
-The settings example's **Project setup** shows step-by-step registration, conditional fields, cross-field validation, error focus, and a cancellable submission.
+The website preview simulates completion/cancellation explicitly; the settings application's migration handles its real background operation separately.
 
 ## Numbers, tags, PINs, and ratings
 
 ### InputNumber
 
-InputNumber binds an `*Optional[float64]` and keeps its draft in a separate NumberState, so it can tell an empty value from an incomplete one (such as a lone minus sign).
+InputNumber takes a `*ui.Signal[nui.Optional[float64]]` for an optional number, or a `*ui.Signal[float64]` that can also bind to Slider. Each mounted instance owns its unfinished draft; there is no NumberState. It returns the native `*ui.TextInputElement` for focus and selection.
 
 ```go
-// value nui.Optional[float64] and numberState nui.NumberState are stored per window.
-nui.InputNumber(c, theme, &value, &numberState, nui.InputNumberOptions{
+// Keep quantity in the app model; make controls inside the view.
+quantity := ui.NewSignal(20.0)
+nui.InputNumber(theme, quantity, nui.InputNumberOptions{
     InputOptions: nui.InputOptions{Label: "Quantity"},
     Orientation: nui.Vertical,
-    Min: nui.Set(0.0),
-    Max: nui.Set(100.0),
-    Step: 1,
+    Min: nui.Set(0.0), Max: nui.Set(100.0), Step: 1,
 })
+nui.Slider(theme, quantity, nui.SliderOptions{Label: "Quantity slider", Max: nui.Set(100.0)})
 ```
 
-Step defaults to 1 and must be finite and positive. `StepSnapping` (default true) snaps to the grid that starts at Min: with Step 1, stepping up from 18.98 gives 19. The first step from an empty draft gives StartingValue (Min or 0 by default).
+Value or getter options follow changes in place, preserving draft, caret and focus across theme, size and orientation edits. Different application values silently replace the draft; the same value is not a reset operation. Blur retains drafts and unmount drops them. Empty optional drafts clear the value; an empty float64 draft is incomplete and keeps the previous number.
 
-Up/Down change one step, PageUp/PageDown ten, and Home/End go to a set bound. Holding a button repeats after 400 ms. When focused, the mouse wheel steps the value; DisableWheelChange turns this off and InvertWheelChange reverses it.
+Step defaults to 1 and must be finite and positive. StepSnapping defaults to true: the grid starts at Min or zero, so stepping up from 18.98 with step 1 gives 19. A first step from an empty draft uses StartingValue, or Min/zero. Up/Down step once, PageUp/PageDown ten times, and Home/End use a configured bound. Holding a button repeats after 400 ms; hiding, disabling, losing focus or unmounting stops its timer. Focused wheel scrolling steps the value unless DisableWheelChange is set; InvertWheelChange reverses it.
 
-Valid edits update the model as you type; Enter snaps a valid value or restores an invalid draft. AllowInvalid accepts finite values outside the bounds. Input is ASCII decimal or scientific notation, IME is off, and there is no locale or currency formatting. float64 is not an exact currency type.
+Valid typing updates the model. Enter snaps valid text or restores an invalid draft. AllowInvalid permits finite out-of-range numbers but does not accept malformed text, NaN or infinity. ParseNumber accepts empty input and ASCII decimal/scientific notation, without locale or currency formatting. The native text editor handles composition normally; composing keys do not step or submit. float64 is not an exact currency type.
 
-Orientation Horizontal (default) places minus and plus on either side; Vertical stacks the buttons on the right. The buttons follow RTL and can be turned off with Increment and Decrement, configured with IncrementOptions and DecrementOptions, or restyled through `UI[IncrementSlot]` and `UI[DecrementSlot]`. `FocusOnChange` (default true) returns focus to the input after a button press.
+OnValueChange reports each effective user numeric change once. OnChange reports native text edits, including invalid drafts; stepping does not report a text edit. Application assignments are silent. Native undo/redo restores the draft and any valid numeric value without either callback; see [undo and redo notifications](compatibility.md#undo-and-redo-notifications).
+
+Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
 
 ### InputTags
 
-InputTags binds a `*[]string`; `TagsState.Query` holds the draft. Enter adds a tag, and Backspace at the start of the draft selects the last tag and then removes it. Left/Right move between tags, and after a deletion focus returns to the input.
+`InputTags(theme, values, props)` binds a `*ui.Signal[[]string]`. Publish immutable slices with `ui.NewSignalFunc(initial, slices.Equal)`; the component never mutates a published slice. TagsState is removed. The returned InputTagsElement sizes the complete field, and its Input exposes native focus and text selection. Draft and active-tag state belong to the mounted instance and are dropped on unmount.
 
-Each candidate is trimmed, converted with ConvertValue, checked for case-sensitive duplicates, and checked against MaxTags. DisplayValue changes only the displayed text. OnTagsChange reports a copy of the slice (once per batch paste); OnAddTag, OnRemoveTag, and OnInvalid report individual candidates.
+Enter commits the draft. Backspace at its start selects the last tag, then removes it on the next press. Left/Right follow writing direction; Home/End move the active tag. Deletion returns focus to the input. Reordering unique values retains tag identities, and removing a focused tag restores editor focus. Duplicate copies use value plus occurrence as their key and are otherwise indistinguishable; DisplayValue changes only the visible label.
+
+Each candidate is trimmed, passed through ConvertValue, checked for case-sensitive duplicates and admitted up to MaxTags. OnTagsChange reports a separate slice once per effective batch; OnAddTag, OnRemoveTag and OnInvalid describe individual candidates. Application writes and display changes are silent. Composing Enter, Tab and Backspace do not submit or remove tags.
 
 | Option | Behavior |
 | --- | --- |
-| AddOnPaste | Off by default, so pasting inserts text. On, pasted text is split on Separators (`","` by default; for example `",;\n"`) and nothing rejected is inserted as text |
-| AddOnTab / AddOnBlur | Tab or blur commit a non-empty draft |
-| Duplicate / MaxTags | Allow duplicates; limit the count |
-| MaxLength | Limits the draft in UTF-16 code units, not submitted tags |
+| AddOnPaste | Defaults off: paste inserts text. On: split the pasted text using Separators and admit tags without inserting rejected candidates into the draft |
+| AddOnTab / AddOnBlur | Commit a nonempty draft on Tab or blur; committing with Tab retains editor focus |
+| Duplicate / MaxTags | Permit duplicate values; limit admitted tag count |
+| MaxLength | Limits native draft editing in UTF-16 units, not the length of submitted batch-paste candidates |
+| Separators | A set of delimiter characters, comma by default; no regular expressions |
 
-There are no object values, regex separators, drag reordering, or remote matching.
+ReadOnly preserves draft selection and copying while blocking tag and text edits. Disabled inherits native ancestor disabling. Slots style Root, Editor, Leading, Trailing, Body, Item, Label, Close and Indicator. Root owns the border and focus/error feedback; option getters preserve the native editor.
 
 ### PinInput
 
-PinInput binds a `*string` with a separate PinState. It has 5 text cells by default; for a six-digit code, use `PinInputOptions{Numeric: true, Length: 6}`. Length is 1–32 runes, and Numeric accepts ASCII digits only and turns IME off.
+`PinInput(theme, code, props)` binds a `*ui.Signal[string]` to the native OneTimeCodeInput and returns its mounted element. PinState, Variant, Placeholder, ReadOnly and separate Item/Label/SeparatorSlot styles are removed. Root is the supported style part. Native cells, dash separators, selection, composition and caret replace the old renderer.
 
-One real editor sits behind the cells, so Tab enters it once and editing, paste, selection, and undo work as in an Input. Clicking a character selects it, typing replaces it and moves on, and a paste overwrites the following cells. `SeparatorEvery: 2` or `Separator: []int{3}` group the cells. OnComplete fires when the full length is reached and the value changed. The component does not read SMS or submit automatically.
+Length is 1–32, defaulting to five. Numeric accepts ASCII digits after native full-width Latin/digit folding; otherwise printable Unicode is accepted. SeparatorEvery and Separator split the native cells into groups. Cells stay left to right, including in an RTL window. Native editing overwrites occupied cells, and pasting a complete code replaces the whole value. Mask hides characters from copying and assistive technology.
+
+Size, color, mask, grouping and Root styles update the mounted editor. Application assignments are silent and remain application-owned: publish values fitting Length and Numeric. OnChange runs once per effective native edit; OnComplete also runs when that edit leaves Length characters. Native undo/redo restores values without these callbacks. Native input methods and system autofill are used where the platform supports them; no SMS capability is promised across all targets.
+
+Use Disabled to prevent editing. For selectable, copyable read-only text, use ordinary Input with ReadOnly. The native code widget's inherited Element.ReadOnly method declares accessibility metadata only; it does not block edits. `TestPinNativeReadOnlyMetadataDoesNotBlockEdits` names the documentation to revisit when this changes.
 
 ### InputRating
 
-InputRating binds an `*int`: 0 means not rated, and Max (1–20) defaults to 5. Only whole stars are supported.
+`InputRating(theme, value, props)` binds an integer signal. Zero means unrated, Max defaults to five and accepts 1–20. Only whole stars are supported. Display clamps to 0–Max while application values remain untouched and silent; user edits commit a clamped value.
 
 | Action | Behavior |
 | --- | --- |
-| ←→ (horizontal) / ↑↓ (vertical) | One step, stopping at 1 and Max. Horizontal follows RTL |
-| Home / PageUp, End / PageDown | 1, or Max |
-| Space | Rates an empty rating 1; with Clearable, resets to 0 |
+| Left/Right (horizontal) or Up/Down (vertical) | One step, stopping at one and Max; horizontal follows RTL and Down increases vertically |
+| Home / PageUp, End / PageDown | One or Max |
+| Space | Rates an empty rating one, or clears it when Clearable |
 
-Hoverable previews the rating under the pointer, and the hovered star scales up when interactive. A read-only rating stays focusable and reports read-only. Assistive technology sees a slider, unlike the web's radio group.
+Hoverable defaults off and previews stars without changing the value. Native hover styles scale the hovered star; Reduced/Off displays the target immediately. ReadOnly preserves focus and disables editing and hover previews. Assistive technology sees one slider. Root, Item, Indicator, IconSlot and EmptyIconSlot are styled through Slots.
 
 ### CheckboxTri
 
-CheckboxTri uses a CheckState: Unchecked, Checked, or Indeterminate (reported as Mixed). The first activation goes to Checked, and later ones toggle Checked and Unchecked. `IndeterminateIcon` defaults to a minus sign. `OnChange` reports whether it is checked and `OnStateChange` the full state. Your app computes parent-child relationships.
+`CheckboxTri(theme, state, props)` binds a `*ui.Signal[nui.CheckState]`. CheckState aliases the native type: Unchecked, Checked and Indeterminate. Native activation sets a mixed state to Checked, then toggles Checked/Unchecked. IndeterminateIcon defaults to a minus sign. OnChange reports the checked bool and OnStateChange the complete state once per user activation; app writes are silent. Options and parts follow Checkbox, including card/table appearance. Applications compute parent-child relationships.
 
 ### RangeSlider
 
-RangeSlider binds two `*float64` values, 0–100 with Step 1 by default. If the thumbs cross, they swap and focus moves with them, so low ≤ high always holds. Moves closer than `Step × MinStepsBetweenThumbs` are rejected. Each thumb has its own focus and accessible name. Inside a FormField, the label focuses the first thumb. It shares Slider's keys and styles, and its [vertical accessibility limits](compatibility.md#accessibility-and-motion).
+`RangeSlider(theme, low, high, props)` binds two `*ui.Signal[float64]` values, 0–100 with Step 1 by default. Each endpoint has its own focus and localized accessible name. Inside a FormField, the label focuses the first thumb. It shares [Slider's keys and styles](inputs.md#slider); `Orientation` selects the axis and `Inverted` reverses it.
+
+User edits snap to the step and stop at the other endpoint, leaving `Step × MinStepsBetweenThumbs` between them. Thumbs keep their identities when they meet. Application assignments remain silent and are not normalized; keep low ≤ high and the desired minimum gap in your model. Rendering clamps positions to the displayed range.
+
+`ReadOnly` retains focus and blocks editing; `Disabled` also removes the endpoints from keyboard navigation. `OnChange(low, high)` runs once per effective user edit; `OnCommit(low, high)` runs after an effective key action or completed drag. Disabling the control or parent, enabling read-only, or moving focus outside the control cancels an active drag without committing. Options and theme changes update the mounted endpoints in place. `Tooltip` uses native timing and placement beside each thumb.
 
 ## Listbox, SelectMenu, and async search
 
@@ -163,7 +170,7 @@ nui.Listbox(theme, app.Language, app.Languages, nui.ListboxOptions{
 })
 ```
 
-Every item, headings and separators included, needs a unique, non-empty ID; a repeated or empty ID panics. Label and Description give the text, Group adds a heading, and Kind can be ListboxOption, ListboxLabel, or ListboxSeparator. Rows are kept by ID: set new items from a handler, and an item that changes its label, its place or its group keeps its row, the highlight and the selection. Chosen IDs missing from the items stay chosen, which helps async search.
+Every item, headings and separators included, needs a unique, non-empty ID; a repeated or empty ID panics. Label and Description give the text, Group adds a heading, and Kind can be ListboxOption, ListboxLabel, or ListboxSeparator. Publish new items from a handler. Unchanged visible items keep their mounted rows; changing an item's content may remount that row, while selection and highlight follow its stable ID. Chosen IDs missing from the items stay chosen, which helps async search.
 
 The default SelectionToggle takes the chosen item out when it is activated again. SelectionReplace makes it the only one chosen, and in ListboxMultiple Shift with the arrows chooses a range. OnChange takes no arguments and runs once for each change of the user's; OnSelect runs for each activation, even of an item already chosen; OnHighlight reports highlight moves by the keys, the pointer or the query. The app's own writes to the signal or the set are silent.
 
@@ -186,270 +193,204 @@ Empty and loading messages, here and in the other choice controls, are polite st
 
 ### SelectMenu: searchable popup
 
-SelectMenu combines a trigger with a popup that holds a search field and a Listbox. Submit items with `state.SetItems(items)` and call `SelectMenu(c, theme, &selected, &state, options)`. SelectMenuState holds Open, Query, the list state, and the Handles. Size and Color apply to every part.
+`SelectMenu(theme, value, items, props)` binds a `*ui.Signal[string]`, with empty meaning none. `SelectMenuMultiple` binds a `*ui.Set[string]`. Supply immutable ListboxItem data through a slice, getter, signal or memo. There is no SelectMenuState or submission setter. Items retain the Listbox contract: unique nonempty IDs, groups, structural rows, custom Build and item-level OnSelect cancellation.
 
-From the trigger, ↑ or ↓ opens the menu and focuses the search field (or the list with `FocusSearch: false` or `SearchInput: false`). In the search field, Enter activates the highlighted item, ↑↓ move into the list, and Escape closes the menu. Single selection closes it; multiple selection keeps it open.
-
-Filtering works as in Listbox. Hiding the search field keeps the retained query, and ExternalFilter or IgnoreFilter use your results as they are.
+Open optionally borrows a signal at mount; SearchTerm binds an app query signal. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
 
 | Option | Behavior |
 | --- | --- |
-| ResetSearchTermOnSelect / ResetSearchTermOnBlur | Both on: clear the query after a selection and after closing |
-| Clearable / ClearOptions / ClearIcon | A clear button in place of the arrow while something is selected |
-| ResetModelValueOnClear | Default true; false makes the clear button keep the selection. It always clears the query |
-| OnCreate | A create row that sends the trimmed query to your app; nothing is added or selected automatically |
-| CreateWhenAlways / CreateAtTop | Show the create row whenever no item has the query as its ID (not only when nothing matches), and at the top |
-| Loading / Error / EmptyText | A spinner and status row, an error row, and the no-results text |
+| SearchInput | Shows search; hiding it still filters by the query |
+| ExternalFilter / IgnoreFilter | Displays application-provided results without local filtering |
+| ResetSearchTermOnSelect / ResetSearchTermOnBlur | Default true; clear query on selection / closing |
+| Clearable / ClearOptions / ClearIcon | Accessible clear action in the trailing area |
+| ResetModelValueOnClear | Default true; false preserves selection while clearing query |
+| OnCreate / CreateWhenAlways / CreateAtTop | Keyboard-reachable creation request; never inserts/selects automatically |
+| Loading / Error / EmptyText | Pending status that blocks selection, error status and empty text |
 
-OnChange fires when the value changes; OnSelect also fires when the selected item is activated again. OnClear, OnOpenChange, OnQuery, and OnSearchTermChange report user actions only.
+OnChange reports effective user selection changes; OnSelect also reports choosing an already selected single item. Item PreventDefault cancels both and keeps the popup open. OnQuery/OnSearchTermChange report native text edits; native undo/redo updates the query but omits these notifications. OnOpenChange reports user opening and accepted dismissal. App writes, query resets and option/theme changes emit no user callbacks.
 
-The default list height is up to 240 DIP. If you customize Build or row heights, set Height, since the estimate does not inspect custom layouts. Root, Trigger, Leading, Label, and Trailing style only the trigger; the list uses separate parts, and the panel uses Popup.UI.
+The default popup height is 240 DIP. Height customizes the embedded list including its filter; Popup.MaxHeight constrains the panel to available room. Root/Trigger/Leading/Label/Trailing style the trigger, Header the group headings, and ItemLeadingSlot/ItemTrailingSlot the row adornments. Panel and Popup.Slots style the popup. The clear action is a sibling of the popup button so it remains accessible. Popup placement is chosen per opening; local content may remount after closing. See [native boundaries](compatibility.md#popover-native-boundaries).
 
 ### Caching and large data sets
 
-SetItems indexes the data once, so a build that changes nothing walks no items, and only visible rows are built. Submitting, filtering, Select All, prefix search, and `Values()` still cost time in proportion to the data.
+Listbox indexes a new item snapshot when it changes. Unrelated updates do not scan the items, and only visible rows are built. Publishing data, filtering, Select All, prefix search and enumerating selected keys still cost time in proportion to the data.
 
-### QueryState: reject stale search results
+### Remote search: reject stale results
 
-QueryState[T] can feed SelectMenu or InputMenu from a remote source. Your app sends requests; QueryState handles cancellation, loading state, and stale results.
+Keep the query and selected ID in application signals. Use `ui.NewAsync` for cancellable requests, then pass the returned items to Listbox with `IgnoreFilter: true`. Put the query editor outside the loading/error boundary so it remains usable. Here `fetchItems(context.Context, string)` returns `([]nui.ListboxItem, error)` and respects cancellation:
 
 ```go
-// Start on the UI thread; queryState is stored per window.
-ctx, ticket := queryState.Start(parentContext, query)
-go func() {
-    items, err := fetchItems(ctx, ticket.Query)
-    window.Update(func() {
-        if queryState.Complete(ticket, items, err) {
-            menuState.SetItems(queryState.Items)
-        }
+// In a component; app.Query and app.Selected are *ui.Signal[string].
+results := ui.NewAsync(app.Query.Get, fetchItems)
+nui.Input(theme, app.Query, nui.InputOptions{Label: "Search"})
+ui.Errored(func(err error, retry func()) {
+    ui.Text(err.Error())
+    nui.Button(theme, "Retry", nui.ButtonOptions{}).OnClick(retry)
+}, func() {
+    ui.Loading(func() { ui.Text("Loading results…") }, func() {
+        nui.Listbox(theme, app.Selected, results.Get, func() nui.ListboxOptions {
+            return nui.ListboxOptions{Label: "Results", IgnoreFilter: true,
+                Loading: ui.IsPending(func() { results.Get() })}
+        })
     })
-}()
+})
 ```
 
-`fetchItems` is your request function. Pass queryState's Loading and Error to the menu, usually with ExternalFilter. Start cancels the previous context, and Complete rejects stale tickets and tickets from another state. Call `queryState.Cancel()` when leaving the view. Debouncing, fuzzy matching, and paging are up to your app.
+NewAsync cancels the preceding request when the query changes and cancels on unmount; an obsolete result cannot publish. Loading hides first-load content; on a later query, Listbox's Loading state makes the old results unavailable for activation. Error text and Retry belong to the app. There is no public QueryState or query-ticket scheduler in the retained API; debouncing and paging are application policy.
 
 ## Calendar, InputDate, and InputTime
 
-### Choose a value type
+These controls use native calendars and time segments. They bind application-owned signals and accept Options values or getters. Application writes are silent; effective user changes notify once.
 
-| Type | Represents |
-| --- | --- |
-| `Date{Year, Month, Day}` | A Gregorian date (years 1–9999) without time zone or time of day |
-| `Optional[Date]` | A date that can be empty |
-| `DateSelection{Start, End}` | A single date or a range; both ends are Optional[Date] |
-| `ClockTime{Hour, Minute, Second}` | A time of day without date or time zone; Hour is 0–23 |
+| Component | Value signal | Interaction |
+| --- | --- | --- |
+| Calendar | `*ui.Signal[time.Time]` | Browse with keys; click, Enter or Space chooses |
+| RangeCalendar | `*ui.Signal[ui.DateRange]` | Two choices complete a range in either direction; Escape cancels an unfinished choice |
+| InputDate | `*ui.Signal[time.Time]` | A field button opens a single-month native calendar |
+| InputDateRange | `*ui.Signal[ui.DateRange]` | A field button opens a single-month native range calendar |
+| InputTime | `*ui.Signal[time.Time]` | Native hours/minutes and, with a 12-hour clock, an AM/PM segment |
 
-Date has Valid, Compare, AddDays, AddMonths, String, and ParseDate. AddMonths clamps to the last day of a shorter month. `DateFromTime` reads the date in the time's own Location. Your app chooses time zones and handles daylight saving time.
+Initialize single-date/time signals to the intended value. They always have a value; Go's zero time is a real date, not an empty field. An empty range is `ui.DateRange{}`. Native choices preserve the existing time of day and location; time editing also retains seconds and subseconds. The application owns time-zone and business rules.
 
-### Calendar: pick a date by clicking
+### Calendar and RangeCalendar
 
-Calendar binds a `*DateSelection`, and CalendarState holds the displayed month, the active date, the view (day, month, or year), and a Handle. With Range, the user picks a start and an end, in either order. Selecting the same date again deselects it unless PreventDeselect is set (enable it to allow one-day ranges).
+Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year; Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. Its first choice previews a range; its second publishes the completed value and calls OnChange once.
 
-ReadOnly allows browsing but not changing the value. OnChange, OnMonthChange, and OnViewChange report user changes only.
+Color scopes the native accent palette; Size adjusts inherited text sizing while native cells keep their geometry. Root is the sole style slot. Native calendar roles, cell geometry, cursor and feedback remain native; this is not a claim of verified screen-reader output on every platform.
 
-| Option | Behavior |
-| --- | --- |
-| Min / Max / IsDateDisabled | Restrict dates; the keyboard skips disabled dates |
-| IsDateUnavailable | Struck through; reachable by keyboard but not a valid range end |
-| AllowNonContiguousRanges / IsDateHighlightable | Allow a range to span unavailable dates |
-| MaximumDays / FixedDate | Limit a range's length (inclusive); fix its start or end |
-| Color / Variant / Size | Primary / Solid / MD by default |
-| WeekStart / WeekdayFormat / WeekNumbers | Sunday by default; narrow weekday names; optional week numbers |
-| FixedWeeks | Default true, always six weeks |
-| NumberOfMonths / PagedNavigation | Up to 12 months, wrapping to fit; paging by the number shown |
-| MonthControls / YearControls / ViewControl | Month and year buttons and the heading's view switch, all on by default. Month and year views only navigate |
-| Today | Pins today's date for examples and tests |
+### InputDate and InputDateRange
 
-| Key | Behavior in the day view |
-| --- | --- |
-| ←→ / ↑↓ | By day / by week, following RTL and skipping disabled dates |
-| PageUp / PageDown, with Shift | Previous or next month, or year |
-| Home / End | Start and end of the week |
-| Enter / Space | Select or deselect the active date |
+Click or press Enter, Space or Down to open the calendar. Choosing closes it and returns focus; Escape follows native cancellation/dismissal. Both popup types show one month to fit compact layouts. Closing discards the local browsing cursor; application signals survive. Theme and supported field presentation changes retain an open calendar. Bind Disabled to the application flag; the enclosing nui Form/FormField disabled scope also closes the popup.
 
-The views are grids for assistive technology, with the active date as the grid's active descendant; real screen reader output is unverified. Week numbers follow the explicit WeekStart: with Sunday, week 1 contains January 1, otherwise January 4 (ISO weeks with Monday). Nuxt UI derives these from the locale instead.
+InputDateOptions keeps Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. InputDate calls OnValueChange(time.Time); InputDateRange calls OnRangeChange(ui.DateRange). There is no date text editor, OnChange draft callback or OnSubmit text callback.
 
-BuildDay, BuildMonth, BuildYear, BuildWeekday, and BuildHeading customize cell and heading content; keep cells non-interactive and never perform I/O in builders or predicates, which run many times. There is no multi-date model, no separate month or year value, and no other calendar systems.
+### InputTime
 
-### InputDate: type a date
+Up/Down changes the focused unit; numeric keys set it and move on after its digits. Left/Right or Tab moves among units. Regional settings determine the 12/24-hour clock and AM/PM placement. In 12-hour mode, stepping hours wraps within the current half-day; AM/PM changes separately. Native editing skips nonexistent daylight-saving times and preserves other fields of the time value.
 
-InputDate binds an `*Optional[Date]` with a DateInputState. Segment order and separators follow the window's locale. PlaceholderValue sets the reference date for the first adjustment of an empty segment.
+InputTimeOptions keeps the same field presentation options and OnValueChange(time.Time). Its returned Element is the compound group: programmatic/Form error focus lands on the group, and Tab enters a segment. Clicking its FormField label focuses a native segment directly. The native segments support hardware numeric keys and a touch numeric keyboard, not text composition, clipboard editing, clearing or undo. Changing regional formats follows native segment lifetime; ordinary theme/size/variant changes retain the focused segment.
 
-| Action | Behavior |
-| --- | --- |
-| ←→, Tab / Shift+Tab | Move between segments (arrows follow RTL) |
-| Digits | Fill the segment and move on; years take four digits |
-| ↑↓, Home / End | Step by DateStep, or go to the segment's limits, without carrying into neighbors |
-| Backspace / Delete | Clear the segment |
-| Ctrl/Cmd+C/X/V | Copy, cut, or paste the date; paste accepts ISO or locale-ordered dates |
+### Date and time scope
 
-Calendar.Min/Max and the date predicates restrict typing as well as the calendar. An invalid value keeps the last valid one and shows an error; the value is cleared only when every segment is empty. OnChange reports the draft and OnValueChange the valid value; app assignments are silent. `ShowCalendar` adds a calendar button and popover that closes after a choice.
+Removed APIs include Date/ClockTime/DateSelection and their parsing/selection helpers, CalendarState and date/time input states, optional single values, ReadOnly, custom date segments, seconds editing, TwelveHour/Granularity, custom steps/snapping, date/time predicates, min/max and range limits, fixed endpoints, week numbers, month/year picker views, custom builders and independent cell/segment/leading/trailing styles. Use time.Time methods and time.Parse, native regional formats, and application validation instead. Calendar inputs no longer embed InputOptions; text-specific options, adornment overrides and Clearable are not accepted.
 
-### InputDateRange: type a start and end date
+Native Calendar and TimeInput treat Element.ReadOnly as accessibility metadata, not an editing lock. Use Disabled to prevent editing. For selectable, copyable read-only text, format the value and use ordinary Input with ReadOnly. See [compatibility](compatibility.md) for the tested native boundaries.
 
-InputDateRange binds a `*DateSelection` with a DateRangeInputState. Both ends share one frame, and range rules such as MaximumDays apply to typing. Moving the start past the end clears the end. OnRangeChange reports each range change once, and Clearable clears both ends with one notification. Inside one FormField, an error focuses the start date; for separate errors per end, use two InputDates.
+Business restrictions are validation rules, not disabled calendar cells. For example, serialize a booking date into a FormField and reject an earlier date from Form's Validate callback:
 
-### InputTime: type a time
+```go
+nui.FormField(theme, func() nui.FormFieldOptions {
+    return nui.FormFieldOptions{
+        Name: "date", Label: "Booking date", Value: date.Get().Format("2006-01-02"),
+    }
+}, func(field nui.Theme) {
+    nui.InputDate(field, date, nui.InputDateOptions{})
+})
+```
 
-InputTime binds an `*Optional[ClockTime]` with a TimeInputState. TwelveHour follows the locale unless set; in 12-hour mode, crossing noon or midnight updates AM/PM, and A or P selects it directly. Granularity is TimeHour, TimeMinute (default), or TimeSecond (also via `Seconds: true`); changing it keeps hidden units.
-
-TimeStep sets a step per unit. With StepSnapping, leaving a segment rounds it to the nearest step. Min and Max are inclusive bounds on the full time; ranges across midnight are not supported, and IsTimeUnavailable rejects specific times. Text and paste use `HH` or `HH:MM[:SS]`, with ` AM`/` PM` in 12-hour mode; localized AM/PM words are not parsed.
-
-### Date and time styles and limits
-
-The date and time inputs support Input's avatar, icons, loading, Highlight, and Clearable. Each segment is a stepper for assistive technology, named by field and unit. Root styles the frame, Editor the segment text, and Segment the placeholder and focus background. Segmented input has no text selection API, Placeholder, Password, MaxLength, or undo. For a time range, combine two InputTimes.
+In the enclosing Form's Validate callback, compare the parsed date (or a fixed-width ISO date in the same calendar/time-zone policy) and return `nui.FormErrors{"date": "Choose a later date"}`. The input-date website example includes a complete working Form with error focus and submission counts.
 
 ## ColorPicker
 
-ColorPicker binds a `*ui.Color` with a ColorPickerState. The saturation/value area, hue and alpha sliders, HEX field, swatches, and R/G/B/A inputs (0–255) all edit it. Your app initializes the color; the zero value is not replaced with white.
+ColorPicker binds a `*ui.Signal[s.Color]`; local channel drafts and notification timers belong to each mounted instance. The native saturation/value area, hue/opacity sliders, HEX field and swatches share the value with nui's R/G/B/A number fields (0–255). Use concrete colors such as `s.Hex("#22c55e")`, not palette tokens. An unset zero color is displayed as transparent without changing the model. Native controls use a separate sRGB display signal so application assignments, including wide-gamut colors, keep their exact value and remain silent.
 
-Size (MD by default) sets the selection area from 152 to 184 DIP. The bound color updates immediately, while OnChange is throttled to every 50 ms; `Throttle: nui.Set(time.Duration(0))` disables throttling. App assignments are silent.
+Size defaults to MD. XS–XL widths are 152, 160, 168, 176 and 184 DIP, and text follows the field size. The native saturation area keeps a 160-DIP height. Theme, size and supported part changes retain editing state and do not change sibling native themes.
 
-HEX accepts 3, 4, 6, or 8 digits; an invalid value keeps the last valid color. A form tracks the picker as one field, and its label focuses the first channel input. In RTL the color panel stays LTR so pointer and keys agree.
+The value updates immediately. OnChange defaults to a 50 ms leading/trailing throttle; `Throttle: nui.Set(time.Duration(0))` reports every effective change. Application writes are silent and cancel a pending notification. Explicit/nui-scope disabling and unmount also cancel it. A callback may rewrite the color; its new value takes precedence over queued channel changes.
 
-The parts are Root, Panel, Body (the RGBA inputs), Item (a channel row), and Label; the internal area, tracks, HEX field, and swatches are not styleable. There is no HSL/CMYK/Lab editing, wide-gamut editing, or screen color picking. Serializing the color is up to your app.
+HEX accepts 3, 4, 6 or 8 digits; invalid text retains the last valid color and normalizes on blur. Native HEX undo/redo can notify through the picker's own change path. RGBA number undo/redo keeps the color synchronized without notifications, following InputNumber's native-history boundary. A channel edit produces sRGB and discards stale wide-gamut metadata.
+
+A FormField tracks the channel drafts as one field and focuses the first channel input for validation. The native panel stays LTR inside an RTL form so its pointer, keys, gradients and thumbs agree. Saturation/brightness, HEX, swatches and nui numeric controls follow locale; native Hue and Opacity labels currently remain English.
+
+Styles are Root, Panel, Body (RGBA fields), Item (channel row) and Label. Native internal axes, tracks, HEX and swatches are not independently styleable. There is no HSL/CMYK/Lab, wide-gamut editing or screen color picking. The app owns color serialization.
 
 ## Table
 
 ### Prepare rows and columns
 
-TableState[T] holds the rows, sorting, selection, and column layout. It is the string-keyed alias of `KeyedTableState[T, K]`, as `TableOptions` is of `KeyedTableOptions[string]`. Call SetRows when the data changes, not on every build:
+Table takes items, a key function, columns and options. Items may be a slice, a function, a signal or a memo of a slice. Every key must be unique; string keys must also be non-empty. String and integer keys, including named types, zero and the full uint64 range, are supported.
 
 ```go
-// Declare the type and state in your app model.
 type TaskRow struct {
     ID string
     Title string
 }
 
-var tasks nui.TableState[TaskRow]
-
-// Run on initialization or when the data changes.
-tasks.SetRows([]TaskRow{
+tasks := ui.NewSignalFunc([]TaskRow{
     {ID: "task-1", Title: "Collect requirements"},
     {ID: "task-2", Title: "Review the docs"},
-}, func(row TaskRow) string { return row.ID })
+}, slices.Equal)
+selected := ui.NewSet[string]()
+
+// In the view:
+table := nui.Table(theme, tasks, func(row TaskRow) string { return row.ID }, []nui.TableColumn[TaskRow]{
+    {ID: "title", Title: "Task", Width: 240, Value: func(row TaskRow) string { return row.Title }},
+}, nui.TableOptions{Label: "Task list", Height: 320, Selected: selected})
 ```
 
-Define the columns and create the table in the view:
-
-```go
-nui.Table(c, theme, &tasks, []nui.TableColumn[TaskRow]{
-    {
-        ID: "title",
-        Title: "Task",
-        Width: 240,
-        Value: func(row TaskRow) string { return row.Title },
-    },
-}, nui.TableOptions{Label: "Task list", Height: 320})
-```
-
-SetRows copies the rows and checks that each ID is non-empty and unique; data behind pointers in T is still yours. Selected IDs that no longer exist are removed.
+Replace the slice from a handler, without mutating a slice already published to the signal. Rows whose keys and items stay the same keep their elements, focus and selection. A changed item remounts that row's cells. Keys no longer present in the items remain in the selected set; remove them explicitly when the application needs that policy.
 
 ### Sorting, selection, and custom cells
 
-| Field or method | Purpose |
+| Option or column field | Purpose |
 | --- | --- |
-| `TableColumn.Compare` | Stable local sorting |
+| `TableColumn.Compare` | Stable local sorting, without changing the input slice |
 | `TableColumn.Sortable` | Defaults to whether Compare is set; true without Compare requires ManualSorting |
-| `TableColumn.Cell` / `BuildCell` | Custom cells. BuildCell decorates the existing cell Element and receives a `TableCell[T]` with Value, displayed Index, and Selected |
-| `Selection` / `Sort` | A `ui.Selection` of IDs and a `ui.SortOrder` |
-| `state.List.SortBy` | Point at a persistent `[]ui.SortOrder` for multi-column sorting |
-| `ManualSorting` / `InvalidateSort` | Your app sorts the data / request a re-sort when a comparator's inputs change |
-| `state.List.Columns` | Column widths and order, which you can persist |
-| `state.List.RowHeight` | A fixed body row height in DIP (0 keeps the default) |
-| `state.List.EndReached` / `NearEnd` | Load more rows near the end; see [Filtering and scope](#filtering-and-scope) |
-| `Row` / `RowID` / `Len` | Read rows in the current view |
+| `TableColumn.Cell` | Makes custom content once per mounted cell, receiving its item |
+| `Selected` / `Active` | A `*ui.Set[K]` of selected keys and a `*ui.Signal[K]` for the active record |
+| `Sort` / `SortBy` | A `*ui.Signal[ui.SortOrder]` or a `*ui.Signal[[]ui.SortOrder]` for multi-column sorting |
+| `ManualSorting` | Preserves the input order while headers update the sort signals |
+| `Columns` | A `*ui.Signal[ui.TableLayout]` holding column widths and order |
+| `Cells` | A `*ui.Signal[ui.ColumnRange]` enabling native cell-block selection |
+| `RowHeight` | Fixed body-row height in DIP; 0 fits each row to its tallest cell, with the default minimum height |
+| `EndReached` / `NearEnd` | Requests more rows after user scrolling approaches the end |
 
-Columns also take Width, MinWidth, MaxWidth, and Align. Sorting moves rows, so act on business data by RowID or by the IDs in Selection. Clearing the sort restores the input order. A click sorts by a column; Shift-click or Ctrl/Cmd-click adds it to a multi-column sort.
+The table reads the signal and set pointers when it is made; their values remain reactive. Leave a pointer nil to keep that state inside the instance. To bind a different signal, mount a new table. Other changing options can be returned from an options function, including Height, RowHeight, Disabled, Loading and ManualSorting.
 
-OnChange fires once per user change: a cursor move, selection, sort, or finished column move, resize, or fit. A sort also fires OnSortChange. OnActivate returns the row ID on Enter or double-click. Code changes fire no callbacks. Because OnChange is not selection-specific, prefer `Selection.Len()` or `Selection.Has(id)` over copying the selection there. Save the column layout from OnChange:
+A click sorts by a column; Shift-click or Ctrl/Cmd-click adds a column when SortBy is supplied. Clearing the sort restores input order. Comparators may read signals to follow external sort inputs. Columns also accept Width, MinWidth, MaxWidth and Align. Numeric keys use `KeyedTableOptions[K]`; `TableOptions` is the string-keyed alias.
+
+OnChange runs once per user gesture: a cursor move, selection, sort, or completed column move, resize or fit. Sorting also calls OnSortChange once. OnActivate receives the row key on Enter or double-click. App writes to the items, selection, sort and layout are silent. Read `Selected.PeekLen()` or `Selected.PeekHas(key)` in handlers when only a selection summary is needed.
 
 ```go
-nui.Table(c.Key("files"), t, &app.files, columns, nui.TableOptions{
-	Label: "Files",
-	OnChange: func() {
-		app.settings.Columns = app.files.List.Columns
-		app.saveSettings()
-	},
+layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+// Load a saved layout into this signal before making the table.
+nui.Table(theme, tasks, func(row TaskRow) string { return row.ID }, columns, nui.TableOptions{
+    Label: "Tasks", Columns: layout,
+    OnChange: func() { saveLayout(layout.Peek()) },
 })
 ```
 
-Restore it by assigning the saved `ui.TableLayout` to `List.Columns` before the first build. The active row follows its record across sorting and SetRows.
+The returned `TableElement` embeds the outer element and exposes the native table through `.Table`. Configure native HeaderMenu, CellMenu and selection presentation there. Use `.Table.Rows.ScrollTo(key)` and `.Table.Rows.ScrollToEnd()` from handlers to scroll. The active row follows its key across sorting and item replacement; removing it prevents Enter from activating another record. With Cells, clicking a `RowHeader` column selects whole rows; row-header columns never sort.
 
-Table sets List.Key, Selection, Sort, and Label itself; do not override them. Other List fields follow MyGo's rules, except that List.MoveAnimation is not supported through Table (nui's motion levels do not govern it). List.CellSelect and DragSelect cannot be combined with row reordering. With CellSelect, a column with `RowHeader: true` selects whole rows.
-
-Selected rows use the native accent while the table or an overlay it owns has keyboard focus. Otherwise they use an inactive background and the text's own color. Losing focus keeps the selection and active row and emits no change, sort, or activation callback. For custom accent-dependent text, use `selected && state.List.Emphasized(c)` before choosing inverted text; `TableCell.Selected` and the `Cell` boolean always describe actual selection. Explicit `List.KeepAccent`, selection colors, and cell decorations remain under app control.
-
-### Borrowed rows and numeric identities
-
-Use `KeyedTableState[T, K]` and `KeyedTableOptions[K]` for string or integer IDs, including named types, zero, and the full uint64 range. Selection, RowID, and OnActivate use that key type.
-
-`SetBorrowedRows` keeps a reference to your slice instead of copying it, for large trusted data. The keys must be unique, stable, and non-empty (for strings), the key function must be pure, and the slice must stay valid while bound. **It does not check for duplicates**, so validate untrusted input first. Change the data on the main thread between builds, and call SetBorrowedRows again before the next build, even when only values changed. Neither setter belongs in the view.
-
-```go
-type Request struct {
-    ID uint64
-    Path string
-}
-
-// Persistent application fields:
-var requests []Request
-var table nui.KeyedTableState[Request, uint64]
-
-// After loading/filtering, on the main thread:
-table.SetBorrowedRows(requests, func(row Request) uint64 { return row.ID })
-
-// During the view build:
-nui.Table(c, theme, &table, []nui.TableColumn[Request]{
-    {ID: "path", Title: "Path", Value: func(row Request) string { return row.Path }},
-}, nui.KeyedTableOptions[uint64]{
-    Label: "Requests", ManualSorting: true,
-    OnActivate: func(id uint64) { fmt.Println(id) },
-})
-```
-
-SetBorrowedRows returns whether the IDs or their order changed. Local sorting never reorders your slice. Binding nil releases the data, and `ClearSelection` releases the selection's memory.
+Selected rows use the native accent while the table has keyboard focus. A popup anchored to `.Table.Element` currently makes the selected rows use an inactive background and the text's own color. This is a [native presentation limitation](compatibility.md#table-popup-selection): selected keys and the active record stay intact, closing the popup restores table focus, and focus-only changes emit no callbacks. Custom cells inherit that presentation; explicit styles remain authoritative. Calling `.Table.Rows.KeepAccent()` explicitly keeps the accent even when focus moves outside the table, so enable it only when that is the intended appearance.
 
 ### Filtering and scope
 
-For search, filters, and pagination, compute the rows first and then call SetRows; the data browser example shows this with 100-row pages.
+Compute filtered or paged items in a memo or publish them to a signal. EndReached runs once per approach to the end, after the frame's layout, with the last visible row index. NearEnd 0 means the last row alone. Initial display, resizing, re-sorting, appending items and app-driven scrolling do not invoke it. Start loading in its handler, cancel pending work on unmount and publish results with a captured context's `Post`.
 
-To load more rows while scrolling, set `state.List.EndReached` (and `NearEnd`), start the request in the background, and append the page with SetRows in `Window.Update`. EndReached fires once per approach to the end, only for user scrolling, and fires no Table callbacks.
+EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over existing data; LoadingColor and LoadingAnimation configure it using Progress's presets. With no data, BuildLoading replaces the empty content. Caption supplies an accessible description and BuildCaption makes a visible title. Content callbacks run once per mount. Height defaults to 320 DIP; the header stays above the scrolling body and is unaffected by RowHeight changes.
 
-EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over the existing data (LoadingColor, and LoadingAnimation with Progress's presets); with no data, BuildLoading replaces the empty content. Caption describes the table to assistive technology, and BuildCaption shows a visible title. Height defaults to 320 DIP; the header stays fixed while the body scrolls.
+Slots styles Root, CaptionSlot, Body, Panel, Item, Label, EmptySlot, LoadingSlot, Indicator and SeparatorSlot. Set `s.Background` in SeparatorSlot for the header divider; a column's Item and Label slots override the table's corresponding slots. Native headers and whole rows are not separate nui slots.
 
-The default configuration virtualizes rows but builds every column of each visible row, so wide tables cost more per row. The native runtime offers optional column virtualization; nui does not enable it by default or in these examples. Local sorting runs on the UI thread; for large data, sort in the background and use ManualSorting, as the [manual sorting example](../examples/table-manual-sorting/main.go) does. Plain Value columns without Item styling, Style, or custom cells draw their text directly, which is cheaper.
+Rows are virtualized, but every column of a visible row is built by default. The returned native table offers optional column virtualization. Local sorting runs on the UI thread; large collections should use background or remote sorting with ManualSorting. `Fixed` prevents moving and resizing a column; it does not freeze it during horizontal scrolling. The nui column API does not expose frozen columns, multi-level headers, row expansion or grouping. Sortable headers take Tab focus and sort with Enter or Space.
 
-`Fixed` **only prevents moving and resizing a column**; it does not freeze it while scrolling. The nui column API does not expose frozen columns, multi-level headers, expandable rows, or grouping. Tab reaches sortable headers, where Enter or Space sorts; Enter on a body row retains row activation.
+The [manual sorting example](../examples/table-manual-sorting/main.go) runs a cancellable worker over an immutable snapshot. It publishes through the mounting context's `Post`, rejects obsolete results, and cancels on unmount. Run it with `CGO_ENABLED=0 go run ./examples/table-manual-sorting`; the returned order is displayed without a second local sort.
 
 ## Tree
 
-### Store nodes, selection, and expansion
+`Tree(theme, value, expanded, items, options)` takes a selected-ID signal and an expanded-ID set. `TreeMultiple` takes a selection set instead of that signal. Items accept a slice, getter, signal or memo of `[]TreeNode`. IDs must be non-empty and unique across the hierarchy; publish fresh immutable snapshots instead of mutating their slices. Selection is independent: choosing a parent or child does not change any other node.
 
-TreeState.SetNodes takes TreeNodes and checks that every ID is non-empty and unique.
+The native TreeBase owns hierarchy, virtual rows, levels and expansion accessibility. The wrapper retains a separate keyboard highlight and cancellable activation. Up/Down, Home/End, PageUp/PageDown and typeahead move the highlight; Enter/Space chooses. Left/Right collapse/expand or move to the parent/first enabled child, mirrored in RTL. Disabled nodes are skipped. Loop wraps Up/Down. SelectionToggle is the default; SelectionReplace replaces on a plain activation, Ctrl/Cmd toggles, and Shift extends a visible range in multiple mode. Ctrl/Cmd+A selects enabled visible nodes.
 
-| State | Purpose |
-| --- | --- |
-| `state.Outline.Open` | Expanded IDs |
-| `state.Selection` | Selected IDs |
-| `state.Active` | The keyboard-highlighted ID |
+A row click selects and toggles expansion by default; ExpandOnClick=false leaves expansion to the arrow and keys. OnSelect and OnToggle receive pre-action TreeEvent state; PreventDefault cancels only that action, and a node's handler overrides the matching tree handler. Publishing replacement data in a handler cancels the old action. OnChange reports effective user-selection changes; OnExpandedChange reports pointer/key expansion changes as sorted IDs. Application writes, pruning removed keys, default expansion and child publication are silent. Native assistive expansion actions directly write the bound expansion set; Watch that set when every source matters.
 
-By default a click selects a row and toggles it (`ExpandOnClick: nui.Set(false)` turns the toggle off); arrow keys navigate, and Enter and Space select. Multiple enables multiple selection, SelectionBehavior chooses toggle or replace, PropagateSelect and BubbleSelect link parents and children, and Loop wraps navigation.
+Nil Children means a leaf; an empty non-nil slice remains an expandable branch, with the native expansion metadata and a folder/arrow. DefaultExpanded applies only when a new ID enters the mounted instance, so updating children never reopens an existing collapsed branch. Removed node IDs are pruned from selection and expansion. Store initial expansion in the application set when it must persist across unmount/remount.
 
-Nodes can be Disabled, and OnSelect and OnToggle can cancel an action. Linking applies only to loaded nodes, and children loaded later do not inherit the selection. OnChange reports selection changes and OnExpandedChange expansion changes, both for user actions only.
+Nested defaults to true: child surfaces are inset and ancestor lines are drawn even with ancestors offscreen. False keeps full-width surfaces and indents their content. Both retain native virtualization. Root, List, Item, Leading, Label, Trailing, Indicator and EmptySlot styles use Slots; a node's Item/Leading/Label/Trailing override tree-level styles. Indicator Background and Width control guide lines. Custom Build/BuildLeading/BuildTrailing callbacks receive a `func() TreeItemState`; use that getter inside property bindings and keep the content non-interactive. Builders run once per content mounting, not on every selection change.
 
-### Indentation and virtualization
+TreeState, TreeTicket, Lazy, OnLoad, CompleteLoad, Retry and Close are removed, as are PropagateSelect/BubbleSelect and Indeterminate/Loading row summaries. Applications compute cascading selection or loading/error presentation explicitly. The website example owns a cancellable timer and request generation; collapse, replacement, reset and disposal cancel it, and a valid cached publication still leaves a collapsed branch closed. For real I/O, capture the window Context in the view, start a context-cancellable goroutine from a handler/Watch, publish with Context.Post, and reject results after request/data replacement or unmount. Keep these requests in application code, outside the component.
 
-`Nested` (default true) shows guide lines and indents each row's background; `nui.Set(false)` makes rows full-width with indented content. Rows are virtualized. Tree builds its own index of visible rows from `Outline.Open` and `Outline.List`, so other `Outline` fields such as `Generation` have no effect. Use `state.Rows()`, `Item()`, and `Depth()` to query visible rows.
-
-### Lazy loading
-
-A node with `Lazy: true` and nil Children calls `OnLoad(id, ticket)` once when it is visible and expanded. Load in the background and return the result with `CompleteLoad(ticket, children, err)` in `Window.Update`. A failed load shows Retry. Collapsing the node or an ancestor, replacing the data, retrying, or Close invalidates the ticket. A true result means the result was accepted, possibly with an error.
-
-SetNodes removes selected and expanded IDs that no longer exist. An empty tree shows EmptyText.
-
-Each node's UI and Style override the tree's Item, Leading, Label, and Trailing parts. BuildLeading, BuildTrailing, and Build replace the icons and the content and should build display content only; they receive Indeterminate only with BubbleSelect or PropagateSelect. A loaded empty branch gets no folder icon or arrow; set Icon for a folder look. There is no drag and drop.
+Only visible rows and native overscan are built. Publishing a hierarchy validates/indexes its nodes; expansion updates traverse visible branches. Each shown row's guide elements depend on its depth. These costs are data-dependent, not constant for every tree shape. There is no tree drag and drop.
 
 ## Style part index
 
@@ -458,18 +399,18 @@ Each node's UI and Style override the tree's Item, Leading, Label, and Trailing 
 | Form | Root |
 | Listbox | Root, Editor, LoadingSlot, LoadingIconSlot, List, Label (group heading), SeparatorSlot, Item, Leading, Body, ItemLabelSlot, Description, Trailing, Indicator, EmptySlot |
 | SelectMenu | Root, Trigger, Leading, Label, Trailing, Close, Editor, List, Header (group heading), SeparatorSlot, Item, ItemLeadingSlot, Body, ItemLabelSlot, Description, ItemTrailingSlot, Indicator, EmptySlot. The panel uses Popup.UI |
-| InputDate / InputDateRange / InputTime | Root, Editor, Segment, Leading, Trailing; the range also has SeparatorSlot |
+| InputDate / InputDateRange / InputTime | Root |
 | InputNumber | Root, Editor, Leading, Trailing, IncrementSlot, DecrementSlot |
 | InputTags | Root, Editor, Leading, Trailing, Body, Item, Label, Close, Indicator |
-| PinInput | Root, Item, Label, SeparatorSlot |
+| PinInput | Root |
 | InputRating | Root, Item, Indicator, IconSlot, EmptyIconSlot |
-| Calendar | Root, Header, HeadingSlot, Body, GridSlot, GridRowSlot, WeekDaySlot, WeekNumberSlot, Item |
+| Calendar / RangeCalendar | Root |
 | Table | Root, CaptionSlot, Body, Panel, Item, Label, EmptySlot, LoadingSlot, Indicator, SeparatorSlot (the header divider) |
 | Tree | Root, List, Item, Leading, Label, Trailing, Indicator, EmptySlot |
 | ColorPicker | Root, Panel, Body, Item, Label |
 | RangeSlider | Root; Indicator.Background and Thumb.Background |
 
-InputNumber's and InputTags' `UI` support every part listed, but their embedded `InputOptions.Style` receives only Root, Editor, Leading, and Trailing. Columns can override Item and Label, after the table-level overrides. Parts that are not listed cannot be styled.
+InputNumber uses `Slots` for every listed part. Columns can override Item and Label, after the table-level overrides. Parts that are not listed cannot be styled.
 
 ## Examples
 
@@ -479,4 +420,4 @@ InputNumber's and InputTags' `UI` support every part listed, but their embedded 
 | `go run ./examples/settings` | The Project setup form and a cancellable submission |
 | `go run ./examples/data-browser` | Search, filters, Table and Tree, editing by ID, and Toast |
 
-InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the [IME cancel issue](compatibility.md#canceling-ime-composition).
+InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the [IME cancel issue](compatibility.md#canceling-ime-composition).

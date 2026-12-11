@@ -18,6 +18,7 @@ Build the host control inside `Chip`'s callback, which runs once as the chip is 
 
 - Chips do not intercept clicks; include meaningful counts or status in the host's accessible name.
 - Left and right positions are physical and do not mirror in RTL.
+- The default MD marker is 8 DIP; for larger counts use a larger Size or set both font size and height in the Indicator slot.
 - The chip grows with its text and the `Indicator` slot's font and padding; set `s.Height` there too with a larger font.
 
 ## API
@@ -78,7 +79,7 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | Chip | A badge indicator in a corner of its host, with Inset, Hidden, colors, sizes, and text. Without a host it shows on its own | Root, Indicator |
 
-Chip is decorative too: include an important count or status in the host's `AccessibleLabel` or `Alt`. Its content is a `func()` run once as the chip is made; `nil` shows the chip on its own. Its corner positions are physical and are not mirrored in RTL, and it never intercepts clicks on the host. It grows with its text and its `Indicator` slot's font and padding.
+Chip is decorative too: include an important count or status in the host's `AccessibleLabel` or `Alt`. Its content is a `func()` run once as the chip is made; `nil` shows the chip on its own. Its corner positions are physical and are not mirrored in RTL, and it never intercepts clicks on the host. It grows with its text and its `Indicator` slot's font and padding. The default MD marker is intentionally small at 8 DIP; for larger counts use a larger Size or set both font size and height in the Indicator slot.
 
 #### Components and parts › Images, avatars, and icons (excerpt)
 
@@ -88,7 +89,7 @@ Chip is decorative too: include an important count or status in the host's `Acce
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
-Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the option row style.
+Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](select.md).
 
 ### Migrating to the run-once API
 

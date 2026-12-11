@@ -93,22 +93,31 @@ func all() []Demo {
 	return demos
 }
 
-// Catalog returns the entries whose components the build includes, in
-// catalog order. Entries of components not yet migrated to MyGo 1.0 are
-// left out (Skipped).
+// Catalog returns every entry in catalog order. Stale generated descriptors are
+// an error, never permission to hide an example from the website or Gallery.
 func Catalog() []Demo {
-	return slices.DeleteFunc(all(), func(d Demo) bool { return !slices.Contains(activeDemos, d.ID) })
+	demos := all()
+	if err := validateCatalog(demos, activeDemos); err != nil {
+		panic(err)
+	}
+	return demos
 }
 
-// Skipped returns the IDs of the entries Catalog leaves out.
-func Skipped() []string {
-	var out []string
-	for _, d := range all() {
-		if !slices.Contains(activeDemos, d.ID) {
-			out = append(out, d.ID)
+func validateCatalog(demos []Demo, registered []string) error {
+	seen := map[string]bool{}
+	for _, d := range demos {
+		if seen[d.ID] {
+			return fmt.Errorf("duplicate catalog entry %s", d.ID)
+		}
+		seen[d.ID] = true
+		if !slices.Contains(registered, d.ID) {
+			return fmt.Errorf("catalog entry %s has no generated descriptor; run genshowcase", d.ID)
 		}
 	}
-	return out
+	if len(registered) != len(demos) {
+		return fmt.Errorf("catalog has %d entries but %d generated descriptors; run genshowcase", len(demos), len(registered))
+	}
+	return nil
 }
 
 func Find(id string) (Demo, bool) {

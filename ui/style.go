@@ -527,6 +527,9 @@ type look struct {
 	base   part
 	layers []layer
 	states []part
+	// Native painter properties and poses can use state attributes outside
+	// part's color recipe. Their constant slot overrides follow the same rule.
+	extraStates []func(...s.Attr) s.Attr
 }
 
 // looks are the looks of a component's parts.
@@ -569,6 +572,7 @@ func (l look) attr(over s.Attr) s.Attr {
 			used = append(used, ly.attr)
 		}
 	}
+	used = append(used, l.extraStates...)
 	if over == (s.Attr{}) {
 		return s.Of(a...)
 	}
@@ -725,6 +729,9 @@ type transitionKey struct {
 const (
 	transitionColors uint8 = iota // background, border, text and shadow colours
 	transitionPose                // scale and other transforms
+	transitionOverlayFade
+	transitionOverlayPose
+	transitionDisclosure
 )
 
 // transitions keeps one Transition per duration and kind: ui.Animate takes

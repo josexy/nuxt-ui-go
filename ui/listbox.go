@@ -138,7 +138,7 @@ func Listbox[I ui.ListValue[ListboxItem], P ListboxProps](t Theme, value *ui.Sig
 	if value == nil {
 		panic("nui: Listbox requires a value signal")
 	}
-	return newListbox(t, listboxSelection{value: value, is: ui.NewSelector(value)}, items, props, options[ListboxOptions](props))
+	return newListbox(t, listboxSelection{value: value, is: ui.NewSelector(value)}, items, props, options[ListboxOptions](props)).make(props)
 }
 
 // ListboxMultiple binds selected to a Listbox whose options each go in it
@@ -147,7 +147,7 @@ func ListboxMultiple[I ui.ListValue[ListboxItem], P ListboxProps](t Theme, selec
 	if selected == nil {
 		panic("nui: ListboxMultiple requires a selection set")
 	}
-	return newListbox(t, listboxSelection{set: selected}, items, props, options[ListboxOptions](props))
+	return newListbox(t, listboxSelection{set: selected}, items, props, options[ListboxOptions](props)).make(props)
 }
 
 // listboxSelection is a Listbox's selection: a signal holding one ID, or
@@ -254,7 +254,7 @@ type listbox struct {
 	c        *ui.Context
 }
 
-func newListbox(t Theme, sel listboxSelection, items, props any, opts func() ListboxOptions) ui.Element {
+func newListbox(t Theme, sel listboxSelection, items, props any, opts func() ListboxOptions) *listbox {
 	first := ui.Untrack(opts)
 	if first.SelectionBehavior > SelectionReplace {
 		panic("nui: invalid selection behavior")
@@ -274,6 +274,13 @@ func newListbox(t Theme, sel listboxSelection, items, props any, opts func() Lis
 				query.Set(n.value)
 			}
 		})
+		// Mirror native edits through the borrowed binding independently of
+		// OnChange, which native undo/redo currently omits.
+		ui.Watch(query.Get, func(value, _ string) {
+			if term := ui.Untrack(opts).SearchTerm; term != nil {
+				term.Set(value)
+			}
+		})
 	}
 	l.lit = ui.NewSelector(l.highlight)
 	list := listOf[ListboxItem](items)
@@ -286,7 +293,8 @@ func newListbox(t Theme, sel listboxSelection, items, props any, opts func() Lis
 		return choiceSearchFor(source.Get().search, query.Get(), o.FilterFields, o.SearchExecution)
 	})
 	l.view = ui.NewMemo(func() *listboxView { return newListboxView(source.Get(), search.state()) })
-	l.loading = func() bool { return opts().Loading || l.view.Get().pending }
+	loading := ui.NewMemo(func() bool { return opts().Loading || l.view.Get().pending })
+	l.loading = loading.Get
 	// While loading, no row shows: the loading status does.
 	l.rows = ui.NewMemoFunc(func() []listboxRow {
 		if l.loading() {
@@ -294,7 +302,7 @@ func newListbox(t Theme, sel listboxSelection, items, props any, opts func() Lis
 		}
 		return l.view.Get().rows
 	}, nil)
-	return l.make(props)
+	return l
 }
 
 // lentQuery is the signal SearchTerm lends and its value.
@@ -397,7 +405,9 @@ func (l *listbox) key(k ui.KeyEvent, horizontal bool) bool {
 	if l.sel.multiple() && k.Key == ui.KeyA && (k.Mods == ui.Ctrl || k.Mods == ui.Super) {
 		var all []string
 		for _, i := range v.enabled {
-			all = append(all, v.items[i].ID)
+			if v.items[i].ID != v.action {
+				all = append(all, v.items[i].ID)
+			}
 		}
 		l.changed(l.sel.replace(all))
 		l.move(stepChoice(at, len(v.items), choosable, ui.KeyEnd, false))
@@ -450,7 +460,7 @@ func (l *listbox) key(k ui.KeyEvent, horizontal bool) bool {
 		if to := v.enabledAt(l.highlight.Peek()); anchor >= 0 && to >= 0 {
 			var span []string
 			for i := min(anchor, to); i <= max(anchor, to); i++ {
-				if choosable(i) {
+				if choosable(i) && v.items[i].ID != v.action {
 					span = append(span, v.items[i].ID)
 				}
 			}
@@ -637,9 +647,6 @@ func (l *listbox) filter(slots func() Slots, size func() Size) ui.Element {
 				changed(v)
 			}
 			o := ui.Untrack(opts)
-			if o.SearchTerm != nil {
-				o.SearchTerm.Set(v)
-			}
 			if fn := o.OnSearchTermChange; fn != nil {
 				fn(v)
 			}

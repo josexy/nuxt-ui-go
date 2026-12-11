@@ -1,4 +1,4 @@
-//go:build nui_legacy && e2e
+//go:build e2e
 
 package main
 

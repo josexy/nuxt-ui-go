@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 var (
@@ -41,7 +42,7 @@ func clean(src string) (string, error) {
 			elts := n.Elts[:0]
 			for _, e := range n.Elts {
 				if kv, ok := e.(*ast.KeyValueExpr); ok {
-					kv.Value = simplifyExpr(kv.Value)
+					kv.Value = simplifyExpr(simplifyBool(kv.Value))
 					if _, field := kv.Key.(*ast.Ident); field && isZeroLiteral(kv.Value) {
 						continue
 					}
@@ -51,11 +52,11 @@ func clean(src string) (string, error) {
 			n.Elts = elts
 		case *ast.CallExpr:
 			for i, a := range n.Args {
-				n.Args[i] = simplifyExpr(a)
+				n.Args[i] = simplifyExpr(simplifyBool(a))
 			}
 		case *ast.AssignStmt:
 			for i, e := range n.Rhs {
-				n.Rhs[i] = simplifyExpr(e)
+				n.Rhs[i] = simplifyExpr(simplifyBool(e))
 			}
 		case *ast.ReturnStmt:
 			for i, e := range n.Results {
@@ -74,7 +75,18 @@ func clean(src string) (string, error) {
 	for _, decl := range f.Decls {
 		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
 			dropZeroVars(fn.Body)
-			dropUnreadVars(fn.Body)
+		}
+	}
+	// Imports are intentionally opaque: the browser has no Go export-data
+	// filesystem. The checker still resolves local declarations and lexical
+	// uses, including shadowed callback parameters. Full standalone programs
+	// are separately type-checked by the website verification command.
+	locals := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+	checker := types.Config{Importer: sourceImports{}, Error: func(error) {}}
+	_, _ = checker.Check("example", fset, []*ast.File{f}, locals)
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Body != nil {
+			dropUnreadVars(fn.Body, locals)
 		}
 	}
 	dropUnusedFields(f)
@@ -93,6 +105,18 @@ func clean(src string) (string, error) {
 	text = blankAfterOpen.ReplaceAllString(text, "$1")
 	text = blankRuns.ReplaceAllString(text, "\n\n")
 	return FormatSource("main", text)
+}
+
+type sourceImports struct{}
+
+func (sourceImports) Import(importPath string) (*types.Package, error) {
+	name := importPath
+	if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		name = name[i+1:]
+	}
+	pkg := types.NewPackage(importPath, name)
+	pkg.MarkComplete()
+	return pkg, nil
 }
 
 // dropSyncBlocks removes `if s.X != zero { s.X = zero; ... }` blocks that
@@ -243,26 +267,38 @@ func removeDeclaredName(stmt ast.Stmt, name string) bool {
 	return len(vs.Names) > 0
 }
 
-// dropUnreadVars removes local variables whose only reads were in removed
-// preview branches. Assignments from calls stay as call statements because the
-// calls build widgets.
-func dropUnreadVars(body *ast.BlockStmt) {
+// dropUnreadVars removes locals made unused by edited Options. Track lexical
+// objects, not names: nested callbacks may use the same parameter names.
+// Discarded calls retain their evaluation, including widget construction.
+func dropUnreadVars(body *ast.BlockStmt, locals *types.Info) {
 	for changed := true; changed; {
 		changed = false
-		declared := map[string]bool{}
+		declared := map[types.Object]bool{}
 		writes := map[*ast.Ident]bool{}
 		ast.Inspect(body, func(n ast.Node) bool {
 			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				writes[n.Sel] = true
+			case *ast.KeyValueExpr:
+				if id, ok := n.Key.(*ast.Ident); ok {
+					writes[id] = true
+				}
+			case *ast.Field:
+				for _, id := range n.Names {
+					writes[id] = true
+				}
 			case *ast.ValueSpec:
 				for _, id := range n.Names {
-					declared[id.Name] = true
+					if id.Name != "_" && locals.ObjectOf(id) != nil {
+						declared[locals.ObjectOf(id)] = true
+					}
 					writes[id] = true
 				}
 			case *ast.AssignStmt:
 				for _, e := range n.Lhs {
 					if id, ok := e.(*ast.Ident); ok {
-						if n.Tok == token.DEFINE {
-							declared[id.Name] = true
+						if n.Tok == token.DEFINE && id.Name != "_" && locals.Defs[id] != nil {
+							declared[locals.ObjectOf(id)] = true
 						}
 						writes[id] = true
 					}
@@ -270,47 +306,73 @@ func dropUnreadVars(body *ast.BlockStmt) {
 			}
 			return true
 		})
-		reads := map[string]int{}
+		reads := map[types.Object]int{}
 		ast.Inspect(body, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok && !writes[id] {
-				reads[id.Name]++
+				reads[locals.ObjectOf(id)]++
 			}
 			return true
 		})
-		for name := range declared {
-			if name == "_" || reads[name] > 0 {
-				continue
+		for object := range declared {
+			if reads[object] == 0 {
+				changed = removeVar(body, object, locals) || changed
 			}
-			changed = removeVar(body, name) || changed
 		}
 	}
 }
 
-func removeVar(body *ast.BlockStmt, name string) bool {
+func removeVar(body *ast.BlockStmt, object types.Object, locals *types.Info) bool {
 	removed := false
 	rewrite := func(list []ast.Stmt) []ast.Stmt {
-		var out []ast.Stmt
+		out := []ast.Stmt{}
 		for _, stmt := range list {
 			switch s := stmt.(type) {
 			case *ast.DeclStmt:
 				if gd, ok := s.Decl.(*ast.GenDecl); ok && gd.Tok == token.VAR && len(gd.Specs) == 1 {
 					vs := gd.Specs[0].(*ast.ValueSpec)
-					if len(vs.Values) == 0 && slices.ContainsFunc(vs.Names, func(id *ast.Ident) bool { return id.Name == name }) {
-						vs.Names = slices.DeleteFunc(vs.Names, func(id *ast.Ident) bool { return id.Name == name })
-						removed = true
-						if len(vs.Names) == 0 {
+					for i := len(vs.Names) - 1; i >= 0; i-- {
+						if locals.ObjectOf(vs.Names[i]) != object {
 							continue
 						}
+						removed = true
+						if len(vs.Values) == 0 {
+							vs.Names = slices.Delete(vs.Names, i, i+1)
+						} else {
+							vs.Names[i] = &ast.Ident{NamePos: vs.Names[i].Pos(), Name: "_"}
+						}
+					}
+					if len(vs.Names) == 0 {
+						continue
 					}
 				}
 			case *ast.AssignStmt:
-				if len(s.Lhs) == 1 && len(s.Rhs) == 1 {
-					if id, ok := s.Lhs[0].(*ast.Ident); ok && id.Name == name {
+				matched := false
+				for i, e := range s.Lhs {
+					if id, ok := e.(*ast.Ident); ok && locals.ObjectOf(id) == object {
+						s.Lhs[i] = &ast.Ident{NamePos: id.Pos(), Name: "_"}
+						matched = true
 						removed = true
-						if call, ok := s.Rhs[0].(*ast.CallExpr); ok {
-							out = append(out, &ast.ExprStmt{X: call})
+					}
+				}
+				if matched {
+					if s.Tok == token.DEFINE {
+						defines := false
+						for _, e := range s.Lhs {
+							if id, ok := e.(*ast.Ident); ok && id.Name != "_" && locals.Defs[id] != nil {
+								defines = true
+							}
 						}
-						continue
+						if !defines {
+							s.Tok = token.ASSIGN
+						}
+					}
+					// Only literals are safe to discard. A composite or arithmetic
+					// expression can contain calls, so retain its evaluation too.
+					if len(s.Lhs) == 1 && len(s.Rhs) == 1 {
+						_, literal := s.Rhs[0].(*ast.BasicLit)
+						if literal || isZeroLiteral(s.Rhs[0]) {
+							continue
+						}
 					}
 				}
 			}
@@ -389,7 +451,22 @@ func cleanStmts(list []ast.Stmt) []ast.Stmt {
 		}
 		out = append(out, s)
 	}
-	return out
+	// Folding a literal branch can make its return unconditional. Do not leave
+	// the old fallback (or its side effects/imports) in a copied program. Labels
+	// may still be reached by a goto, so keep them and what follows them.
+	live := out[:0]
+	returned := false
+	for _, stmt := range out {
+		if _, label := stmt.(*ast.LabeledStmt); label {
+			returned = false
+		}
+		if returned {
+			continue
+		}
+		live = append(live, stmt)
+		_, returned = stmt.(*ast.ReturnStmt)
+	}
+	return live
 }
 
 // simplifyBool folds the literal true/false operands that preview toggles
@@ -422,13 +499,15 @@ func simplifyBool(e ast.Expr) ast.Expr {
 			return e
 		}
 		b.X, b.Y = simplifyBool(b.X), simplifyBool(b.Y)
-		for _, pair := range [][2]ast.Expr{{b.X, b.Y}, {b.Y, b.X}} {
-			switch v := lit(pair[0]); {
-			case v == "false" && b.Op == token.LAND, v == "true" && b.Op == token.LOR:
-				return pair[0]
-			case v == "true" && b.Op == token.LAND, v == "false" && b.Op == token.LOR:
-				return pair[1]
+		if left := lit(b.X); left != "" {
+			if left == "false" && b.Op == token.LAND || left == "true" && b.Op == token.LOR {
+				return b.X
 			}
+			return b.Y
+		}
+		// A decisive right operand must still evaluate the left expression.
+		if right := lit(b.Y); right == "true" && b.Op == token.LAND || right == "false" && b.Op == token.LOR {
+			return b.X
 		}
 	}
 	return e

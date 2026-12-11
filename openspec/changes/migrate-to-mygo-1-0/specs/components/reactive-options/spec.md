@@ -7,7 +7,7 @@ Defines how NuxtUI Go components take their options and labels in MyGo's run-onc
 ## ADDED Requirements
 
 ### Requirement: Options are a value or a function
-Every component that takes an Options type SHALL accept either a value of that type or a function returning one, in the same parameter. A value SHALL configure the component once. A function SHALL be followed: when the signals it reads change, the component SHALL show the options it now returns.
+Every component that takes Options SHALL accept a value or function returning it in the same parameter. Values configure once; functions SHALL be followed. Popover's documented native creation-time positioning SHALL apply on its next opening or explicit keyed remount. Ordinary presentation, Disabled and Dismissible options SHALL remain reactive.
 
 #### Scenario: Static options
 - **GIVEN** `nui.Button(theme, "Save", nui.ButtonOptions{Variant: nui.Outline})`
@@ -52,9 +52,22 @@ A component SHALL NOT call any of its callbacks because its options, its label o
 - **THEN** `OnChange` is not called
 
 ### Requirement: Content callbacks run once per mount
-Callbacks that make a component's content, such as a Modal's content, header and footer, a Card's body or a Table's cells, SHALL run once each time that content is mounted. They SHALL NOT run on every change. Content that depends on changing state SHALL follow it through bindings or MyGo's `Show`, `For` and `Dynamic`.
+Callbacks that make a component's content, such as a Modal's content, header and footer, a Card's body or a Table's cells, SHALL run once each time that content is mounted. They SHALL NOT run on every change. Content that depends on changing state SHALL follow it through bindings or MyGo's `Show`, `For` and `DynamicOn`.
 
 #### Scenario: Modal content made once per opening
 - **GIVEN** a Modal whose content callback counts its calls
 - **WHEN** the Modal is opened, its title option changes three times, and it is closed and opened again
 - **THEN** the content callback has run exactly twice
+
+### Requirement: Popover native configuration has an explicit lifetime boundary
+Popover SHALL borrow one mounted anchor and choose Placement, Offset and MatchAnchor for each opening. Same-anchor geometry and bound presentation SHALL preserve mounted editor state. Applying different native positioning or replacing the anchor SHALL use close/reopen or explicit keyed remount. Application-owned signals SHALL survive; local focus, selection and scroll may reset. Documentation and editors SHALL distinguish these lifetimes.
+
+#### Scenario: Position changes on the next opening
+- **GIVEN** an open Popover with a focused editor and bound placement options
+- **WHEN** the app changes Placement or Offset without closing
+- **THEN** the current native layer and editor remain mounted
+- **AND** the next opening uses the latest configuration and the current app-owned draft
+
+#### Scenario: Move the same anchor
+- **WHEN** a still-mounted anchor moves or resizes while its Popover is open
+- **THEN** the popup follows that geometry without remounting its editor or losing selection and focus

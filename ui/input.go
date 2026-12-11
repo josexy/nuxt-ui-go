@@ -47,7 +47,8 @@ type InputOptions struct {
 	MaxLength int
 	// OnChange runs with the text after each change of the user's:
 	// typing, pasting, cutting, clearing. The app's writes to the value
-	// run nothing.
+	// run nothing. Native undo and redo currently restore the value
+	// without OnChange (the documented native limitation).
 	OnChange func(string)
 	// OnSubmit runs with the text as Enter is pressed in an Input, or
 	// Cmd+Enter (Ctrl+Enter) in a Textarea.
@@ -174,6 +175,15 @@ type textField struct {
 	readOnly    func(func() bool)
 	maxLength   func(int)
 	clear       func()
+	// Choice fields can clear a selection even while the query is empty,
+	// and give the trailing part a native action opening their options.
+	extraClear func() bool
+	clearIcon  func() *ui.SVG
+	toggle     func()
+	// Compound editors reserve space for mounted controls inside the field.
+	padding func() (start, end float32)
+	attrs   func() s.Attr
+	edit    func() formEdit
 }
 
 // fieldLook is a field's look for some tokens and options.
@@ -183,7 +193,8 @@ type fieldLook struct {
 	// start and end are the padding before and after the text, which
 	// leaves room for the parts at either end; clear is the inset of the
 	// clear button from the end.
-	start, end, clear float32
+	start, end, clear    float32
+	startExtra, endExtra float32
 }
 
 // fieldParts says what shows at each end of a field.
@@ -244,7 +255,7 @@ func fieldColor(tk Tokens, c Color) s.Color {
 }
 
 func (f textField) look(tk Tokens, o InputOptions, focused, cleared bool, rtl bool) fieldLook {
-	invalid := o.Invalid || o.ErrorMessage != ""
+	invalid := o.Invalid || inheritedFieldError(f.t, o.ErrorMessage) != ""
 	sc := f.t.inScope()
 	config, l := resolve(tk, f.id, ComponentTheme{Color: Primary, Size: MD, Variant: Outline}, ComponentTheme{Color: o.Color, Size: f.t.sizeIn(o.Size), Variant: o.Variant}, []layer{{s.Hover, state{hover: true}}}, func(v ComponentTheme, st state) parts {
 		checkFieldVariant(v.Variant)
@@ -316,11 +327,17 @@ func (f textField) look(tk Tokens, o InputOptions, focused, cleared bool, rtl bo
 	if p.trailing.icon != nil {
 		end += step
 	}
+	var startExtra, endExtra float32
+	if f.padding != nil {
+		startExtra, endExtra = f.padding()
+		start += startExtra
+		end += endExtra
+	}
 	clear := end
 	if cleared {
 		end += step
 	}
-	return fieldLook{root: l[Root], leading: l[Leading], trailing: l[Trailing], m: m, start: start, end: end, clear: clear}
+	return fieldLook{root: l[Root], leading: l[Leading], trailing: l[Trailing], m: m, start: start, end: end, clear: clear, startExtra: startExtra, endExtra: endExtra}
 }
 
 // clearable reports whether o shows a clear button while there is text.
@@ -354,8 +371,8 @@ func (f textField) make(props any) {
 	check := message("checkValue")
 	e.Error(func() string {
 		o := opts()
-		if o.ErrorMessage != "" {
-			return o.ErrorMessage
+		if err := inheritedFieldError(t, o.ErrorMessage); err != "" {
+			return err
 		}
 		if o.Invalid {
 			return check()
@@ -363,6 +380,19 @@ func (f textField) make(props any) {
 		return ""
 	})
 	e.FocusRing(false)
+	if control := bindField(t, e, func() string { return opts().Label }); control != nil {
+		control.edit = func() formEdit {
+			if f.edit != nil {
+				return f.edit()
+			}
+			o := opts()
+			edit := formEdit{draft: f.value.Get(), error: o.ErrorMessage}
+			if edit.error == "" && o.Invalid {
+				edit.error, edit.key = check(), "checkValue"
+			}
+			return edit
+		}
+	}
 	e.OnChange(func() {
 		if fn := ui.Untrack(opts).OnChange; fn != nil {
 			fn(f.value.Peek())
@@ -371,14 +401,19 @@ func (f textField) make(props any) {
 	// The clear button shows while there is text: its room in the padding
 	// changes as the text empties and fills, not as each key is typed.
 	hasText := ui.NewMemo(func() bool { return f.value.Get() != "" })
-	cleared := func() bool { return clearable(opts()) && hasText.Get() }
+	canClear := func() bool { return hasText.Get() || f.extraClear != nil && f.extraClear() }
+	cleared := func() bool { return clearable(opts()) && canClear() }
 	lk := ui.NewMemoFunc(func() fieldLook {
 		return f.look(t.Get(), opts(), e.Focused(), cleared(), rtl())
 	}, nil)
 	slots := func() Slots { return opts().Slots }
 	root := partAttrs(t, f.id, Root, slots, func() (look, s.Attr) {
 		l := lk.Get()
-		return l.root, s.Of(t.Get().fadeColors(), s.PaddingStart(l.start), s.PaddingEnd(l.end), s.PlaceholderColor(t.Get().Dimmed), s.MinWidth(0))
+		extra := s.Attr{}
+		if f.attrs != nil {
+			extra = f.attrs()
+		}
+		return l.root, s.Of(t.Get().fadeColors(), s.PaddingStart(l.start), s.PaddingEnd(l.end), s.PlaceholderColor(t.Get().Dimmed), s.MinWidth(0), extra)
 	})
 	editor := partAttrs(t, f.id, Editor, slots, func() (look, s.Attr) { return look{}, s.Attr{} })
 	e.Style(s.Dynamic(func() s.Attr { return s.Of(root(), editor()) }))
@@ -406,7 +441,7 @@ func (f textField) make(props any) {
 	}
 	partsOf := ui.NewMemo(func() fieldParts { return f.parts(t.Get(), opts()) })
 	e.Children(func() {
-		ui.Box().Style(at(func(l fieldLook) float32 { return l.m.X }, false)).Children(func() {
+		ui.Box().Style(at(func(l fieldLook) float32 { return l.m.X + l.startExtra }, false)).Children(func() {
 			ui.DynamicOn(func() iconPart {
 				p := partsOf.Get()
 				if p.leading.icon != nil {
@@ -441,7 +476,7 @@ func (f textField) make(props any) {
 						return plain()
 					}).
 					OnClick(func() {
-						if f.value.Peek() != "" {
+						if ui.Untrack(canClear) {
 							f.clear()
 						}
 						e.Focus()
@@ -454,11 +489,23 @@ func (f textField) make(props any) {
 						return s.Of(s.Width(l.m.Icon), s.Height(l.m.Icon), s.Cursor(s.CursorDefault), s.TextColor(t.Get().Muted))
 					})).
 					Children(func() {
-						ui.Icon(lucide.X()).Style(s.Width(s.Fill), s.Height(s.Fill))
+						ui.DynamicOn(func() *ui.SVG {
+							if f.clearIcon != nil {
+								if icon := f.clearIcon(); icon != nil {
+									return icon
+								}
+							}
+							return lucide.X()
+						}, func(icon *ui.SVG) { ui.Icon(icon).Style(s.Width(s.Fill), s.Height(s.Fill)) })
 					})
 			})
 		})
-		ui.Box().Style(at(func(l fieldLook) float32 { return l.m.X }, true)).Children(func() {
+		trailing := ui.Box().Style(at(func(l fieldLook) float32 { return l.m.X + l.endExtra }, true))
+		if f.toggle != nil {
+			trailing.Role(ui.RoleButton).Label(message("showOptions")).KeepFocus().Hidden(cleared).
+				Disabled(func() bool { return opts().ReadOnly }).OnClick(f.toggle)
+		}
+		trailing.Children(func() {
 			ui.DynamicOn(func() iconPart { return partsOf.Get().trailing }, func(p iconPart) {
 				if p.icon != nil {
 					buttonIcon(p).Style(iconStyle(Trailing, func(l fieldLook) look { return l.trailing }))

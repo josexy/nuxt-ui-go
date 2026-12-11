@@ -142,7 +142,7 @@ func TestUpstreamSelectedIMECancellationParity(t *testing.T) {
 				case "Input":
 					nui.Input(th, value, nui.InputOptions{Label: "Field"})
 				case "Textarea":
-					nui.Textarea(th, value, nui.TextareaOptions{InputOptions: nui.InputOptions{Label: "Field"}})
+					nui.Textarea(th, value, nui.TextareaOptions{Label: "Field"})
 				}
 			}, 400, 200)
 			click(t, tt, "Field")
@@ -178,7 +178,7 @@ func TestTextareaUnboundedAndLoadingInputEditable(t *testing.T) {
 		th := nui.App(nui.DefaultApp())
 		ui.Column().Style(s.Width(320)).Children(func() {
 			nui.Textarea(th, text, func() nui.TextareaOptions {
-				return nui.TextareaOptions{InputOptions: nui.InputOptions{Label: "Text"}, AutoResize: true, MaxRows: maxRows.Get()}
+				return nui.TextareaOptions{Label: "Text", AutoResize: true, MaxRows: maxRows.Get()}
 			})
 			nui.Input(th, value, nui.InputOptions{Label: "Loading", Loading: true, OnChange: func(v string) { observed = v }})
 		})
@@ -296,7 +296,7 @@ func TestTextareaWrapGrowthAndBounds(t *testing.T) {
 		theme := nui.App(nui.DefaultApp())
 		ui.Column().Style(s.Padding(12)).Children(func() {
 			nui.Textarea(theme, value, func() nui.TextareaOptions {
-				return nui.TextareaOptions{InputOptions: nui.InputOptions{Label: "Notes", ReadOnly: readonly.Get()}, Rows: 2, MaxRows: 4, AutoResize: true}
+				return nui.TextareaOptions{Label: "Notes", ReadOnly: readonly.Get(), Rows: 2, MaxRows: 4, AutoResize: true}
 			}).Style(s.Width(240))
 		})
 	}, 320, 220)
@@ -327,7 +327,7 @@ func TestInputLoadingUsesPartForeground(t *testing.T) {
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode})
 		nui.Input(th, ui.NewSignal(""), nui.InputOptions{Label: "Loading field", Loading: true, LoadingIcon: lucide.Square(),
-			Decoration: nui.Decoration{Slots: nui.Slots{nui.Leading: s.TextColor(magenta)}}}).Style(s.Width(240))
+			Slots: nui.Slots{nui.Leading: s.TextColor(magenta)}}).Style(s.Width(240))
 	}, 300, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	field := bounds(t, tt, "Loading field")
 	if r := magentaBox(t, tt); r.X > field.X+field.W/2 {
@@ -418,7 +418,7 @@ func TestInputTrailingLoaderColorAndRTL(t *testing.T) {
 		tt := tester(t, func() {
 			th := nui.App(nui.AppConfig{Mode: nui.LightMode})
 			nui.Input(th, ui.NewSignal("Draft"), nui.InputOptions{Label: "Account", Avatar: &nui.AvatarOptions{Text: "AL", Alt: "Input avatar"}, Loading: true, LoadingTrailing: true, LoadingIcon: lucide.Square(),
-				Decoration: nui.Decoration{Slots: nui.Slots{nui.Trailing: s.TextColor(magenta)}}}).Style(s.Width(260))
+				Slots: nui.Slots{nui.Trailing: s.TextColor(magenta)}}).Style(s.Width(260))
 		}, 320, 90, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		if rtl {
 			tt.SetDirection(ui.RightToLeft)
@@ -516,7 +516,7 @@ func TestTextareaRowsAndControlledGrowth(t *testing.T) {
 		t.Run(fmt.Sprint(tc), func(t *testing.T) {
 			value := ui.NewSignal(strings.Repeat("Line\n", 9) + "Last")
 			tt := tester(t, func() {
-				nui.Textarea(nui.App(nui.DefaultApp()), value, nui.TextareaOptions{InputOptions: nui.InputOptions{Label: "Notes"}, Rows: tc.rows, MaxRows: tc.maxRows, AutoResize: tc.auto}).Style(s.Width(240))
+				nui.Textarea(nui.App(nui.DefaultApp()), value, nui.TextareaOptions{Label: "Notes", Rows: tc.rows, MaxRows: tc.maxRows, AutoResize: tc.auto}).Style(s.Width(240))
 			}, 300, 320)
 			if r := bounds(t, tt, "Notes"); r.H != tc.want {
 				t.Fatalf("rows=%d max=%d auto=%v height=%g, want %g", tc.rows, tc.maxRows, tc.auto, r.H, tc.want)
@@ -551,9 +551,9 @@ func TestTextareaSharedAccessoriesAndEditing(t *testing.T) {
 			if avatar.Get() {
 				av = &nui.AvatarOptions{Alt: "Notes avatar", Text: "AL"}
 			}
-			return nui.TextareaOptions{InputOptions: nui.InputOptions{Label: "Notes", Password: password.Get(), Avatar: av, Loading: true, LoadingTrailing: true, LoadingIcon: lucide.Square(),
-				Clearable: true, ClearLabel: "Clear notes", MaxLength: 20, Decoration: nui.Decoration{Slots: nui.Slots{nui.Trailing: s.TextColor(magenta)}},
-				OnChange: func(string) { changes++ }, OnSubmit: func(string) { submits++ }, OnClear: func() { clears++ }}, Rows: 2, AutoResize: auto.Get(), MaxRows: 4}
+			return nui.TextareaOptions{Label: "Notes", Password: password.Get(), Avatar: av, Loading: true, LoadingTrailing: true, LoadingIcon: lucide.Square(),
+				Clearable: true, ClearLabel: "Clear notes", MaxLength: 20, Slots: nui.Slots{nui.Trailing: s.TextColor(magenta)},
+				OnChange: func(string) { changes++ }, OnSubmit: func(string) { submits++ }, OnClear: func() { clears++ }, Rows: 2, AutoResize: auto.Get(), MaxRows: 4}
 		}).Style(s.Width(260))
 	}, 320, 180)
 	click(t, tt, "Notes")
@@ -637,7 +637,7 @@ func TestSpinnerStillAtOff(t *testing.T) {
 	a.DisableAnimations = true
 	tt := tester(t, func() {
 		nui.Input(nui.App(a), ui.NewSignal(""), nui.InputOptions{Label: "Search", Loading: true, LoadingIcon: lucide.Square(),
-			Decoration: nui.Decoration{Slots: nui.Slots{nui.Leading: s.TextColor(magenta)}}})
+			Slots: nui.Slots{nui.Leading: s.TextColor(magenta)}})
 	}, 300, 100)
 	r := magentaBox(t, tt)
 	before := slices.Clone(tt.Image().Pix)
@@ -822,8 +822,7 @@ func TestTextInputPlaceholdersUseDimmed(t *testing.T) {
 
 // A field scrolled out of view by the user keeps the focus, and the scroll
 // container stays where the user left it as the field's options, the theme
-// and its value change. MyGo's scroll container stands in for ScrollArea,
-// which joins with its migration.
+// and its value change.
 func TestFocusedInputLeavesUserScrolling(t *testing.T) {
 	value := ui.NewSignal("Draft")
 	color := ui.NewSignal(nui.Primary)
@@ -836,12 +835,12 @@ func TestFocusedInputLeavesUserScrolling(t *testing.T) {
 			}
 			return a
 		})
-		ui.ScrollView().Style(s.Height(120), s.Width(300)).Children(func() {
+		nui.ScrollArea(th, nui.ScrollAreaOptions{}, func() {
 			ui.Column().Children(func() {
 				nui.Input(th, value, func() nui.InputOptions { return nui.InputOptions{Label: "Name", Color: color.Get()} })
 				ui.Box().Style(s.Height(600))
 			})
-		})
+		}).Style(s.Height(120), s.Width(300))
 	}, 320, 140)
 	click(t, tt, "Name")
 	r := bounds(t, tt, "Name")

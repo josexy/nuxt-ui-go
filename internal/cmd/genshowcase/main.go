@@ -4,9 +4,8 @@
 // descriptors.
 //
 // An entry is shown only when every nui name it lists or its templates use is
-// declared in a file the build includes. While components are being migrated
-// to MyGo 1.0, entries of components still in nui_legacy files are skipped,
-// and their IDs printed.
+// declared in a file the build includes. A missing declaration fails generation
+// before any output is written; no catalog entry is silently omitted.
 package main
 
 import (
@@ -67,12 +66,11 @@ func main() {
 			names[name] = true
 		}
 	}
-	var active, skipped []string
+	var active []string
 	pattern := regexp.MustCompile(`nui\.([A-Za-z]\w*(?:\[string\])?)\s*\{`)
 	for _, d := range demos {
 		if missing := pkg.Missing(append(slices.Clone(d.Symbols), d.Types...), d.Body, d.Setup, d.Data); len(missing) > 0 {
-			skipped = append(skipped, d.ID)
-			continue
+			log.Fatalf("%s: missing public API %s", d.ID, strings.Join(missing, ", "))
 		}
 		active = append(active, d.ID)
 		for _, name := range d.Types {
@@ -230,9 +228,6 @@ var activeDemos = []string{
 		}
 	}
 	fmt.Printf("Registered %d public configuration types and %d enums for %d catalog entries\n", len(names), len(enums)+len(extra), len(active))
-	if s := apisource.Skipped(skipped); s != "" {
-		fmt.Println(s)
-	}
 }
 
 // propsOptions returns the XOptions a function's XProps type parameter

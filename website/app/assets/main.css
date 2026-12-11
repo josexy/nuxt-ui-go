@@ -13,6 +13,12 @@
 :root {
   /* Leaves the three-column component page about 800px for the playground. */
   --ui-container: 90rem;
+  /* Green-500 on white is too light for links or white button text. */
+  --ui-primary: var(--ui-color-primary-700);
+}
+
+.dark {
+  --ui-primary: var(--ui-color-primary-400);
 }
 
 /* Nuxt UI's accented border (neutral-300 / neutral-700) is under 3:1 against the
@@ -32,6 +38,13 @@ html {
 :is(h1, h2, h3, h4)[id],
 #main-content {
   scroll-margin-top: calc(var(--ui-header-height) + 1.5rem);
+}
+
+/* The collapsed mobile contents bar is sticky below the header. */
+@media (width < 64rem) {
+  :is(h1, h2, h3, h4)[id] {
+    scroll-margin-top: calc(var(--ui-header-height) + 4.5rem);
+  }
 }
 
 /* Focus ring for native controls that Nuxt UI does not style. */

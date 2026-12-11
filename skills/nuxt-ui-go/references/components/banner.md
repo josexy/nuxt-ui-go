@@ -12,18 +12,21 @@ Display a prominent, dismissible banner notice across a page.
 
 ## Usage
 
-Control visibility with an app-owned `*bool`—providing it shows a close button by default (hide with `CloseButton: nui.Set(false)`). `OnSelect` handles clicking the banner itself independently of buttons in `Actions`.
+Control visibility with an app-owned `*ui.Signal[bool]`—providing it shows a close button by default (hide with `CloseButton: nui.Set(false)`). `OnSelect` handles clicking the banner itself independently of buttons in `Actions`.
 
 ## Things to know
 
 - Banner content stays on one line, centered at window widths ≥ 1024 DIP and start-aligned below.
-- Without a bound `*bool`, no close button is shown by default; enabling it manually uses local state that resets on unmount.
+- Without a bound `*ui.Signal[bool]`, no close button is shown by default; enabling it manually uses local state that resets on unmount.
 - Persisting dismissal across launches and handling navigation belong to your app.
+- Options can be values or getters. Actions takes Theme and builds once per mounting. Color/text/resize edits retain actions; closing, hiding Actions, or changing whether the banner itself is selectable releases them. Keep durable data in app signals.
 
 ## API
 
 ```go
-func Banner(c *ui.Context, t Theme, open *bool, o BannerOptions) ui.Element
+// Banner is an in-layout notice. A nil opening signal uses instance-local
+// visibility. Closing releases actions; app-owned state survives reopening.
+func Banner[P BannerProps](t Theme, open *ui.Signal[bool], props P) ui.Element
 ```
 
 ### BannerOptions
@@ -33,13 +36,21 @@ type BannerOptions struct {
 	Title, Description, CloseLabel string
 	Color                          Color
 	Icon                           *ui.SVG
-	Actions                        func(*ui.Context, Theme)
-	CloseButton                    Optional[bool]
-	Close                          *ButtonOptions
-	CloseIcon                      *ui.SVG
-	OnSelect                       func()
-	OnClose                        func()
+	// Actions builds once per mounting, with Neutral/XS Button defaults.
+	Actions           func(Theme)
+	CloseButton       Optional[bool]
+	Close             *ButtonOptions
+	CloseIcon         *ui.SVG
+	OnSelect, OnClose func()
 	Decoration
+}
+```
+
+### Related types
+
+```go
+type BannerProps interface {
+	BannerOptions | func() BannerOptions
 }
 ```
 
@@ -51,23 +62,27 @@ From the library documentation. Links point to other component references in thi
 
 ### Overlays, menus, and navigation
 
-#### Shared conventions › Open state and stable IDs (excerpt)
-
-Item IDs must be non-empty and unique, or the component panics: within their list for Tabs, Accordion, Breadcrumb, Stepper, and Timeline, and across the whole tree for menus. Labels can repeat. Required state pointers must not be nil, except Banner's, where nil means "always shown".
-
 #### Banner and ErrorView
 
 ##### Banner: an in-page notice
 
-Banner sits in the normal layout where your app puts it; it does not pin itself to the top. `open=false` hides it, and a nil pointer means always shown. A close button appears when `open` is bound or Close options are given; `CloseButton: nui.Set(false)` hides it. To keep a banner closed across launches, store that yourself.
+Banner sits in the normal layout where your app puts it; it does not pin itself to the top. It takes `*ui.Signal[bool]`; false hides it. A nil signal uses local visibility, initially open. A close button appears when `open` is bound or Close options are given; `CloseButton: nui.Set(false)` hides it. To keep a banner closed across launches, store that yourself.
 
-Color defaults to Primary. The title and Description stay on one line. Actions is a builder whose Buttons default to Neutral / XS. OnSelect receives activation of the whole banner, while inner buttons act on their own. OnClose fires once when the user closes it.
+Color defaults to Primary. The title and Description stay on one line. Actions is a builder whose Buttons default to Neutral / XS. OnSelect receives activation of the whole banner, while inner buttons act on their own. OnClose fires once when the user closes it; application assignments are silent. Noninteractive banners use a native status region, announcing changed text once. Selectable banners use a focusable group so inner controls remain accessible.
+
+Both components accept options values or getters. Their `Actions func(Theme)` builders run once per mounting. Presentation edits retain mounted controls. Closing Banner or hiding/replacing an actions area releases it; changing Banner selectability also remounts its action structure. Keep durable drafts in application signals.
 
 #### Part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
 | Banner | Root, Body, Header, Leading, Label, Description, Actions, Trailing, Close |
+
+### Migrating to the run-once API
+
+#### Components › Banner and ErrorView
+
+Call `Banner(theme, openSignalOrNil, optionsOrGetter)` and `ErrorView(theme, optionsOrGetter)` without Context. Banner visibility uses `*ui.Signal[bool]`; nil uses local initially-open state. Closing notifies once only for user dismissal. Actions takes `func(Theme)` and runs once per mounting; UI/Style become Slots. Presentation edits preserve actions, while close, action replacement and Banner selectability changes release their old contents. ErrorView retries remain application-owned and Clear=false only hides the default retry button.
 
 ### Compatibility and known limitations
 
@@ -77,55 +92,58 @@ Color defaults to Primary. The title and Description stay on one line. Actions i
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Open                        bool
-	Closed, Actions, Selections int
+type model struct {
+	Open                        *ui.Signal[bool]
+	Closed, Actions, Selections *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	var icon *ui.SVG
-
-	icon = lucide.Info()
-
-	var actions func(*ui.Context, nui.Theme)
-
-	actions = func(c *ui.Context, inner nui.Theme) {
-		nui.Button(c, inner, "Release notes", nui.ButtonOptions{}).OnClick(func() { s.Actions++ })
-	}
-
-	nui.Banner(c.Key("banner"), t, &s.Open, nui.BannerOptions{Title: "An update is available", Icon: icon, Actions: actions, OnClose: func() { s.Closed++ }})
-	nui.Button(c.Key("show"), t, "Show banner", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Open = true })
-	ui.Textf(c, "Selections: %d · Actions: %d · Closed: %d", s.Selections, s.Actions, s.Closed)
+func (app *model) view(theme nui.Theme) {
+	nui.Banner(theme, app.Open, func() nui.BannerOptions {
+		var icon *ui.SVG
+		icon = lucide.Info()
+		var actions func(nui.Theme)
+		actions = func(inner nui.Theme) {
+			nui.Button(inner, "Release notes", nui.ButtonOptions{}).OnClick(func() { app.Actions.Set(app.Actions.Peek() + 1) })
+		}
+		return nui.BannerOptions{Title: "An update is available", Icon: icon, Actions: actions, OnClose: func() { app.Closed.Set(app.Closed.Peek() + 1) }}
+	})
+	nui.Button(theme, "Show banner", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Open.Set(true) })
+	ui.Text(func() string {
+		return fmt.Sprintf("Selections: %d · Actions: %d · Closed: %d", app.Selections.Get(), app.Actions.Get(), app.Closed.Get())
+	})
 }
 
 func main() {
-	s := &example{}
-
-	s.Open = true
+	app := &model{}
+	app.Open = ui.NewSignal(true)
+	app.Closed, app.Actions, app.Selections = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Banner · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Banner · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

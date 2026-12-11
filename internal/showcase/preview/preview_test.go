@@ -299,11 +299,11 @@ func TestSlotListsMatchTheComponents(t *testing.T) {
 		view    func(nui.Slots)
 	}{
 		{"ButtonOptions", func(sl nui.Slots) {
-			nui.Button(theme, "Go", nui.ButtonOptions{Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}})
+			nui.Button(theme, "Go", nui.ButtonOptions{Leading: lucide.Check(), Trailing: lucide.Plus(), Slots: sl})
 		}},
-		{"LinkOptions", func(sl nui.Slots) { nui.Link(theme, "Docs", nui.LinkOptions{Decoration: nui.Decoration{Slots: sl}}) }},
+		{"LinkOptions", func(sl nui.Slots) { nui.Link(theme, "Docs", nui.LinkOptions{Slots: sl}) }},
 		{"IconOptions", func(sl nui.Slots) {
-			nui.Icon(theme, lucide.Check(), nui.IconOptions{Decoration: nui.Decoration{Slots: sl}})
+			nui.Icon(theme, lucide.Check(), nui.IconOptions{Slots: sl})
 		}},
 		{"AvatarOptions", func(sl nui.Slots) {
 			// One avatar of each kind: initials, an icon and a clear image.
@@ -313,64 +313,77 @@ func TestSlotListsMatchTheComponents(t *testing.T) {
 			}
 		}},
 		{"BadgeOptions", func(sl nui.Slots) {
-			nui.Badge(theme, "New", nui.BadgeOptions{Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}})
+			nui.Badge(theme, "New", nui.BadgeOptions{Leading: lucide.Check(), Trailing: lucide.Plus(), Slots: sl})
 		}},
 		{"AvatarGroupOptions", func(sl nui.Slots) {
-			nui.AvatarGroup(theme, []nui.AvatarItem{{ID: "a", Avatar: nui.AvatarOptions{Text: "A"}}, {ID: "b", Avatar: nui.AvatarOptions{Text: "B"}}}, nui.AvatarGroupOptions{Decoration: nui.Decoration{Slots: sl}})
+			nui.AvatarGroup(theme, []nui.AvatarItem{{ID: "a", Avatar: nui.AvatarOptions{Text: "A"}}, {ID: "b", Avatar: nui.AvatarOptions{Text: "B"}}}, nui.AvatarGroupOptions{Slots: sl})
 		}},
 		{"ChipOptions", func(sl nui.Slots) {
-			nui.Chip(theme, nui.ChipOptions{Text: "3", Decoration: nui.Decoration{Slots: sl}}, func() {
+			nui.Chip(theme, nui.ChipOptions{Text: "3", Slots: sl}, func() {
 				ui.Box().Style(s.Width(40), s.Height(24))
 			})
 		}},
 		{"KbdOptions", func(sl nui.Slots) {
-			nui.Kbd(theme, []string{"Ctrl", "K"}, nui.KbdOptions{Decoration: nui.Decoration{Slots: sl}})
+			nui.Kbd(theme, []string{"Ctrl", "K"}, nui.KbdOptions{Slots: sl})
 		}},
 		{"ContainerOptions", func(sl nui.Slots) {
-			nui.Container(theme, nui.ContainerOptions{Decoration: nui.Decoration{Slots: sl}}, func() { ui.Text("Inside") })
+			nui.Container(theme, nui.ContainerOptions{Slots: sl}, func() { ui.Text("Inside") })
 		}},
 		{"CardOptions", func(sl nui.Slots) {
-			nui.Card(theme, nui.CardOptions{Title: "Title", Description: "Text", Footer: func() { ui.Text("Foot") }, Decoration: nui.Decoration{Slots: sl}}, func() { ui.Text("Body") }).Style(s.Width(160))
+			nui.Card(theme, nui.CardOptions{Title: "Title", Description: "Text", Footer: func() { ui.Text("Foot") }, Slots: sl}, func() { ui.Text("Body") }).Style(s.Width(160))
 		}},
 		{"SeparatorOptions", func(sl nui.Slots) {
 			// The label and the icon are each other's alternatives: one of each.
 			ui.Column().Style(s.Width(160)).Children(func() {
-				nui.Separator(theme, nui.SeparatorOptions{Label: "Or", Decoration: nui.Decoration{Slots: sl}})
-				nui.Separator(theme, nui.SeparatorOptions{Icon: lucide.Check(), Decoration: nui.Decoration{Slots: sl}})
+				nui.Separator(theme, nui.SeparatorOptions{Label: "Or", Slots: sl})
+				nui.Separator(theme, nui.SeparatorOptions{Icon: lucide.Check(), Slots: sl})
 			})
 		}},
 		{"UserOptions", func(sl nui.Slots) {
-			nui.User(theme, nui.UserOptions{Name: "Ada", Description: "Maintainer", Avatar: nui.AvatarOptions{Text: "AL"}, Decoration: nui.Decoration{Slots: sl}})
+			nui.User(theme, nui.UserOptions{Name: "Ada", Description: "Maintainer", Avatar: nui.AvatarOptions{Text: "AL"}, Slots: sl})
 		}},
 		{"AlertOptions", func(sl nui.Slots) {
-			nui.Alert(theme, nui.AlertOptions{Title: "Saved", Description: "Ready", Icon: lucide.Info(), OnClose: func() {}, Actions: func() { ui.Text("Act") }, Decoration: nui.Decoration{Slots: sl}}).Style(s.Width(180))
+			nui.Alert(theme, nui.AlertOptions{Title: "Saved", Description: "Ready", Icon: lucide.Info(), OnClose: func() {}, Actions: func() { ui.Text("Act") }, Slots: sl}).Style(s.Width(180))
 		}},
 		{"EmptyOptions", func(sl nui.Slots) {
-			nui.Empty(theme, nui.EmptyOptions{Title: "None", Description: "Yet", Icon: lucide.Folder(), Actions: func() { ui.Text("Act") }, Footer: func() { ui.Text("Foot") }, Decoration: nui.Decoration{Slots: sl}}).Style(s.Width(180))
+			nui.Empty(theme, nui.EmptyOptions{Title: "None", Description: "Yet", Icon: lucide.Folder(), Actions: func() { ui.Text("Act") }, Footer: func() { ui.Text("Foot") }, Slots: sl}).Style(s.Width(180))
 		}},
 		{"SkeletonOptions", func(sl nui.Slots) {
-			nui.Skeleton(theme, nui.SkeletonOptions{Decoration: nui.Decoration{Slots: sl}})
+			nui.Skeleton(theme, nui.SkeletonOptions{Slots: sl})
 		}},
 		{"ProgressOptions", func(sl nui.Slots) {
-			nui.Progress(theme, 50, nui.ProgressOptions{Decoration: nui.Decoration{Slots: sl}}).Style(s.Width(160))
+			nui.Progress(theme, 50, nui.ProgressOptions{Slots: sl}).Style(s.Width(160))
 		}},
 		{"ProgressGroupOptions", func(sl nui.Slots) {
-			nui.ProgressGroup(theme, []nui.ProgressSegment{{ID: "a", Label: "A", Value: 40, Icon: lucide.Check()}, {ID: "b", Label: "B", Value: 20}}, nui.ProgressGroupOptions{Decoration: nui.Decoration{Slots: sl}}).Style(s.Width(160))
+			nui.ProgressGroup(theme, []nui.ProgressSegment{{ID: "a", Label: "A", Value: 40, Icon: lucide.Check()}, {ID: "b", Label: "B", Value: 20}}, nui.ProgressGroupOptions{Slots: sl}).Style(s.Width(160))
 		}},
 		{"ToggleButtonOptions", func(sl nui.Slots) {
-			nui.Toggle(theme, ui.NewSignal(false), nui.ToggleButtonOptions{Label: "Bold", Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}})
+			nui.Toggle(theme, ui.NewSignal(false), nui.ToggleButtonOptions{Label: "Bold", Leading: lucide.Check(), Trailing: lucide.Plus(), Slots: sl})
 		}},
 		{"ToggleGroupOptions", func(sl nui.Slots) {
-			nui.ToggleGroup(theme, ui.NewSignal("a"), []nui.ToggleGroupItem[string]{{Value: "a", Label: "A", Leading: lucide.Check(), Trailing: lucide.Plus()}}, nui.ToggleGroupOptions{Decoration: nui.Decoration{Slots: sl}})
+			nui.ToggleGroup(theme, ui.NewSignal("a"), []nui.ToggleGroupItem[string]{{Value: "a", Label: "A", Leading: lucide.Check(), Trailing: lucide.Plus()}}, nui.ToggleGroupOptions{Slots: sl})
 		}},
 		{"ToggleGroupItem[string]", func(sl nui.Slots) {
-			nui.ToggleGroup(theme, ui.NewSignal("a"), []nui.ToggleGroupItem[string]{{Value: "a", Label: "A", Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}}}, nui.ToggleGroupOptions{})
+			nui.ToggleGroup(theme, ui.NewSignal("a"), []nui.ToggleGroupItem[string]{{Value: "a", Label: "A", Leading: lucide.Check(), Trailing: lucide.Plus(), Slots: sl}}, nui.ToggleGroupOptions{})
 		}},
 		{"InputOptions", func(sl nui.Slots) {
-			nui.Input(theme, ui.NewSignal("Text"), nui.InputOptions{Label: "Field", Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}})
+			nui.Input(theme, ui.NewSignal("Text"), nui.InputOptions{Label: "Field", Leading: lucide.Check(), Trailing: lucide.Plus(), Slots: sl})
 		}},
 		{"TextareaOptions", func(sl nui.Slots) {
-			nui.Textarea(theme, ui.NewSignal("Text"), nui.TextareaOptions{InputOptions: nui.InputOptions{Label: "Notes", Leading: lucide.Check(), Trailing: lucide.Plus(), Decoration: nui.Decoration{Slots: sl}}})
+			nui.Textarea(theme, ui.NewSignal("Text"), nui.TextareaOptions{Label: "Notes", Leading: lucide.Check(), Trailing: lucide.Plus(), Slots: sl})
+		}},
+		{"FormFieldOptions", func(sl nui.Slots) {
+			ui.Column().Style(s.Width(180)).Children(func() {
+				for _, err := range []string{"", "Error"} {
+					nui.FormField(theme, nui.FormFieldOptions{Label: "Label", Hint: "Hint", Description: "Description", Help: "Help", Error: err, Slots: sl}, func(nui.Theme) { ui.Text("Body") })
+				}
+			})
+		}},
+		{"FieldGroupOptions", func(sl nui.Slots) {
+			nui.FieldGroup(theme, nui.FieldGroupOptions{Slots: sl}, []nui.FieldGroupItem{{ID: "text", Build: func(nui.Theme) ui.Element { return ui.Text("Item") }}}).Style(s.Padding(8))
+		}},
+		{"ScrollAreaOptions", func(sl nui.Slots) {
+			nui.ScrollArea(theme, nui.ScrollAreaOptions{Slots: sl}, func() { ui.Text("Content") }).Style(s.Width(180), s.Height(120), s.Padding(8))
 		}},
 		{"ListboxOptions", func(sl nui.Slots) {
 			// Rows of each kind with a search field, a loading list and an
@@ -386,7 +399,7 @@ func TestSlotListsMatchTheComponents(t *testing.T) {
 			})
 		}},
 		{"ListboxItemOptions", func(sl nui.Slots) {
-			o := &nui.ListboxItemOptions{Decoration: nui.Decoration{Slots: sl}}
+			o := &nui.ListboxItemOptions{Slots: sl}
 			items := []nui.ListboxItem{{ID: "h", Label: "Head", Kind: nui.ListboxLabel, Options: o}, {ID: "a", Label: "A", Description: "D", Icon: lucide.Check(), Options: o}, {ID: "s", Kind: nui.ListboxSeparator, Options: o}}
 			nui.Listbox(theme, ui.NewSignal("a"), items, nui.ListboxOptions{Label: "Rows", Height: 150}).Style(s.Width(150))
 		}},
@@ -596,7 +609,7 @@ func TestSlotTextColorRecoloursTheLoader(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tt := ui.NewTester(func() {
 				nui.Button(theme, "Saving", nui.ButtonOptions{Loading: true, LoadingTrailing: tc.trailing, Variant: nui.Outline, Animate: nui.Set(false),
-					Decoration: nui.Decoration{Slots: nui.Slots{tc.slot: s.TextColor(s.RGB(255, 0, 255))}}})
+					Slots: nui.Slots{tc.slot: s.TextColor(s.RGB(255, 0, 255))}})
 			}, 200, 60)
 			defer tt.Close()
 			// A loading button is disabled, which MyGo draws at half

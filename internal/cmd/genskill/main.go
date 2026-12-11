@@ -53,7 +53,8 @@ var (
 	// extraTypes assigns exported types that the catalog does not list.
 	// Types owned by "theme" are linked rather than repeated elsewhere.
 	extraTypes = map[string][]string{
-		"command-palette": {"CommandIndex"},
+		"input-tags":      {"InputTagsElement", "InputTagsProps"},
+		"command-palette": {"CommandResults"},
 		"listbox":         {"ListboxEvent"},
 		"file-upload":     {"UploadStatus"},
 		"separator":       {"SeparatorType"},
@@ -131,21 +132,13 @@ func main() {
 		}
 		fmt.Fprintln(os.Stderr, "warning:", err)
 	}
-	// References of components not migrated yet stay as they are.
-	keep := map[string]bool{}
-	for _, id := range showcase.Skipped() {
-		keep[id+".md"] = true
-	}
-	stale := syncFiles(outDir, files, keep, *check)
+	stale := syncFiles(outDir, files, *check)
 	if *check && len(stale) > 0 {
 		fmt.Fprintf(os.Stderr, "stale references (run go run ./internal/cmd/genskill):\n  %s\n", strings.Join(stale, "\n  "))
 		os.Exit(1)
 	}
 	if !*check {
 		fmt.Printf("wrote %d references to %s (%d changed)\n", len(files), rel(root, outDir), len(stale))
-	}
-	if skipped := apisource.Skipped(showcase.Skipped()); skipped != "" {
-		fmt.Println(skipped)
 	}
 }
 
@@ -204,8 +197,7 @@ func newGenerator(root, skillDir string) (*generator, error) {
 	g := &generator{root: root, skill: skillDir, funcs: map[string]*doc.Func{}, types: map[string]*doc.Type{},
 		typeFns: map[string]string{}, owner: map[string][]string{}, allName: map[string]string{}, consts: map[string]string{},
 		covered: map[string]bool{}, demos: showcase.Catalog(), include: map[string][]string{}}
-	// The files the build includes: while components are being migrated,
-	// those in nui_legacy files are left out, with their references.
+	// Describe only declarations available in the current build.
 	source, err := apisource.Load(root, parser.ParseComments)
 	if err != nil {
 		return nil, err
@@ -595,21 +587,14 @@ func commentLines(text string) string {
 }
 
 func (g *generator) reportUncovered() {
-	// API assigned to a component not migrated yet waits for it.
-	waiting := map[string]bool{}
-	for _, id := range showcase.Skipped() {
-		for _, name := range append(slices.Clone(extraSymbols[id]), extraTypes[id]...) {
-			waiting[name] = true
-		}
-	}
 	var missing []string
 	for name := range g.funcs {
-		if ast.IsExported(name) && !g.covered[name] && !waiting[name] {
+		if ast.IsExported(name) && !g.covered[name] {
 			missing = append(missing, name+"()")
 		}
 	}
 	for name := range g.types {
-		if !g.covered[name] && !waiting[name] {
+		if !g.covered[name] {
 			missing = append(missing, name)
 		}
 	}
@@ -1186,11 +1171,11 @@ func (g *generator) example(d showcase.Demo) (string, error) {
 
 // ---------------------------------------------------------------- output
 
-func syncFiles(dir string, files map[string][]byte, keep map[string]bool, check bool) []string {
+func syncFiles(dir string, files map[string][]byte, check bool) []string {
 	var changed []string
 	existing, _ := filepath.Glob(filepath.Join(dir, "*.md"))
 	for _, p := range existing {
-		if _, ok := files[filepath.Base(p)]; !ok && !keep[filepath.Base(p)] {
+		if _, ok := files[filepath.Base(p)]; !ok {
 			changed = append(changed, filepath.Base(p)+" (obsolete)")
 			if !check {
 				if err := os.Remove(p); err != nil {

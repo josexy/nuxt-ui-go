@@ -41,6 +41,7 @@ type listboxRow struct {
 	key     listboxKey
 	item    ListboxItem
 	heading string
+	action  bool
 }
 
 func (r listboxRow) id() listboxKey { return r.key }
@@ -57,6 +58,8 @@ type listboxView struct {
 	enabled []int
 	// pending says a search is on its way: no item shows.
 	pending bool
+	// action is an auxiliary creation row, navigable but never a business value.
+	action string
 }
 
 // enabledAt returns the position of the item id when it shows and the

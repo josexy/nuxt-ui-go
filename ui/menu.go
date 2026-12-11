@@ -1,12 +1,10 @@
-//go:build nui_legacy
-
 package nui
 
 import (
-	"slices"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,6 +16,8 @@ const (
 	MenuSeparator
 )
 
+// MenuItem is an immutable menu descriptor. IDs are unique across the tree.
+// Publish a new slice when descriptors change. Build makes passive row content.
 type MenuItem struct {
 	ID, Label, Description, Shortcut string
 	Kind                             MenuItemKind
@@ -25,37 +25,39 @@ type MenuItem struct {
 	Avatar                           *AvatarOptions
 	Color                            Color
 	Disabled, Radio, Loading         bool
-	Checked                          Optional[bool]
-	Close                            Optional[bool]
+	Checked, Close                   Optional[bool]
 	Children                         []MenuItem
 	OnSelect                         func()
 	OnCheckedChange                  func(bool)
-	UI                               Styles
 	Content                          *MenuContentOptions
-	// Build supplies non-interactive visual content; Label is still required for semantics/typeahead.
-	Build func(*ui.Context, Theme)
-}
-type MenuOptions struct {
-	Label              string
-	Size               Size
-	Disabled, Loop     bool
-	CheckedIcon        *ui.SVG
-	LoadingIcon        *ui.SVG
-	Width, MaxHeight   Optional[float32]
-	Placement          Optional[Placement]
-	Offset             Optional[float32]
-	Filter             bool
-	FilterFields       []string // label (default), description, id, shortcut.
-	SearchExecution    SearchExecution
-	IgnoreFilter       bool
-	SearchTerm         *string
-	FilterInput        *InputOptions
-	OnSearchTermChange func(string)
-	OnOpenChange       func(bool)
+	Build                            func(Theme)
 	Decoration
 }
 
-// MenuContentOptions overrides one submenu. Size and icons inherit from the root.
+type MenuOptions struct {
+	Label                    string
+	Size                     Size
+	Disabled, Loop           bool
+	CheckedIcon, LoadingIcon *ui.SVG
+	Width, MaxHeight         Optional[float32]
+	Placement                Optional[Placement]
+	Offset                   Optional[float32]
+	Filter                   bool
+	FilterFields             []string
+	SearchExecution          SearchExecution
+	IgnoreFilter             bool
+	// SearchTerm lends the filter's value; changing the signal updates the editor.
+	SearchTerm         *ui.Signal[string]
+	FilterInput        *InputOptions
+	OnSearchTermChange func(string)
+	// OnOpenChange reports user changes, never application writes.
+	OnOpenChange func(bool)
+	Decoration
+}
+type MenuProps interface {
+	MenuOptions | func() MenuOptions
+}
+
 type MenuContentOptions struct {
 	Label                    string
 	Width, MaxHeight, Offset Optional[float32]
@@ -65,658 +67,317 @@ type MenuContentOptions struct {
 	FilterFields             []string
 	SearchExecution          Optional[SearchExecution]
 	IgnoreFilter             Optional[bool]
-	SearchTerm               *string
+	SearchTerm               *ui.Signal[string]
 	FilterInput              *InputOptions
 	OnSearchTermChange       func(string)
 	Decoration
 }
 
-// shortcutKeys splits a displayed shortcut such as "Ctrl+Shift+P" into its
-// keys; a "+" that cannot separate two keys, as in "Ctrl++", is a key.
-func shortcutKeys(s string) []string {
+// DropdownMenu adds a rich action popup to anchor. It owns the anchor's click
+// handler; do not toggle open there as well. A nil open signal is instance-local.
+func DropdownMenu[I ui.ListValue[MenuItem], P MenuProps](t Theme, anchor ui.Element, open *ui.Signal[bool], items I, props P) {
+	menu(t, anchor, open, items, options[MenuOptions](props), false)
+}
+
+// ContextMenu adds a native secondary-click/keyboard trigger with virtualized
+// rich content. Disabling the menu leaves the target's ordinary input intact.
+func ContextMenu[I ui.ListValue[MenuItem], P MenuProps](t Theme, anchor ui.Element, open *ui.Signal[bool], items I, props P) {
+	menu(t, anchor, open, items, options[MenuOptions](props), true)
+}
+
+func shortcutKeys(text string) []string {
 	var keys []string
-	for s != "" {
-		i := strings.Index(s[1:], "+")
-		if i < 0 || i == len(s)-2 {
-			keys = append(keys, strings.TrimSpace(s))
+	for text != "" {
+		i := strings.Index(text[1:], "+")
+		if i < 0 || i == len(text)-2 {
+			keys = append(keys, strings.TrimSpace(text))
 			break
 		}
-		keys = append(keys, strings.TrimSpace(s[:i+1]))
-		s = s[i+2:]
+		keys = append(keys, strings.TrimSpace(text[:i+1]))
+		text = text[i+2:]
 	}
 	return keys
 }
 
-type menuLevel struct {
-	search  menuSearchCache
-	list    ui.ListState
-	panel   ui.Handle
-	view    menuView
-	active  string
-	heights map[string]float32
-	prefix  string
-	typed   time.Time
-	hover   string
-	hoverAt time.Time
-	query   string
-	filter  ui.Handle
-}
-
-// MenuState is window-owned data. Never share one instance between independent menu triggers.
-// Open can be set by the application; all other fields preserve keyboard/hover identity.
-type MenuState struct {
-	Open         bool
-	Query        string // Root filter draft when MenuOptions.SearchTerm is nil.
-	source       submittedMenu
-	dataChanged  bool
-	shown        bool
-	path         []string
-	handles      map[string]*ui.Handle
-	levels       map[string]*menuLevel
-	trigger      ui.Handle
-	panel        ui.Handle
-	focus        *ui.Handle
-	focusID      string
-	activeLevels []string
-	x, y         float32
-	point        bool
-	repositioned bool
-	pop          popState // the root panel's, for popIn
-}
-
-func (s *MenuState) resetHover() {
-	for _, parent := range s.activeLevels {
-		level := s.levels[parent]
-		level.hover = ""
+func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, opts func() MenuOptions, contextMenu bool) {
+	if open == nil {
+		open = ui.NewSignal(false)
 	}
-}
-func (s *MenuState) close(restore bool, notify func(bool)) {
-	if !s.Open && !s.shown && s.focus == nil && len(s.path) == 0 {
-		return
+	t.scope = nil
+	data := listOf[MenuItem](items)
+	source := ui.NewMemo(func() *menuSource { return newMenuSource(data()) })
+	native := ui.NewSignal(false)
+	var root *menuLevel
+	ownedFocus := false
+	// Native sibling popup layers do not form a menu-base parent chain.
+	// Remember ownership before teardown clears focus, and return only a
+	// focused menu being unmounted, without stealing an outside focus.
+	ui.OnCleanup(func() {
+		if native.Peek() && ownedFocus {
+			anchor.Focus()
+		}
+	})
+	prepareClose := func() {
+		if root != nil && ui.Untrack(root.ownsFocus) {
+			root.panel.Focus()
+		}
 	}
-	changed := s.Open
-	if s.focus != nil {
-		s.focus.CancelFocus()
-	}
-	for _, parent := range s.activeLevels {
-		level := s.levels[parent]
-		level.search.search.pause()
-		level.filter.CancelFocus()
-	}
-	s.resetHover()
-	s.focus, s.focusID = nil, ""
-	s.activeLevels = nil
-	s.Open = false
-	s.shown = false
-	s.path = nil
-	s.point, s.repositioned = false, false
-	if restore {
-		s.trigger.Focus()
-	}
-	if changed && notify != nil {
-		notify(false)
-	}
-}
-func (s *MenuState) prepare(c *ui.Context) {
-	if s.handles == nil {
-		s.handles = map[string]*ui.Handle{}
-		s.levels = map[string]*menuLevel{}
-	}
-
-	if !s.dataChanged {
-		return
-	}
-	s.dataChanged = false
-	focusWithin := (s.Open || s.shown) && s.menuFocused(c)
-	seen := s.source.byID
-	for _, parent := range s.activeLevels {
-		level := s.levels[parent]
-		if handle := s.handles[level.active]; handle != nil && handle.Focused(c) {
-			if location, ok := seen[level.active]; ok && location.parent == parent && menuEnabled(*location.item) {
-				s.focusItem(level.active)
+	ui.Watch(func() struct{ on, disabled bool } { return struct{ on, disabled bool }{open.Get(), opts().Disabled} }, func(v, _ struct{ on, disabled bool }) {
+		if v.disabled {
+			open.Set(false)
+		}
+		if native.Peek() && (!v.on || v.disabled) {
+			prepareClose()
+		}
+		native.Set(v.on && !v.disabled)
+	})
+	ui.Watch(native.Get, func(on, _ bool) {
+		if ui.Untrack(opts).Disabled {
+			native.Set(false)
+			return
+		}
+		if on != open.Peek() {
+			open.Set(on)
+			if fn := ui.Untrack(opts).OnOpenChange; fn != nil {
+				fn(on)
 			}
 		}
-	}
-	removedFocus := false
-	for id, handle := range s.handles {
-		if _, exists := seen[id]; !exists {
-			removedFocus = removedFocus || handle.Focused(c)
-			delete(s.handles, id)
-			if level := s.levels[id]; level != nil {
-				level.search.search.reset()
-			}
-			delete(s.levels, id)
-		}
-	}
-	for id := range seen {
-		if s.handles[id] == nil {
-			s.handles[id] = &ui.Handle{}
-		}
-	}
-	s.activeLevels = slices.DeleteFunc(s.activeLevels, func(parent string) bool { return s.levels[parent] == nil })
-	if removedFocus {
-		s.focusEdge(s.source.levels[""].view(), false)
-	}
-	parent := ""
-	for depth, id := range s.path {
-		location, exists := s.source.byID[id]
-		if !exists || location.parent != parent || !menuEnabled(*location.item) || len(location.item.Children) == 0 {
-			s.path = s.path[:depth]
-			if focusWithin {
-				s.focus, s.focusID = nil, ""
-				s.focusEdge(s.source.levels[parent].view(), false)
-			}
-			break
-		}
-		parent = id
-	}
-}
-func menuEnabled(it MenuItem) bool { return it.Kind == MenuAction && !it.Disabled }
-func (s *MenuState) focusItem(id string) {
-	location, ok := s.source.byID[id]
-	if !ok || !menuEnabled(*location.item) {
-		return
-	}
-	if s.focus != nil && s.focus != s.handles[id] {
-		s.focus.CancelFocus()
-	}
-	s.focus, s.focusID = s.handles[id], id
-	if level := s.levels[location.parent]; level != nil {
-		if at := level.view.enabledAt(id); at >= 0 {
-			level.list.ScrollIntoView(at)
-		}
-	}
-}
-
-func (s *MenuState) focusEdge(items menuView, last bool) {
-	if len(items.enabled) == 0 {
-		return
-	}
-	at := items.enabled[0]
-	if last {
-		at = items.enabled[len(items.enabled)-1]
-	}
-	s.focusItem(items.item(at).ID)
-}
-func (s *MenuState) child(depth int, it MenuItem, focus bool) {
-	if len(s.path) > depth {
-		s.path = s.path[:depth]
-	}
-	if len(s.path) == depth {
-		s.path = append(s.path, it.ID)
-	}
-	if focus {
-		if it.Content != nil && it.Content.Filter && (it.Content.FilterInput == nil || !it.Content.FilterInput.Disabled) {
-			if s.levels[it.ID] == nil {
-				s.levels[it.ID] = &menuLevel{}
-			}
-			s.focus, s.focusID = &s.levels[it.ID].filter, ""
-		} else {
-			s.focusEdge(s.source.levels[it.ID].view(), false)
-		}
-	}
-}
-func DropdownMenu(c *ui.Context, t Theme, anchor ui.Element, state *MenuState, o MenuOptions) ui.Element {
-	return menu(c, t, anchor, state, o, false, nil)
-}
-func ContextMenu(c *ui.Context, t Theme, anchor ui.Element, state *MenuState, o MenuOptions) ui.Element {
-	return menu(c, t, anchor, state, o, true, nil)
-}
-
-type menuDecoration func(MenuItem, Decoration) (MenuItem, Decoration)
-
-func menu(c *ui.Context, t Theme, anchor ui.Element, s *MenuState, o MenuOptions, context bool, decorate menuDecoration) ui.Element {
-	// Consume the component key even when the popup is absent.
-	ui.Box(c).Absolute().Size(0, 0).IgnoreInput(true)
-	if s == nil {
-		panic("nui: menu requires state")
-	}
-	s.prepare(c)
-	s.pop.update(c, t, s.Open, s)
-	for _, parent := range s.activeLevels {
-		level := s.levels[parent]
-		if !s.Open || parent != "" && !slices.Contains(s.path, parent) {
-			level.search.search.pause()
-			level.filter.CancelFocus()
-			if parent != "" && !t.fades(c) {
-				cancelOverlayExit(c, s.handles[parent])
-			}
-		}
-	}
-	defer func() { s.pop.note(c, s.Open) }()
-	if anchor.Valid() && !context {
-		anchor.Role(ui.RoleMenuButton).Expanded(s.Open && !o.Disabled)
-	}
-	if anchor.Valid() && o.Disabled && !context {
-		anchor.Disabled(true)
-	}
-	if !anchor.Valid() || anchor.IsDisabled() || o.Disabled {
-		s.close(false, nil)
-		return ui.Element{}
-	}
-	anchor.Bind(&s.trigger)
+	})
+	last := false
 	id := ComponentDropdownMenu
-	if context {
+	if contextMenu {
 		id = ComponentContextMenu
-	}
-	open := func(last bool) {
-		s.resetHover()
-		for _, parent := range s.activeLevels {
-			s.levels[parent].prefix = ""
-		}
-		changed := !s.Open
-		s.Open = true
-		s.path = nil
-		s.focusEdge(s.source.levels[""].view(), last)
-		if changed && o.OnOpenChange != nil {
-			o.OnOpenChange(true)
-		}
-	}
-	if context {
-		anchor.Focusable()
-		openFromKeyboard := func() {
-			bounds := s.trigger.Bounds(c)
-			s.point, s.x, s.y = true, bounds.X, bounds.Y+bounds.H
-			open(false)
-		}
-		anchor.OnShortcut(0, ui.KeyContextMenu, openFromKeyboard).
-			OnShortcut(ui.Shift, ui.KeyF10, openFromKeyboard)
-		anchor.HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind == ui.InputPointerDown && ev.Button == 1 {
-				bounds := s.trigger.Bounds(c)
-				s.repositioned = s.Open
-				s.point = true
-				s.x = bounds.X + ev.X
-				s.y = bounds.Y + ev.Y
-				if !s.Open {
-					open(false)
-				}
-				return true
-			}
-			return false
-		})
 	} else {
-		anchor.Role(ui.RoleMenuButton).Expanded(s.Open)
-		anchor.OnClick(func() {
-			if s.Open {
-				s.close(true, o.OnOpenChange)
-			} else {
-				open(false)
+		anchor.Role(ui.RoleMenuButton).Expanded(native).OnClick(func() {
+			if !ui.Untrack(opts).Disabled {
+				last = false
+				native.Set(!native.Peek())
 			}
 		})
-		anchor.OnShortcut(0, ui.KeyDown, func() { open(false) }).OnShortcut(0, ui.KeyUp, func() { open(true) })
+		anchor.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != 0 || ui.Untrack(opts).Disabled {
+				return false
+			}
+			if k.Key != ui.KeyUp && k.Key != ui.KeyDown {
+				return false
+			}
+			last = k.Key == ui.KeyUp
+			native.Set(true)
+			return true
+		})
 	}
-	if !s.Open {
-		// Restore focus only when an application closes an active menu.
-		restore := s.shown && s.menuFocused(c)
-		s.close(restore, nil)
-		return ui.Element{}
-	}
-	if !s.shown && s.focus == nil {
-		for _, parent := range s.activeLevels {
-			s.levels[parent].prefix = ""
-		}
-		s.focusEdge(s.source.levels[""].view(), false)
-	}
-	s.shown = true
-	// A menu is independent of the field that supplied its trigger.
-	t.field, t.group, t.form = fieldDefaults{}, groupPart{}, nil
-	target := anchor
-	if context && s.point {
-		ui.Overlay(c.Key(&s.point), func() {
-			// Attach a viewport-sized scope to the trigger so the pointer
-			// anchor belongs to its modal. AttachTo keeps this viewport at
-			// the window origin, even when the trigger moves in this frame.
-			w, h := c.Size()
-			ui.Box(c).AttachTo(anchor, ui.AnchorTopLeft, ui.AnchorTopLeft).
-				AttachEdgeMargin(0).Size(w, h).IgnoreInput(true).AccessHidden(true).Children(func() {
-				target = ui.Box(c).Absolute().Left(s.x).Top(s.y).Size(0, 0).IgnoreInput(true)
+	ui.Themed(func() *ui.Theme { return t.Get().Native() }).IgnoreInput(true).Style(s.Position(s.Absolute), s.Width(0), s.Height(0), s.Background(s.Transparent)).Children(func() {
+		build := func(panel ui.Element) {
+			closeAll := func() { prepareClose(); native.Set(false) }
+			l := newMenuLevel(t, id, panel, func() *menuLevelSource { return source.Get().levels[""] }, opts, closeAll, closeAll)
+			root = l
+			ui.OnCleanup(func() {
+				if root == l {
+					root = nil
+				}
 			})
-		})
-	}
-	s.activeLevels = s.activeLevels[:0]
-	panel := popupBase(c, s.pop.key(s), target, &s.Open, func(panel ui.Element) {
-		panel.Bind(&s.panel)
-		menuPanel(c, t, panel, target, s, o, id, "", 0, decorate)
+			l.make(last)
+			ui.Watch(l.ownsFocus, func(on, _ bool) { ownedFocus = on })
+		}
+		if contextMenu {
+			// ContextMenuBase remembers the native pointer/keyboard request. An
+			// application-only opening instead uses the mounted target as its anchor.
+			requested := ui.NewSignal(false)
+			m := ui.ContextMenuBase(anchor, requested)
+			ui.Watch(requested.Get, func(on, was bool) {
+				if on && ui.Untrack(opts).Disabled {
+					requested.Set(false)
+					return
+				}
+				if on || was {
+					native.Set(on)
+				}
+			})
+			ui.Watch(native.Get, func(on, _ bool) {
+				if !on {
+					requested.Set(false)
+				}
+			})
+			ui.Show(requested, func() {
+				o := ui.Untrack(opts)
+				if !o.Placement.Set {
+					o.Placement = Set(RightStart)
+				}
+				if !o.Offset.Set {
+					o.Offset = Set(float32(2))
+				}
+				m.Popup(build, menuPlacement(t.Peek(), o, false))
+			})
+			ui.Show(func() bool { return native.Get() && !requested.Get() }, func() { ui.PopoverBase(anchor, native, build, menuPlacement(t.Peek(), ui.Untrack(opts), false)) })
+		} else {
+			ui.Show(native, func() { ui.PopoverBase(anchor, native, build, menuPlacement(t.Peek(), ui.Untrack(opts), false)) })
+		}
 	})
-	// A context-menu press on its trigger moves the existing popup. The
-	// virtual point is not the whole trigger, so PopoverBase sees that press
-	// as outside; retain the existing open state for this one input only.
-	if context && s.repositioned {
-		s.Open, s.repositioned = true, false
-	}
-	if !s.Open {
-		s.path = nil
-		s.point = false
-		panel.SetChanged().OnChange(func() {
-			if o.OnOpenChange != nil {
-				o.OnOpenChange(false)
-			}
-		})
-	}
-	if s.Open && s.focus != nil {
-		s.focus.Focus()
-	}
-	s.focus, s.focusID = nil, ""
-	return panel
 }
-func menuPanel(c *ui.Context, t Theme, panel, anchor ui.Element, s *MenuState, o MenuOptions, id Component, parent string, depth int, decorate menuDecoration) {
-	if s.levels[parent] == nil {
-		s.levels[parent] = &menuLevel{}
-	}
-	level := s.levels[parent]
-	s.activeLevels = append(s.activeLevels, parent)
-	panel.Bind(&level.panel)
-	level.search.search.bind(c, panel, func() {
-		level.filter.CancelFocus()
-		level.list = ui.ListState{}
-		level.view, level.heights = menuView{}, nil
-		if parent == "" && s.levels[parent] == level {
-			s.Close()
-		}
-	})
-	size := selected(defaults(t, id, ComponentTheme{Size: MD}), ComponentTheme{Size: o.Size}).Size
-	m := optionRecipe(t, size)
-	query := &level.query
-	if depth == 0 {
-		query = &s.Query
-	}
-	if o.SearchTerm != nil {
-		query = o.SearchTerm
-	}
-	items := level.search.apply(s.source.levels[parent], *query, o)
-	level.view = items
-	if level.active != "" && items.enabledAt(level.active) < 0 {
-		if handle := s.handles[level.active]; handle != nil && handle.Focused(c) {
-			if o.Filter {
-				s.focus, s.focusID = &level.filter, ""
-			} else {
-				s.focusEdge(items, false)
-			}
-		}
-		level.active = ""
-	}
-	if len(s.path) > depth && items.enabledAt(s.path[depth]) < 0 {
-		s.path = s.path[:depth]
-	}
-	if s.focusID != "" {
-		if at := items.enabledAt(s.focusID); at >= 0 {
-			level.list.ScrollIntoView(at)
-		} else if location, exists := s.source.byID[s.focusID]; exists && location.parent == parent {
-			s.focus.CancelFocus()
-			s.focus, s.focusID = nil, ""
-			if o.Filter {
-				s.focus = &level.filter
-			} else {
-				s.focusEdge(items, false)
-			}
-		}
-	}
-	maxHeight := float32(320)
-	if o.MaxHeight.Set {
-		maxHeight = o.MaxHeight.Value
-	}
-	w, h := c.Size()
-	maxHeight = max(0, min(maxHeight, h-24))
-	// Nuxt's min-w-32 menu takes its content's width unless Width is set.
-	popup := PopoverOptions{MaxHeight: Set(maxHeight)}
-	if id == ComponentContextMenu && depth == 0 {
-		popup.Placement, popup.Offset = RightStart, Set(t.spacing(2))
-	}
-	if o.Width.Set {
-		popup.Width = Set(min(o.Width.Value, w-24))
-	}
-	if depth > 0 {
-		popup.Placement = RightStart
-		if c.Direction() == ui.RightToLeft {
-			popup.Placement = LeftStart
-		}
-		popup.Offset = Set(t.spacing(3))
+
+func menuPlacement(t Tokens, o MenuOptions, child bool) ui.Placement {
+	p := PopoverOptions{Placement: BottomStart, Offset: Set(float32(8))}
+	if child {
+		p.Placement = RightStart
+		p.Offset = Set(float32(3))
 	}
 	if o.Placement.Set {
-		popup.Placement = o.Placement.Value
+		p.Placement = o.Placement.Value
 	}
-	popup.Offset = mergeValue(popup.Offset, o.Offset)
-	recipe := popupStyle(t)
-	recipe.PaddingX = Set(t.spacing(4))
-	recipe.PaddingY = Set(t.spacing(4))
-	recipe.Gap = Set(float32(0))
-	positionPanel(panel, anchor, t, popup)
-	panel.Role(ui.RoleMenu).Label(o.Label).FocusGroup(ui.Vertical).MinWidth(max(0, min(t.spacing(128), w-24))).MaxWidth(max(0, w-24)).Clip()
-	originX, originY := popupOrigin(popup.Placement, c.Direction() == ui.RightToLeft)
-	// A submenu opened again as it leaves enters anew.
-	var pop *popState
-	if parent == "" {
-		pop = &s.pop
-	}
-	shown := popIn(c, t, pop, panel, popupMotion, originX, originY)
-	popOut(c, t, panel)
-	finishPanel(t, id, panel, recipe, o.Decoration, shown)
-	if len(items.enabled) == 0 && !o.Filter {
-		panel.Focusable().Focus()
-	}
-	if o.Filter {
-		menuFilter(c, t, panel, s, level, query, items, o, size, id, parent, depth)
-	} else {
-		*ui.Local(panel, "nui-menu-filter", func() bool { return false }) = false
-	}
-	if items.count() == 0 {
-		text := message(c, "noActions")
-		if level.search.search.pending {
-			text = message(c, "loading")
-		} else if o.Filter && *query != "" {
-			text = message(c, "noMatch")
-		}
-		empty := statusText(c, "empty", text).TextAlign(ui.Center)
-		finish(t, id, EmptySlot, empty, optionEmptyStyle(t, size), o.Decoration)
-		return
-	}
-	list := ui.List(c.Key("viewport"), &level.list, items.count()).ItemKey(func(i int) any { return items.item(i).ID })
-	limit := max(0, maxHeight-2*t.spacing(4))
-	height := menuViewportHeight(t, m, items, level.heights, limit)
-	list.Height(height).Basis(height).MaxHeight(limit).MinWidth(0).MinHeight(0)
-	list.Rows(func(r ui.ListRow) {
-		c, i := r.Context, r.Index
-		it := items.item(i)
-		d := o.Decoration
-		d.UI = mergeStyles(o.UI, it.UI)
-		if decorate != nil {
-			it, d = decorate(it, d)
-		}
-		if it.Kind == MenuSeparator {
-			line := separator(c.Key(it.ID), t, SeparatorOptions{}, true).Margin(t.spacing(4), 0)
-			finish(t, id, SeparatorSlot, line, PartStyle{}, d)
-			level.measure(c, line, it.ID, 2*t.spacing(4))
-			return
-		}
-		if it.Kind == MenuLabel {
-			label := ui.Row(c.Key(it.ID)).MinWidth(0).AlignItems(ui.Start)
-			style := optionItemStyle(t, m, false)
-			style.Weight, style.Foreground = Set(600), Set(t.Highlighted)
-			finish(t, id, Header, label, style, d)
-			label.Children(func() { menuItemContent(c, t, it, o, d, id, size, m, t.Highlighted) })
-			level.measure(c, label, it.ID, 0)
-			return
-		}
-		row := ui.ButtonBase(c.Key(it.ID)).Role(ui.RoleMenuItem).Label(it.Label).Description(it.Description).Disabled(it.Disabled).MinWidth(0).AlignItems(ui.Start).FocusRing(false).Bind(s.handles[it.ID])
-		if it.Checked.Set {
-			row.Role(ui.RoleMenuItemCheckBox).Checked(it.Checked.Value)
-			if it.Radio {
-				row.Role(ui.RoleMenuItemRadio)
-			}
-		}
-		childOpen := len(s.path) > depth && s.path[depth] == it.ID
-		if len(it.Children) > 0 {
-			row.Expanded(childOpen)
-		}
-		if row.Focused() {
-			level.active = it.ID
-		}
-		if row.Focused() && len(s.path) > depth && !childOpen {
-			s.path = s.path[:depth]
-		}
-		if level.hover == it.ID && !row.Hovered() && !childOpen {
-			level.hover = ""
-		}
-		if level.hover == it.ID && len(it.Children) > 0 && !it.Disabled && !childOpen {
-			remaining := 180*time.Millisecond - c.Now().Sub(level.hoverAt)
-			if remaining <= 0 {
-				s.child(depth, it, false)
-				childOpen = true
-			} else {
-				c.After(remaining)
-			}
-		}
-		filterFocused := o.Filter && level.filter.Focused(c)
-		highlighted := row.Focused() || childOpen || filterFocused && level.hover == it.ID
-		// Menus share the option row recipe; colored items tint
-		// their highlight and keep their color, as Nuxt's do.
-		style := optionItemStyle(t, m, highlighted)
-		style.Font = Set(t.Font)
-		leading := optionLeadingColor(t, highlighted)
-		if it.Color != ColorDefault && it.Color != Neutral {
-			color := t.color(it.Color)
-			style.Foreground = Set(color)
-			leading = color.Alpha(.75)
-			if highlighted {
-				style.Background = Set(color.Alpha(.10))
-				leading = color
-			}
-		}
-		finish(t, id, Item, row, style, d)
-		t.fadeColors(c, row)
-		row.TextCaret(ui.Rect{H: 1}).InputMethod(false)
-		handle := s.handles[it.ID]
-		rtl := c.Direction() == ui.RightToLeft
-		row.HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind == ui.InputPointerMove {
-				if level.hover != it.ID {
-					level.hover = it.ID
-					level.hoverAt = ev.Time
-					if !filterFocused {
-						level.active = it.ID
-						handle.Focus()
-					}
-					if len(s.path) > depth && s.path[depth] != it.ID {
-						s.path = s.path[:depth]
-					}
-					return true
-				}
-				return false
-			}
-			if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputText {
-				s.resetHover()
-			}
-			if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyTab {
-				s.close(false, o.OnOpenChange)
-				return false
-			}
-			if ev.Kind == ui.InputText {
-				text := strings.ToLower(strings.TrimSpace(ev.Text))
-				if text == "" {
-					return false
-				}
-				if ev.Time.Sub(level.typed) > time.Second {
-					level.prefix = ""
-				}
-				level.typed = ev.Time
-				level.prefix += text
-				candidates := items
-				at := candidates.index[it.ID]
-				find := func(prefix string) bool {
-					for offset := 1; offset <= candidates.count(); offset++ {
-						candidate := candidates.item((at + offset) % candidates.count())
-						if menuEnabled(candidate) && strings.HasPrefix(strings.ToLower(candidate.Label), prefix) {
-							s.focusItem(candidate.ID)
-							return true
-						}
-					}
-					return false
-				}
-				if !find(level.prefix) {
-					level.prefix = text
-					find(text)
-				}
-				return true
-			}
-			if ev.Kind != ui.InputKeyDown || ev.Mods != 0 {
-				return false
-			}
-			forward, back := ui.KeyRight, ui.KeyLeft
-			if rtl {
-				forward, back = back, forward
-			}
-			switch ev.Key {
-			case ui.KeyDown, ui.KeyUp:
-				s.moveFocus(items, it.ID, ev.Key == ui.KeyUp, o.Loop)
-				return true
-			case ui.KeyHome, ui.KeyEnd:
-				s.focusEdge(items, ev.Key == ui.KeyEnd)
-				return true
-			case ui.KeyEscape:
-				if depth > 0 {
-					s.path = s.path[:depth-1]
-					s.focusItem(parent)
-				} else {
-					s.close(true, o.OnOpenChange)
-				}
-				return true
-			case back:
-				if depth > 0 {
-					s.path = s.path[:depth-1]
-					s.focusItem(parent)
-					return true
-				}
-			case forward:
-				if len(it.Children) > 0 {
-					s.child(depth, it, true)
-					return true
-				}
-			case ui.KeyTab:
-				s.close(false, o.OnOpenChange)
-				return false
-			}
-			return false
-		})
-		row.OnClick(func() {
-			if level.search.search.ready(*query) {
-				s.activate(it, depth, o.OnOpenChange)
-			}
-		})
-		row.Children(func() { menuItemContent(c, t, it, o, d, id, size, m, leading) })
-		level.measure(c, row, it.ID, 0)
-		if childOpen {
-			childVisible := true
-			childOptions := submenuOptions(o, it)
-			child := popupBase(c, s.handles[it.ID], row, &childVisible, func(child ui.Element) {
-				menuPanel(c, t, child, row, s, childOptions, id, it.ID, depth+1, decorate)
-			})
-			if child.Dismissed() && len(s.path) > depth {
-				s.path = s.path[:depth]
-				s.focusItem(it.ID)
-			}
-		}
-	})
+	p.Offset = mergeValue(p.Offset, o.Offset)
+	return nativePlacement(t, p)
 }
 
-// Searching reports pending local filtering in any mounted menu level.
-func (s *MenuState) Searching() bool {
-	for _, level := range s.levels {
-		if level.search.search.pending {
+// menuLevel keeps navigation and search in its mounted popup. Native layers
+// own dismissal, exit snapshots and focus restoration; no outgoing live tree.
+type menuLevel struct {
+	t                    Theme
+	id                   Component
+	panel, field         ui.Element
+	opts                 func() MenuOptions
+	view                 *ui.Memo[*menuView]
+	source               func() *menuLevelSource
+	query, active, child *ui.Signal[string]
+	lit                  *ui.Selector[string]
+	reveal               func(int)
+	close, closeAll      func()
+	c                    *ui.Context
+	prefix               string
+	typed                time.Time
+	submenu              *menuLevel
+}
+
+func (l *menuLevel) ownsFocus() bool {
+	return l.panel.FocusWithin() || l.submenu != nil && l.submenu.ownsFocus()
+}
+
+func newMenuLevel(t Theme, id Component, panel ui.Element, source func() *menuLevelSource, opts func() MenuOptions, close, closeAll func()) *menuLevel {
+	query := ui.NewSignal("")
+	ui.Watch(func() lentQuery {
+		if term := opts().SearchTerm; term != nil {
+			return lentQuery{term, term.Get()}
+		}
+		return lentQuery{value: query.Get()}
+	}, func(next, _ lentQuery) {
+		if next.term != nil {
+			query.Set(next.value)
+		}
+	})
+	// Mirror the native value independently of edit notifications, including
+	// native undo/redo, which currently does not report OnChange.
+	ui.Watch(query.Get, func(value, _ string) {
+		if term := ui.Untrack(opts).SearchTerm; term != nil {
+			term.Set(value)
+		}
+	})
+	l := &menuLevel{t: t, id: id, panel: panel, source: source, opts: opts, query: query, active: ui.NewSignal(""), child: ui.NewSignal(""), close: close, closeAll: closeAll, c: ui.Current()}
+	l.lit = ui.NewSelector(l.active)
+	search := newChoiceSearch(func() choiceSearchKey {
+		text := query.Get()
+		o := opts()
+		if !o.Filter || o.IgnoreFilter {
+			return choiceSearchKey{}
+		}
+		return choiceSearchFor(source().search, text, o.FilterFields, o.SearchExecution)
+	})
+	l.view = ui.NewMemo(func() *menuView { return newMenuView(source(), search.state()) })
+	return l
+}
+
+func (l *menuLevel) highlight(id string) {
+	if _, ok := l.view.Peek().enabled(id); !ok {
+		return
+	}
+	l.active.Set(id)
+	if l.reveal != nil {
+		l.reveal(l.view.Peek().index[id])
+	}
+}
+func (l *menuLevel) move(key ui.Key) {
+	v := l.view.Peek()
+	if id, ok := v.step(Optional[string]{Value: l.active.Peek(), Set: l.active.Peek() != ""}, key, ui.Untrack(l.opts).Loop); ok {
+		l.highlight(id)
+	}
+}
+func (l *menuLevel) activate() {
+	if ui.Untrack(l.opts).Disabled {
+		return
+	}
+	v := l.view.Peek()
+	at, ok := v.enabled(l.active.Peek())
+	if !ok {
+		l.move(ui.KeyHome)
+		at, ok = v.enabled(l.active.Peek())
+	}
+	if !ok {
+		return
+	}
+	it := v.items[at]
+	if len(it.Children) > 0 {
+		l.child.Set(it.ID)
+		return
+	}
+	if valueOr(it.Close, true) {
+		l.closeAll()
+	}
+	if it.Checked.Set && it.OnCheckedChange != nil {
+		it.OnCheckedChange(it.Radio || !it.Checked.Value)
+	}
+	if it.OnSelect != nil {
+		it.OnSelect()
+	}
+}
+func (l *menuLevel) key(k ui.KeyEvent) bool {
+	if k.Mods != 0 && (k.Key != ui.KeyTab || k.Mods != ui.Shift) {
+		return false
+	}
+	switch k.Key {
+	case ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
+		l.move(k.Key)
+		return true
+	case ui.KeyEnter, ui.KeySpace:
+		l.activate()
+		return true
+	case ui.KeyEscape:
+		l.close()
+		return true
+	case ui.KeyTab:
+		l.closeAll()
+		return true
+	}
+	forward, back := ui.KeyRight, ui.KeyLeft
+	if ui.Untrack(l.c.Direction) == ui.RightToLeft {
+		forward, back = back, forward
+	}
+	if k.Key == forward {
+		v := l.view.Peek()
+		if at, ok := v.enabled(l.active.Peek()); ok && len(v.items[at].Children) > 0 {
+			l.activate()
 			return true
 		}
 	}
-	return false
-}
-
-// Close dismisses every level and cancels local search/focus requests. It does
-// not emit interaction callbacks or discard submitted command descriptors.
-func (s *MenuState) Close() {
-	s.close(false, nil)
-	for _, level := range s.levels {
-		level.search.search.reset()
-		level.filter.CancelFocus()
+	if k.Key == back {
+		l.close()
+		return true
 	}
-	s.trigger.CancelFocus()
-	s.panel.CancelFocus()
+	ch := keyRune(k.Key)
+	if ch == 0 {
+		return false
+	}
+	now := l.c.Now()
+	if now.Sub(l.typed) > time.Second {
+		l.prefix = ""
+	}
+	l.typed = now
+	l.prefix += strings.ToLower(string(ch))
+	v := l.view.Peek()
+	at := -1
+	if i, ok := v.index[l.active.Peek()]; ok {
+		at = i
+	}
+	found := typeaheadIndex(l.prefix, at, len(v.items), func(i int) (string, bool) { it := v.items[i]; return it.Label, menuEnabled(it) })
+	if found >= 0 {
+		l.highlight(v.items[found].ID)
+	}
+	return true
 }

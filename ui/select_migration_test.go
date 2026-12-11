@@ -1,0 +1,166 @@
+package nui_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	nui "github.com/josexy/nuxt-ui-go/ui"
+)
+
+type choiceID struct{ n int }
+
+func (choiceID) String() string { return "same display key" }
+
+func TestSelectTypedKeysUpdatesAndNotifications(t *testing.T) {
+	value := ui.NewSignal(choiceID{})
+	items := ui.NewSignalFunc([]nui.Option[choiceID]{{Value: choiceID{}, Label: "Zero"}, {Value: choiceID{1}, Label: "One"}, {Value: choiceID{2}, Label: "Two", Disabled: true}}, nil)
+	calls := 0
+	disabled, invalid := ui.NewSignal(false), ui.NewSignal(false)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Select(th, value, items, func() nui.SelectOptions {
+			return nui.SelectOptions{Label: "Pick", Disabled: disabled.Get(), Invalid: invalid.Get(), OnChange: func() { calls++ }}
+		}).Style(s.Width(260))
+	}, 400, 320)
+	a, _ := tt.AccessByRole(ui.RolePopUpButton, "Pick")
+	if a.Value != "Zero" {
+		t.Fatalf("zero identity not shown: %q", a.Value)
+	}
+	click(t, tt, "Pick")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != (choiceID{1}) || calls != 1 || !tt.Focused("Pick") {
+		t.Fatalf("typed selection/focus: %v calls %d", value.Peek(), calls)
+	}
+	next := slices.Clone(items.Peek())
+	next[1].Label = "Renamed one"
+	slices.Reverse(next)
+	items.Set(next)
+	invalid.Set(true)
+	tt.SetDark(true)
+	tt.Frame()
+	a, _ = tt.AccessByRole(ui.RolePopUpButton, "Pick")
+	if a.Value != "Renamed one" || !a.Invalid || calls != 1 {
+		t.Fatalf("option update was not silent: %+v calls %d", a, calls)
+	}
+	items.Set(nil)
+	tt.Frame()
+	a, _ = tt.AccessByRole(ui.RolePopUpButton, "Pick")
+	if a.Value != "Renamed one" {
+		t.Fatal("missing option lost its selected label")
+	}
+	value.Set(choiceID{})
+	items.Set(next)
+	tt.Frame()
+	if calls != 1 {
+		t.Fatal("app assignment emitted a user change")
+	}
+	disabled.Set(true)
+	value.Set(choiceID{1})
+	tt.Frame()
+	click(t, tt, "Pick")
+	tt.Key(0, ui.KeyDown)
+	if calls != 1 || value.Peek() != (choiceID{1}) {
+		t.Fatal("disabled Select edited application value")
+	}
+	clean(t, tt)
+}
+
+func TestSelectMultipleOrderedAndSilent(t *testing.T) {
+	selected := ui.NewSignalFunc([]int{3}, slices.Equal)
+	open := ui.NewSignal(false)
+	calls := 0
+	items := []nui.Option[int]{{Value: 0, Label: "Zero"}, {Value: 1, Label: "One"}, {Value: 2, Label: "Two", Disabled: true}, {Value: 3, Label: "Three"}}
+	tt := tester(t, func() {
+		nui.SelectMultiple(nui.App(nui.AppConfig{DisableAnimations: true}), selected, items, nui.SelectOptions{Label: "Many", Open: open, OnChange: func() { calls++ }}).Style(s.Width(260))
+	}, 400, 320)
+	click(t, tt, "Many")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if !open.Peek() || !slices.Equal(selected.Peek(), []int{3, 0}) || calls != 1 {
+		t.Fatalf("multiple toggle: %v calls %d open %t", selected.Peek(), calls, open.Peek())
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	if !slices.Equal(selected.Peek(), []int{0, 1, 3}) || calls != 2 {
+		t.Fatal("select all included disabled or duplicated notification")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	if calls != 2 {
+		t.Fatal("no-op select all notified")
+	}
+	selected.Set([]int{1})
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if open.Peek() || calls != 2 || !tt.Focused("Many") {
+		t.Fatal("controlled selection/open assignment failed")
+	}
+	clean(t, tt)
+}
+
+func TestSelectVirtualizesAndPreservesDataWork(t *testing.T) {
+	data := make([]nui.Option[int], 100000)
+	built := 0
+	for i := range data {
+		data[i] = nui.Option[int]{Value: i, Label: fmt.Sprintf("Item %06d", i), Build: func(nui.Theme) { built++; ui.Text("Custom row") }}
+	}
+	value := ui.NewSignal(0)
+	reads := 0
+	open := ui.NewSignal(false)
+	invalid := ui.NewSignal(false)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Select(th, value, func() []nui.Option[int] { reads++; return data }, func() nui.SelectOptions { return nui.SelectOptions{Label: "Large", Open: open, Invalid: invalid.Get()} }).Style(s.Width(280))
+	}, 440, 360)
+	click(t, tt, "Large")
+	tt.Advance(time.Second)
+	if reads != 1 || built < 1 || built > 100 {
+		t.Fatalf("unbounded initial work: reads %d builds %d", reads, built)
+	}
+	before := built
+	invalid.Set(true)
+	tt.SetDark(true)
+	tt.Frame()
+	if reads != 1 || built != before {
+		t.Fatalf("unrelated options rescanned/remade data: reads %d builds %d/%d", reads, built, before)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != 99999 || open.Peek() || built-before > 100 {
+		t.Fatalf("last row not reachable with bounded work: value %d builds %d", value.Peek(), built-before)
+	}
+	clean(t, tt)
+}
+
+func TestSelectAncestorDisabledCancelsOpen(t *testing.T) {
+	disabled, open := ui.NewSignal(false), ui.NewSignal(false)
+	value := ui.NewSignal(0)
+	calls := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Column().Disabled(disabled).Children(func() {
+			nui.Select(th, value, []nui.Option[int]{{Value: 0, Label: "Zero"}, {Value: 1, Label: "One"}}, nui.SelectOptions{Label: "Pick", Open: open, OnChange: func() { calls++ }}).Style(s.Width(240))
+		})
+		nui.Button(th, "Outside", nui.ButtonOptions{})
+	}, 400, 320)
+	click(t, tt, "Pick")
+	disabled.Set(true)
+	tt.Frame()
+	if open.Peek() {
+		t.Fatal("disabled ancestor left an active choice popup")
+	}
+	open.Set(true)
+	tt.Frame()
+	if open.Peek() {
+		t.Fatal("programmatic open bypassed disabled ancestor")
+	}
+	value.Set(1)
+	tt.Frame()
+	if calls != 0 {
+		t.Fatal("disabled application assignment notified")
+	}
+	clean(t, tt)
+}

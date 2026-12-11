@@ -319,6 +319,12 @@ type scope struct {
 	size func() Size
 	// group places a control in a FieldGroup, nil outside one.
 	group func() groupPart
+	// field associates a mounted control with its label and validation text.
+	field *fieldScope
+	// form owns mounted field/control registration, never application state.
+	form *formMount
+	// disabled tracks semantic nui disabling, excluding temporary form loading.
+	disabled func() bool
 }
 
 // groupPart is where a control sits in a FieldGroup: its outer corners are

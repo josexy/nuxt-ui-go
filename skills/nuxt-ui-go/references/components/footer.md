@@ -12,17 +12,17 @@ Show explanatory copy and secondary actions at the bottom of a page.
 
 ## Usage
 
-`FooterLayout` renders copy via `Text` and controls via `Actions` (6 DIP default gap, wrapping when space is tight). Customize `Root`, `Label`, and `Actions` through `UI`.
+FooterLayout accepts Options or a getter and places status text and Actions in a wrapping footer. Actions builds once when its region appears; text/Slots updates retain action focus.
 
 ## Things to know
 
-- Exposes `Text` and `Actions` regions (no default top border, 20×12 DIP padding); compose native layouts for multi-zone footers.
-- Sets the window content-info landmark (`ui.RoleContentInfo`), so a window should have at most one; call `.Role(ui.RoleGroup)` on nested instances.
+- The footer uses the content-info landmark; override the returned role for nesting. Slots are root, label and actions. RTL is an example instance-remount option.
 
 ## API
 
 ```go
-func FooterLayout(c *ui.Context, t Theme, o FooterOptions) ui.Element
+// FooterLayout is the page content-information landmark.
+func FooterLayout[P FooterProps](t Theme, props P) ui.Element
 ```
 
 ### FooterOptions
@@ -30,8 +30,16 @@ func FooterLayout(c *ui.Context, t Theme, o FooterOptions) ui.Element
 ```go
 type FooterOptions struct {
 	Text    string
-	Actions func(*ui.Context, Theme)
+	Actions func(Theme)
 	Decoration
+}
+```
+
+### Related types
+
+```go
+type FooterProps interface {
+	FooterOptions | func() FooterOptions
 }
 ```
 
@@ -47,11 +55,11 @@ From the library documentation. Links point to other component references in thi
 
 ##### HeaderLayout and FooterLayout
 
-HeaderLayout is an app header with Title, Description, Leading, and Actions. A non-empty title is a level-1 heading.
+HeaderLayout accepts Options or a getter with Title, Description, Leading and Actions. Builders take `func(Theme)` and run once while their region is mounted; use bindings inside for changing content. Adding a leading region or changing title/styles preserves the Actions controls and drafts. A non-empty title is a level-1 heading. It has no home link, sticky positioning, breakpoint menu, or routing; compose a menu button in Actions with Slideover or Sidebar.
 
-FooterLayout shows Text and builds Actions, which wrap within the available width.
+FooterLayout accepts Options or a getter, shows reactive Text and builds Actions once while present. Actions wrap within the available width; text/style changes preserve their controls.
 
-HeaderLayout is the window's banner landmark and FooterLayout its content-information landmark, so a window should have at most one of each. For a header or footer inside the page, such as in a card, replace the role on the returned element: `nui.HeaderLayout(c, t, o).Role(ui.RoleGroup)`. Neither changes the system title bar. Because Header and Footer are part names, the functions are called HeaderLayout and FooterLayout.
+HeaderLayout is the window's banner landmark and FooterLayout its content-information landmark, so a window should have at most one of each. For a header or footer inside the page, such as in a card, replace the role on the returned element: `nui.HeaderLayout(t, o).Role(ui.RoleGroup)`. Neither changes the system title bar. Because Header and Footer are part names, the functions are called HeaderLayout and FooterLayout.
 
 #### State and part index (excerpt)
 
@@ -59,9 +67,15 @@ HeaderLayout is the window's banner landmark and FooterLayout its content-inform
 | --- | --- | --- |
 | FooterLayout | FooterOptions | Root, Label, Actions |
 
+### Migrating to the run-once API
+
+#### Tree hierarchy and application-owned loading › Navigation and header/footer layouts (excerpt)
+
+HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mounted region. Use signals inside their bindings so title, styles and optional sibling regions preserve action editors. FooterColumns accepts snapshots/signals/getters and Options values/getters; columns and links retain their IDs. Replace UI/Style with Slots throughout. The header demo composes Slideover directly; Sidebar retains its separate layout example. See advanced layouts.
+
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -70,43 +84,49 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Actions int
-	Last    string
+type model struct {
+	Actions *ui.Signal[int]
+	Last    *ui.Signal[string]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	direction := ui.LeftToRight
-
-	var styles nui.Styles
-
-	ui.Column(c.Key("layout")).Direction(direction).MinWidth(0).Children(func() {
-		nui.FooterLayout(c.Key("footer"), t, nui.FooterOptions{Text: "A native workspace built with NuxtUI Go, with room for a longer status message.", Decoration: nui.Decoration{UI: styles}, Actions: func(c *ui.Context, t nui.Theme) {
-			nui.Button(c.Key("review"), t, "Review", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Actions++; s.Last = "Review selected" })
-			nui.Button(c.Key("help"), t, "Help", nui.ButtonOptions{Variant: nui.Ghost}).OnClick(func() { s.Actions++; s.Last = "Help selected" })
-		}})
+func (app *model) view(theme nui.Theme) {
+	ui.DynamicOn(func() bool { return false }, func(rtl bool) {
+		direction := ui.LeftToRight
+		if rtl {
+			direction = ui.RightToLeft
+		}
+		ui.Column().Direction(direction).Style(s.MinWidth(0)).Children(func() {
+			nui.FooterLayout(theme, func() nui.FooterOptions {
+				var slots nui.Slots
+				return nui.FooterOptions{Text: "A native workspace built with NuxtUI Go, with room for a longer status message.", Decoration: nui.Decoration{Slots: slots}, Actions: func(t nui.Theme) {
+					nui.Button(t, "Review", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Actions.Set(app.Actions.Peek() + 1); app.Last.Set("Review selected") })
+					nui.Button(t, "Help", nui.ButtonOptions{Variant: nui.Ghost}).OnClick(func() { app.Actions.Set(app.Actions.Peek() + 1); app.Last.Set("Help selected") })
+				}}
+			})
+		})
 	})
-	ui.Textf(c, "Actions: %d · %s", s.Actions, s.Last)
+	ui.Textf("Actions: %d · %s", app.Actions, app.Last)
 }
 
 func main() {
-	s := &example{}
-
-	s.Last = "No action"
+	app := &model{}
+	app.Actions, app.Last = ui.NewSignal(0), ui.NewSignal("No action")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Footer · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Footer · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

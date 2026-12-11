@@ -190,11 +190,50 @@ Black has no 11-shade palette, so it is not in `PrimaryPaletteNames()` and `Pale
 | --- | --- | --- |
 | App / Theme | `AppConfig` manages light/dark mode; `Theme` follows the tokens of colors and sizes, and component defaults | Configured per component |
 
+### Advanced interaction, charts, and layout
+
+#### CommandPalette › Search, navigation and activation (excerpt)
+
+OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Native query undo/redo updates the signal without OnSearchTermChange; use Watch when every query change must be observed.
+
+#### NavigationMenu and Sidebar › What navigation and layout each handle (excerpt)
+
+Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover; their placement is sampled per opening. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
+
+#### Carousel and Marquee › Carousel: switch content page by page (excerpt)
+
+OnChange fires once for an effective user or autoplay change. App assignments and clamping after item removal are silent. Removing the focused page moves focus to the viewport. Full uses a basic native page transition, Reduced/Off switch immediately, and turning Off preserves the mounted editor. The accessible value exposes the position without a visible counter. Round navigation buttons sit 16 DIP inside the viewport; leave room for them in page content.
+
 ### Forms, dates, and data components
 
-#### ColorPicker (excerpt)
+#### Listbox, SelectMenu, and async search › SelectMenu: searchable popup (excerpt)
 
-Size (MD by default) sets the selection area from 152 to 184 DIP. The bound color updates immediately, while OnChange is throttled to every 50 ms; `Throttle: nui.Set(time.Duration(0))` disables throttling. App assignments are silent.
+OnChange reports effective user selection changes; OnSelect also reports choosing an already selected single item. Item PreventDefault cancels both and keeps the popup open. OnQuery/OnSearchTermChange report native text edits; native undo/redo updates the query but omits these notifications. OnOpenChange reports user opening and accepted dismissal. App writes, query resets and option/theme changes emit no user callbacks.
+
+#### Table › Sorting, selection, and custom cells (excerpt)
+
+OnChange runs once per user gesture: a cursor move, selection, sort, or completed column move, resize or fit. Sorting also calls OnSortChange once. OnActivate receives the row key on Enter or double-click. App writes to the items, selection, sort and layout are silent. Read `Selected.PeekLen()` or `Selected.PeekHas(key)` in handlers when only a selection summary is needed.
+
+```go
+layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+// Load a saved layout into this signal before making the table.
+nui.Table(theme, tasks, func(row TaskRow) string { return row.ID }, columns, nui.TableOptions{
+    Label: "Tasks", Columns: layout,
+    OnChange: func() { saveLayout(layout.Peek()) },
+})
+```
+
+### Inputs, selection, and fields
+
+#### Select and InputMenu › Reactive items and selection (excerpt)
+
+SelectMultiple and InputMenuMultiple deduplicate their ordered slice projection, preserving the first occurrence without rewriting app-owned values. Publish a new slice from handlers. Selected values missing from the current options retain their last known labels. App writes and presentation changes are silent; effective user changes notify once. Each component owns its local highlight, scroll and search state.
+
+#### Select and InputMenu › InputMenu: drafts versus selected values (excerpt)
+
+| Action | Notification and state |
+| --- | --- |
+| App updates query or selection | No user callback |
 
 ### Migrating to the run-once API
 
@@ -205,6 +244,18 @@ Size (MD by default) sets the selection area from 152 to 184 DIP. The bound colo
 | 0.x | Now |
 | --- | --- |
 | `theme := nui.App(c, nui.AppConfig{…})` | `theme := nui.App(nui.AppConfig{…})`, or `nui.App(config)` with `config` a `*ui.Signal[nui.AppConfig]` or a `func() nui.AppConfig` |
+
+#### Components › Choice controls and sliders (excerpt)
+
+RangeSlider now takes two `*ui.Signal[float64]` values and bound `RangeSliderOptions`. It keeps each endpoint’s identity and stops at the configured gap instead of swapping thumbs. App writes are silent and stay app-owned. `ReadOnly` keeps both thumbs focusable while blocking edits. Indicator and Thumb are native styled elements; customize them with `Slots`, and use the returned element for root styles.
+
+#### Components › Tags, PIN, rating and mixed checkboxes (excerpt)
+
+InputTags, PinInput, InputRating and CheckboxTri take a theme, value signal and value/getter options, without Context, TagsState or PinState. InputTags uses an immutable string-slice signal; InputRating uses int; CheckboxTri uses CheckState (a native alias). Use Slots instead of UI/Style. App writes and presentation changes are silent. InputTags owns its draft and returns InputTagsElement with a native Input for text operations.
+
+#### ColorPicker signals (excerpt)
+
+The native panel and nui RGBA inputs share the signal. App assignments stay silent, and stale trailing notifications are cancelled on overwrite, disabling or unmount. RGBA undo/redo synchronizes silently; HEX history follows native ColorPicker notifications. See [ColorPicker guidance](color-picker.md) for native formatting, locale and color-space boundaries.
 
 ### Compatibility and known limitations
 

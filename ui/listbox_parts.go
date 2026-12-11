@@ -59,14 +59,14 @@ func (l *listbox) row(r listboxRow, slots func() Slots, size func() Size, width 
 			})
 		})
 	default:
-		l.option(it, slots, size, width, item)
+		l.option(it, slots, size, width, item, r.action)
 	}
 }
 
 // option makes the row of an option: its leading icon, avatar or chip,
 // its label and description (or Build's content), and a check while it
 // is chosen. Its highlight and its check follow it alone.
-func (l *listbox) option(it ListboxItem, slots func() Slots, size func() Size, width func() float32, item ui.Element) {
+func (l *listbox) option(it ListboxItem, slots func() Slots, size func() Size, width func() float32, item ui.Element, action bool) {
 	t, opts, id := l.t, l.opts, it.ID
 	lit := func() bool { return l.lit.Is(id) && !it.Disabled }
 	m := func() optionMetrics { return optionRecipe(t.Get(), size()) }
@@ -140,6 +140,9 @@ func (l *listbox) option(it ListboxItem, slots func() Slots, size func() Size, w
 			})
 		}
 		build := ui.Untrack(opts).Build
+		if action {
+			build = nil
+		}
 		if build != nil || it.Label != "" || it.Description != "" {
 			ui.Column().Style(partStyle(t, ComponentListbox, Body, slots, func() (look, s.Attr) {
 				return look{}, s.Of(s.Grow(1), s.MinWidth(0))

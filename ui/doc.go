@@ -1,8 +1,9 @@
 // Package nui provides Nuxt UI v4 styled native MyGo components.
 // Components cover themes, forms, overlays, navigation, data and desktop layouts.
 // See docs/README.md for usage and docs/compatibility.md for known limitations.
-// SearchSelect wraps InputMenu; Modal preserves its convenience API alongside ModalWithOptions.
-// Views receive a stable Context whose parent scope changes during construction.
-// Returned elements expire between builds. Keep model data and ui.Handle in state;
-// use Context only while building and capture Services for persistent callbacks.
+// Views run once per mount. Keep application data in signals and read them from
+// tracked properties and options getters; use Show, For and DynamicOn for structure.
+// Elements retain focus and editing state while their owning component is mounted.
+// Capture ui.Current() during construction for handlers and background publication;
+// release work on cleanup and never reuse an element after its owner unmounts.
 package nui

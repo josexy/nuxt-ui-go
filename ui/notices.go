@@ -1,8 +1,7 @@
-//go:build nui_legacy
-
 package nui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
@@ -11,106 +10,135 @@ type BannerOptions struct {
 	Title, Description, CloseLabel string
 	Color                          Color
 	Icon                           *ui.SVG
-	Actions                        func(*ui.Context, Theme)
-	CloseButton                    Optional[bool]
-	Close                          *ButtonOptions
-	CloseIcon                      *ui.SVG
-	OnSelect                       func()
-	OnClose                        func()
+	// Actions builds once per mounting, with Neutral/XS Button defaults.
+	Actions           func(Theme)
+	CloseButton       Optional[bool]
+	Close             *ButtonOptions
+	CloseIcon         *ui.SVG
+	OnSelect, OnClose func()
 	Decoration
 }
+type BannerProps interface {
+	BannerOptions | func() BannerOptions
+}
 
-func Banner(c *ui.Context, t Theme, open *bool, o BannerOptions) ui.Element {
-	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleStatus).Label(o.Title)
-	localOpen := ui.Local(root, "open", func() bool { return true })
-	closable := valueOr(o.CloseButton, open != nil || o.Close != nil)
+// Banner is an in-layout notice. A nil opening signal uses instance-local
+// visibility. Closing releases actions; app-owned state survives reopening.
+func Banner[P BannerProps](t Theme, open *ui.Signal[bool], props P) ui.Element {
+	opts := options[BannerOptions](props)
+	bound := open != nil
 	if open == nil {
-		open = localOpen
+		open = ui.NewSignal(true)
 	}
-	if !*open {
-		root.Hidden(true)
-		return ui.Element{}
-	}
-	color := selected(defaults(t, ComponentBanner, ComponentTheme{Color: Primary}), ComponentTheme{Color: o.Color}).Color
-	bg := t.color(color)
-	if color == Neutral {
-		bg = t.InvertedBackground
-	}
-	if o.OnSelect != nil {
-		root.Role(ui.RoleGroup).Focusable().OnClick(o.OnSelect).FocusRing(false)
-		if root.Hovered() {
-			bg = bg.Alpha(.9)
-		}
-		if root.FocusVisible() {
-			root.Shadow(0, 0, 0, 3, t.Background.Alpha(.25))
-		}
-		t.fadeColors(c, root)
-	}
-	finish(t, ComponentBanner, Root, root, PartStyle{Background: Set(bg), Foreground: Set(t.Inverted), Font: Set(t.Font), FontSize: Set(t.text(14)), LineHeight: Set(float32(20.0 / 14))}, o.Decoration)
-	width, _ := c.Size()
-	padding := float32(16)
-	if width >= 1024 {
-		padding = 32
-	} else if width >= 640 {
-		padding = 24
-	}
-	root.Children(func() {
-		container := ui.Row(c.Key("container")).FillWidth().MaxWidth(t.ContainerWidth).MinWidth(0).MinHeight(t.spacing(48)).AlignSelf(ui.Center).AlignItems(ui.Center).Justify(ui.SpaceBetween)
-		finish(t, ComponentBanner, Body, container, PartStyle{PaddingX: Set(t.spacing(padding)), PaddingY: Set(t.spacing(6)), Gap: Set(t.spacing(12))}, o.Decoration)
-		container.Children(func() {
-			ui.Box(c.Key("start")).Grow(1).Shrink(1).Basis(0).Hidden(width < 1024)
-			center := ui.Row(c.Key("center")).MinWidth(0).Shrink(1).AlignItems(ui.Center)
-			finish(t, ComponentBanner, Header, center, PartStyle{Gap: Set(t.spacing(6))}, o.Decoration)
-			center.Children(func() {
-				if o.Icon != nil {
-					finish(t, ComponentBanner, Leading, ui.Icon(c.Key("icon"), o.Icon).Size(t.text(20), t.text(20)).Shrink(0), PartStyle{Foreground: Set(t.Inverted)}, o.Decoration)
-				}
-				if o.Title != "" {
-					finish(t, ComponentBanner, Label, ui.Text(c.Key("title"), o.Title).SingleLine().MinWidth(0), PartStyle{Foreground: Set(t.Inverted), Weight: Set(500)}, o.Decoration)
-				}
-				if o.Description != "" {
-					finish(t, ComponentBanner, Description, ui.Text(c.Key("description"), o.Description).SingleLine().MinWidth(0), PartStyle{Foreground: Set(t.Inverted.Alpha(.9))}, o.Decoration)
-				}
-				if o.Actions != nil {
-					actions := ui.Row(c.Key("actions")).Shrink(0)
-					finish(t, ComponentBanner, Actions, actions, PartStyle{Gap: Set(t.spacing(6))}, o.Decoration)
-					// Actions default to Nuxt's neutral XS buttons.
-					actionTheme := t.WithComponent(ComponentButton, ComponentTheme{Color: Neutral, Size: XS})
-					actions.Children(func() { o.Actions(c, actionTheme) })
-				}
-			})
-			end := ui.Row(c.Key("end")).Shrink(0).Justify(ui.End)
-			if width >= 1024 {
-				end.Grow(1).Shrink(1).Basis(0)
+	size := ui.Current().Size()
+	wide := func() bool { return size.Get().Width >= 1024 }
+	slots := func() Slots { return opts().Slots }
+	recipe := func(slot Slot) (look, s.Attr) {
+		tk, o := t.Get(), opts()
+		_, ls := resolve(tk, ComponentBanner, ComponentTheme{Color: Primary}, ComponentTheme{Color: o.Color}, interactive, func(v ComponentTheme, st state) parts {
+			bg := tk.color(v.Color)
+			if v.Color == Neutral {
+				bg = tk.InvertedBackground
 			}
-			finish(t, ComponentBanner, Trailing, end, PartStyle{}, o.Decoration)
-			end.Children(func() {
-				if closable {
-					close := Button(c.Key("close"), t, "", bannerCloseOptions(c, t, o)).OnClick(func() {
-						if !*open {
-							return
-						}
-						*open = false
-						if o.OnClose != nil {
-							o.OnClose()
+			if o.OnSelect != nil && st.hover {
+				bg = bg.Alpha(.9)
+			}
+			padding := float32(16)
+			if wide() {
+				padding = 32
+			} else if size.Get().Width >= 640 {
+				padding = 24
+			}
+			return parts{
+				Root:   {Background: Set(bg), Foreground: Set(tk.Inverted), Font: Set(tk.Font), FontSize: Set(tk.text(14)), LineHeight: Set(float32(20.0 / 14))},
+				Body:   {PaddingX: Set(tk.spacing(padding)), PaddingY: Set(tk.spacing(6)), Gap: Set(tk.spacing(12))},
+				Header: {Gap: Set(tk.spacing(6))}, Leading: {Foreground: Set(tk.Inverted)},
+				Label: {Foreground: Set(tk.Inverted), Weight: Set(500)}, Description: {Foreground: Set(tk.Inverted.Alpha(.9))},
+				Actions: {Gap: Set(tk.spacing(6))}, Trailing: {}, Close: {},
+			}
+		})
+		var extra s.Attr
+		switch slot {
+		case Root:
+			extra = s.Of(s.Width(s.Fill), s.MinWidth(0), ui.Animate(nil), tk.fadeColors())
+		case Body:
+			extra = s.Of(s.Width(s.Fill), s.MaxWidth(tk.ContainerWidth), s.MinWidth(0), s.MinHeight(tk.spacing(48)), s.AlignSelf(s.Center), s.Align(s.Center), s.Justify(s.SpaceBetween), s.NoShrink(false))
+		case Header:
+			extra = s.Of(s.MinWidth(0), s.Align(s.Center))
+		case Leading:
+			extra = s.Of(s.Width(tk.text(20)), s.Height(tk.text(20)), s.NoShrink(true))
+		case Label, Description:
+			extra = s.Of(s.SingleLine(true), s.MinWidth(0))
+		case Actions:
+			extra = s.NoShrink(true)
+		case Trailing:
+			extra = s.Of(s.NoShrink(true), s.Justify(s.End))
+			if wide() {
+				extra = s.Of(extra, s.Grow(1), s.NoShrink(false), s.Basis(0))
+			}
+		}
+		return ls[slot], extra
+	}
+	style := func(slot Slot) s.Attr {
+		return partStyle(t, ComponentBanner, slot, slots, func() (look, s.Attr) { return recipe(slot) })
+	}
+	root := ui.Column().Hidden(func() bool { return !open.Get() }).Style(style(Root))
+	root.Children(func() {
+		ui.Show(open.Get, func() {
+			ui.DynamicOn(func() bool { return opts().OnSelect != nil }, func(selectable bool) {
+				var body ui.Element
+				if selectable {
+					// The native button handles Enter/Space and stops child action bubbling.
+					body = ui.ButtonBase().Role(ui.RoleGroup).Label(func() string { return opts().Title }).OnClick(func() {
+						if f := ui.Untrack(opts).OnSelect; f != nil {
+							f()
 						}
 					})
-					if width < 1024 {
-						if c.Direction() == ui.RightToLeft {
-							close.Margin(0, 0, 0, -t.spacing(6))
-						} else {
-							close.Margin(0, -t.spacing(6), 0, 0)
-						}
-					}
-					finish(t, ComponentBanner, Close, close, PartStyle{}, o.Decoration)
+				} else {
+					body = ui.Row().Role(ui.RoleStatus).Label(func() string { return opts().Title })
 				}
+				body.Style(style(Body)).Children(func() {
+					ui.Box().Hidden(func() bool { return !wide() }).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+					ui.Row().Style(style(Header)).Children(func() {
+						ui.DynamicOn(func() *ui.SVG { return opts().Icon }, func(icon *ui.SVG) {
+							if icon != nil {
+								ui.Icon(icon).Style(style(Leading))
+							}
+						})
+						ui.Show(func() bool { return opts().Title != "" }, func() { ui.Text(func() string { return opts().Title }).Style(style(Label)) })
+						ui.Show(func() bool { return opts().Description != "" }, func() { ui.Text(func() string { return opts().Description }).Style(style(Description)) })
+						ui.Show(func() bool { return opts().Actions != nil }, func() {
+							actionTheme := t.WithComponent(ComponentButton, ComponentTheme{Color: Neutral, Size: XS})
+							ui.Row().Style(style(Actions)).Children(func() { ui.Untrack(opts).Actions(actionTheme) })
+						})
+					})
+					ui.Row().Style(style(Trailing)).Children(func() {
+						ui.Show(func() bool { o := opts(); return valueOr(o.CloseButton, bound || o.Close != nil) }, func() {
+							closeName := message("dismissBanner")
+							closeAttrs := partAttrs(t, ComponentBanner, Close, slots, func() (look, s.Attr) { return recipe(Close) })
+							Button(t, "", func() ButtonOptions {
+								o := bannerCloseOptions(t.Get(), opts(), closeName())
+								o.Slots = mergeSlots(o.Slots, Slots{Root: s.Of(o.Slots[Root], closeAttrs())})
+								return o
+							}).OnClick(func() {
+								if !open.Peek() {
+									return
+								}
+								open.Set(false)
+								if f := ui.Untrack(opts).OnClose; f != nil {
+									f()
+								}
+							})
+						})
+					})
+				})
 			})
 		})
 	})
 	return root
 }
 
-func bannerCloseOptions(c *ui.Context, t Theme, o BannerOptions) ButtonOptions {
+func bannerCloseOptions(t Tokens, o BannerOptions, name string) ButtonOptions {
 	close := ButtonOptions{}
 	if o.Close != nil {
 		close = *o.Close
@@ -127,7 +155,7 @@ func bannerCloseOptions(c *ui.Context, t Theme, o BannerOptions) ButtonOptions {
 	if close.AccessibleLabel == "" {
 		close.AccessibleLabel = o.CloseLabel
 		if close.AccessibleLabel == "" {
-			close.AccessibleLabel = message(c, "dismissBanner")
+			close.AccessibleLabel = name
 		}
 	}
 	if close.Leading == nil {
@@ -138,20 +166,8 @@ func bannerCloseOptions(c *ui.Context, t Theme, o BannerOptions) ButtonOptions {
 	}
 	close.Square = true
 	if close.Color == Neutral && close.Variant == Ghost && !close.Active {
-		close.UI = mergeStyles(Styles{Root: {Foreground: Set(t.Inverted)}}, close.UI)
-		custom := close.Style
-		if !close.UI[Root].Background.Set {
-			close.Style = func(root, label, leading, trailing ui.Element) {
-				if !root.IsDisabled() && (root.Hovered() || root.Pressed() || root.FocusVisible()) {
-					root.Background(t.Background.Alpha(.1))
-				} else {
-					root.Background(ui.Transparent)
-				}
-				if custom != nil {
-					custom(root, label, leading, trailing)
-				}
-			}
-		}
+		base := s.Of(s.TextColor(t.Inverted), s.Background(s.Transparent), s.Hover(s.Background(t.Background.Alpha(.1))), s.Pressed(s.Background(t.Background.Alpha(.1))), s.FocusVisible(s.Background(t.Background.Alpha(.1))))
+		close.Slots = mergeSlots(Slots{Root: base}, close.Slots)
 	}
 	return close
 }
@@ -162,60 +178,109 @@ type ErrorOptions struct {
 	OnRetry                                func()
 	Clear                                  Optional[bool]
 	Retry                                  *ButtonOptions
-	Actions                                func(*ui.Context, Theme)
+	// Actions replaces the default retry area and builds once per mounting.
+	Actions func(Theme)
 	Decoration
 }
+type ErrorProps interface {
+	ErrorOptions | func() ErrorOptions
+}
 
-// ErrorView is the Error component; Error is already the library's semantic color.
-func ErrorView(c *ui.Context, t Theme, o ErrorOptions) ui.Element {
-	root := ui.Column(c).MinWidth(0).AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).Label(o.Title)
-	finish(t, ComponentError, Root, root, PartStyle{PaddingX: Set(t.spacing(24)), PaddingY: Set(t.spacing(32)), Font: Set(t.Font)}, o.Decoration)
-	width, _ := c.Size()
-	titleSize, titleLine := float32(36), float32(40.0/36)
-	if width >= 640 {
-		titleSize, titleLine = 48, 1
-	}
-	root.Children(func() {
-		if o.Icon != nil {
-			finish(t, ComponentError, Leading, ui.Icon(c.Key("leading"), o.Icon).Size(t.text(40), t.text(40)).Shrink(0).Margin(0, 0, t.spacing(16), 0), PartStyle{Foreground: Set(t.Primary)}, o.Decoration)
-		}
-		if o.Status != "" {
-			finish(t, ComponentError, StatusSlot, ui.Text(c.Key("status"), o.Status), PartStyle{FontSize: Set(t.text(16)), LineHeight: Set(float32(24.0 / 16)), Weight: Set(600), Foreground: Set(t.Primary)}, o.Decoration)
-		}
-		if o.Title != "" {
-			finish(t, ComponentError, Label, ui.Text(c.Key("title"), o.Title).Role(ui.RoleHeading).Level(2).TextAlign(ui.Center).Margin(t.spacing(8), 0, 0, 0), PartStyle{Foreground: Set(t.Highlighted), FontSize: Set(t.text(titleSize)), LineHeight: Set(titleLine), Weight: Set(700)}, o.Decoration)
-		}
-		if o.Description != "" && o.Description != o.Title {
-			finish(t, ComponentError, Description, ui.Text(c.Key("description"), o.Description).MaxWidth(480).TextAlign(ui.Center).Margin(t.spacing(16), 0, 0, 0), PartStyle{Foreground: Set(t.Muted), FontSize: Set(t.text(18)), LineHeight: Set(float32(28.0 / 18))}, o.Decoration)
-		}
-		if o.Actions != nil || (o.OnRetry != nil && valueOr(o.Clear, true)) {
-			actions := ui.Row(c.Key("actions")).MinWidth(0).Wrap().Justify(ui.Center).Margin(t.spacing(32), 0, 0, 0)
-			finish(t, ComponentError, Actions, actions, PartStyle{Gap: Set(t.spacing(24))}, o.Decoration)
-			actions.Children(func() {
-				if o.Actions != nil {
-					o.Actions(c, t)
-				} else if o.OnRetry != nil {
-					label := o.RetryLabel
-					if label == "" {
-						label = message(c, "tryAgain")
-					}
-					opts := ButtonOptions{}
-					if o.Retry != nil {
-						opts = *o.Retry
-					}
-					if opts.Color == ColorDefault {
-						opts.Color = Primary
-					}
-					if opts.Variant == VariantDefault {
-						opts.Variant = Solid
-					}
-					if opts.Size == SizeDefault {
-						opts.Size = LG
-					}
-					Button(c.Key("retry"), t, label, opts).OnClick(o.OnRetry)
+// ErrorView presents an error; Error already names the semantic color.
+// Retrying and clearing application state are actions owned by the caller.
+func ErrorView[P ErrorProps](t Theme, props P) ui.Element {
+	opts := options[ErrorOptions](props)
+	size := ui.Current().Size()
+	slots := func() Slots { return opts().Slots }
+	style := func(slot Slot) s.Attr {
+		return partStyle(t, ComponentError, slot, slots, func() (look, s.Attr) {
+			tk := t.Get()
+			titleSize, titleLine := float32(36), float32(40.0/36)
+			if size.Get().Width >= 640 {
+				titleSize, titleLine = 48, 1
+			}
+			_, ls := resolve(tk, ComponentError, ComponentTheme{}, ComponentTheme{}, nil, func(ComponentTheme, state) parts {
+				return parts{
+					Root:    {PaddingX: Set(tk.spacing(24)), PaddingY: Set(tk.spacing(32)), Font: Set(tk.Font)},
+					Leading: {Foreground: Set(tk.Primary)}, StatusSlot: {FontSize: Set(tk.text(16)), LineHeight: Set(float32(24.0 / 16)), Weight: Set(600), Foreground: Set(tk.Primary)},
+					Label:       {Foreground: Set(tk.Highlighted), FontSize: Set(tk.text(titleSize)), LineHeight: Set(titleLine), Weight: Set(700)},
+					Description: {Foreground: Set(tk.Muted), FontSize: Set(tk.text(18)), LineHeight: Set(float32(28.0 / 18))}, Actions: {Gap: Set(tk.spacing(24))},
 				}
 			})
-		}
+			var extra s.Attr
+			switch slot {
+			case Root:
+				extra = s.Of(s.MinWidth(0), s.Align(s.Center), s.Justify(s.Center))
+			case Leading:
+				extra = s.Of(s.Width(tk.text(40)), s.Height(tk.text(40)), s.NoShrink(true), s.MarginBottom(tk.spacing(16)))
+			case Label:
+				extra = s.Of(s.MinWidth(0), s.TextAlign(s.Center), s.MarginTop(tk.spacing(8)))
+			case Description:
+				extra = s.Of(s.MinWidth(0), s.MaxWidth(480), s.TextAlign(s.Center), s.MarginTop(tk.spacing(16)))
+			case Actions:
+				extra = s.Of(s.MinWidth(0), s.Wrap(true), s.Justify(s.Center), s.MarginTop(tk.spacing(32)))
+			}
+			return ls[slot], extra
+		})
+	}
+	root := ui.Column().Role(ui.RoleGroup).Label(func() string { return opts().Title }).Style(style(Root))
+	root.Children(func() {
+		ui.DynamicOn(func() *ui.SVG { return opts().Icon }, func(icon *ui.SVG) {
+			if icon != nil {
+				ui.Icon(icon).Style(style(Leading))
+			}
+		})
+		ui.Show(func() bool { return opts().Status != "" }, func() { ui.Text(func() string { return opts().Status }).Style(style(StatusSlot)) })
+		ui.Show(func() bool { return opts().Title != "" }, func() {
+			ui.Text(func() string { return opts().Title }).Role(ui.RoleHeading).Level(2).Style(style(Label))
+		})
+		ui.Show(func() bool { o := opts(); return o.Description != "" && o.Description != o.Title }, func() { ui.Text(func() string { return opts().Description }).Style(style(Description)) })
+		ui.DynamicOn(func() int {
+			o := opts()
+			if o.Actions != nil {
+				return 2
+			}
+			if o.OnRetry != nil && valueOr(o.Clear, true) {
+				return 1
+			}
+			return 0
+		}, func(kind int) {
+			if kind == 0 {
+				return
+			}
+			ui.Row().Style(style(Actions)).Children(func() {
+				if kind == 2 {
+					ui.Untrack(opts).Actions(t)
+					return
+				}
+				retryName := message("tryAgain")
+				Button(t, func() string {
+					if label := opts().RetryLabel; label != "" {
+						return label
+					}
+					return retryName()
+				}, func() ButtonOptions {
+					o := ButtonOptions{}
+					if r := opts().Retry; r != nil {
+						o = *r
+					}
+					if o.Color == ColorDefault {
+						o.Color = Primary
+					}
+					if o.Variant == VariantDefault {
+						o.Variant = Solid
+					}
+					if o.Size == SizeDefault {
+						o.Size = LG
+					}
+					return o
+				}).OnClick(func() {
+					if f := ui.Untrack(opts).OnRetry; f != nil {
+						f()
+					}
+				})
+			})
+		})
 	})
 	return root
 }

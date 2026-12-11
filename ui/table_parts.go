@@ -96,14 +96,10 @@ func (tb *table[T, K]) table(props any, native []ui.TableColumn, slots func() Sl
 		}
 	})
 	follow(props, func() int { return opts().NearEnd }, func(n int) { mt.Rows.NearEnd(n) })
-	// MyGo's rows are fixed at the header's height until RowHeight is
-	// given; 0 then sizes them to their cells, at least that high.
-	sized := false
+	// Explicitly give zero too: MyGo otherwise fixes rows at the header's
+	// height, while nui's default must fit the tallest cell.
 	follow(props, func() float32 { return max(opts().RowHeight, 0) }, func(h float32) {
-		if h > 0 || sized {
-			mt.RowHeight(h)
-			sized = true
-		}
+		mt.RowHeight(h)
 	})
 	mt.RowLabel(func(item T) string {
 		if len(columns) > 0 && columns[0].Value != nil {
@@ -118,11 +114,11 @@ func (tb *table[T, K]) table(props any, native []ui.TableColumn, slots func() Sl
 		}
 		return o.Caption
 	})
-	mt.Element.Description(func() string { return opts().Caption })
+	mt.Description(func() string { return opts().Caption })
 	mt.Style(partStyle(t, ComponentTable, Panel, slots, func() (look, s.Attr) {
 		return look{}, s.Of(s.Width(s.Fill), s.Height(s.Fill))
 	}))
-	mt.Element.OnChange(tb.changed)
+	mt.OnChange(tb.changed)
 	tb.follow()
 	return mt
 }
@@ -144,16 +140,15 @@ func (tb *table[T, K]) cell(item T, col TableColumn[T], slots func() Slots) {
 	})
 }
 
-// divider draws the header's line as a hairline in BorderAccented, or
-// the SeparatorSlot's Background, over MyGo's one-DIP line, which it
-// covers first with the table's background: drawn on top alone, it would
-// leave a second pixel of the native colour at fractional scales.
+// Cover the native divider, then style a one-DIP line as an ordinary
+// element so slot bindings and theme tokens keep updating. The cover also
+// lets an explicit transparent line hide the native divider underneath.
 func (tb *table[T, K]) divider(slots func() Slots, headerHeight func() float32) {
 	t := tb.t
-	line := ui.Box().PassThrough(true).Style(s.Dynamic(func() s.Attr {
+	cover := ui.Box().PassThrough(true).Style(s.Dynamic(func() s.Attr {
 		return s.Of(s.Position(s.Absolute), s.Top(headerHeight()), s.Left(0), s.Right(0), s.Height(1))
 	}))
-	line.MaterialFunc(func() ui.Material {
+	cover.Style(s.Dynamic(func() s.Attr {
 		tk := t.Get()
 		background := tk.Background
 		for _, slot := range []Slot{Root, Body, Panel} {
@@ -161,21 +156,13 @@ func (tb *table[T, K]) divider(slots func() Slots, headerHeight func() float32) 
 				background = c
 			}
 		}
-		color := tk.BorderAccented
-		if c, ok := slotBackground(s.Of(tk.components[ComponentTable].Slots[SeparatorSlot], slots()[SeparatorSlot])); ok {
-			color = c
-		}
-		return tableDivider{background: background, color: color}
+		return s.Background(background)
+	}))
+	cover.Children(func() {
+		ui.Box().PassThrough(true).Style(partStyle(t, ComponentTable, SeparatorSlot, slots, func() (look, s.Attr) {
+			return look{base: part{Background: Set(t.Get().BorderAccented)}}, s.Of(s.Width(s.Fill), s.Height(s.Fill))
+		}))
 	})
-}
-
-// tableDivider covers MyGo's header line with the background, then draws
-// a hairline at its top.
-type tableDivider struct{ background, color s.Color }
-
-func (m tableDivider) PaintMaterial(p *ui.Painter, r ui.Rect, _ [4]float32) {
-	p.Fill(r, m.background, 0)
-	p.Fill(lineRect(r, p.Scale(), false, true, -1), m.color, 0)
 }
 
 // empty shows, under the header, BuildLoading while loading, BuildEmpty,

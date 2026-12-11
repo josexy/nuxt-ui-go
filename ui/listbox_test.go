@@ -535,7 +535,7 @@ func TestDIPListboxSeparators(t *testing.T) {
 		tk.Motion.Reduce = true
 		items := []nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "line1", Kind: nui.ListboxSeparator}, {ID: "b", Label: "Beta", Description: "Details"}, {ID: "line2", Kind: nui.ListboxSeparator}, {ID: "c", Label: "Gamma"}}
 		tt := tester(t, func() {
-			nui.Listbox(nui.Fixed(tk), ui.NewSignal(""), items, nui.ListboxOptions{Label: "Choices", Decoration: nui.Decoration{Slots: nui.Slots{nui.SeparatorSlot: s.Background(ink)}}}).
+			nui.Listbox(nui.Fixed(tk), ui.NewSignal(""), items, nui.ListboxOptions{Label: "Choices", Slots: nui.Slots{nui.SeparatorSlot: s.Background(ink)}}).
 				Style(s.Position(s.Absolute), s.Top(10.3), s.Left(10.3), s.Width(300))
 		}, 420, 360)
 		dipScales(t, tt, func(t *testing.T, scale, zoom float32) {

@@ -12,21 +12,20 @@ Select a whole-number rating with star icons.
 
 ## Usage
 
-`InputRating` binds an `*int` (`0` means unrated) with `Max` defaulting to 5 (supports 1–20). Supports arrow keys, `Home`/`End`, and `Space` to select or clear. `Clearable` and `Hoverable` default to `false`.
-
-#### Scale feedback
-
-Enable interaction (User) or hover a star (InputRating). Scale feedback uses native AnimatePose: the target change can build once, while later animation ticks only paint. Motion.Transition controls duration; zero/negative duration, Reduced and Off show the final scale immediately. Disabling motion during a pose stops its remaining ticks without losing focus or activation.
+InputRating binds an integer signal: zero is unrated and Max defaults to five (1–20). Getter options update the mounted control; application writes never notify.
 
 ## Things to know
 
-- Supports whole-number ratings only (no half-star steps or custom item builders).
-- Uses a single focusable slider role natively (unlike web radio groups); validation and persistence belong to your app.
+- Whole-star ratings only. Display is clamped to 0–Max while application values remain untouched; user actions commit in range.
+- Horizontal arrows follow RTL; Down increases a vertical rating. Keys stop at the ends. Space selects one or clears when Clearable.
+- Read-only preserves focus while blocking edits and previews. Assistive technology sees one slider; local feedback requires no public state container.
 
 ## API
 
 ```go
-func InputRating(c *ui.Context, t Theme, value *int, o InputRatingOptions) ui.Element
+// InputRating edits an integer rating. It keeps one native focus stop and uses
+// native state styles for hover feedback. Only user edits clamp the model.
+func InputRating[P InputRatingProps](t Theme, value *ui.Signal[int], props P) ui.Element
 ```
 
 ### InputRatingOptions
@@ -47,6 +46,14 @@ type InputRatingOptions struct {
 }
 ```
 
+### Related types
+
+```go
+type InputRatingProps interface {
+	InputRatingOptions | func() InputRatingOptions
+}
+```
+
 Types documented in other references: `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Orientation` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
@@ -57,15 +64,15 @@ From the library documentation. Links point to other component references in thi
 
 #### Numbers, tags, PINs, and ratings › InputRating
 
-InputRating binds an `*int`: 0 means not rated, and Max (1–20) defaults to 5. Only whole stars are supported.
+`InputRating(theme, value, props)` binds an integer signal. Zero means unrated, Max defaults to five and accepts 1–20. Only whole stars are supported. Display clamps to 0–Max while application values remain untouched and silent; user edits commit a clamped value.
 
 | Action | Behavior |
 | --- | --- |
-| ←→ (horizontal) / ↑↓ (vertical) | One step, stopping at 1 and Max. Horizontal follows RTL |
-| Home / PageUp, End / PageDown | 1, or Max |
-| Space | Rates an empty rating 1; with Clearable, resets to 0 |
+| Left/Right (horizontal) or Up/Down (vertical) | One step, stopping at one and Max; horizontal follows RTL and Down increases vertically |
+| Home / PageUp, End / PageDown | One or Max |
+| Space | Rates an empty rating one, or clears it when Clearable |
 
-Hoverable previews the rating under the pointer, and the hovered star scales up when interactive. A read-only rating stays focusable and reports read-only. Assistive technology sees a slider, unlike the web's radio group.
+Hoverable defaults off and previews stars without changing the value. Native hover styles scale the hovered star; Reduced/Off displays the target immediately. ReadOnly preserves focus and disables editing and hover previews. Assistive technology sees one slider. Root, Item, Indicator, IconSlot and EmptyIconSlot are styled through Slots.
 
 #### Style part index (excerpt)
 
@@ -75,7 +82,7 @@ Hoverable previews the rating under the pointer, and the hovered star scales up 
 
 ### Options and defaults
 
-#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+#### Frequently checked defaults (excerpt)
 
 | Component | Defaults |
 | --- | --- |
@@ -83,7 +90,19 @@ Hoverable previews the rating under the pointer, and the hovered star scales up 
 
 #### Limitations (excerpt)
 
-Slider and RangeSlider expose their value, range, and step to assistive technology, but MyGo has no orientation metadata, so vertical sliders are not reported as vertical. InputRating uses a single-focus slider role.
+Slider and RangeSlider expose their value, range, and step to assistive technology, but do not report a vertical orientation. InputRating uses a single-focus slider role.
+
+### Migrating to the run-once API
+
+#### Components (excerpt)
+
+| Component | Changes |
+| --- | --- |
+| InputTags / InputRating / CheckboxTri | Immutable string-slice / integer / CheckState signals, with native editing or accessibility and Slots |
+
+#### Components › Tags, PIN, rating and mixed checkboxes (excerpt)
+
+InputTags, PinInput, InputRating and CheckboxTri take a theme, value signal and value/getter options, without Context, TagsState or PinState. InputTags uses an immutable string-slice signal; InputRating uses int; CheckboxTri uses CheckState (a native alias). Use Slots instead of UI/Style. App writes and presentation changes are silent. InputTags owns its draft and returns InputTagsElement with a native Input for text operations.
 
 ### Compatibility and known limitations
 
@@ -95,7 +114,7 @@ Slider and RangeSlider expose their value, range, and step to assistive technolo
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -104,36 +123,40 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Value   int
-	Changes int
+type model struct {
+	Value   *ui.Signal[int]
+	Changes *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	var parts nui.Styles
-
-	nui.InputRating(c.Key("rating"), t, &s.Value, nui.InputRatingOptions{Label: "Rating", Max: 5, Orientation: nui.Horizontal, Hoverable: nui.Set(false), UI: parts, OnChange: func(int) { s.Changes++ }})
-	ui.Textf(c, "Rating: %d · Changes: %d", s.Value, s.Changes)
+func (app *model) view(theme nui.Theme) {
+	local := theme.Derive(func(tk nui.Tokens) nui.Tokens { return tk })
+	nui.InputRating(local, app.Value, func() nui.InputRatingOptions {
+		var parts nui.Slots
+		return nui.InputRatingOptions{Label: "Rating", Max: 5, Hoverable: nui.Set(false), Decoration: nui.Decoration{Slots: parts}, OnChange: func(int) { app.Changes.Set(app.Changes.Peek() + 1) }}
+	})
+	ui.Textf("Rating: %d · Changes: %d", app.Value, app.Changes)
 }
 
 func main() {
-	s := &example{}
-
-	s.Value = 3
+	app := &model{}
+	app.Value = ui.NewSignal(3)
+	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "InputRating · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "InputRating · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

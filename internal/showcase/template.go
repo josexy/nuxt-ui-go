@@ -131,8 +131,8 @@ func (d Demo) placeholders(t *tmpl, fn func(c Control, id *ast.Ident, parents []
 // Derive does. A function returning nothing is a body, run once as its
 // part is made, or a handler, and code outside any function is the view.
 func followed(parents []ast.Node) bool {
-	for i := len(parents) - 1; i >= 0; i-- {
-		if fn, ok := parents[i].(*ast.FuncLit); ok {
+	for _, parent := range slices.Backward(parents) {
+		if fn, ok := parent.(*ast.FuncLit); ok {
 			return fn.Type.Results != nil && len(fn.Type.Results.List) > 0
 		}
 	}
@@ -207,17 +207,34 @@ func (d Demo) bindingsOf(t *tmpl, data bool) []Binding {
 	// names with one definition in the example, so a shadowed or reassigned
 	// name cannot bind an unrelated literal.
 	assignments := map[string]int{}
+	declarations := map[string]int{}
 	literals := map[string]*ast.CompositeLit{}
+	getters := map[string]*ast.FuncLit{}
+	memos := map[string]*ast.FuncLit{}
+	initialLiterals := map[string][]*ast.CompositeLit{}
 	remember := func(name string, expr ast.Expr) {
 		assignments[name]++
 		literal, _ := expr.(*ast.CompositeLit)
 		literals[name] = literal
+		if literal != nil {
+			initialLiterals[name] = append(initialLiterals[name], literal)
+		}
+		getter, _ := expr.(*ast.FuncLit)
+		getters[name] = getter
+		if call, ok := expr.(*ast.CallExpr); ok && len(call.Args) > 0 {
+			if fn, ok := call.Fun.(*ast.SelectorExpr); ok && nodeText(fn.X) == "ui" && (fn.Sel.Name == "NewMemo" || fn.Sel.Name == "NewMemoFunc") {
+				memos[name], _ = call.Args[0].(*ast.FuncLit)
+			}
+		}
 	}
 	ast.Inspect(t.file, func(n ast.Node) bool {
 		switch v := n.(type) {
 		case *ast.AssignStmt:
 			for i, left := range v.Lhs {
 				if name, ok := left.(*ast.Ident); ok {
+					if v.Tok == token.DEFINE {
+						declarations[name.Name]++
+					}
 					var right ast.Expr
 					if i < len(v.Rhs) {
 						right = v.Rhs[i]
@@ -227,6 +244,7 @@ func (d Demo) bindingsOf(t *tmpl, data bool) []Binding {
 			}
 		case *ast.ValueSpec:
 			for i, name := range v.Names {
+				declarations[name.Name]++
 				var right ast.Expr
 				if i < len(v.Values) {
 					right = v.Values[i]
@@ -235,6 +253,7 @@ func (d Demo) bindingsOf(t *tmpl, data bool) []Binding {
 			}
 		case *ast.Field:
 			for _, name := range v.Names {
+				declarations[name.Name]++
 				remember(name.Name, nil)
 			}
 		}
@@ -274,6 +293,40 @@ func (d Demo) bindingsOf(t *tmpl, data bool) []Binding {
 			return true
 		}
 		for _, arg := range call.Args {
+			// A memo of immutable descriptors can feed a collection directly.
+			// Edit its returned source literal inside that memo, preserving its
+			// filtering, reordering and application-owned callbacks.
+			if name, ok := arg.(*ast.Ident); ok && assignments[name.Name] == 1 && memos[name.Name] != nil {
+				fn := memos[name.Name]
+				if results := fn.Type.Results; results != nil && len(results.List) == 1 {
+					if want := expressionType(results.List[0].Type); want != nil && want.Kind() == reflect.Slice {
+						ast.Inspect(fn.Body, func(n ast.Node) bool {
+							if _, nested := n.(*ast.FuncLit); nested {
+								return false
+							}
+							if ret, ok := n.(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+								lit := literalOf(ret.Results[0])
+								if key, ok := ret.Results[0].(*ast.Ident); ok && lit == nil && declarations[key.Name] == 1 && len(initialLiterals[key.Name]) == 1 {
+									// Appending to or reordering a source does not make
+									// its sole descriptor literal ambiguous.
+									lit = initialLiterals[key.Name][0]
+									if lit.Pos() <= fn.Body.Pos() || lit.End() >= fn.Body.End() {
+										lit = nil
+									}
+								}
+								if lit != nil && expressionType(lit.Type) == want {
+									add(lit, want, fun.Sel.Name+"Items", fun.Sel.Name, nil)
+								}
+							}
+							return true
+						})
+					}
+				}
+				continue
+			}
+			if name, ok := arg.(*ast.Ident); ok && assignments[name.Name] == 1 && getters[name.Name] != nil {
+				arg = getters[name.Name]
+			}
 			if fn, ok := arg.(*ast.FuncLit); ok {
 				// A function giving the component its list, which reads a
 				// list literal held in a variable of the same type, binds
@@ -284,6 +337,23 @@ func (d Demo) bindingsOf(t *tmpl, data bool) []Binding {
 					continue
 				}
 				want := expressionType(results.List[0].Type)
+				// An Options getter can compute defaults before returning
+				// its literal. Patch that result in the existing binding,
+				// without wrapping or rebuilding the component.
+				if want != nil && want.Kind() == reflect.Struct && strings.HasSuffix(want.Name(), "Options") {
+					ast.Inspect(fn.Body, func(n ast.Node) bool {
+						if _, nested := n.(*ast.FuncLit); nested {
+							return false
+						}
+						if ret, ok := n.(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+							if lit, ok := ret.Results[0].(*ast.CompositeLit); ok && expressionType(lit.Type) == want {
+								add(lit, want, strings.TrimPrefix(goType(want), "nui."), fun.Sel.Name, nil)
+							}
+						}
+						return true
+					})
+					continue
+				}
 				var read func(n ast.Node) bool
 				read = func(n ast.Node) bool {
 					if sel, ok := n.(*ast.SelectorExpr); ok {
@@ -408,6 +478,10 @@ func (d Demo) previewView() (string, error) {
 		}
 		options := "showcase.Options(cfg, " + strconv.Quote(b.ID) + ", " + t.text(b.literal, reads) + ", &app.Live)"
 		switch {
+		case b.component == "Toast" && b.typ == reflect.TypeFor[nui.ToastOptions]():
+			// Toast publishes a snapshot from a handler; unlike a component,
+			// this action service takes a value, not a live options getter.
+			edits = append(edits, edit{t.start(b.literal), t.end(b.literal), options})
 		case followed(parentsOf(b.literal)):
 			edits = append(edits, edit{t.start(b.literal), t.end(b.literal), options})
 		case b.within != nil:
@@ -421,30 +495,21 @@ func (d Demo) previewView() (string, error) {
 			edits = append(edits, edit{t.start(id), t.end(id), id.Name + "()"})
 		}
 	}
-	// A component reads the signals and sets an Options value lends as it
-	// is made: the preview makes it anew as All fields changes them.
-	var lent []edit
-	for _, b := range bindings {
-		fields := lentFields(b.typ)
-		if b.literal == nil || len(fields) == 0 {
-			continue
+	// Cached pages leave the toast layer to their persistent window host.
+	ast.Inspect(t.file, func(n ast.Node) bool {
+		stmt, ok := n.(*ast.ExprStmt)
+		if !ok {
+			return true
 		}
-		var stmt *ast.ExprStmt
-		for _, n := range parentsOf(b.literal) {
-			if s, ok := n.(*ast.ExprStmt); ok {
-				stmt = s
-			}
+		call, ok := stmt.X.(*ast.CallExpr)
+		if !ok {
+			return true
 		}
-		if stmt == nil {
-			return "", fmt.Errorf("%s: write the %s value lending signals in its component's call", d.ID, b.Type)
+		if nodeText(call.Fun) == "nui.ToastViewport" {
+			edits = append(edits, edit{t.start(stmt), t.end(stmt), "if !app.Live.HostedToastViewport {\n" + t.text(stmt, edits) + "\n}"})
 		}
-		quoted := make([]string, len(fields))
-		for i, f := range fields {
-			quoted[i] = strconv.Quote(f)
-		}
-		lent = append(lent, edit{t.start(stmt), t.end(stmt), "showcase.Lent(cfg, " + strconv.Quote(b.ID) + ", []string{" + strings.Join(quoted, ", ") + "}, func() {\n" + t.text(stmt, edits) + "\n})"})
-	}
-	edits = append(edits, lent...)
+		return true
+	})
 	body := t.apply(0, len(t.src), edits)
 	if d.ID == "theme" {
 		body = "theme = theme.Derive(func(t nui.Tokens) nui.Tokens { return showcase.Options(cfg, \"Tokens\", t, &app.Live) })\n" + body
@@ -468,29 +533,6 @@ func (d Demo) previewView() (string, error) {
 		body = "showcase.Data(cfg, []string{" + strings.Join(ids, ", ") + "}, func(data showcase.DataKey) {\n" + dt.apply(0, len(dt.src), dataEdits) + "\n" + body + "\n})"
 	}
 	return "app.Live.Begin(theme, app.Dispose)\n" + body, nil
-}
-
-// lentFields are the fields of an Options type lending the app's signals
-// or sets that no editor writes, and its lent string signals beside them:
-// none when it has no such binding.
-func lentFields(typ reflect.Type) []string {
-	if typ == nil || typ.Kind() != reflect.Struct {
-		return nil
-	}
-	var fields []string
-	bound := false
-	for _, f := range publicFields(typ) {
-		if bindings[f.Type].code != "" {
-			bound = true
-			fields = append(fields, f.Name)
-		} else if f.Type == stringSignalType {
-			fields = append(fields, f.Name)
-		}
-	}
-	if !bound {
-		return nil
-	}
-	return fields
 }
 
 // codeView is the example's view in copied code: placeholders hold their
@@ -635,8 +677,7 @@ func (t *tmpl) merge(lit *ast.CompositeLit, typ reflect.Type, patch any, path st
 	remove := func(key string) {
 		elements = slices.DeleteFunc(elements, func(e element) bool { return e.key == key })
 	}
-	for i := range typ.NumField() {
-		f := typ.Field(i)
+	for f := range typ.Fields() {
 		v, ok := top[f.Name]
 		if !ok {
 			continue
@@ -649,16 +690,8 @@ func (t *tmpl) merge(lit *ast.CompositeLit, typ reflect.Type, patch any, path st
 			remove(f.Name)
 		case f.Type.Kind() == reflect.Func && callback["mode"] == "example":
 		case f.Type.Kind() == reflect.Func && callback["mode"] == "record" && orig != nil:
-			if fn, ok := orig.(*ast.FuncLit); ok {
-				set(f.Name, t.recorded(fn, f.Type, at, edits))
-				break
-			}
-			id, ok := orig.(*ast.Ident)
-			if !ok || !strings.HasPrefix(id.Name, placeholderPrefix) {
-				return "", fmt.Errorf("%s: only a function literal or a control can also record its calls", at)
-			}
-			// A control's choice: call the function it gives, as the
-			// preview does, or only record when it gives none.
+			// Preserve any function expression, including a named handler or a
+			// signal setter. Capture it once, just like the preview's wrapper.
 			text := t.text(orig, edits)
 			if text == "nil" {
 				_, code, err := value(f.Type, v, at, nil, source)
@@ -770,33 +803,6 @@ func (t *tmpl) mergeItems(lit *ast.CompositeLit, typ reflect.Type, items []any, 
 	return typeText + "{" + strings.Join(codes, ", ") + "}", nil
 }
 
-// recorded writes fn, which the template gives a field, so that it also
-// prints its calls.
-func (t *tmpl) recorded(fn *ast.FuncLit, typ reflect.Type, path string, edits []edit) string {
-	var names []string
-	named := true
-	for _, field := range fn.Type.Params.List {
-		if len(field.Names) == 0 {
-			named = false
-		}
-		for _, n := range field.Names {
-			if n.Name == "_" {
-				named = false
-			}
-			names = append(names, n.Name)
-		}
-	}
-	printed := strconv.Quote(path)
-	if !named {
-		return recordedCall(t.text(fn, edits), typ, path)
-	}
-	if len(names) > 0 {
-		printed += ", " + strings.Join(names, ", ")
-	}
-	body := t.apply(t.start(fn.Body)+1, t.end(fn.Body)-1, edits)
-	return t.text(fn.Type, edits) + " {" + body + "\nfmt.Println(" + printed + ")\n}"
-}
-
 // recordedCall is a function of type typ that calls fn, the text of a
 // function, and prints path and its arguments.
 func recordedCall(fn string, typ reflect.Type, path string) string {
@@ -805,7 +811,7 @@ func recordedCall(fn string, typ reflect.Type, path string) string {
 	if len(args) > 0 {
 		printed += ", " + strings.Join(args, ", ")
 	}
-	return signature + " { (" + fn + ")(" + strings.Join(args, ", ") + "); fmt.Println(" + printed + ") }"
+	return "func(previous " + goType(typ) + ") " + goType(typ) + " { return " + signature + " { if previous != nil { previous(" + strings.Join(args, ", ") + ") }; fmt.Println(" + printed + ") } }(" + fn + ")"
 }
 
 func nodeText(n ast.Node) string {

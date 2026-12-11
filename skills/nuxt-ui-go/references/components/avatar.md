@@ -97,13 +97,13 @@ Lucide icons are functions such as `lucide.House()` and `lucide.FileJson2()`. Ea
 
 #### FileUpload and resource ownership › The component handles selection and state; your app handles transfer (excerpt)
 
-`FileUploadState.Files` holds metadata, not open files: Path, Name, MIME, Size, status, Progress (0–1), Error, and an optional Avatar. Add assigns stable IDs and ignores duplicate paths; if you assign Files directly, provide unique IDs yourself. The component does not load preview images.
+`FileUpload(theme, state, options)` takes a state created outside the view by `NewFileUploadState()` and Options as a value or getter. `FileUploadState.Files` is a `*ui.Signal[[]UploadFile]`, and Error is a string signal. Files holds metadata, not open files: Path, Name, MIME, Size, status, Progress (0–1), Error, and an optional Avatar. Add assigns stable IDs and ignores duplicate paths; when publishing an immutable snapshot with Files.Set, provide unique, non-empty IDs yourself. Keep one State per mounted instance/window; it contains no Context or Element. The component does not load preview images.
 
 ### Forms, dates, and data components
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
-Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the option row style.
+Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](select.md).
 
 ### Inputs, selection, and fields
 
@@ -115,7 +115,7 @@ Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check
 
 #### Select and InputMenu › Select: single selection and empty values (excerpt)
 
-SelectOptions adds Leading and Trailing (ChevronDown by default), Avatar, SelectedIcon (the check mark on the selected row), Loading, Highlight, Popup, and Open to the usual field options. Loading shows a spinner but does not disable selection. Open is an optional persistent `*bool`; without it, `SelectState.Open` is used, and focus returns to the trigger after closing. `Popup.Dismissible: nui.Set(false)` blocks Escape and outside clicks, but setting Open to false still closes it.
+An unknown value without a cached label shows Placeholder. Leading, Trailing (default ChevronDown), Avatar, SelectedIcon, Loading and Highlight style the trigger and rows. Loading displays a waiting status and blocks choosing. `Open *ui.Signal[bool]` is borrowed at mount; nil keeps opening local. Native dismissal returns focus where appropriate. `Popup.Dismissible: Set(false)` refuses native dismissal, while app closing and explicit disabling still work.
 
 ### Migrating to the run-once API
 
@@ -125,31 +125,33 @@ SelectOptions adds Leading and Trailing (ChevronDown by default), Avatar, Select
 | --- | --- |
 | Avatar | `Avatar(theme, props)`, with `props` an `AvatarOptions` or a function returning one. `Style` gives way to `Slots` |
 
+#### Components › Toast (excerpt)
+
+Removed: Progress/ProgressOptions and ToastProgressOptions, Limit, Actions/ToastActionOptions, Avatar/Icon, Orientation, Close/CloseOptions/CloseIcon and per-toast UI/Style/Decoration. Put common Slots on ToastViewport. Native queuing, newest-three display, pause, expiry and callbacks are used directly; there is no countdown or replacement queue. Put richer interactive content in application UI.
+
 ### Overlays, menus, and navigation
 
-#### DropdownMenu and ContextMenu › Menu items (excerpt)
+#### DropdownMenu and ContextMenu › Items, style and size (excerpt)
 
-| MenuItem field | Behavior |
+| Field | Behavior |
 | --- | --- |
-| Avatar / Loading | Loading, then Icon, then Avatar. Loading does not disable the item |
+| Avatar / Loading | Loading icon, then Icon, then Avatar; Loading alone does not disable an action |
 
-#### Toast › IDs, duration, and actions (excerpt)
+#### Toast (excerpt)
 
-| Option | Behavior |
-| --- | --- |
-| Avatar / Icon | Avatar takes precedence. No status icon is added automatically |
+Removed: countdown/progress and ToastProgressOptions, custom Limit, multiple Actions/ToastActionOptions, Avatar/Icon, Orientation, per-toast Close/CloseOptions/CloseIcon and decoration. Use a regular application panel for richer content. The library keeps no parallel metadata registry, queue or timer.
 
 #### Tabs, Collapsible, and Accordion › Choose a component and its state (excerpt)
 
-TabItem has ID, Label, Icon, Avatar, Badge, BadgeOptions, Disabled, Content, and UI. Icon takes precedence over Avatar. Badge is a string (`"0"` is shown) with an SM Neutral Outline badge by default.
+TabItem has ID, Label, Icon, Avatar, Badge, BadgeOptions, Disabled, Content, and Slots. Icon takes precedence over Avatar. Badge is a string (`"0"` is shown) with an SM Neutral Outline badge by default.
 
 #### Breadcrumb, Pagination, Stepper, and Timeline › Breadcrumb: show the current location (excerpt)
 
-BreadcrumbItem has ID, Label, Icon, Avatar, Active, Disabled, OnSelect, and UI. Items with OnSelect are links, including the last one: the pointer and Enter activate them, Space does not. Items without it are static text. When Active is unset, only the last item is active.
+BreadcrumbItem has ID, Label, Icon, Avatar, Active, Disabled, OnSelect, and Slots. Items with OnSelect are links, including the last one: the pointer and Enter activate them, Space does not. Items without it are static text. When Active is unset, only the last item is active.
 
 #### Breadcrumb, Pagination, Stepper, and Timeline › Timeline: display a timeline (excerpt)
 
-TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, UI, and Content. Timelines are vertical by default; Horizontal places the markers above the text. Time is a string your app formats.
+TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, Slots, and Content. Timelines are vertical by default; Horizontal places the markers above the text. Time is a string your app formats.
 
 ## Complete example
 
@@ -171,7 +173,7 @@ type model struct {
 }
 
 func (app *model) view(theme nui.Theme) {
-	nui.Chip(theme, nui.ChipOptions{Hidden: !false, Inset: true, Color: nui.Success}, func() {
+	nui.Chip(theme, nui.ChipOptions{Hidden: true, Inset: true, Color: nui.Success}, func() {
 		nui.Avatar(theme, nui.AvatarOptions{Alt: "Ada Lovelace"})
 	}).Style(s.AlignSelf(s.Start))
 }

@@ -1,0 +1,369 @@
+package nui_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	nui "github.com/josexy/nuxt-ui-go/ui"
+)
+
+func TestMenuCallbacksCheckedStateAndStableHighlight(t *testing.T) {
+	open, pinned := ui.NewSignal(false), ui.NewSignal(false)
+	reverse, disabled := ui.NewSignal(false), ui.NewSignal(false)
+	var actions []string
+	opens, checks := 0, 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		items := ui.NewMemoFunc(func() []nui.MenuItem {
+			a := []nui.MenuItem{
+				{ID: "edit", Label: "Edit", OnSelect: func() { actions = append(actions, "edit") }},
+				{ID: "disabled", Label: "Disabled action", Disabled: true, OnSelect: func() { actions = append(actions, "disabled") }},
+				{ID: "copy", Label: "Copy", OnSelect: func() { actions = append(actions, "copy") }},
+				{ID: "pin", Label: "Pinned", Checked: nui.Set(pinned.Get()), Close: nui.Set(false), OnCheckedChange: func(v bool) { pinned.Set(v); checks++ }, OnSelect: func() { actions = append(actions, "pin") }},
+			}
+			if reverse.Get() {
+				slices.Reverse(a)
+			}
+			return a
+		}, nil)
+		anchor := nui.Button(th, "Actions", nui.ButtonOptions{})
+		nui.DropdownMenu(th, anchor, open, items, func() nui.MenuOptions {
+			return nui.MenuOptions{Label: "Commands", Disabled: disabled.Get(), OnOpenChange: func(bool) { opens++ }}
+		})
+	}, 600, 440)
+	click(t, tt, "Actions")
+	tt.Key(0, ui.KeyDown)
+	reverse.Set(true)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(actions, []string{"copy"}) || open.Peek() || opens != 2 || !tt.Focused("Actions") {
+		t.Fatalf("stable highlight/action/focus: %v, open %v, notifications %d", actions, open.Peek(), opens)
+	}
+	open.Set(true)
+	tt.Frame()
+	click(t, tt, "Pinned")
+	if !open.Peek() || !pinned.Peek() || checks != 1 || opens != 2 || len(actions) != 2 {
+		t.Fatalf("checked action: %v, checks %d, opens %d", actions, checks, opens)
+	}
+	disabled.Set(true)
+	tt.Frame()
+	click(t, tt, "Actions")
+	if open.Peek() || opens != 2 {
+		t.Fatal("disabled menu opened or notified on app change")
+	}
+	clean(t, tt)
+}
+
+func TestMenuSubmenuFilterIMEAndFocusReturn(t *testing.T) {
+	open, query := ui.NewSignal(false), ui.NewSignal("")
+	selected, queries := "", 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Export actions", nui.ButtonOptions{})
+		nui.DropdownMenu(th, anchor, open, []nui.MenuItem{
+			{ID: "export", Label: "Export", Children: []nui.MenuItem{
+				{ID: "csv", Label: "CSV", OnSelect: func() { selected = "csv" }},
+				{ID: "json", Label: "JSON", OnSelect: func() { selected = "json" }},
+			}, Content: &nui.MenuContentOptions{Filter: true, SearchTerm: query, FilterInput: &nui.InputOptions{Label: "Export search"}, OnSearchTermChange: func(string) { queries++ }}},
+		}, nui.MenuOptions{Label: "Root commands"})
+	}, 760, 500)
+	click(t, tt, "Export actions")
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if !tt.Focused("Export search") {
+		t.Fatal("submenu filter did not receive focus")
+	}
+	tt.Compose("中", 1)
+	tt.Key(0, ui.KeyEscape)
+	if !open.Peek() || !tt.HasText("CSV") {
+		t.Fatal("IME Escape closed submenu")
+	}
+	tt.Compose("", 0)
+	tt.Type("json")
+	tt.Key(0, ui.KeyEscape)
+	if query.Peek() != "" || queries != 2 {
+		t.Fatalf("query clearing: %q, callbacks %d", query.Peek(), queries)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !open.Peek() || tt.HasText("CSV") {
+		t.Fatal("Escape did not close only submenu")
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	tt.Type("json")
+	tt.Key(0, ui.KeyEnter)
+	if selected != "json" || open.Peek() || !tt.Focused("Export actions") {
+		t.Fatalf("submenu activation/focus: %s %v", selected, open.Peek())
+	}
+	open.Set(true)
+	tt.Frame()
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	open.Set(false)
+	tt.Frame()
+	if !tt.Focused("Export actions") {
+		t.Fatal("application close from submenu lost trigger focus")
+	}
+	clean(t, tt)
+}
+
+func TestMenuVirtualizesAndKeepsPublicationWorkBounded(t *testing.T) {
+	open, width := ui.NewSignal(false), ui.NewSignal(float32(260))
+	items := make([]nui.MenuItem, 100000)
+	built, reads, selected := 0, 0, -1
+	for i := range items {
+		label := fmt.Sprintf("Action %05d", i)
+		items[i] = nui.MenuItem{ID: fmt.Sprint(i), Label: label, Build: func(nui.Theme) { built++; ui.Text(label) }, OnSelect: func() { selected = i }}
+	}
+	source := ui.NewSignalFunc(items, nil)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Large menu", nui.ButtonOptions{})
+		nui.DropdownMenu(th, anchor, open, func() []nui.MenuItem { reads++; return source.Get() }, func() nui.MenuOptions { return nui.MenuOptions{Label: "Large commands", Width: nui.Set(width.Get())} })
+	}, 500, 460)
+	click(t, tt, "Large menu")
+	if built > 100 || built == 0 {
+		t.Fatalf("mounted %d rows", built)
+	}
+	before, publications := built, reads
+	width.Set(310)
+	tt.SetDark(true)
+	tt.Frame()
+	if built != before || reads != publications {
+		t.Fatalf("presentation rescanned/rebuilt: builds %d/%d reads %d/%d", built, before, reads, publications)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if selected != 99999 || built > 200 {
+		t.Fatalf("virtual keyboard target %d, rows %d", selected, built)
+	}
+	clean(t, tt)
+}
+
+func TestMenuQuerySignalLendingAndNativeUndo(t *testing.T) {
+	open, alternate := ui.NewSignal(false), ui.NewSignal(false)
+	first, second := ui.NewSignal(""), ui.NewSignal("Second")
+	notifications := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Query menu", nui.ButtonOptions{})
+		nui.DropdownMenu(th, anchor, open, []nui.MenuItem{{ID: "first", Label: "First"}, {ID: "second", Label: "Second"}}, func() nui.MenuOptions {
+			query := first
+			if alternate.Get() {
+				query = second
+			}
+			return nui.MenuOptions{Filter: true, SearchTerm: query, FilterInput: &nui.InputOptions{Label: "Query editor"}, OnSearchTermChange: func(string) { notifications++ }}
+		})
+	}, 500, 400)
+	click(t, tt, "Query menu")
+	tt.Type("First")
+	alternate.Set(true)
+	tt.Frame()
+	a, _ := tt.AccessNamed("Query editor")
+	if a.Value != "Second" || !tt.Focused("Query editor") {
+		t.Fatal("lending a query signal replaced or failed to update editor")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Other")
+	before := notifications
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if second.Peek() != "Second" || first.Peek() != "First" || notifications != before {
+		t.Fatalf("native undo lending/notification: %q %q %d/%d", second.Peek(), first.Peek(), notifications, before)
+	}
+	clean(t, tt)
+}
+
+func TestMenuSubmenuUnmountRestoresFocus(t *testing.T) {
+	open, shown := ui.NewSignal(false), ui.NewSignal(true)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{})
+		anchor := nui.Button(th, "Unmount menu", nui.ButtonOptions{})
+		ui.Show(shown, func() {
+			nui.DropdownMenu(th, anchor, open, []nui.MenuItem{{ID: "parent", Label: "Parent", Children: []nui.MenuItem{{ID: "child", Label: "Child"}}}}, nui.MenuOptions{})
+		})
+	}, 500, 400)
+	click(t, tt, "Unmount menu")
+	tt.Key(0, ui.KeyRight)
+	tt.Advance(time.Second)
+	shown.Set(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if !tt.Focused("Unmount menu") {
+		t.Fatal("unmount from submenu lost trigger focus")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Child"); ok {
+		t.Fatal("departed submenu remains accessible")
+	}
+	clean(t, tt)
+}
+
+func TestMenuSmallWindowKeepsLastRowReachable(t *testing.T) {
+	for _, contextMenu := range []bool{false, true} {
+		for _, filter := range []bool{false, true} {
+			t.Run(fmt.Sprintf("context=%v/filter=%v", contextMenu, filter), func(t *testing.T) {
+				open := ui.NewSignal(false)
+				items := make([]nui.MenuItem, 30)
+				for i := range items {
+					items[i] = nui.MenuItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Edge command %02d", i), Description: "Supporting text"}
+				}
+				tt := tester(t, func() {
+					th := nui.App(nui.AppConfig{DisableAnimations: true})
+					anchor := nui.Button(th, "Edge menu", nui.ButtonOptions{}).Style(s.Position(s.Absolute), s.Top(170))
+					o := nui.MenuOptions{Label: "Edge commands", Filter: filter, Width: nui.Set(float32(260))}
+					if contextMenu {
+						nui.ContextMenu(th, anchor, open, items, o)
+					} else {
+						nui.DropdownMenu(th, anchor, open, items, o)
+					}
+				}, 400, 240)
+				click(t, tt, "Edge menu")
+				if contextMenu {
+					tt.Key(ui.Shift, ui.KeyF10)
+				}
+				if filter {
+					for range 30 {
+						tt.Key(0, ui.KeyDown)
+					}
+				} else {
+					tt.Key(0, ui.KeyEnd)
+				}
+				panel, _ := tt.AccessByRole(ui.RoleMenu, "Edge commands")
+				row, ok := tt.AccessByRole(ui.RoleMenuItem, "Edge command 29")
+				if !ok || row.Bounds.H == 0 || row.Bounds.Y < panel.Bounds.Y || row.Bounds.Y+row.Bounds.H > panel.Bounds.Y+panel.Bounds.H+1 || panel.Bounds.Y < 0 || panel.Bounds.Y+panel.Bounds.H > 240 {
+					t.Fatalf("last row %+v outside panel %+v", row.Bounds, panel.Bounds)
+				}
+				clean(t, tt)
+			})
+		}
+	}
+}
+
+func TestContextMenuInsideModalDismissesOneLayer(t *testing.T) {
+	dialog, open := ui.NewSignal(false), ui.NewSignal(false)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Button(th, "Open workspace", nui.ButtonOptions{}).OnClick(func() { dialog.Set(true) })
+		nui.Modal(th, dialog, nui.ModalOptions{Title: "Workspace"}, func(inner nui.Theme) {
+			anchor := nui.Button(inner, "Context target", nui.ButtonOptions{})
+			nui.ContextMenu(inner, anchor, open, []nui.MenuItem{{ID: "inspect", Label: "Inspect"}}, nui.MenuOptions{Label: "Context actions"})
+		})
+	}, 600, 440)
+	click(t, tt, "Open workspace")
+	click(t, tt, "Context target")
+	tt.Key(ui.Shift, ui.KeyF10)
+	if !open.Peek() {
+		t.Fatal("context menu did not open inside modal")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open.Peek() || !dialog.Peek() || !tt.Focused("Context target") {
+		t.Fatal("first Escape did not restore the modal target")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if dialog.Peek() || !tt.Focused("Open workspace") {
+		t.Fatal("second Escape did not close dialog")
+	}
+	clean(t, tt)
+}
+
+func TestContextMenuPointerKeyboardAndDisabledTargetInteraction(t *testing.T) {
+	open, disabled := ui.NewSignal(false), ui.NewSignal(false)
+	clicks, actions, notifications := 0, 0, 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		target := nui.Button(th, "Document", nui.ButtonOptions{}).Style(s.Width(260), s.Height(100)).OnClick(func() { clicks++ })
+		nui.ContextMenu(th, target, open, []nui.MenuItem{{ID: "copy", Label: "Copy document", OnSelect: func() { actions++ }}}, func() nui.MenuOptions {
+			return nui.MenuOptions{Label: "Document commands", Disabled: disabled.Get(), OnOpenChange: func(bool) { notifications++ }}
+		})
+	}, 600, 460)
+	r := bounds(t, tt, "Document")
+	point := ui.Point{X: r.X + 50, Y: r.Y + 40}
+	tt.RightClickAt(point)
+	a, ok := tt.AccessByRole(ui.RoleMenu, "Document commands")
+	if !ok || a.Bounds.X < point.X || a.Bounds.Y < point.Y || notifications != 1 {
+		t.Fatalf("context popup: %+v, notifications %d", a, notifications)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if actions != 1 || open.Peek() || notifications != 2 {
+		t.Fatal("context activation")
+	}
+	if err := tt.Focus("Document"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Shift, ui.KeyF10)
+	if !open.Peek() {
+		t.Fatal("keyboard context menu did not open")
+	}
+	tt.Key(0, ui.KeyEscape)
+	open.Set(true)
+	tt.Frame()
+	a, _ = tt.AccessByRole(ui.RoleMenu, "Document commands")
+	if a.Bounds.Y < r.Y+r.H || notifications != 4 {
+		t.Fatalf("application opening must anchor to target without user notification: %+v / %d", a, notifications)
+	}
+	open.Set(false)
+	tt.Frame()
+	disabled.Set(true)
+	tt.Frame()
+	click(t, tt, "Document")
+	tt.RightClickAt(point)
+	if clicks != 1 || open.Peek() || actions != 1 || notifications != 4 {
+		t.Fatalf("disabled target input: %d %d %d %v", clicks, actions, notifications, open.Peek())
+	}
+	clean(t, tt)
+}
+
+func TestMenuExitReopenAndUnmountAcrossMotionLevels(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, level := range motionLevels {
+			t.Run(fmt.Sprintf("%v/%s", dark, level.name), func(t *testing.T) {
+				open, shown := ui.NewSignal(false), ui.NewSignal(true)
+				actions := 0
+				tt := tester(t, func() {
+					th := nui.App(nui.AppConfig{}).Derive(func(tk nui.Tokens) nui.Tokens {
+						tk.Motion.Reduce = tk.Motion.Reduce || level.reduce
+						tk.Motion.Disabled = tk.Motion.Disabled || level.off
+						return tk
+					})
+					anchor := nui.Button(th, "Motion menu", nui.ButtonOptions{})
+					ui.Show(shown, func() {
+						nui.DropdownMenu(th, anchor, open, []nui.MenuItem{{ID: "run", Label: "Run once", OnSelect: func() { actions++ }}, {ID: "nested", Label: "Nested commands", Children: []nui.MenuItem{{ID: "child", Label: "Child action", OnSelect: func() { actions++ }}}}}, nui.MenuOptions{Label: "Motion commands"})
+					})
+				}, 500, 400, ui.TesterOptions{ReduceMotion: level.desktop})
+				tt.SetDark(dark)
+				click(t, tt, "Motion menu")
+				tt.Advance(time.Second)
+				tt.Key(0, ui.KeyEnd)
+				tt.Key(0, ui.KeyRight)
+				tt.Advance(time.Second)
+				tt.Key(0, ui.KeyEnter)
+				if actions != 1 {
+					t.Fatal("submenu action did not run once before exit completion")
+				}
+				if _, ok := tt.AccessByRole(ui.RoleMenu, "Nested commands"); ok {
+					t.Fatal("departing submenu remained accessible")
+				}
+				if _, ok := tt.AccessByRole(ui.RoleMenu, "Motion commands"); ok {
+					t.Fatal("exit exposed accessible menu")
+				}
+				open.Set(true)
+				tt.Frame()
+				tt.Advance(time.Second)
+				tt.Key(0, ui.KeyEnter)
+				if actions != 2 || !tt.Focused("Motion menu") {
+					t.Fatal("reopen duplicated input or lost return focus")
+				}
+				open.Set(true)
+				tt.Frame()
+				shown.Set(false)
+				tt.Frame()
+				tt.Advance(time.Second)
+				idle(t, tt, time.Second, "unmounted menu")
+				clean(t, tt)
+			})
+		}
+	}
+}

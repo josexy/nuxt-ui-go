@@ -40,7 +40,7 @@ func main() {
 	}
 	demo, ok := showcase.Find(id)
 	if !ok {
-		log.Fatalf("unknown or not yet migrated component %q", id)
+		log.Fatalf("unknown component %q", id)
 	}
 	settings, err := demo.Normalize(showcase.Settings{})
 	if err != nil {

@@ -197,7 +197,7 @@ func TestToggleAppearanceAndThemePrecedence(t *testing.T) {
 // The parts of a toggle taller than its content stay centered in it.
 func TestToggleTallSurfaceCentersParts(t *testing.T) {
 	tt := tester(t, func() {
-		nui.Toggle(nui.Fixed(nui.Light()), ui.NewSignal(false), nui.ToggleButtonOptions{Label: "Bold", AccessibleLabel: "Bold toggle", Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Height(64)}}})
+		nui.Toggle(nui.Fixed(nui.Light()), ui.NewSignal(false), nui.ToggleButtonOptions{Label: "Bold", AccessibleLabel: "Bold toggle", Slots: nui.Slots{nui.Root: s.Height(64)}})
 	}, 200, 100)
 	root := bounds(t, tt, "Bold toggle")
 	label, ok := tt.Find("Bold")
@@ -528,9 +528,9 @@ func TestToggleGroupSlotsAndLayout(t *testing.T) {
 		items := toggleItems()[:2]
 		items[0].Leading = lucide.Check()
 		items[0].Slots = nui.Slots{nui.Root: s.Height(40)}
-		nui.ToggleGroup(th, ui.NewSignal(""), items, nui.ToggleGroupOptions{Orientation: nui.Vertical, Block: true, Decoration: nui.Decoration{Slots: nui.Slots{
+		nui.ToggleGroup(th, ui.NewSignal(""), items, nui.ToggleGroupOptions{Orientation: nui.Vertical, Block: true, Slots: nui.Slots{
 			nui.Item: s.Height(36), nui.Leading: s.TextColor(red),
-		}}}).Style(s.Width(260))
+		}}).Style(s.Width(260))
 	}, 400, 200)
 	a, b := bounds(t, tt, "Left"), bounds(t, tt, "Center")
 	if a.H != 40 || b.H != 36 || a.W != 260 || b.W != 260 || b.Y != a.Y+a.H+4 {

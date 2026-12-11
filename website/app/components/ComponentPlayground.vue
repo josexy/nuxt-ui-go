@@ -256,6 +256,7 @@ function reset() {
             <USwitch
               v-else-if="control.kind === 'boolean'"
               :model-value="Boolean(quickValue(control))"
+              :aria-label="local(control.label)"
               :data-param="control.key"
               @update:model-value="setQuick(control, $event)"
             />

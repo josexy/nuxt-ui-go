@@ -12,20 +12,24 @@ Toggle a single option, including an optional indeterminate (tri-state) mode.
 
 ## Usage
 
-`Checkbox` binds a `*bool`; use `CheckboxTri` with `CheckState` for unchecked, checked, and indeterminate states. Customize icons via `CheckedIcon` and `IndeterminateIcon`; when the indicator is hidden, an explicit `CheckedIcon` sits above the label.
+Keep a bool signal in the app model and pass it to Checkbox. Build it inside FormField with the supplied theme to inherit label activation, size, errors and disabled state.
 
 ## Things to know
 
 - Keep selection state outside the view function; parent-child checkbox sync is handled by your app.
 - `Loading` is retained from the options shared with `Switch` and does not apply to `Checkbox`.
 - `ChoiceTable` is a Go-native extension; submission validation belongs to `FormState`.
+- Bind a `*ui.Signal[bool]`. Appearance changes keep the mounted control.
+- CheckboxTri binds a CheckState signal (Unchecked, Checked, Indeterminate). Application state assignments are silent; parent-child relationships are application-owned.
 
 ## API
 
 ```go
-func Checkbox(c *ui.Context, t Theme, value *bool, o CheckboxOptions) ui.Element
+func Checkbox[P CheckboxProps](t Theme, value *ui.Signal[bool], props P) ui.Element
 
-func CheckboxTri(c *ui.Context, t Theme, value *CheckState, o CheckboxTriOptions) ui.Element
+// CheckboxTri binds a native three-state checkbox; activating mixed selects it.
+// Parent/child relationships belong to the application.
+func CheckboxTri[P CheckboxTriProps](t Theme, value *ui.Signal[CheckState], props P) ui.Element
 ```
 
 ### CheckboxOptions
@@ -39,7 +43,6 @@ type CheckboxOptions = ToggleOptions
 ```go
 type CheckboxTriOptions struct {
 	CheckboxOptions
-	// IndeterminateIcon replaces the minus in a visible mixed-state indicator.
 	IndeterminateIcon *ui.SVG
 	OnStateChange     func(CheckState)
 }
@@ -48,13 +51,19 @@ type CheckboxTriOptions struct {
 ### Related types
 
 ```go
-type CheckState uint8
+type CheckboxProps interface {
+	ToggleOptions | func() ToggleOptions
+}
+```
 
-const (
-	Unchecked CheckState = iota
-	Checked
-	Indeterminate
-)
+```go
+type CheckboxTriProps interface {
+	CheckboxTriOptions | func() CheckboxTriOptions
+}
+```
+
+```go
+type CheckState = ui.CheckState
 ```
 
 ```go
@@ -108,11 +117,11 @@ From the library documentation. Links point to other component references in thi
 
 | Component | Bound value | Use for |
 | --- | --- | --- |
-| Checkbox / Switch | Non-nil `*bool` | A single on/off state |
-| CheckboxGroup | Non-nil `*[]T`, T comparable | Several selectable items; nil means none |
-| RadioGroup | Non-nil `*T` | Mutually exclusive items; for "none", use Optional[T] or an explicit option |
+| Checkbox / Switch | Non-nil `*ui.Signal[bool]` | A single on/off state |
+| CheckboxGroup | Non-nil `*ui.Set[T]`, T comparable | Several selectable items; an empty set means none |
+| RadioGroup | Non-nil `*ui.Signal[T]` | Mutually exclusive items; for "none", use Optional[T] or an explicit option |
 
-Option values must be unique; labels can repeat. Selected values missing from the options are kept until your app removes them, and RadioGroup never resets a missing value to the first item. For a tri-state checkbox, use CheckboxTri.
+Options are slices, signals or getters of immutable snapshots. Their unique, reflexive Value is the stable row identity, so label, icon and order edits preserve focus. Option values must be unique; labels can repeat. Selected values missing from the options are kept until your app removes them, and RadioGroup never resets a missing value to the first item. For a tri-state checkbox, use CheckboxTri.
 
 ##### Options and keyboard
 
@@ -129,24 +138,40 @@ ChoiceTable on a single Checkbox and Variant/Indicator on Switch are native exte
 
 Checkbox and Switch toggle on click or Space. Each group is one Tab stop: Left/Right (horizontal) or Up/Down (vertical) move between items, Home and End go to the ends, and disabled items are skipped. In CheckboxGroup the arrows only move focus and Space toggles; in RadioGroup moving also selects. Loop defaults to false for checkbox groups and true for radio groups. At CheckboxGroup's Max, unchecked items stay focusable but refuse to be checked.
 
-OnChange runs once per toggle. At Full motion the Switch thumb slides over 200 ms while the track fades; under reduced motion only the track fades.
+OnChange runs once per effective user toggle; application signal/set assignments and presentation changes remain silent. At Full motion the Switch thumb slides while the track fades using the theme transition; under reduced motion only the track fades. Off settles immediately. Exact legacy timing is not preserved.
 
 | Component | Parts |
 | --- | --- |
 | Checkbox | Root, Indicator, Leading, Label, Description |
 | Switch | Root, Indicator, Thumb, Label, Description |
-| CheckboxGroup | Root and Item style the group and rows; other parts and Style pass to each Checkbox |
+| CheckboxGroup | Root and Item style the group and rows; other slots style each Checkbox |
 | RadioGroup | Root, Item, Indicator, Leading (the icon in hidden mode), Label, Description |
 
 ### Forms, dates, and data components
 
 #### Numbers, tags, PINs, and ratings › CheckboxTri
 
-CheckboxTri uses a CheckState: Unchecked, Checked, or Indeterminate (reported as Mixed). The first activation goes to Checked, and later ones toggle Checked and Unchecked. `IndeterminateIcon` defaults to a minus sign. `OnChange` reports whether it is checked and `OnStateChange` the full state. Your app computes parent-child relationships.
+`CheckboxTri(theme, state, props)` binds a `*ui.Signal[nui.CheckState]`. CheckState aliases the native type: Unchecked, Checked and Indeterminate. Native activation sets a mixed state to Checked, then toggles Checked/Unchecked. IndeterminateIcon defaults to a minus sign. OnChange reports the checked bool and OnStateChange the complete state once per user activation; app writes are silent. Options and parts follow Checkbox, including card/table appearance. Applications compute parent-child relationships.
+
+### Migrating to the run-once API
+
+#### Components (excerpt)
+
+| Component | Changes |
+| --- | --- |
+| InputTags / InputRating / CheckboxTri | Immutable string-slice / integer / CheckState signals, with native editing or accessibility and Slots |
+
+#### Components › Choice controls and sliders (excerpt)
+
+Checkbox and Switch take `*ui.Signal[bool]`; RadioGroup takes `*ui.Signal[T]`; CheckboxGroup takes `*ui.Set[T]`. Pass immutable option slices, signals or getters. The option's Value keeps each mounted row stable. Program assignments never invoke a component callback.
+
+#### Components › Tags, PIN, rating and mixed checkboxes (excerpt)
+
+InputTags, PinInput, InputRating and CheckboxTri take a theme, value signal and value/getter options, without Context, TagsState or PinState. InputTags uses an immutable string-slice signal; InputRating uses int; CheckboxTri uses CheckState (a native alias). Use Slots instead of UI/Style. App writes and presentation changes are silent. InputTags owns its draft and returns InputTagsElement with a native Input for text operations.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -155,40 +180,50 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Value                 bool
-	Mixed                 nui.CheckState
-	Changes, MixedChanges int
+type model struct {
+	Value      *ui.Signal[bool]
+	Changes    *ui.Signal[int]
+	Tri        *ui.Signal[nui.CheckState]
+	TriChanges *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.FormField(c.Key("field"), t, nui.FormFieldOptions{Label: "Notification permission", Help: "Applies to this workspace"}, func(field nui.Theme) {
-		nui.Checkbox(c.Key("toggle"), field, &s.Value, nui.CheckboxOptions{Label: "Enable notifications", Description: "Updates are saved locally in this example.", Variant: nui.ChoiceList, Indicator: nui.IndicatorStart, OnChange: func(bool) { s.Changes++ }})
+func (app *model) view(theme nui.Theme) {
+	icon := func(svg *ui.SVG) *ui.SVG {
+		return nil
+	}
+	nui.FormField(theme, nui.FormFieldOptions{Label: "Notification policy", Help: "Applies to this workspace"}, func(inner nui.Theme) {
+		nui.Checkbox(inner, app.Value, nui.CheckboxOptions{Label: "Enable notifications", Description: "Updates are saved locally in this example.", CheckedIcon: icon(lucide.Heart()), Variant: nui.ChoiceList, Indicator: nui.IndicatorStart, OnChange: func(bool) { app.Changes.Set(app.Changes.Peek() + 1) }})
 	})
-	ui.Textf(c, "Enabled: %t", s.Value)
-	nui.CheckboxTri(c.Key("tri"), t, &s.Mixed, nui.CheckboxTriOptions{CheckboxOptions: nui.CheckboxOptions{Label: "Mixed selection", Variant: nui.ChoiceList, Indicator: nui.IndicatorStart}, OnStateChange: func(nui.CheckState) { s.MixedChanges++ }})
-	nui.Button(c.Key("reset-mixed"), t, "Reset mixed state", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Mixed = nui.Indeterminate })
-	ui.Textf(c, "Changes: %d / %d", s.Changes, s.MixedChanges)
+	ui.Textf("Enabled: %t", app.Value)
+	ui.Textf("Changes: %d", app.Changes)
+	nui.CheckboxTri(theme, app.Tri, nui.CheckboxTriOptions{CheckboxOptions: nui.CheckboxOptions{Label: "All items", Variant: nui.ChoiceList}, OnStateChange: func(nui.CheckState) { app.TriChanges.Set(app.TriChanges.Peek() + 1) }})
+	nui.Button(theme, "Set mixed externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Tri.Set(nui.Indeterminate) })
+	ui.Textf("Mixed state: %d · Changes: %d", app.Tri, app.TriChanges)
 }
 
 func main() {
-	s := &example{}
-
-	s.Mixed = nui.Indeterminate
+	app := &model{}
+	app.Value = ui.NewSignal(false)
+	app.Changes = ui.NewSignal(0)
+	app.Tri = ui.NewSignal(nui.Indeterminate)
+	app.TriChanges = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Checkbox · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Checkbox · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

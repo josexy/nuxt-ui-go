@@ -170,20 +170,14 @@ func fieldSchemas(t reflect.Type) []ValueField {
 			description = specific
 		}
 		editor := ValueField{Name: field.Name, Type: goType(field.Type), Description: description, Choices: choices}
+		if referenceOnly(field.Type) {
+			editor.Hint = &Text{ZH: "仅供 Go 代码配置：示例持有挂载时绑定的状态，替换它会使控制按钮和状态显示失去关联。", EN: "Configured in Go: the example owns the mounted binding. Replacing it would disconnect its controls and state display."}
+			if field.Type.Kind() == reflect.Func {
+				editor.Hint = &Text{ZH: "仅供 Go 代码配置：内容构建器在挂载时运行，请在构建器内使用响应式绑定。", EN: "Configured in Go: the content builder runs at mount; use reactive bindings inside it."}
+			}
+		}
 		if field.Type == slotsType {
 			editor.Slots = slotsOf(name, "")
-		}
-		if name == "CalendarOptions" {
-			switch field.Name {
-			case "MaximumDays", "FixedDate", "AllowNonContiguousRanges", "IsDateHighlightable":
-				editor.When = &FieldCondition{Field: "Range", Value: "true", Label: Text{ZH: "仅范围选择", EN: "Range selection only"}}
-			case "ViewControlOptions":
-				editor.Hint = &Text{ZH: "开启 ViewControl 时显示", EN: "Shown when ViewControl is enabled"}
-			case "YearsPerPage", "IsYearDisabled", "IsYearUnavailable":
-				editor.Hint = &Text{ZH: "用于年份视图", EN: "Used in year view"}
-			case "IsMonthDisabled", "IsMonthUnavailable":
-				editor.Hint = &Text{ZH: "用于月份视图", EN: "Used in month view"}
-			}
 		}
 		if name == "TextareaOptions" {
 			switch field.Name {
@@ -195,23 +189,6 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Hint = &Text{ZH: "开启 AutoResize 时生效", EN: "Requires AutoResize=true"}
 			}
 		}
-		if name == "InputDateOptions" || name == "InputTimeOptions" {
-			switch field.Name {
-			case "Placeholder", "Password", "MaxLength":
-				editor.Hint = &Text{ZH: "分段输入不支持", EN: "Not used by segmented input"}
-			}
-		}
-		if name == "InputDateOptions" {
-			switch field.Name {
-			case "OnRangeChange", "SeparatorIcon", "BuildSeparator":
-				editor.Hint = &Text{ZH: "仅 InputDateRange 生效", EN: "InputDateRange only"}
-			case "OnValueChange":
-				editor.Hint = &Text{ZH: "仅 InputDate 生效；日期范围请用 OnRangeChange", EN: "InputDate only; use OnRangeChange for ranges"}
-			}
-		}
-		if name == "InputTimeOptions" && field.Name == "Seconds" {
-			editor.Hint = &Text{ZH: "未设置 Granularity 时生效", EN: "Applies when Granularity is unset"}
-		}
 		if name == "PopoverOptions" {
 			switch field.Name {
 			case "Label":
@@ -220,10 +197,12 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.When = &FieldCondition{Field: "Mode", Value: "nui.PopoverHover", Label: Text{ZH: "仅悬停模式", EN: "Hover mode only"}}
 			}
 		}
-		if name == "TooltipOptions" {
+		if name == "InputDateOptions" {
 			switch field.Name {
-			case "DelayDuration":
-				editor.Hint = &Text{ZH: "单位为毫秒，0 表示立即显示", EN: "In milliseconds; 0 shows immediately"}
+			case "OnRangeChange":
+				editor.Hint = &Text{ZH: "仅 InputDateRange 生效", EN: "InputDateRange only"}
+			case "OnValueChange":
+				editor.Hint = &Text{ZH: "仅 InputDate 生效；日期范围请用 OnRangeChange", EN: "InputDate only; use OnRangeChange for ranges"}
 			}
 		}
 		if name == "ModalOptions" || name == "SlideoverOptions" {
@@ -238,22 +217,6 @@ func fieldSchemas(t reflect.Type) []ValueField {
 			switch field.Name {
 			case "Width", "MaxHeight", "Fullscreen":
 				editor.Hint = &Text{ZH: "不生效；Slideover 请用 Side / Extent / Inset 控制布局", EN: "Unused by Slideover; use Side / Extent / Inset instead"}
-			}
-		}
-		if name == "ToastOptions" {
-			switch field.Name {
-			case "Avatar":
-				editor.Hint = &Text{ZH: "优先于 Icon 显示", EN: "Overrides Icon"}
-			case "CloseOptions", "CloseIcon":
-				editor.Hint = &Text{ZH: "开启 Close 时生效", EN: "Applies when Close is enabled"}
-			case "ProgressOptions":
-				editor.Hint = &Text{ZH: "开启 Progress 且自动关闭时生效", EN: "Applies when Progress is on with auto-dismiss"}
-			}
-		}
-		if name == "ToastViewportOptions" {
-			switch field.Name {
-			case "Limit":
-				editor.Hint = &Text{ZH: "MyGo 最多同时显示 3 条通知", EN: "MyGo displays at most 3 notices at once"}
 			}
 		}
 		if name == "MenuOptions" || name == "MenuContentOptions" {
@@ -280,7 +243,7 @@ func fieldSchemas(t reflect.Type) []ValueField {
 		if name == "DrawerOptions" {
 			switch field.Name {
 			case "Width", "MaxHeight", "Fullscreen":
-				editor.Hint = &Text{ZH: "不生效；宽度随窗口，高度由 SnapPoints / Snap 控制", EN: "Unused; width fits window, height uses SnapPoints / Snap"}
+				editor.Hint = &Text{ZH: "不生效；宽度随窗口，高度和边距由 Extent / Inset 控制", EN: "Unused; width fits window, height and margins use Extent / Inset"}
 			}
 		}
 		if name == "ChartOptions" {
@@ -451,6 +414,9 @@ func Schemas() map[string]ValueSchema {
 		sc := ValueSchema{Type: name, Kind: "object", Sample: map[string]any{}}
 		out[name] = sc
 		switch {
+		case referenceOnly(t):
+			sc.Kind = "reference"
+			sc.Sample = nil
 		case t == windowType:
 			sc.Kind = "window"
 			sc.Sample = "current"
@@ -460,17 +426,6 @@ func Schemas() map[string]ValueSchema {
 		case t == slotsType:
 			slotSchemas(out)
 			return
-		case t == stringSignalType:
-			// An option lending a signal edits its value; none is nil.
-			sc.Kind = "pointer"
-			sc.Item = "string"
-			sc.Sample = nil
-			visit(reflect.TypeFor[string]())
-		case bindings[t].code != "":
-			// The app's signal or set, which no editor writes: lent, or
-			// none for the component's own.
-			sc.Kind = "binding"
-			sc.Sample = "app"
 		case t == reflect.TypeFor[*ui.SVG]():
 			sc.Kind = "icon"
 			sc.Choices = iconNames()
@@ -716,6 +671,12 @@ func (d Demo) literalDefaults(expr ast.Expr, typ reflect.Type) any {
 		if typ.Kind() == reflect.Struct {
 			out := map[string]any{}
 			for _, field := range publicFields(typ) {
+				// Collection edits inherit these bindings from the authored Go
+				// item by ID. Sending their placeholder as JSON would attempt to
+				// detach a mount-time signal or replace a content builder.
+				if referenceOnly(field.Type) {
+					continue
+				}
 				if e := literalField(lit, typ, field.Name); e != nil {
 					out[field.Name] = d.literalDefaults(e, field.Type)
 				}

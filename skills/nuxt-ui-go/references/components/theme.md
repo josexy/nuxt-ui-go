@@ -188,6 +188,9 @@ type Optional[T any] struct {
 	Set   bool
 }
 
+// ParseNumber accepts empty input and finite numbers; AllowInvalid bypasses bounds.
+func ParseNumber(text string, o InputNumberOptions) (Optional[float64], bool)
+
 func Set[T any](v T) Optional[T]
 ```
 
@@ -536,7 +539,7 @@ type AppConfigValue interface {
 }
 ```
 
-Types documented in other references: `AppConfig` → [app.md](app.md).
+Types documented in other references: `AppConfig` → [app.md](app.md), `InputNumberOptions` → [input-number.md](input-number.md).
 
 ## Documentation excerpts
 

@@ -12,19 +12,20 @@ Wrap overflowing content in a scrollable viewport with customizable scrollbars.
 
 ## Usage
 
-Give the returned element a `Height`, `Fill`, or `Grow` to establish the viewport. Use `Direction` for vertical, horizontal, or both-axis scrolling, and pass an independent `ui.ScrollState` per instance to read or control scroll offsets.
+Give the returned element a constrained size with `Style(s.Height(...))` or fill/grow attributes to establish the viewport. Use `Direction` for vertical, horizontal, or both-axis scrolling, and pass an independent state made with `ui.NewScrollState()` per instance to read or control scroll offsets.
 
 ## Things to know
 
 - `ScrollArea` builds all children without virtualization, edge fades, or infinite loading; use `Listbox` or `Table` for large datasets.
 - Scrollbar width `0` uses the default 6 DIP; a transparent scrollbar hides visuals while keeping its drag target.
+- The state binding is chosen at mount. Read offsets in bindings and call `ScrollTo` in handlers. Theme and scrollbar edits keep the native position; keyboard navigation reveals the caret.
 
 ## API
 
 ```go
-// ScrollArea uses a themed wrapper because MyGo reads scrollbar colors from its theme.
-// Size the returned wrapper; it is intentionally not a transparent provider.
-func ScrollArea(c *ui.Context, t Theme, opts ScrollAreaOptions, content func()) ui.Element
+// ScrollArea sizes a themed wrapper around a native scroll container.
+// State can inspect/control scrolling; nil keeps it local to this instance.
+func ScrollArea[P ScrollAreaProps](t Theme, props P, content func()) ui.Element
 ```
 
 ### ScrollAreaOptions
@@ -32,14 +33,22 @@ func ScrollArea(c *ui.Context, t Theme, opts ScrollAreaOptions, content func()) 
 ```go
 type ScrollAreaOptions struct {
 	Direction      ScrollDirection
-	ScrollbarColor Optional[ui.Color]
+	ScrollbarColor Optional[s.Color]
 	ScrollbarWidth Optional[float32]
-	State          *ui.ScrollState
+	// State is an optional native state created with ui.NewScrollState.
+	// Its binding is chosen at mount; its values remain reactive.
+	State *ui.ScrollState
 	Decoration
 }
 ```
 
 ### Related types
+
+```go
+type ScrollAreaProps interface {
+	ScrollAreaOptions | func() ScrollAreaOptions
+}
+```
 
 ```go
 type ScrollDirection uint8
@@ -63,72 +72,83 @@ From the library documentation. Links point to other component references in thi
 
 ##### ScrollArea: give content a scrolling region
 
-ScrollArea scrolls ScrollVertical (default), ScrollHorizontal, or ScrollBoth. Pass a persistent `*ui.ScrollState` to read or set the offsets X and Y in DIP (or call ScrollTo); out-of-range values are clamped, and in RTL X is measured from the right.
+ScrollArea scrolls ScrollVertical (default), ScrollHorizontal, or ScrollBoth. Pass a persistent `State: ui.NewScrollState()` to inspect offsets through `X()` and `Y()` in bindings, and call `ScrollTo(x, y)` in handlers; out-of-range values are clamped, and in RTL X is measured from the right.
 
-**Set Height, Fill, or Grow on the returned element** to constrain its size, and put padding and gaps on the Body part. Root's radius clips the content, and Root draws the theme background unless you set `Root.Background`. ScrollbarColor defaults to BorderAccented and ScrollbarWidth to 6 DIP; a transparent color hides the bar but not its hit area. When an inner area reaches its bound, leftover wheel input scrolls the outer one.
+**Constrain the returned element with `Style(s.Height(...))`, fill or grow attributes** to constrain its size, and put padding and gaps on the Body part. Root's radius clips the content, and Root draws the theme background unless you set a `Root` slot background. ScrollbarColor defaults to BorderAccented and ScrollbarWidth to 6 DIP; a transparent color hides the bar but not its hit area. When an inner area reaches its bound, leftover wheel input scrolls the outer one.
 
-ScrollArea builds all of its content every time and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
+The state binding is chosen at mount. Keyboard navigation reveals the focused caret; theme, palette and scrollbar changes preserve the user's position.
+
+ScrollArea builds its content once and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
+
+### Forms, dates, and data components
+
+#### Calendar, InputDate, and InputTime › Calendar and RangeCalendar (excerpt)
+
+Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year; Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. Its first choice previews a range; its second publishes the completed value and calls OnChange once.
+
+### Migrating to the run-once API
+
+#### Content callbacks (excerpt)
+
+Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
+
+FormField, FieldGroup and ScrollArea build their children once. FieldGroup items use stable IDs and `Build func(Theme) ui.Element`; publish a new item slice to reorder them. ScrollArea takes a native state made with `ui.NewScrollState()`: read `X()`/`Y()` in bindings and call `ScrollTo` from handlers, instead of assigning raw state fields. Its state binding is fixed at mount.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{ Scroll ui.ScrollState }
+type model struct {
+	Scroll *ui.ScrollState
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	direction := nui.ScrollVertical
-	radius := float32(0)
-
-	radius = 16
-
-	options := nui.ScrollAreaOptions{Direction: direction, State: &s.Scroll, ScrollbarWidth: nui.Set(float32(6)), Decoration: nui.Decoration{UI: nui.Styles{nui.Root: {Radius: nui.Set(radius)}}, Style: func(part nui.Slot, e ui.Element) {
-		if part == nui.Body {
-			e.Label("Scrollable records")
-		}
-	}}}
-	nui.ScrollArea(c.Key("scroll"), t, options, func() {
+func (app *model) view(theme nui.Theme) {
+	nui.ScrollArea(theme, func() nui.ScrollAreaOptions {
+		radius := float32(0)
+		radius = 16
+		return nui.ScrollAreaOptions{Direction: nui.ScrollVertical, State: app.Scroll, ScrollbarWidth: nui.Set(float32(6)), Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Radius(radius)}}}
+	}, func() {
 		for i := range 30 {
-			row := ui.Textf(c.Key(i), "Activity item %02d · Scrollable content", i+1).PaddingX(12).Background(t.Elevated)
-			if options.Direction == nui.ScrollHorizontal {
-				row.Width(180).Height(140)
-			} else {
-				row.Width(900).Height(40)
-			}
+			ui.Textf("Activity item %02d — Scrollable content", i+1).Style(s.Padding(0, 12), theme.Style(func(t nui.Tokens) s.Attr { return s.Background(t.Elevated) }), s.Dynamic(func() s.Attr {
+				if nui.ScrollVertical == nui.ScrollHorizontal {
+					return s.Of(s.Width(180), s.Height(140))
+				}
+				return s.Of(s.Width(900), s.Height(40))
+			}))
 		}
-	}).Height(240).FillWidth()
-	if position := options.State; position != nil {
-		ui.Textf(c, "Scroll position: x=%.0f y=%.0f", position.X, position.Y)
-		nui.Button(c.Key("end"), t, "Scroll to end", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { position.X, position.Y = position.MaxX, position.MaxY })
-		nui.Button(c.Key("start"), t, "Scroll to start", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { position.X, position.Y = 0, 0 })
-	} else {
-		ui.Text(c, "Attach State to inspect offsets")
-	}
+	}).Style(s.Height(240), s.Width(s.Fill))
+	ui.Text(func() string { return fmt.Sprintf("Scroll position: x=%.0f y=%.0f", app.Scroll.X(), app.Scroll.Y()) })
+	nui.Button(theme, "Scroll to end", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Scroll.ScrollTo(ui.Untrack(app.Scroll.MaxX), ui.Untrack(app.Scroll.MaxY)) })
+	nui.Button(theme, "Scroll to start", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Scroll.ScrollTo(0, 0) })
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Scroll = ui.NewScrollState()
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "ScrollArea · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "ScrollArea · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

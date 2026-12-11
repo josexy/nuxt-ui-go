@@ -117,5 +117,7 @@
   "previousYear": "Previous year",
   "nextYear": "Next year",
   "calendarWeekNumber": "Week {number}",
-  "divider": "Divider"
+  "divider": "Divider",
+  "chooseDates": "Choose dates",
+  "calendar": "Calendar"
 }

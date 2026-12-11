@@ -230,7 +230,7 @@ func TestAlertActionsSlot(t *testing.T) {
 		nui.Alert(th, nui.AlertOptions{Title: "Alert", Actions: func() {
 			named(ui.Box().Style(s.Width(10), s.Height(10)), "First")
 			named(ui.Box().Style(s.Width(10), s.Height(10)), "Second")
-		}, Decoration: nui.Decoration{Slots: nui.Slots{nui.Actions: s.Gap(17)}}})
+		}, Slots: nui.Slots{nui.Actions: s.Gap(17)}})
 	}, 320, 150)
 	a, b := bounds(t, tt, "First"), bounds(t, tt, "Second")
 	if b.X-a.X-a.W != 17 {
@@ -592,7 +592,7 @@ func TestEmptyLoadingColorUsesLeadingSlot(t *testing.T) {
 	tk.Motion.Disabled = true
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode, Light: tk})
-		nui.Empty(th, nui.EmptyOptions{Loading: true, LoadingIcon: lucide.Check(), Decoration: nui.Decoration{Slots: nui.Slots{nui.Leading: s.TextColor(red)}}})
+		nui.Empty(th, nui.EmptyOptions{Loading: true, LoadingIcon: lucide.Check(), Slots: nui.Slots{nui.Leading: s.TextColor(red)}})
 	}, 240, 180)
 	if countWhere(tt.Image(), ui.Rect{W: 240, H: 180}, func(c color.RGBA) bool { return near(c, rgba(red), 24) }) == 0 {
 		t.Fatal("the loading icon ignored the Leading slot")
@@ -654,7 +654,7 @@ func TestSkeletonStyleRadiusOverridesSlot(t *testing.T) {
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode})
 		ui.Column().Style(s.Padding(16), s.Align(s.Start)).Children(func() {
 			nui.Skeleton(th, nui.SkeletonOptions{Width: nui.Set(float32(40)), Height: nui.Set(float32(40)), Animate: nui.Set(false),
-				Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Radius(20)}}}).Style(s.Radius(0))
+				Slots: nui.Slots{nui.Root: s.Radius(20)}}).Style(s.Radius(0))
 		})
 	}, 100, 100)
 	r := bounds(t, tt, "Loading…")
@@ -670,7 +670,7 @@ func TestSkeletonExplicitZeroAndTransparentBackground(t *testing.T) {
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode})
 		named(ui.Column().Style(s.AlignSelf(s.Start), s.Align(s.Start)), "Skeleton layout").Children(func() {
 			nui.Skeleton(th, func() nui.SkeletonOptions {
-				return nui.SkeletonOptions{Width: nui.Set(w.Get()), Height: nui.Set(h.Get()), Animate: nui.Set(false), Decoration: nui.Decoration{Slots: nui.Slots{nui.Root: s.Background(s.Transparent)}}}
+				return nui.SkeletonOptions{Width: nui.Set(w.Get()), Height: nui.Set(h.Get()), Animate: nui.Set(false), Slots: nui.Slots{nui.Root: s.Background(s.Transparent)}}
 			})
 			ui.Box().Style(s.Width(4), s.Height(4))
 		})
@@ -763,7 +763,7 @@ func TestProgressIndicatorSlot(t *testing.T) {
 	red := s.Hex("#dc2626")
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode})
-		nui.Progress(th, 50, nui.ProgressOptions{Label: "Progress", Decoration: nui.Decoration{Slots: nui.Slots{nui.Indicator: s.Background(red)}}}).Style(s.Width(200))
+		nui.Progress(th, 50, nui.ProgressOptions{Label: "Progress", Slots: nui.Slots{nui.Indicator: s.Background(red)}}).Style(s.Width(200))
 	}, 240, 60)
 	r := bounds(t, tt, "Progress")
 	if got := pixel(tt, ui.Point{X: r.X + 30, Y: r.Y + r.H/2}); got != rgba(red) {
@@ -907,7 +907,7 @@ func TestProgressGroupIconAndItemSlots(t *testing.T) {
 			}
 			return []nui.ProgressSegment{segment}
 		}, func() nui.ProgressGroupOptions {
-			return nui.ProgressGroupOptions{Label: "Group", Size: size.Get(), Decoration: nui.Decoration{Slots: nui.Slots{nui.Segment: s.Background(s.Hex("#2563eb"))}}}
+			return nui.ProgressGroupOptions{Label: "Group", Size: size.Get(), Slots: nui.Slots{nui.Segment: s.Background(s.Hex("#2563eb"))}}
 		}).Style(s.Width(200))
 	}, 240, 140)
 	legend := func() int {

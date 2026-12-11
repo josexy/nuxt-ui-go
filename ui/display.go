@@ -293,7 +293,9 @@ func Chip[P ChipProps](t Theme, props P, content func()) ui.Element {
 			content()
 		}
 		ui.Show(func() bool { return !opts().Hidden }, func() {
-			chip := ui.Box().IgnoreInput(true).Style(partStyle(t, ComponentChip, Indicator, slots, func() (look, s.Attr) {
+			// Keep the natural text line centered even when it is taller than
+			// the small marker; column layout cannot center that overflow.
+			chip := ui.ZStack().IgnoreInput(true).Style(partStyle(t, ComponentChip, Indicator, slots, func() (look, s.Attr) {
 				tk, o, cl := t.Get(), opts(), lk.Get()
 				// The chip grows with its text and the slot's padding.
 				a := s.Of(s.Height(cl.height), s.MinWidth(cl.height), s.Radius(999), s.Align(s.Center), s.Justify(s.Center),

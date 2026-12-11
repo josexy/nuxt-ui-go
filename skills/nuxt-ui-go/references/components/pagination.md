@@ -12,27 +12,27 @@ Navigate paged datasets with page buttons and customizable controls.
 
 ## Usage
 
-Bind a 1-based `*int` for the current page along with `Total` and `PageSize` (defaults to 10). `SiblingCount` controls neighboring page numbers on each side and accepts `nui.Set(0)`.
+Bind a 1-based `*ui.Signal[int]` for the current page along with `Total` and `PageSize` (defaults to 10). `SiblingCount` controls neighboring page numbers on each side and accepts `nui.Set(0)`.
 
 ## Things to know
 
 - `PageSize <= 0` defaults to 10, `Total <= 0` stays on page 1, and siblings clamp to 0–10; ellipses are non-interactive.
 - `OnChange` fires only on user selection; clamping after `Total` changes is silent.
 - Custom control icons are not automatically mirrored in RTL.
+- Page is a *ui.Signal[int]. Total changes silently clamp an out-of-range page; button actions emit OnChange.
 
 ## API
 
 ```go
-func Pagination(c *ui.Context, t Theme, page *int, o PaginationOptions) ui.Element
+func Pagination[P PaginationProps](t Theme, page *ui.Signal[int], props P) ui.Element
 ```
 
 ### PaginationOptions
 
 ```go
 type PaginationOptions struct {
-	Label                     string
-	Total, PageSize, Siblings int
-	// SiblingCount overrides legacy Siblings and can explicitly request zero.
+	Label                                                 string
+	Total, PageSize, Siblings                             int
 	SiblingCount                                          Optional[int]
 	ShowControls, ShowEdges                               Optional[bool]
 	Color, ActiveColor                                    Color
@@ -42,6 +42,14 @@ type PaginationOptions struct {
 	FirstIcon, PrevIcon, NextIcon, LastIcon, EllipsisIcon *ui.SVG
 	OnChange                                              func(int)
 	Decoration
+}
+```
+
+### Related types
+
+```go
+type PaginationProps interface {
+	PaginationOptions | func() PaginationOptions
 }
 ```
 
@@ -57,7 +65,7 @@ From the library documentation. Links point to other component references in thi
 
 ##### Pagination: control the page
 
-Pagination binds an `*int` that starts at 1. Total is the item count and PageSize (0 or less means 10) the page size. When the total shrinks, the page is clamped without firing OnChange, which fires only when the user changes the page. Load the page's data in OnChange.
+Pagination binds a `*ui.Signal[int]` that starts at 1. Total is the item count and PageSize (0 or less means 10) the page size. When the total shrinks, the page is clamped without firing OnChange, which fires only when the user changes the page. Load the page's data in OnChange.
 
 Siblings (0 or less means 2, up to 10) sets the pages shown around the current one; for an explicit 0, use `SiblingCount`. ShowEdges defaults to false. See Pagination siblings and appearance.
 
@@ -75,7 +83,7 @@ Controls at the bounds are disabled, the ellipsis is not interactive, and the de
 
 A Go zero value is not always what a component uses: Pagination treats `PageSize: 0` as 10. Fields that must tell "unset" from an explicit `false` or `0` use `Optional[T]`.
 
-#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+#### Frequently checked defaults (excerpt)
 
 | Component | Defaults |
 | --- | --- |
@@ -92,43 +100,58 @@ A Go zero value is not always what a component uses: Pagination treats `PageSize
 
 Near the first or last page more pages show, and with few pages there is no ellipsis. ShowControls toggles the previous/next buttons. Size, Color, and Variant style the page buttons; ActiveColor and ActiveVariant the current page.
 
+### Migrating to the run-once API
+
+#### Components › Tabs and navigation (excerpt)
+
+Tabs and Stepper take `(theme, selectedIDSignal, items, optionsOrGetter)`; Pagination takes `(theme, pageSignal, optionsOrGetter)`. Breadcrumb and Timeline take `(theme, items, optionsOrGetter)`. Publish immutable item slices/signals/memos/getters with stable IDs. Items use Decoration.Slots; Content callbacks take only Theme and build once per mounting.
+
+Pagination quietly corrects pages after totals change. Stepper allows previous steps and the next step in Linear mode, with CanSelect evaluated on activation. Unknown step IDs remain unselected. Timeline OnSelect reports an action without changing Current/CurrentID. Native focus moves to a valid current header when mounted content disappears.
+
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{ Page, Changes int }
+type model struct {
+	Page, Changes *ui.Signal[int]
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Pagination(c.Key("pagination"), t, &s.Page, nui.PaginationOptions{Label: "Pages", Total: 100, PageSize: 10, SiblingCount: nui.Set(1), OnChange: func(int) { s.Changes++ }})
-	ui.Textf(c, "Page %d", s.Page)
-	ui.Textf(c, "Changes: %d", s.Changes)
+func (app *model) view(theme nui.Theme) {
+	nui.Pagination(theme, app.Page, func() nui.PaginationOptions {
+		return nui.PaginationOptions{Label: "Pages", Total: 100, PageSize: 10, SiblingCount: nui.Set(1), OnChange: func(int) { app.Changes.Set(app.Changes.Peek() + 1) }}
+	})
+	ui.Text(func() string { return fmt.Sprintf("Page %d", app.Page.Get()) })
+	ui.Text(func() string { return fmt.Sprintf("Changes: %d", app.Changes.Get()) })
 }
 
 func main() {
-	s := &example{}
-
-	s.Page = 5
+	app := &model{}
+	app.Page = ui.NewSignal(5)
+	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Pagination · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Pagination · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

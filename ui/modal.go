@@ -1,5 +1,3 @@
-//go:build nui_legacy
-
 package nui
 
 import (
@@ -7,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
@@ -18,202 +17,18 @@ type ModalOptions struct {
 	Transition                     Optional[bool]
 	Close                          *ButtonOptions
 	CloseIcon                      *ui.SVG
-	Overlay                        Optional[bool] // Defaults to true; false hides the backdrop, not the modal focus scope.
-	Fullscreen                     bool
-	Header, Footer                 func(*ui.Context, Theme)
-	OnClose                        func()
-	OnClosePrevent                 func()
-	ReturnFocus                    *ui.Handle
+	// Overlay hides only the backdrop paint; the native modal scope remains.
+	Overlay    Optional[bool]
+	Fullscreen bool
+	// Header and Footer build their content once while that region is mounted.
+	Header, Footer          func(Theme)
+	OnClose, OnClosePrevent func()
+	// ReturnFocus points to a mounted element. Nil uses native restoration.
+	ReturnFocus *ui.Element
 	Decoration
-	plain        bool                                 // Omit dividers when composed by Drawer or Sidebar.
-	drawerLayout bool                                 // Scroll the Drawer content as one region.
-	beforeHeader func(*ui.Context, Theme, ui.Element) // Build-local adornment used by Drawer.
 }
-
-// Modal is a convenience wrapper; use ModalWithOptions for additional options.
-func Modal(c *ui.Context, t Theme, open *bool, title string, content func(Theme)) ui.Element {
-	return ModalWithOptions(c, t, open, ModalOptions{Title: title}, content)
-}
-func ModalWithOptions(c *ui.Context, t Theme, open *bool, o ModalOptions, content func(Theme)) ui.Element {
-	if open == nil {
-		panic("nui: Modal requires open state")
-	}
-	host := ui.Themed(c, t.Native()).Background(ui.Transparent).Absolute().Size(0, 0).IgnoreInput(true)
-	wasOpen := ui.Local(host, "modal-presence", func() bool { return false })
-	pop := ui.Local(host, "modal-pop", func() popState { return popState{} })
-	motion := t
-	if !valueOr(o.Transition, true) {
-		motion.Motion.Disabled = true
-	}
-	pop.update(c, motion, *open, wasOpen)
-	defer func() { pop.note(c, *open) }()
-	if *wasOpen && !*open && o.ReturnFocus != nil {
-		o.ReturnFocus.Focus(c)
-	}
-	*wasOpen = *open
-	if !*open {
-		return ui.Element{}
-	}
-	var panel ui.Element
-	host.Children(func() {
-		panel = ui.DialogBase(c.Key(pop.key(wasOpen)), open, func(back, panel ui.Element) {
-			backdrop := t.Elevated.Alpha(.75)
-			if !valueOr(o.Overlay, true) {
-				backdrop = ui.Transparent
-			}
-			// Nuxt fades the overlay in while the panel scales in, both over 200 ms.
-			shown := popIn(c, motion, pop, panel, dialogMotion, .5, .5)
-			// The backdrop holds the panel, so the two fade out together over
-			// 200 ms as one copy, which takes no input (design D6: no
-			// scale-out). Transition=false and Off leave no copy.
-			back.Transition(motion.overlayTransition(c, nil, &ui.Motion{}, -1, dialogMotion))
-			finishBackdrop(t, ComponentModal, back, backdrop, o.Decoration, shown)
-			w, h := c.Size()
-			width := float32(512)
-			if o.Width.Set {
-				width = o.Width.Value
-			}
-			maximum := h - 64
-			if o.MaxHeight.Set {
-				maximum = min(maximum, o.MaxHeight.Value)
-			}
-			panel.Column().Width(min(width, max(0, w-32))).MaxHeight(max(0, maximum)).MinWidth(0).Clip()
-			recipe := dialogStyle(t)
-			if o.Fullscreen {
-				maximum = h
-				panel.Width(w).Height(h).MaxHeight(h)
-				recipe.Radius, recipe.BorderWidth = Set(float32(0)), Set(float32(0))
-			}
-			recipe.PaddingX, recipe.PaddingY = Set(float32(0)), Set(float32(0))
-			recipe.Gap = Set(float32(0))
-			finishPanel(t, ComponentModal, panel, recipe, o.Decoration, shown)
-			dialogContent(c, t, panel, open, o, ComponentModal, max(0, maximum), content)
-		})
-	})
-	if panel.Valid() && panel.Dismissed() {
-		if o.Dismissible.Set && !o.Dismissible.Value {
-			*open = true
-			if o.OnClosePrevent != nil {
-				panel.SetChanged().OnChange(o.OnClosePrevent)
-			}
-		} else if o.OnClose != nil {
-			panel.SetChanged().OnChange(o.OnClose)
-		}
-	}
-	return panel
-}
-func dialogContent(c *ui.Context, t Theme, panel ui.Element, open *bool, o ModalOptions, id Component, available float32, content func(Theme)) {
-	panel.Label(o.Title).Description(o.Description)
-	if o.beforeHeader != nil {
-		o.beforeHeader(c, t, panel)
-	}
-	t.group = groupPart{}
-	if o.drawerLayout {
-		container := ui.Scroll(c.Key("drawer-container")).MinWidth(0).MinHeight(0).Grow(1)
-		finish(t, id, ContainerSlot, container, PartStyle{PaddingX: Set(t.spacing(16)), PaddingY: Set(t.spacing(16)), Gap: Set(t.spacing(16))}, o.Decoration)
-		container.Children(func() { dialogSections(c, t, open, o, id, available, content) })
-		return
-	}
-	dialogSections(c, t, open, o, id, available, content)
-}
-
-func dialogSections(c *ui.Context, t Theme, open *bool, o ModalOptions, id Component, available float32, content func(Theme)) {
-	hasHeader := o.Header != nil || o.Title != "" || o.Description != "" || valueOr(o.CloseButton, true)
-	if hasHeader {
-		// Nuxt's header: p-4 sm:px-6, at least --ui-header-height (64) tall,
-		// with divide-y lines between the regions that render.
-		header := ui.Row(c.Key("header")).MinWidth(0).MinHeight(t.spacing(64)).AlignItems(ui.Center).Shrink(0)
-		if !o.plain && (content != nil || o.Footer != nil) {
-			header.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
-		}
-		paddingX, paddingY := t.spacing(24), t.spacing(16)
-		if o.drawerLayout {
-			header.MinHeight(t.spacing(32))
-			paddingX, paddingY = 0, 0
-		}
-		finish(t, id, Header, header, PartStyle{PaddingX: Set(paddingX), PaddingY: Set(paddingY), Gap: Set(t.spacing(6))}, o.Decoration)
-		header.Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(t.spacing(4)).Children(func() {
-				if o.Header != nil {
-					o.Header(c, t)
-				} else {
-					if o.Title != "" {
-						finish(t, id, Label, ui.Text(c, o.Title).Role(ui.RoleHeading).Level(2), PartStyle{Foreground: Set(t.Highlighted), Weight: Set(600), FontSize: Set(t.text(16)), LineHeight: Set(float32(24.0 / 16))}, o.Decoration)
-					}
-					if o.Description != "" {
-						finish(t, id, Description, ui.Text(c, o.Description), PartStyle{Foreground: Set(t.Muted)}, o.Decoration)
-					}
-				}
-			})
-			if !o.CloseButton.Set || o.CloseButton.Value {
-				close := Button(c.Key("close"), t, "", dialogCloseOptions(c, o)).OnClick(func() {
-					*open = false
-					if o.OnClose != nil {
-						o.OnClose()
-					}
-				})
-				finish(t, id, Close, close, PartStyle{}, o.Decoration)
-			}
-		})
-	}
-	// Like Nuxt's, the body exists only with content.
-	if content != nil {
-		var body ui.Element
-		padding := t.spacing(24)
-		if o.drawerLayout {
-			body = ui.Column(c.Key("body")).MinWidth(0)
-			padding = 0
-		} else {
-			body = ui.Scroll(c.Key("body")).MinWidth(0).MinHeight(0).MaxHeight(available).Shrink(1)
-			if id == ComponentSlideover || o.Fullscreen {
-				body.Grow(1)
-			}
-		}
-		finish(t, id, Body, body, PartStyle{PaddingX: Set(padding), PaddingY: Set(padding), Gap: Set(t.spacing(16))}, o.Decoration)
-		body.Children(func() { content(t) })
-	}
-	if o.Footer != nil {
-		footer := ui.Row(c.Key("footer")).Wrap().AlignItems(ui.Center).Justify(ui.End).Shrink(0)
-		paddingX, paddingY := t.spacing(24), t.spacing(16)
-		if o.drawerLayout {
-			footer.Column().AlignItems(ui.Stretch)
-			paddingX, paddingY = 0, 0
-		}
-		if !o.plain && (hasHeader || content != nil) {
-			footer.BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
-		}
-		finish(t, id, Footer, footer, PartStyle{PaddingX: Set(paddingX), PaddingY: Set(paddingY), Gap: Set(t.spacing(6))}, o.Decoration)
-		footer.Children(func() { o.Footer(c, t) })
-	}
-}
-
-func dialogCloseOptions(c *ui.Context, o ModalOptions) ButtonOptions {
-	close := ButtonOptions{}
-	if o.Close != nil {
-		close = *o.Close
-	}
-	if close.Size == SizeDefault {
-		close.Size = MD
-	}
-	if close.Color == ColorDefault {
-		close.Color = Neutral
-	}
-	if close.Variant == VariantDefault {
-		close.Variant = Ghost
-	}
-	if o.CloseLabel != "" {
-		close.AccessibleLabel = o.CloseLabel
-	}
-	if close.AccessibleLabel == "" {
-		close.AccessibleLabel = namedMessage(c, "closeNamed", o.Title)
-	}
-	if close.Leading == nil {
-		close.Leading = o.CloseIcon
-		if close.Leading == nil {
-			close.Leading = lucide.X()
-		}
-	}
-	return close
+type ModalProps interface {
+	ModalOptions | func() ModalOptions
 }
 
 type Side uint8
@@ -231,377 +46,308 @@ type SlideoverOptions struct {
 	Extent Optional[float32]
 	Inset  bool
 }
-
-type slidePresence struct {
-	target, mounted bool
-	from, value     float32
-	started         time.Time
-	// leaving is whether the last build showed it leaving, and extent the
-	// last height measured of a vertical panel without an Extent.
-	leaving bool
-	extent  float32
+type SlideoverProps interface {
+	SlideoverOptions | func() SlideoverOptions
 }
 
-// Slideover is modal while open. As it closes it leaves inert: its modal
-// scope goes, so that the window behind takes input at once and focus
-// returns then, while the panel slides (or, under reduced motion, fades)
-// out and the backdrop fades. Call it every frame, including while open is
-// false.
-func Slideover(c *ui.Context, t Theme, open *bool, o SlideoverOptions, content func(Theme)) ui.Element {
+// Modal builds content once per opening. Keep durable data in application
+// signals; closing may unmount local content before native exit visuals settle.
+func Modal[P ModalProps](t Theme, open *ui.Signal[bool], props P, content func(Theme)) {
+	dialog(t, open, options[ModalOptions](props), nil, ComponentModal, content, nil)
+}
+
+// Slideover is a native modal panel aligned to a window edge. Side, extent,
+// inset and ordinary presentation bind without replacing the open content.
+func Slideover[P SlideoverProps](t Theme, open *ui.Signal[bool], props P, content func(Theme)) {
+	opts := options[SlideoverOptions](props)
+	if content == nil {
+		content = func(Theme) {}
+	}
+	dialog(t, open, func() ModalOptions { return opts().ModalOptions }, opts, ComponentSlideover, content, nil)
+}
+
+func dialogStyle(t Tokens) part {
+	return part{Font: Set(t.Font), FontSize: Set(t.text(14)), LineHeight: Set(float32(20.0 / 14)), Foreground: Set(t.Text), Background: Set(t.Background), Radius: Set(t.radius(8)), BorderWidth: Set(float32(1)), BorderColor: Set(t.Border), Shadow: Set(t.Shadow)}
+}
+
+const dialogMotion = 200 * time.Millisecond
+
+func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func() SlideoverOptions, id Component, content func(Theme), before func(ui.Element)) {
 	if open == nil {
-		panic("nui: Slideover requires open state")
+		panic("nui: dialog requires an open signal")
 	}
-	host := ui.Themed(c, t.Native()).Background(ui.Transparent).Absolute().Size(0, 0).IgnoreInput(true)
-	presence := ui.Local(host, "presence", func() slidePresence { return slidePresence{} })
-	if presence.target != *open {
-		presence.from = presence.value
-		presence.target = *open
-		presence.started = c.Now()
-	}
-	goal := float32(0)
-	if *open {
-		goal = 1
-	}
-	duration := 200 * time.Millisecond
-	fraction := float32(c.Now().Sub(presence.started)) / float32(duration)
-	fraction = max(0, min(1, fraction))
-	eased := 1 - (1-fraction)*(1-fraction)*(1-fraction)
-	presence.value = presence.from + (goal-presence.from)*eased
-	// The panel slides at Full and fades in place at Reduced, while the
-	// backdrop fades at both; at Off and with Transition=false it shows at once.
-	if !t.fades(c) || !valueOr(o.Transition, true) {
-		presence.value = goal
-		presence.from, presence.started = goal, c.Now()
-	}
-	slides := t.moves(c)
-	if presence.value != goal {
-		c.AnimationFrame()
-	}
-	leaving := !*open
-	if leaving && presence.mounted && !presence.leaving && o.ReturnFocus != nil {
-		// Focus does not wait for the exit.
-		o.ReturnFocus.Focus(c)
-	}
-	presence.leaving = leaving && presence.mounted
-	if leaving && presence.value == 0 {
-		presence.mounted, presence.leaving = false, false
-		return ui.Element{}
-	}
-	presence.mounted = true
-	var result ui.Element
-	host.Children(func() {
-		if !leaving {
-			overlayFocus(c, presence)
+	// A dialog is a separate form/group scope while retaining the supplied theme.
+	t.scope = nil
+	c := ui.Current()
+	size := c.Size()
+	nativeOpen := ui.NewSignal(false)
+	ui.Watch(open.Get, func(on, _ bool) { nativeOpen.Set(on) })
+	ui.Watch(nativeOpen.Get, func(on, was bool) {
+		if on || !was || !open.Peek() {
+			return
 		}
-		ui.Overlay(c, func() {
-			back := ui.Box(c.Key(presence)).Absolute().Left(0).Top(0).Right(0).Bottom(0)
-			if leaving {
-				// What leaves takes no input and reads to no one; the window
-				// behind is live from the first frame.
-				back.IgnoreInput(true).AccessHidden(true)
-			} else {
-				back.Modal()
+		o := ui.Untrack(opts)
+		if !valueOr(o.Dismissible, true) {
+			nativeOpen.Set(true)
+			if o.OnClosePrevent != nil {
+				o.OnClosePrevent()
 			}
-			backdrop := t.Elevated.Alpha(.75)
-			if !valueOr(o.Overlay, true) {
-				backdrop = ui.Transparent
-			}
-			finishBackdrop(t, ComponentSlideover, back, backdrop, o.Decoration, presence.value)
-			close := func() {
-				if !*open {
-					return
-				}
-				*open = false
-				if o.OnClose != nil {
-					o.OnClose()
-				}
-			}
-			back.OnClick(func() {
-				if !o.Dismissible.Set || o.Dismissible.Value {
-					close()
-				} else if *open && o.OnClosePrevent != nil {
-					o.OnClosePrevent()
+			return
+		}
+		open.Set(false)
+		if o.OnClose != nil {
+			o.OnClose()
+		}
+	})
+	// Native layer teardown restores its own saved target first. A posted custom
+	// target takes effect after that boundary, unless the dialog reopened meanwhile.
+	generation := 0
+	ui.Watch(open.Get, func(on, was bool) {
+		generation++
+		if on || !was {
+			return
+		}
+		if target := ui.Untrack(opts).ReturnFocus; target != nil {
+			saved, at := *target, generation
+			c.Post(func() {
+				if generation == at && !open.Peek() {
+					saved.Focus()
 				}
 			})
-			back.Children(func() {
-				w, h := c.Size()
-				insetX, insetY := float32(0), float32(0)
-				if o.Inset {
-					insetX, insetY = min(t.spacing(16), max(0, w/2)), min(t.spacing(16), max(0, h/2))
+		}
+	})
+	ui.OnCleanup(func() { generation++ })
+	close := func() {
+		if !open.Peek() {
+			return
+		}
+		open.Set(false)
+		if fn := ui.Untrack(opts).OnClose; fn != nil {
+			fn()
+		}
+	}
+	ui.Themed(func() *ui.Theme { return t.Get().Native() }).IgnoreInput(true).Style(s.Position(s.Absolute), s.Width(0), s.Height(0), s.Background(s.Transparent)).Children(func() {
+		ui.DialogBase(nativeOpen, func(back, panel ui.Element) {
+			slots := func() Slots { return opts().Slots }
+			back.Style(partStyle(t, id, Backdrop, slots, func() (look, s.Attr) {
+				tk, o := t.Get(), opts()
+				background := tk.Elevated.Alpha(.75)
+				if !valueOr(o.Overlay, true) {
+					background = s.Transparent
 				}
-				availableW, availableH := max(0, w-2*insetX), max(0, h-2*insetY)
-				extent := float32(448)
-				if o.Extent.Set {
-					extent = max(0, o.Extent.Value)
-				}
-				panel := ui.Column(c).Absolute().MinWidth(0).MinHeight(0).Clip().Role(ui.RoleDialog).OnClick(func() {})
-				vertical := o.Side == SideTop || o.Side == SideBottom
-				if vertical {
-					// Without an Extent, Nuxt's top and bottom panels fit their content.
-					// They slide by their last measured height; at the first frame,
-					// fully hidden either way, by the window's.
-					if o.Extent.Set {
-						extent = min(availableH, extent)
-						panel.Height(extent)
-					} else {
-						panel.MaxHeight(availableH)
-						extent = panel.Bounds().H
-						if extent > 0 {
-							presence.extent = extent
-						} else {
-							extent = presence.extent
-						}
-						if extent <= 0 {
-							extent = availableH
-						}
+				align, justify := s.Center, s.Center
+				inset := float32(0)
+				if sheet != nil {
+					o := sheet()
+					if o.Side > SideBottom {
+						panic("nui: invalid slideover side")
+					}
+					if o.Inset {
+						inset = tk.spacing(16)
+					}
+					switch o.Side {
+					case SideRight:
+						align = s.End
+					case SideLeft:
+						align = s.Start
+					case SideTop:
+						justify = s.Start
+					case SideBottom:
+						justify = s.End
 					}
 				}
-				x, y := float32(0), float32(0)
-				switch o.Side {
-				case SideLeft:
-					extent = min(availableW, extent)
-					panel.Left(insetX).Top(insetY).Bottom(insetY).Width(extent)
-					x = -extent - insetX
-				case SideTop:
-					panel.Left(insetX).Right(insetX).Top(insetY)
-					y = -extent - insetY
-				case SideBottom:
-					panel.Left(insetX).Right(insetX).Bottom(insetY)
-					y = extent + insetY
-				default:
-					extent = min(availableW, extent)
-					panel.Right(insetX).Top(insetY).Bottom(insetY).Width(extent)
-					x = extent + insetX
-				}
-				shown := float32(1)
-				if slides {
-					panel.Translate(x*(1-presence.value), y*(1-presence.value))
+				// DialogBase copies the panel's initial fade into its backdrop base
+				// style. Bind our own fade so later motion changes also reach it.
+				motion := tk
+				motion.Motion.Reduce = true
+				motion.Motion.Disabled = motion.Motion.Disabled || !valueOr(o.Transition, true)
+				return look{base: part{Background: Set(background)}}, s.Of(s.Direction(s.Vertical), s.Align(align), s.Justify(justify), s.Padding(inset), overlayMotion(motion, dialogMotion))
+			}))
+			panel.Label(func() string { return opts().Title }).Description(func() string { return opts().Description }).Style(partStyle(t, id, Panel, slots, func() (look, s.Attr) {
+				tk, o, window := t.Get(), opts(), size.Get()
+				p := dialogStyle(tk)
+				w, h := max(0, window.Width-32), max(0, window.Height-64)
+				a := s.Of(s.Direction(s.Vertical), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), s.Padding(0), s.Gap(0))
+				if sheet != nil {
+					o := sheet()
+					inset := float32(0)
+					if o.Inset {
+						inset = tk.spacing(16)
+					}
+					w, h = max(0, window.Width-2*inset), max(0, window.Height-2*inset)
+					p.Radius = Set(float32(0))
+					if o.Inset {
+						p.Radius = Set(tk.radius(8))
+					}
+					switch o.Side {
+					case SideLeft, SideRight:
+						a = s.Of(a, s.Width(min(w, max(0, valueOr(o.Extent, float32(448))))), s.Height(h))
+					case SideTop, SideBottom:
+						a = s.Of(a, s.Width(w))
+						if o.Extent.Set {
+							a = s.Of(a, s.Height(min(h, max(0, o.Extent.Value))))
+						}
+					default:
+						panic("nui: invalid slideover side")
+					}
+				} else if o.Fullscreen {
+					w, h = window.Width, window.Height
+					p.Radius, p.BorderWidth = Set(float32(0)), Set(float32(0))
+					a = s.Of(a, s.Width(w), s.Height(h))
 				} else {
-					shown = presence.value
-				}
-				recipe := dialogStyle(t)
-				recipe.Radius = Set(float32(0))
-				if o.Inset {
-					recipe.Radius = Set(t.radius(8))
-				}
-				recipe.PaddingX = Set(float32(0))
-				recipe.PaddingY = Set(float32(0))
-				recipe.Gap = Set(float32(0))
-				finishPanel(t, ComponentSlideover, panel, recipe, o.Decoration, shown)
-				result = panel
-				available := availableH
-				if vertical && o.Extent.Set {
-					available = extent
-				}
-				panel.Children(func() {
-					if content == nil && !o.drawerLayout {
-						content = func(Theme) {}
+					w = min(w, max(0, valueOr(o.Width, float32(512))))
+					if o.MaxHeight.Set {
+						h = min(h, max(0, o.MaxHeight.Value))
 					}
-					dialogContent(c, t, panel, open, o.ModalOptions, ComponentSlideover, max(0, available), content)
-				})
-			})
-			if *open && back.OverlayShortcut(0, ui.KeyEscape) {
-				if valueOr(o.Dismissible, true) {
-					close()
-				} else if o.OnClosePrevent != nil {
-					o.OnClosePrevent()
+					a = s.Of(a, s.Width(w))
 				}
+				motion := tk
+				if !valueOr(o.Transition, true) {
+					motion.Motion.Disabled = true
+				}
+				if sheet != nil {
+					motion.Motion.Reduce = true
+				}
+				return look{base: p}, s.Of(a, s.MaxHeight(h), overlayMotion(motion, dialogMotion))
+			}))
+			if before != nil {
+				before(panel)
 			}
+			dialogSections(t, opts, id, close, content, sheet != nil)
 		})
 	})
-	return result
 }
 
-// tooltipShadow is Nuxt's shadow-sm, lighter than the popup panels' shadow-lg.
-var tooltipShadow = ShadowTokens{Color: ui.RGBA(0, 0, 0, .10), Blur: 3, OffsetY: 1}
+func dialogSections(t Theme, opts func() ModalOptions, id Component, close func(), content func(Theme), sheet bool) {
+	slots := func() Slots { return opts().Slots }
+	hasHeader := func() bool {
+		o := opts()
+		return o.Header != nil || o.Title != "" || o.Description != "" || valueOr(o.CloseButton, true)
+	}
+	ui.Show(hasHeader, func() {
+		ui.Row().Style(partStyle(t, id, Header, slots, func() (look, s.Attr) {
+			tk := t.Get()
+			border := s.Attr{}
+			if content != nil || opts().Footer != nil {
+				border = s.Of(s.BorderWidth(0, 0, 1, 0), s.BorderColor(tk.Border))
+			}
+			return look{base: part{PaddingX: Set(tk.spacing(24)), PaddingY: Set(tk.spacing(16)), Gap: Set(tk.spacing(6))}}, s.Of(s.Align(s.Center), s.MinWidth(0), s.MinHeight(tk.spacing(64)), s.NoShrink(true), border)
+		})).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), t.Style(func(tk Tokens) s.Attr { return s.Gap(tk.spacing(4)) })).Children(func() {
+				ui.Show(func() bool { return opts().Header != nil }, func() { ui.Untrack(opts).Header(t) }, func() {
+					ui.Show(func() bool { return opts().Title != "" }, func() {
+						ui.Text(func() string { return opts().Title }).Role(ui.RoleHeading).Level(2).Style(partStyle(t, id, Label, slots, func() (look, s.Attr) {
+							tk := t.Get()
+							return look{base: part{Foreground: Set(tk.Highlighted), Weight: Set(600), FontSize: Set(tk.text(16)), LineHeight: Set(float32(24.0 / 16))}}, s.Attr{}
+						}))
+					})
+					ui.Show(func() bool { return opts().Description != "" }, func() {
+						ui.Text(func() string { return opts().Description }).Style(partStyle(t, id, Description, slots, func() (look, s.Attr) { return look{base: part{Foreground: Set(t.Get().Muted)}}, s.Attr{} }))
+					})
+				})
+			})
+			ui.Show(func() bool { return valueOr(opts().CloseButton, true) }, func() {
+				name := namedMessage("closeNamed", func() string { return opts().Title })
+				Button(t, "", func() ButtonOptions {
+					o := opts()
+					b := ButtonOptions{}
+					if o.Close != nil {
+						b = *o.Close
+					}
+					if b.Size == SizeDefault {
+						b.Size = MD
+					}
+					if b.Color == ColorDefault {
+						b.Color = Neutral
+					}
+					if b.Variant == VariantDefault {
+						b.Variant = Ghost
+					}
+					if o.CloseLabel != "" {
+						b.AccessibleLabel = o.CloseLabel
+					}
+					if b.AccessibleLabel == "" {
+						b.AccessibleLabel = name()
+					}
+					if b.Leading == nil {
+						b.Leading = o.CloseIcon
+						if b.Leading == nil {
+							b.Leading = lucide.X()
+						}
+					}
+					return b
+				}).OnClick(close).Style(partStyle(t, id, Close, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
+			})
+		})
+	})
+	if content != nil {
+		ui.ScrollView().Style(partStyle(t, id, Body, slots, func() (look, s.Attr) {
+			tk := t.Get()
+			grow := float32(0)
+			if sheet || opts().Fullscreen {
+				grow = 1
+			}
+			return look{base: part{PaddingX: Set(tk.spacing(24)), PaddingY: Set(tk.spacing(24)), Gap: Set(tk.spacing(16))}}, s.Of(s.MinHeight(0), s.MinWidth(0), s.Grow(grow), s.Direction(s.Vertical), s.Overflow(s.Scroll))
+		})).Children(func() { content(t) })
+	}
+	ui.Show(func() bool { return opts().Footer != nil }, func() {
+		ui.Row().Style(partStyle(t, id, Footer, slots, func() (look, s.Attr) {
+			tk := t.Get()
+			border := s.Attr{}
+			if content != nil || hasHeader() {
+				border = s.Of(s.BorderWidth(1, 0, 0, 0), s.BorderColor(tk.Border))
+			}
+			return look{base: part{PaddingX: Set(tk.spacing(24)), PaddingY: Set(tk.spacing(16)), Gap: Set(tk.spacing(6))}}, s.Of(s.Wrap(true), s.Align(s.Center), s.Justify(s.End), s.NoShrink(true), border)
+		})).Children(func() { ui.Untrack(opts).Footer(t) })
+	})
+}
 
+// TooltipOptions keeps native help presentation; opening, placement and delay
+// belong to MyGo. Use Popover for application-controlled interactive content.
 type TooltipOptions struct {
-	Disabled      bool
-	MaxWidth      Optional[float32]
-	Placement     Optional[Placement]
-	Offset        Optional[float32]
-	Open          *bool
-	Kbds          []string
-	DelayDuration Optional[time.Duration]
+	Disabled bool
+	MaxWidth Optional[float32]
+	Kbds     []string
 	Decoration
 }
-
-type tooltipMemory struct {
-	anchor                                                     ui.Handle
-	lastOpen, nativeOpen, suppressed, open, hovered, warmHover bool
-	hoverSince                                                 time.Time
-	pop                                                        popState
-}
-type tooltipOwner struct {
-	open        *bool
-	identity    *tooltipMemory
-	lastShown   time.Time
-	customDelay bool
+type TooltipProps interface {
+	TooltipOptions | func() TooltipOptions
 }
 
-func Tooltip(c *ui.Context, t Theme, anchor ui.Element, text string, o TooltipOptions) ui.Element {
-	host := ui.Box(c).Absolute().Size(0, 0).IgnoreInput(true)
-	identity := ui.Local(host, "tooltip", func() tooltipMemory { return tooltipMemory{} })
-	owner := ui.Local(c.Root(), "nui-tooltip-owner", func() tooltipOwner { return tooltipOwner{} })
-	if owner.identity == identity && identity.lastOpen {
-		owner.lastShown = c.Now()
-	}
-	if !anchor.Valid() || o.Disabled || anchor.IsDisabled() || (text == "" && len(o.Kbds) == 0) {
-		*identity = tooltipMemory{}
-		if o.Open != nil {
-			*o.Open = false
+// Tooltip supplies passive native hover/keyboard help. A disabled anchor can
+// still show an explanation; set TooltipOptions.Disabled to suppress the tip.
+func Tooltip[V ui.StringValue, P TooltipProps](t Theme, anchor ui.Element, text V, props P) {
+	opts := options[TooltipOptions](props)
+	label := valueOf[string](text)
+	description := func() string {
+		o := opts()
+		if o.Disabled {
+			return ""
 		}
-		return ui.Element{}
-	}
-	description := []string{}
-	if text != "" {
-		description = append(description, text)
-	}
-	for _, key := range o.Kbds {
-		description = append(description, FormatKey(key, runtime.GOOS))
-	}
-	anchor.Description(strings.Join(description, " "))
-	anchor.Bind(&identity.anchor)
-	opened := o.Open
-	if opened == nil {
-		opened = &identity.open
-	}
-	identity.pop.note(c, *opened)
-	defer func() { identity.pop.note(c, *opened) }()
-	dismiss := func() {
-		*opened = false
-		identity.lastOpen = false
-		identity.suppressed = true
-		c.After(time.Nanosecond)
-	}
-	build := func(tip ui.Element) {
-		tip.Key(identity.pop.key(identity))
-		width := float32(320)
-		if o.MaxWidth.Set {
-			width = o.MaxWidth.Value
+		parts := []string{}
+		if text := label(); text != "" {
+			parts = append(parts, text)
 		}
-		tip.MaxWidth(width).IgnoreInput(true)
-		placement := valueOr(o.Placement, BottomCenter)
-		positionPanel(tip, anchor, t, PopoverOptions{Placement: placement, Offset: o.Offset})
-		// Nuxt's tooltip: one truncated 24 DIP line, rounded-sm, px-2.5, shadow-sm.
-		tip.Row().Height(t.text(24)).AlignItems(ui.Center)
-		originX, originY := popupOrigin(placement, c.Direction() == ui.RightToLeft)
-		shown := popIn(c, t, &identity.pop, tip, popupMotion, originX, originY)
-		popOut(c, t, tip)
-		finishPanel(t, ComponentTooltip, tip, PartStyle{Background: Set(t.Background), Foreground: Set(t.Highlighted), BorderWidth: Set(float32(1)), BorderColor: Set(t.Border), Radius: Set(t.radius(4)), PaddingX: Set(t.spacing(10)), PaddingY: Set(t.spacing(4)), Gap: Set(t.spacing(4)), Font: Set(t.Font), FontSize: Set(t.text(12)), LineHeight: Set(float32(16.0 / 12)), Shadow: Set(tooltipShadow)}, o.Decoration, shown)
-		tip.Children(func() {
-			if text != "" {
-				finish(t, ComponentTooltip, Label, ui.Text(c, text).SingleLine().MinWidth(0), PartStyle{}, o.Decoration)
-			}
-			if len(o.Kbds) > 0 {
-				keys := ui.Row(c.Key("kbds")).Shrink(0).AlignItems(ui.Center)
-				finish(t, ComponentTooltip, Trailing, keys, PartStyle{Gap: Set(t.spacing(2))}, o.Decoration)
-				keys.Children(func() {
-					if text != "" {
-						ui.Text(c, "·").MarginEnd(t.spacing(2)).Role(ui.RoleNone)
-					}
-					Kbd(c, t, o.Kbds, KbdOptions{Size: SM}).Gap(t.spacing(2))
-				})
-			}
+		for _, key := range o.Kbds {
+			parts = append(parts, FormatKey(key, runtime.GOOS))
+		}
+		return strings.Join(parts, " ")
+	}
+	ui.TooltipBase(anchor, description, func(tip ui.Element) {
+		slots := func() Slots { return opts().Slots }
+		tip.Hidden(func() bool { return opts().Disabled || label() == "" && len(opts().Kbds) == 0 }).IgnoreInput(true).Style(partStyle(t, ComponentTooltip, Panel, slots, func() (look, s.Attr) {
+			tk := t.Get()
+			p := part{Background: Set(tk.Background), Foreground: Set(tk.Highlighted), BorderColor: Set(tk.Border), BorderWidth: Set(float32(1)), Radius: Set(tk.radius(4)), PaddingX: Set(tk.spacing(10)), PaddingY: Set(tk.spacing(4)), Gap: Set(tk.spacing(4)), Font: Set(tk.Font), FontSize: Set(tk.text(12)), LineHeight: Set(float32(16.0 / 12)), Shadow: Set(tk.Shadow)}
+			return look{base: p}, s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.MaxWidth(valueOr(opts().MaxWidth, float32(320))), overlayMotion(tk, popupMotion))
+		}))
+		ui.Show(func() bool { return label() != "" }, func() {
+			ui.Text(label).Style(partStyle(t, ComponentTooltip, Label, slots, func() (look, s.Attr) { return look{}, s.Of(s.SingleLine(true), s.MinWidth(0)) }))
 		})
-		if tip.PressedOutside() {
-			dismiss()
-		}
-	}
-	var native ui.Element
-	sourceOpen := false
-	hovered := anchor.Hovered()
-	warm := !owner.lastShown.IsZero() && c.Now().Sub(owner.lastShown) <= 400*time.Millisecond
-	if hovered != identity.hovered {
-		identity.hovered, identity.hoverSince = hovered, c.Now()
-		identity.warmHover = hovered && owner.customDelay && warm
-	}
-	if !o.DelayDuration.Set {
-		native = ui.TooltipBase(c, anchor, func(ui.Element) {})
-		if hovered && owner.customDelay && warm {
-			identity.warmHover = true
-		}
-		sourceOpen = native.Valid() || identity.warmHover && !identity.suppressed
-		if native.Valid() {
-			identity.warmHover = false
-		}
-	} else {
-		// TooltipBase has a fixed delay. Keep its default path, and use the
-		// public clock/overlay APIs when an instance explicitly overrides it.
-		sourceOpen = anchor.FocusVisible()
-		if hovered && !sourceOpen && !identity.suppressed {
-			remaining := max(0, o.DelayDuration.Value) - c.Now().Sub(identity.hoverSince)
-			if remaining <= 0 || warm {
-				sourceOpen = true
-			} else {
-				c.After(remaining)
-			}
-		}
-	}
-	claim := func() {
-		if owner.identity != identity && owner.open != nil && *owner.open {
-			*owner.open = false
-			owner.identity.suppressed = true
-			if hovered && tooltipContains(owner.identity.anchor.Bounds(c), anchor.Bounds()) {
-				// Entering a nested trigger does not dismiss its enclosing one.
-				owner.identity.lastOpen, owner.identity.nativeOpen, owner.identity.suppressed = false, false, false
-			}
-			c.After(time.Nanosecond)
-		}
-		owner.identity, owner.open, owner.lastShown = identity, opened, c.Now()
-		owner.customDelay = o.DelayDuration.Set
-	}
-	if hovered && !anchor.FocusVisible() && owner.identity != nil && owner.identity != identity && owner.open != nil && *owner.open {
-		previous := c.Resolve(owner.identity.anchor)
-		if previous.Valid() && previous.Hovered() && tooltipContains(anchor.Bounds(), previous.Bounds()) {
-			sourceOpen = false
-		}
-	}
-	if !anchor.Hovered() && !anchor.FocusVisible() {
-		identity.suppressed = false
-	}
-	if *opened != identity.lastOpen {
-		identity.suppressed = !*opened
-	}
-	if sourceOpen != identity.nativeOpen {
-		if !sourceOpen || !identity.suppressed {
-			*opened = sourceOpen
-		}
-	}
-	if anchor.Clicked() || anchor.Pressed() {
-		*opened = false
-		identity.suppressed = true
-	}
-	if identity.lastOpen && !*opened {
-		c.After(time.Nanosecond)
-	}
-	identity.nativeOpen = sourceOpen
-	identity.lastOpen = *opened
-	identity.pop.update(c, t, *opened, identity)
-	if !*opened {
-		if native.Valid() {
-			native.Hidden(true)
-		}
-		return ui.Element{}
-	}
-	claim()
-	if native.Valid() {
-		build(native)
-		return native
-	}
-	var tip ui.Element
-	ui.Overlay(c.Key(identity.pop.key(identity)), func() {
-		tip = ui.Box(c).Role(ui.RoleTooltip)
-		build(tip)
-		if tip.OverlayShortcut(0, ui.KeyEscape) {
-			dismiss()
-		}
+		ui.Show(func() bool { return len(opts().Kbds) > 0 }, func() {
+			ui.Row().Style(partStyle(t, ComponentTooltip, Trailing, slots, func() (look, s.Attr) { return look{}, s.Of(s.NoShrink(true), s.Gap(t.Get().spacing(2))) })).Children(func() {
+				ui.Show(func() bool { return label() != "" }, func() { ui.Text("·").Role(ui.RoleNone) })
+				Kbd(t, func() []string { return opts().Kbds }, KbdOptions{Size: SM})
+			})
+		})
 	})
-	return tip
-}
-
-// Both elements must currently be hovered: their strict geometric containment
-// then distinguishes an enclosing trigger from the deeper pointer target.
-func tooltipContains(outer, inner ui.Rect) bool {
-	return outer.W*outer.H > inner.W*inner.H && inner.X >= outer.X && inner.Y >= outer.Y && inner.X+inner.W <= outer.X+outer.W && inner.Y+inner.H <= outer.Y+outer.H
 }
