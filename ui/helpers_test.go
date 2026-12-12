@@ -23,9 +23,8 @@ func tester(t testing.TB, view func(), w, h float32, o ...ui.TesterOptions) *ui.
 	return tt
 }
 
-// clean fails t for the mistakes MyGo reports: signals read once in a
-// view's body, writes to signals outside handlers, and effects that read
-// nothing and never run again. Call it at the end of each UI test.
+// clean checks MyGo's lifecycle diagnostics, including references to
+// memos whose owners have unmounted. Call it at the end of each UI test.
 func clean(t testing.TB, tt *ui.Tester) {
 	t.Helper()
 	if u := tt.Untracked(); len(u) > 0 {
@@ -36,6 +35,9 @@ func clean(t testing.TB, tt *ui.Tester) {
 	}
 	if e := tt.StaticEffects(); len(e) > 0 {
 		t.Errorf("static effects: %v", e)
+	}
+	if m := tt.DisposedMemos(); len(m) > 0 {
+		t.Errorf("disposed memos: %v", m)
 	}
 }
 

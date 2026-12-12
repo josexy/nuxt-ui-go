@@ -19,6 +19,7 @@ Use `ToggleGroup` with a `*ui.Signal[T]` for single selection, or `ToggleGroupMu
 - Clearing a single selection writes the zero value of `T` (use nonzero keys when empty is a distinct state). `PreventDeselect` is a Go extension for `ToggleGroup` and is ignored by `ToggleGroupMultiple`.
 - Defaults: inactive Neutral/Ghost, active Primary/Soft, MD, Horizontal, 4 DIP gap, and `RovingFocus`/`Loop` enabled. Per-item options and `Decoration` override group settings.
 - `OnChange` runs once per user change, never for the app's writes to the signal or the `SelectionState`. Disabled and loading items are skipped during keyboard navigation.
+- With `RovingFocus` enabled, `Tab` initially focuses the first available toggle without changing the selection. On return, it restores the last focused toggle if still available.
 
 ## API
 
@@ -193,7 +194,9 @@ Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / 
 
 In `ToggleGroup`, activating the active item sets the value to the zero value of `T` (**use nonzero keys** when empty is a distinct state). `PreventDeselect: true` keeps it selected and is ignored by `ToggleGroupMultiple`, which adds keys in the order the user presses them. The items are a slice, or a function, signal or memo giving one. Each `Value` must be unique and satisfy `v == v`. This excludes NaN even inside a struct or array. Stable keys preserve focus and pressed state when items move or change labels.
 
-Groups default to `Horizontal` with a 4 DIP gap (`Orientation: nui.Vertical` stacks them) and act as one Tab stop (`RovingFocus` and `Loop` default to `true`). Arrows and Home/End move focus without selecting, skipping disabled and loading items; horizontal arrows mirror in RTL. Click, Space release, or unclaimed Enter key down activates a toggle and runs `OnChange`, and any `.OnChange` on the returned element, once per user change (never for the app's writes to the signal or the selection). Holding Space shows pressed feedback without repeated activation; disabling or loading during the hold cancels it. There is no read-only mode; use `Disabled`.
+Groups default to `Horizontal` with a 4 DIP gap (`Orientation: nui.Vertical` stacks them). With `RovingFocus` enabled (the default), each group is one Tab stop. Tab first focuses the first available toggle, even when another is selected. Returning to the group restores the last focused toggle if still available. Arrows and Home/End move focus without selecting, skipping disabled and loading items. Horizontal arrows mirror in RTL. `Loop` defaults to `true`.
+
+Click, Space release, or unclaimed Enter key down activates a toggle and runs `OnChange`, and any `.OnChange` on the returned element, once per user change (never for the app's writes to the signal or the selection). Holding Space shows pressed feedback without repeated activation. Disabling or loading during the hold cancels activation. There is no read-only mode. Use `Disabled`.
 
 In groups, `Root` styles the container, `Item` styles each button, and `Label`, `Leading`, and `Trailing` style its parts. Per-item visual options override group settings, and an item's `Slots` (`Root`, `Label`, `Leading`, `Trailing`) go over the group's; item `Square` inherits unless set.
 

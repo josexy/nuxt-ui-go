@@ -261,4 +261,5 @@ func TestSaveTurnsBusy(t *testing.T) {
 ```
 
 - Set signals from the test, then `tt.Frame()` (or `tt.Advance(d)` to run animations).
-- `tt.Stats()` counts elements made, bindings run and restyles; `tt.Untracked()`, `tt.OwnedWrites()` and `tt.StaticEffects()` report lifecycle mistakes.
+- `tt.Stats()` counts elements made, bindings run and restyles. Use `tt.Remakes()` to locate unexpected `Dynamic` or `DynamicOn` rebuilds.
+- Check `tt.Untracked()`, `tt.OwnedWrites()` and `tt.StaticEffects()` for lifecycle mistakes. After a component unmounts, `tt.DisposedMemos()` reports reads and dependencies that outlive its memos. Builds tagged `mygo_noinspector` omit both remake and disposed memo diagnostics.

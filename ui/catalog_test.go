@@ -170,9 +170,7 @@ func TestMessagesFollowLocale(t *testing.T) {
 	name.Set("Grace")
 	tt.Frame()
 	want("清空", "最多选择 3 个文件", "创建“Grace”", "没有数据", "Grace")
-	if u := tt.Untracked(); len(u) > 0 {
-		t.Errorf("untracked reads: %v", u)
-	}
+	clean(t, tt)
 }
 
 // A built-in error keeps its key, so a shown error re-formats in another

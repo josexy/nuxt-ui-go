@@ -117,4 +117,7 @@ func TestRemoteSearchRejectsGenerationsErrorsAndCleanup(t *testing.T) {
 	if len(tt.Untracked()) != 0 || len(tt.OwnedWrites()) != 0 || len(tt.StaticEffects()) != 0 {
 		t.Fatal("lifecycle", tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())
 	}
+	if m := tt.DisposedMemos(); len(m) > 0 {
+		t.Fatal("disposed memos", m)
+	}
 }

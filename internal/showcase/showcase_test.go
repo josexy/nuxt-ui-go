@@ -393,6 +393,9 @@ func TestDataRemakesOnlyForItsCollections(t *testing.T) {
 	if u := tt.Untracked(); len(u) > 0 {
 		t.Errorf("reads never followed: %v", u)
 	}
+	if m := tt.DisposedMemos(); len(m) > 0 {
+		t.Errorf("disposed memos: %v", m)
+	}
 }
 
 func TestRecordedSourceCapturesHandlerAndReportsEarlyReturnAndNil(t *testing.T) {

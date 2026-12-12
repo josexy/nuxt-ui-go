@@ -22,6 +22,7 @@ Multiline text input that can grow automatically with content.
 - `Tab` skips the clear button. Clearing keeps focus in the editor and can be undone.
 - Undo and redo restore text without `OnChange`. Watch the bound signal for all changes, including app writes.
 - Dragging the scrollbar leaves focus on the current control.
+- If no control, shortcut or overlay handles `Escape`, focus stays in the field. The next `Tab` continues from there.
 
 ## API
 
@@ -93,6 +94,8 @@ nui.Textarea(theme, app.Bio, nui.TextareaOptions{
 ```
 
 Typing writes the signal, and the app's writes show in the field without running OnChange. The signal must not be nil; an empty string is a valid value. Options are an `InputOptions` (a `TextareaOptions` for Textarea) or a function returning one, which the field follows in place: a new color, size, invalid flag, placeholder or icon keeps the focus, the caret, the selection and what an input method is composing.
+
+If `ui.DynamicOn` rebuilds a focused field in the same position, MyGo carries over the caret, selection and undo history when the editor type, text signal and text are unchanged. This requires that no IME composition is in progress. Bind changing options directly to keep the editor mounted.
 
 ##### Common options
 

@@ -35,9 +35,7 @@ func TestDataBrowserActivatesCursorWithoutChangingSelection(t *testing.T) {
 	if a.Editing.Peek() || a.Filters.Peek() {
 		t.Fatal("deactivation retained a transient overlay")
 	}
-	if len(tt.Untracked()) != 0 || len(tt.OwnedWrites()) != 0 || len(tt.StaticEffects()) != 0 {
-		t.Fatal("lifecycle", tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())
-	}
+	clean(t, tt)
 }
 
 func TestDataBrowserNativeFilterPageEditIdentity(t *testing.T) {
@@ -93,6 +91,11 @@ func TestDataBrowserNativeFilterPageEditIdentity(t *testing.T) {
 	}
 	a.Deactivate()
 	tt.Frame()
+	clean(t, tt)
+}
+
+func clean(t *testing.T, tt *ui.Tester) {
+	t.Helper()
 	if v := tt.Untracked(); len(v) > 0 {
 		t.Fatal(v)
 	}
@@ -101,5 +104,8 @@ func TestDataBrowserNativeFilterPageEditIdentity(t *testing.T) {
 	}
 	if v := tt.StaticEffects(); len(v) > 0 {
 		t.Fatal(v)
+	}
+	if v := tt.DisposedMemos(); len(v) > 0 {
+		t.Fatal("disposed memos", v)
 	}
 }

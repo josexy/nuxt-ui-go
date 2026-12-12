@@ -140,7 +140,7 @@ Built-in labels follow the window locale. Translate app-owned strings in your ca
 | `ui.NewTester(func(c *ui.Context) { … }, w, h)` | `ui.NewTester(func() { … }, w, h)`, then `defer tt.Close()` |
 | State changed between `tt.Frame()` calls | A signal set from the test, then `tt.Frame()` |
 | Counting builds | `tt.Stats()`: `Made`, `Bindings`, `Restyled` and the other counters |
-| — | `tt.Untracked()`, `tt.OwnedWrites()` and `tt.StaticEffects()` report lifecycle mistakes |
+| — | `tt.Untracked()`, `tt.OwnedWrites()`, `tt.StaticEffects()` and `tt.DisposedMemos()` report lifecycle mistakes |
 
 See [Performance](performance.md#measuring-a-change).
 

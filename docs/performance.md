@@ -43,7 +43,9 @@ func TestAppearanceMakesNothing(t *testing.T) {
 }
 ```
 
-Also check `Untracked`, `OwnedWrites` and `StaticEffects`, which report signals read once in a component's body, writes outside handlers, and effects that never run again. Each is a mistake that either misses a change or costs more than it should.
+Check `tt.Untracked()`, `tt.OwnedWrites()` and `tt.StaticEffects()` for signals read once in a component's body, writes outside handlers and effects that never run again. After removing a component, check `tt.DisposedMemos()` for reads of its memos or bindings that still depend on them. Those memos retain their last value and no longer update.
+
+To locate an unexpected rebuild, inspect `tt.Remakes()` for the call site and cause of each `ui.Dynamic` or `ui.DynamicOn` run. Use `Remade()` to distinguish replacements from initial mounts. Both `DisposedMemos()` and `Remakes()` return nil in builds tagged `mygo_noinspector`.
 
 ## Run the benchmarks
 

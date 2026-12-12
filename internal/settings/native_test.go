@@ -34,6 +34,9 @@ func cleanSettings(t *testing.T, tt *ui.Tester) {
 	if v := tt.StaticEffects(); len(v) > 0 {
 		t.Fatal("static", v)
 	}
+	if v := tt.DisposedMemos(); len(v) > 0 {
+		t.Fatal("disposed memos", v)
+	}
 }
 func clickSettings(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()

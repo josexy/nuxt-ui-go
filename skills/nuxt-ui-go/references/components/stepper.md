@@ -20,6 +20,7 @@ Store the active step as a stable `ID` and build its panel in `StepItem.Content`
 - An unknown bound ID means not started and does not auto-select the first step.
 - There are no built-in `next`/`prev` methods; advance steps by updating the bound step ID.
 - Publish immutable item snapshots with unique IDs. Content builders take Theme and run once per mounting. Use Slots for styling; presentation edits preserve mounted content.
+- `Tab` initially focuses the first enabled header without changing the active step. On return, it restores the last focused header if still available.
 
 ## API
 
@@ -80,7 +81,9 @@ Tabs, Breadcrumb, Stepper and Timeline accept immutable item slices, signals, me
 
 Stepper binds the current step ID as a `*ui.Signal[string]`. StepItem has ID, Title, Description, Icon, Disabled, Slots, and Content. An unknown ID means the process has not started. Content builds the current step's body; switching steps unmounts the old one, so keep drafts in your model.
 
-`Linear` (Optional[bool], default true) allows returning to previous steps or advancing to the next step; `nui.Set(false)` allows any available step, and CanSelect can veto a choice. Arrow keys move focus; Enter, Space, or a click activates. Native arrow navigation skips disabled headers without activating them; application logic decides when to advance.
+`Linear` (Optional[bool], default true) allows returning to previous steps or advancing to the next step. `nui.Set(false)` allows any available step, and CanSelect can veto a choice.
+
+Tab initially focuses the first enabled header, even if a later step is active. On return, Tab restores the last focused header if still available. Arrow keys skip disabled headers and move focus without changing the active step. Enter, Space, or a click activates a step.
 
 Earlier steps use the completed color and keep their icon or number. Vertical places the text beside the dot. Disabled affects only the step headers. Nuxt UI's next/prev helpers are left to your app.
 

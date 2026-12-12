@@ -677,6 +677,47 @@ func TestSpinnerStillAtOff(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestInputRebuildKeepsSelectionAndUndoHistory(t *testing.T) {
+	for _, kind := range []string{"Input", "Textarea"} {
+		t.Run(kind, func(t *testing.T) {
+			value, key := ui.NewSignal("abc"), ui.NewSignal(0)
+			changes := 0
+			var editor ui.Element
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				ui.DynamicOn(key.Get, func(int) {
+					opts := nui.InputOptions{Label: "Draft", OnChange: func(string) { changes++ }}
+					if kind == "Input" {
+						editor = nui.Input(th, value, opts).Element
+					} else {
+						editor = nui.Textarea(th, value, nui.TextareaOptions{InputOptions: opts}).Element
+					}
+				})
+			}, 360, 180)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnd)
+			tt.Type("d")
+			tt.Key(ui.Shift, ui.KeyLeft)
+			if made(tt, func() { key.Set(1) }) == 0 {
+				t.Fatal("the editor did not rebuild")
+			}
+			tt.Frame()
+			if !tt.Focused("Draft") || !editor.FocusVisible() {
+				t.Fatal("the replacement editor lost keyboard focus or its ring")
+			}
+			tt.Command("copy")
+			if tt.Clipboard() != "d" || value.Peek() != "abcd" || changes != 1 {
+				t.Fatalf("after rebuild: selection=%q value=%q changes=%d", tt.Clipboard(), value.Peek(), changes)
+			}
+			tt.Command("undo")
+			if value.Peek() != "abc" || changes != 1 {
+				t.Fatalf("undo after rebuild: value=%q changes=%d", value.Peek(), changes)
+			}
+			clean(t, tt)
+		})
+	}
+}
+
 func TestLocaleSwitchPreservesInputFocusAndSelection(t *testing.T) {
 	value := ui.NewSignal("中文 draft")
 	changes := 0

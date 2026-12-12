@@ -286,6 +286,9 @@ func clean(t testing.TB, tt *ui.Tester) {
 	if e := tt.StaticEffects(); len(e) > 0 {
 		t.Errorf("effects that never run again: %v", e)
 	}
+	if m := tt.DisposedMemos(); len(m) > 0 {
+		t.Errorf("disposed memos: %v", m)
+	}
 }
 
 func made(tt *ui.Tester, fn func()) int {

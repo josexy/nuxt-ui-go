@@ -72,6 +72,9 @@ func clean(t *testing.T, tt *ui.Tester) {
 	if len(tt.Untracked())+len(tt.OwnedWrites())+len(tt.StaticEffects()) != 0 {
 		t.Fatalf("lifecycle: untracked=%v writes=%v effects=%v", tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects())
 	}
+	if m := tt.DisposedMemos(); len(m) > 0 {
+		t.Fatal("disposed memos", m)
+	}
 }
 
 type cancelDuringWork struct {

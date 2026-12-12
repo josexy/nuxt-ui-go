@@ -275,7 +275,9 @@ Controls at the bounds are disabled, the ellipsis is not interactive, and the de
 
 Stepper binds the current step ID as a `*ui.Signal[string]`. StepItem has ID, Title, Description, Icon, Disabled, Slots, and Content. An unknown ID means the process has not started. Content builds the current step's body; switching steps unmounts the old one, so keep drafts in your model.
 
-`Linear` (Optional[bool], default true) allows returning to previous steps or advancing to the next step; `nui.Set(false)` allows any available step, and CanSelect can veto a choice. Arrow keys move focus; Enter, Space, or a click activates. Native arrow navigation skips disabled headers without activating them; application logic decides when to advance.
+`Linear` (Optional[bool], default true) allows returning to previous steps or advancing to the next step. `nui.Set(false)` allows any available step, and CanSelect can veto a choice.
+
+Tab initially focuses the first enabled header, even if a later step is active. On return, Tab restores the last focused header if still available. Arrow keys skip disabled headers and move focus without changing the active step. Enter, Space, or a click activates a step.
 
 Earlier steps use the completed color and keep their icon or number. Vertical places the text beside the dot. Disabled affects only the step headers. Nuxt UI's next/prev helpers are left to your app.
 

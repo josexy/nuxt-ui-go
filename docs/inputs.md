@@ -40,6 +40,8 @@ Size comes from the instance, then the enclosing FormField or FieldGroup, then t
 
 Editable fields show focus for both pointer and keyboard input. Read-only fields still allow focus, selection and copying. Buttons, sliders and popup triggers show a ring on Tab or keyboard interaction, including after a click. An open Select panel inherits its trigger’s disabled state.
 
+If no control, shortcut or overlay handles Escape, focus stays on the current control. The next Tab continues from there.
+
 `OnClick`, `OnChange` and `OnSubmit` report user actions. Input writes its signal and calls `OnChange` once per effective edit. [Native undo and redo](compatibility.md#undo-and-redo-notifications) and app writes update the value silently.
 
 `Focus()` and `AutoFocus()` preserve the current ring state. By default, moving focus scrolls just enough to reveal the control and its ring, prioritizing the control in a small viewport. Pointer presses and unrelated theme or signal changes leave scrolling alone.
@@ -79,6 +81,8 @@ nui.Textarea(theme, app.Bio, nui.TextareaOptions{
 ```
 
 Typing writes the signal, and the app's writes show in the field without running OnChange. The signal must not be nil; an empty string is a valid value. Options are an `InputOptions` (a `TextareaOptions` for Textarea) or a function returning one, which the field follows in place: a new color, size, invalid flag, placeholder or icon keeps the focus, the caret, the selection and what an input method is composing.
+
+If `ui.DynamicOn` rebuilds a focused field in the same position, MyGo carries over the caret, selection and undo history when the editor type, text signal and text are unchanged. This requires that no IME composition is in progress. Bind changing options directly to keep the editor mounted.
 
 ### Common options
 
@@ -171,7 +175,9 @@ Checkbox and Switch share ToggleOptions (CheckboxOptions and SwitchOptions are a
 
 ChoiceTable on a single Checkbox and Variant/Indicator on Switch are native extensions; on the groups they match Nuxt UI.
 
-Checkbox and Switch toggle on click or Space. Each group is one Tab stop: Left/Right (horizontal) or Up/Down (vertical) move between items, Home and End go to the ends, and disabled items are skipped. In CheckboxGroup the arrows only move focus and Space toggles; in RadioGroup moving also selects. Loop defaults to false for checkbox groups and true for radio groups. At CheckboxGroup's Max, unchecked items stay focusable but refuse to be checked.
+Checkbox and Switch toggle on click or Space. Each group is one Tab stop. Tab enters CheckboxGroup at the first enabled item on the first visit and returns to the last focused item if still available. RadioGroup gives priority to the selected radio.
+
+Left/Right (horizontal) or Up/Down (vertical) move between items, Home and End go to the ends, and disabled items are skipped. In CheckboxGroup the arrows only move focus and Space toggles. In RadioGroup moving also selects. Loop defaults to false for checkbox groups and true for radio groups. At CheckboxGroup's Max, unchecked items stay focusable but refuse to be checked.
 
 OnChange runs once per effective user toggle; application signal/set assignments and presentation changes remain silent. At Full motion the Switch thumb slides while the track fades using the theme transition; under reduced motion only the track fades. Off settles immediately.
 

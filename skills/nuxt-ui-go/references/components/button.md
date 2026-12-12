@@ -19,6 +19,7 @@ Configure button text and appearance with `nui.Button`, passing `ButtonOptions` 
 - Icon-only and avatar-only buttons require `AccessibleLabel` for screen readers.
 - Leading icons and leading loaders replace `Avatar`; use `LoadingTrailing` to keep the avatar visible while loading.
 - Set loader colors with `s.TextColor` in the `Leading` or `Trailing` slot.
+- If no control, shortcut or overlay handles `Escape`, focus stays on the button. The next `Tab` continues from there.
 
 ## API
 

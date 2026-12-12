@@ -51,7 +51,7 @@ nui.Button(theme, "Save", func() nui.ButtonOptions {
 - **Text:** the library translates its own messages (Clear, Close, empty states, …) in `en` and `zh-Hans` once the app calls `mygo.App.SetLanguages(nui.SupportedLocales()...)`, and a language change translates them in place. Text the app passes in (Label, Title, Placeholder, …) is shown as is; a label the app's catalog said is translated again in place.
 - **Sizes** are in DIP. Colors and spacing come from the theme. Do not hard-code pixel scaling or light/dark colors; style app elements from the tokens with `theme.Style(func(t nui.Tokens) s.Attr { … })`.
 - **Motion** has three levels: Full, Reduced and Off. Reduced motion (the system setting or `Tokens.Motion.Reduce`) stops only movement; fades, color transitions and spinners keep playing. To turn nui's animation off, set `DisableAnimations` in the configuration (it can change at runtime without losing state). Components already follow these levels, so do not add your own reduced-motion checks around them. See "Motion levels" in `references/components/theme.md`.
-- **Tests:** `ui.NewTester(func() { … }, w, h)` runs the view once; set signals, call `tt.Frame()`, and check `tt.Stats().Made` for what a change made. `tt.Untracked()`, `tt.OwnedWrites()` and `tt.StaticEffects()` report reads that are never followed, writes outside handlers, and effects that never run again.
+- **Tests** with `ui.NewTester(func() { … }, w, h)` run the view once. Set signals, call `tt.Frame()`, and check `tt.Stats().Made` for newly created elements. Check `tt.Untracked()`, `tt.OwnedWrites()` and `tt.StaticEffects()` for lifecycle mistakes. After unmounting a component, check `tt.DisposedMemos()` for continued use of its memos.
 
 ## Component index
 

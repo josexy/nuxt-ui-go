@@ -33,6 +33,9 @@ func cleanNative(t *testing.T, tt *ui.Tester) {
 	if got := tt.StaticEffects(); len(got) > 0 {
 		t.Fatal("static effects", got)
 	}
+	if got := tt.DisposedMemos(); len(got) > 0 {
+		t.Fatal("disposed memos", got)
+	}
 }
 func nativeClick(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
@@ -167,10 +170,17 @@ func TestGalleryNativeDraftParametersAndWindowIsolation(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("Kept gallery draft")
 	first := a.pages["input"]
+	// Switching demos replaces the page. Resizing its input should only restyle it.
+	before := len(tt.Remakes())
 	if err := a.SetParameter("size", "lg"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	for _, r := range tt.Remakes()[before:] {
+		if r.Remade() {
+			t.Errorf("changing input size rebuilt %s (%s)", r.At, r.Cause)
+		}
+	}
 	if !tt.Focused("Project name") {
 		t.Fatal("parameter changed focus")
 	}

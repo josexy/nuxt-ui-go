@@ -122,6 +122,88 @@ func TestPointerAndKeyboardFocusRings(t *testing.T) {
 	}
 }
 
+func TestTabEntryWithSecondItemSelected(t *testing.T) {
+	for _, tc := range []struct{ group, firstFocus string }{
+		{"ToggleGroup", "Alpha"},
+		{"ToggleGroupMultiple", "Alpha"},
+		{"CheckboxGroup", "Alpha"},
+		{"Stepper", "Alpha"},
+		{"RadioGroup", "Beta"},
+		{"Tabs", "Beta"},
+	} {
+		t.Run(tc.group, func(t *testing.T) {
+			value := ui.NewSignal("b")
+			multiple := nui.NewSelection("b")
+			checked := ui.NewSet("b")
+			toggles := []nui.ToggleGroupItem[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}
+			choices := []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				ui.Column().Style(s.Padding(16), s.Gap(16)).Children(func() {
+					switch tc.group {
+					case "ToggleGroup":
+						nui.ToggleGroup(th, value, toggles, nui.ToggleGroupOptions{})
+					case "ToggleGroupMultiple":
+						nui.ToggleGroupMultiple(th, multiple, toggles, nui.ToggleGroupOptions{})
+					case "CheckboxGroup":
+						nui.CheckboxGroup(th, checked, choices, nui.CheckboxGroupOptions{})
+					case "Stepper":
+						nui.Stepper(th, value, []nui.StepItem{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}, nui.StepperOptions{})
+					case "RadioGroup":
+						nui.RadioGroup(th, value, choices, nui.RadioGroupOptions{})
+					case "Tabs":
+						nui.Tabs(th, value, []nui.TabItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, nui.TabsOptions{Content: nui.Set(false)})
+					}
+					nui.Button(th, "After", nui.ButtonOptions{})
+				})
+			}, 420, 240)
+			// With the selection fixed, only the keyboard ring changes the image.
+			idle := tt.Image().Pix
+			check := func(want string) {
+				t.Helper()
+				if !tt.Focused(want) || bytes.Equal(idle, tt.Image().Pix) {
+					t.Fatalf("expected visible keyboard focus on %s", want)
+				}
+				if value.Peek() != "b" || !multiple.PeekHas("b") || multiple.PeekLen() != 1 || !checked.PeekHas("b") || checked.PeekLen() != 1 {
+					t.Fatal("moving focus changed the selection")
+				}
+			}
+			tt.Key(0, ui.KeyTab)
+			check(tc.firstFocus)
+			tt.Key(0, ui.KeyEnd)
+			tt.Key(0, ui.KeyTab)
+			check("After")
+			tt.Key(ui.Shift, ui.KeyTab)
+			check("Beta")
+			clean(t, tt)
+		})
+	}
+}
+
+func TestUnhandledEscapeKeepsKeyboardFocusAndTabOrder(t *testing.T) {
+	var button, field, after ui.Element
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Column().Children(func() {
+			button = nui.Button(th, "Start", nui.ButtonOptions{})
+			field = nui.Input(th, ui.NewSignal("Draft"), nui.InputOptions{Label: "Name"}).Element
+			after = nui.Button(th, "After", nui.ButtonOptions{})
+		})
+	}, 320, 180)
+	for _, e := range []ui.Element{button, field} {
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyEscape)
+		if !e.Focused() || !e.FocusVisible() {
+			t.Fatal("unhandled Escape lost keyboard focus or its ring")
+		}
+	}
+	tt.Key(0, ui.KeyTab)
+	if !after.Focused() || !after.FocusVisible() {
+		t.Fatal("Tab did not continue from the focused editor")
+	}
+	clean(t, tt)
+}
+
 func TestCheckboxAndSwitchShareSignalsAndNotifyOnce(t *testing.T) {
 	for _, kind := range []string{"checkbox", "switch"} {
 		t.Run(kind, func(t *testing.T) {

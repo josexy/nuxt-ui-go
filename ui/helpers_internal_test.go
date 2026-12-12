@@ -28,6 +28,9 @@ func clean(t testing.TB, tt *ui.Tester) {
 	if e := tt.StaticEffects(); len(e) > 0 {
 		t.Errorf("static effects: %v", e)
 	}
+	if m := tt.DisposedMemos(); len(m) > 0 {
+		t.Errorf("disposed memos: %v", m)
+	}
 }
 
 // click clicks what assistive technology knows as label, as
