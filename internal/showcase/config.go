@@ -93,6 +93,9 @@ func (d Demo) Normalize(input Settings) (Settings, error) {
 		return Settings{}, err
 	}
 	cfg.Options = map[string]any{}
+	if len(input.Options) == 0 {
+		return cfg, nil
+	}
 	resolvedDemo := d
 	resolvedDemo.Controls = slices.Clone(d.Controls)
 	for i := range resolvedDemo.Controls {

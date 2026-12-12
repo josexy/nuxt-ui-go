@@ -1,15 +1,14 @@
 # Tasks
 
-Scope revision approved on 2026-12-10: follow the native behavior and feature boundaries in proposal.md and design D7/D9/D11-D13. The 29 checked tasks below are historical records; their old parity/scenario-count wording does not reinstate superseded acceptance requirements. The 43 unchecked tasks keep their IDs and remain unfinished until implementation and verification are complete.
+The scope approved on 2026-12-10 follows [the proposal](proposal.md) and [design decisions](design.md) D7, D9 and D11–D13. Earlier counts and pixel thresholds are historical. The checklist below tracks completion.
 
-Conventions for every remaining task:
-- Use the toolchain selected by `go.mod`; set `MISE_GO_VERSION` accordingly for Taskfile commands. Run Go with `CGO_ENABLED=0`, except supported race checks, which need CGO.
+Use the Go toolchain and runtime in `go.mod`. Run Go with `CGO_ENABLED=0`.
 - Save logs, screenshots, scenario/test dispositions and unavailable-check reasons under `.work/mygo-1.0/`.
 - Migrating a file means migrating its supported public behavior to the retained API, removing its legacy build tag, moving meaningful tests to the current Tester, and calling `clean(t, tt)` in UI regressions. A feature removal requires caller cleanup and migration guidance, not an ignored option or a skipped failing test. Check references and back up outside the repository before deleting files.
 - Migrate each affected catalog entry and its bilingual description/guide/note, examples and supported editor fields alongside code. Keep complete API references distinct from interactive editor coverage. Regenerate with `pnpm --dir website prepare:site`; generate and check component skill references with `go run ./internal/cmd/genskill` and `-check` when their sources change.
 - **Visual review** uses D12: Nuxt UI-like styling and readable, unclipped light/dark output. Existing baseline images and comparisons are diagnostic; no old-renderer pixel-percentage gate remains.
 - **Effective scenarios** are main specs overlaid by this change. Record historical tests/scenarios as retained, replaced, removed-feature or native-limitation, citing their replacement/removal/limitation and evidence. Unavailable checks are recorded separately from pass/fail.
-- **Group checks**: relevant regressions first, then `go test ./...`, `go tool mygo vet .`, `task lint:go`, `task verify`, and supported `go test -race ./ui/...`. For component/website changes also run `task website:check`, `task website:build`, generated-reference checks and affected browser/native interactions per AGENTS.md. Record unavailable environments without claiming a pass.
+- Run targeted regressions, `task lint:go` and `task verify`. Use `task verify -- --full` for fresh tests and all cross-builds. Follow AGENTS.md for the website, generated references and interaction checks. Record unavailable platforms separately.
 
 ## 1. Baseline and inventory
 
@@ -164,7 +163,7 @@ Conventions for every remaining task:
 
 - [ ] 11.8 Audit `spec-coverage.md` and `progress.md` against the effective final spec and source. Verify every current supported scenario has passing evidence or an explicitly unavailable platform check, and every historical test/scenario has a retained/replaced/removed-feature/native-limitation disposition with a reference. Confirm the Table and text undo/redo limitations have reproducers and docs, no unexplained failure is hidden, all 43 revised tasks have actual completion evidence, and `openspec validate migrate-to-mygo-1-0 --strict` passes.
 
-- [ ] 11.9 Run `task test:native` and `task test:native:smoke` on the available Windows desktop and on Linux/macOS environments when available. Exercise affected interaction paths rather than relying on first-frame checks. Verify each runnable check passes; list unavailable desktops, automation or platform dependencies and their unverified claims explicitly in the final evidence.
+- [ ] 11.9 Run `task test:native` and `task test:native -- --hidden-smoke` on the available Windows desktop and on Linux/macOS environments when available. Exercise affected interaction paths rather than relying on first-frame checks. Verify each runnable check passes; list unavailable desktops, automation or platform dependencies and their unverified claims explicitly in the final evidence.
 
 ## Workflow follow-up
 

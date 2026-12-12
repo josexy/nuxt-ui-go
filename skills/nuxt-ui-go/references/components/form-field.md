@@ -84,6 +84,8 @@ The accessible name is Label, then the FormField label, then a localized "Slider
 
 The anchor must remain mounted for the Popover's lifetime. Open is a non-nil signal, and content runs once per opening. Popover returns no panel element; style its Panel slot and build the content with the app's captured theme. When called from inside a FormField or FieldGroup, capture the outer theme for independent popup controls.
 
+Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
+
 ### Options and defaults
 
 #### Orientation (excerpt)
@@ -142,6 +144,10 @@ Built-in controls register their mounted focus targets automatically. For a cust
 
 `RangeSlider(theme, low, high, props)` binds two `*ui.Signal[float64]` values, 0–100 with Step 1 by default. Each endpoint has its own focus and localized accessible name. Clicking the track or dragging a thumb focuses the affected endpoint. Tab and keyboard adjustments show its focus ring. Inside a FormField, the label focuses the first thumb. It shares [Slider's keys and styles](slider.md); `Orientation` selects the axis and `Inverted` reverses it.
 
+#### Listbox, SelectMenu, and async search › SelectMenu: searchable popup (excerpt)
+
+In a FormField, use the selected ID as `Value`. Renaming an option or editing the popup search leaves the field clean. Disabling the enclosing field or submitting with the default `LoadingAuto` closes the popup without changing the selection or firing OnOpenChange.
+
 #### Calendar, InputDate, and InputTime › InputDate and InputDateRange (excerpt)
 
 Click or press Enter, Space or Down to open the calendar. Choosing closes it and returns focus; Escape follows native cancellation/dismissal. Both popup types show one month to fit compact layouts. Closing discards the local browsing cursor; application signals survive. Theme and supported field presentation changes retain an open calendar. Bind Disabled to the application flag; the enclosing nui Form/FormField disabled scope also closes the popup.
@@ -179,6 +185,10 @@ A FormField tracks the channel drafts together. Validation focuses the first inv
 Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / `Soft`, at `MD` size (`ComponentToggle` / `ComponentToggleGroup`). Both controls accept Button's six variants, icons, avatars, loading, `Square`, `Block`, and `Animate: nui.Set(false)`. Unset size inherits from a parent field; standalone `Toggle` also joins `FieldGroup` corners and responds to a `FormField` label.
 
 ### Compatibility and known limitations
+
+#### Accessibility and motion › Popover native boundaries (excerpt)
+
+Pass the theme supplied by Form, FormField or FieldGroup to Popover and menus. Disabling the container closes its popup, including a SelectMenu with focus in the search box. A pending Form submission also closes it when `LoadingAuto` is enabled. If only the native anchor is disabled, bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
 #### Accessibility and motion › FileUpload inspection and native disabling (excerpt)
 

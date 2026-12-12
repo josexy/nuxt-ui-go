@@ -104,7 +104,7 @@ func newCommandSource(actions []CommandAction) *commandSource {
 			a.Disabled = a.Disabled || disabled
 			level.items[i] = a
 			src.byID[a.ID] = a
-			level.search.records[i] = choiceSearchRecord{id: a.ID, label: a.Label, description: a.Description, suffix: a.Suffix, keywords: a.Keywords, group: a.Group, disabled: a.Disabled}
+			level.search.records[i] = choiceSearchRecord{id: a.ID, label: a.Label, description: a.Description, suffix: a.Suffix, keywords: a.Keywords, group: a.Group}
 			if len(a.Children) > 0 {
 				add(a.Children, a.ID, depth+1, a.Disabled)
 			} else if a.Key != ui.KeyUnknown {

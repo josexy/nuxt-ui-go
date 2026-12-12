@@ -98,6 +98,30 @@ func TestUploadSignalsAdmissionTicketsAndInspection(t *testing.T) {
 	}
 }
 
+func TestUploadDisposeCancelsJobsAfterFilesReplacement(t *testing.T) {
+	st := nui.NewFileUploadState()
+	st.Add([]nui.UploadFile{{Name: "a"}, {Name: "b"}, {Name: "c"}, {Name: "idle"}}, nui.UploadRules{})
+	ctxs := make([]context.Context, 3)
+	tickets := make([]nui.UploadTicket, 3)
+	for i := range ctxs {
+		ctxs[i], tickets[i] = st.Begin(st.Files.Peek()[i].ID)
+	}
+	before := st.Files.Peek()[1:]
+	st.Files.Set(before)
+	st.Dispose()
+	st.Dispose()
+	for i, ctx := range ctxs {
+		if ctx.Err() == nil || st.Report(tickets[i], 1, true, nil) {
+			t.Fatalf("job %d survived disposal", i)
+		}
+	}
+	after := st.Files.Peek()
+	if before[0].Status != nui.UploadRunning || before[1].Status != nui.UploadRunning ||
+		after[0].Status != nui.UploadCanceled || after[1].Status != nui.UploadCanceled || after[2].Status != nui.UploadReady {
+		t.Fatalf("unexpected upload states before %v and after %v", before, after)
+	}
+}
+
 func TestUploadNativeAsyncAdmissionAnnouncementsAndDisabling(t *testing.T) {
 	st := nui.NewFileUploadState()
 	disabled, show, hidden := ui.NewSignal(false), ui.NewSignal(true), ui.NewSignal(false)

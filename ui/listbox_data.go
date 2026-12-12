@@ -5,6 +5,7 @@ import "fmt"
 // listboxSource are a Listbox's items, checked, with their search records.
 type listboxSource struct {
 	items  []ListboxItem
+	index  map[string]int
 	search *choiceSearchData
 }
 
@@ -12,19 +13,19 @@ type listboxSource struct {
 // empty, which panics naming the ID.
 func newListboxSource(items []ListboxItem) *listboxSource {
 	src := &listboxSource{items: items, search: &choiceSearchData{kind: searchListbox, records: make([]choiceSearchRecord, len(items))}}
-	seen := make(map[string]bool, len(items))
+	src.index = make(map[string]int, len(items))
 	for i, item := range items {
 		if item.Kind > ListboxSeparator {
 			panic("nui: invalid listbox item kind")
 		}
-		if item.ID == "" || seen[item.ID] {
+		if _, seen := src.index[item.ID]; item.ID == "" || seen {
 			panic(fmt.Sprintf("nui: Listbox requires unique non-empty IDs: %q", item.ID))
 		}
-		seen[item.ID] = true
+		src.index[item.ID] = i
 		if item.Kind == ListboxOption {
 			src.search.candidates++
 		}
-		src.search.records[i] = choiceSearchRecord{id: item.ID, label: item.Label, description: item.Description, group: item.Group, structural: item.Kind != ListboxOption, disabled: item.Disabled}
+		src.search.records[i] = choiceSearchRecord{id: item.ID, label: item.Label, description: item.Description, group: item.Group, structural: item.Kind != ListboxOption}
 	}
 	return src
 }
@@ -87,10 +88,16 @@ func newListboxView(src *listboxSource, st choiceSearchState) *listboxView {
 			items[i] = src.items[at]
 		}
 	}
-	v := &listboxView{items: items, at: make(map[string]int, len(items)), row: make([]int, len(items))}
+	v := &listboxView{items: items, at: src.index, row: make([]int, len(items)), rows: make([]listboxRow, 0, len(items))}
+	reindex := st.active || src.index == nil
+	if reindex {
+		v.at = make(map[string]int, len(items))
+	}
 	group, runs := "", 0
 	for i, item := range items {
-		v.at[item.ID] = i
+		if reindex {
+			v.at[item.ID] = i
+		}
 		if item.Group != "" && item.Group != group {
 			runs++
 			v.rows = append(v.rows, listboxRow{key: listboxKey{group: item.Group, n: runs}, heading: item.Group})

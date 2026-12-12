@@ -21,7 +21,9 @@ go mod init example.com/nuxt-ui-demo
 go get github.com/josexy/nuxt-ui-go/ui@latest
 ```
 
-Import the `nui` package from `github.com/josexy/nuxt-ui-go/ui`. The module path and the required Go and MyGo versions are listed in [go.mod](go.mod).
+Import the `nui` package from `github.com/josexy/nuxt-ui-go/ui`. Check [go.mod](go.mod) for the required toolchain and runtime.
+
+This branch uses the [run-once API](docs/migration.md). If `@latest` still uses a context argument, run `go run ./examples/minimal` from this checkout with `CGO_ENABLED=0` to try the example below.
 
 ### 2. Create main.go
 
@@ -118,11 +120,17 @@ Coding agents can use the [nuxt-ui-go skill](skills/nuxt-ui-go/SKILL.md). It has
 
 ## Contributing
 
-Component sources, tests, and embedded translations live in [ui/](ui/).
+Install [Task](https://taskfile.dev/docs/installation) and Python 3.9 or later. Run `task` at the repository root to list [all commands](Taskfile.yml). Task sets `CGO_ENABLED=0`.
 
-Install [Task](https://taskfile.dev/docs/installation) and Python 3.9 or later, then run `task` in the repository root to list the available commands. `task verify` runs the [verification script](scripts/verify.py), which checks formatting, tests, lifecycle rules, generated sources, and cross-platform builds. The scripts need only the Python standard library, not Bash or PowerShell, so every platform runs the same commands.
+| Command | When to use it |
+| --- | --- |
+| `task test -- ./ui -run TestSelect` | Run matching tests in one package |
+| `task test` | Run the Go suite with normal test caching |
+| `task verify` | Check formatting, Go tests and vet, MyGo lifecycle rules and generated sources |
+| `task verify -- --full` | Repeat the [CI checks](.github/workflows/check.yml) with fresh test results and builds for Windows, Linux and macOS |
+| `task test:native` | Exercise the Gallery in a desktop session |
 
-All commands are defined in [Taskfile.yml](Taskfile.yml), and the CI configuration is in [check.yml](.github/workflows/check.yml). Working on the website also requires Node.js and pnpm; ordinary Go apps do not need them.
+For component changes, also run `task lint:go`, `task website:check` and `task website:build`. See the [website guide](website/README.md) for Node.js and pnpm setup.
 
 ## License
 

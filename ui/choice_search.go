@@ -28,7 +28,6 @@ type choiceSearchRecord struct {
 	id, label, description, group, shortcut string
 	suffix, keywords                        string
 	structural                              bool
-	disabled                                bool
 }
 
 // choiceSearchData are a component's choices as a search reads them, made

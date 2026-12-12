@@ -209,6 +209,11 @@ func TestGalleryNativeDraftParametersAndWindowIsolation(t *testing.T) {
 
 func TestGalleryNativeDirectoryAndTheme(t *testing.T) {
 	a, tt := startNative(t, 720)
+	title, found := tt.Find("NuxtUI Go Gallery")
+	search, ok := tt.AccessByRole(ui.RoleButton, "Search commands")
+	if !found || !ok || title.H > search.Bounds.H || title.X+title.W > search.Bounds.X {
+		t.Fatalf("toolbar squeezed or overlapped the title: title=%v search=%v", title, search.Bounds)
+	}
 	nativeClick(t, tt, "Open component directory")
 	nativeClick(t, tt, "Search components")
 	tt.Type("toggle")

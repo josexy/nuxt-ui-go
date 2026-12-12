@@ -251,7 +251,7 @@ nui.Select(theme, region, []nui.Option[nui.Optional[string]]{
 
 An unknown value without a cached label shows Placeholder. Leading, Trailing (default ChevronDown), Avatar, SelectedIcon, Loading and Highlight style the trigger and rows. Loading displays a waiting status and blocks choosing. `Open *ui.Signal[bool]` is borrowed at mount; nil keeps opening local. Native dismissal returns focus where appropriate. `Popup.Dismissible: Set(false)` refuses native dismissal, while app closing and explicit disabling still work.
 
-Arrows, Home/End and typed prefixes move the highlight; Enter/Space chooses, and Escape dismisses. A closed single Select accepts typeahead selection. Popups fit their measured content up to `Popup.MaxHeight` (240 DIP by default), then scroll within the native available room. Short lists do not reserve the maximum height; descriptions and custom row content contribute their measured height. Placement/Offset/MatchAnchor apply on each opening; other bound presentation updates in place. Share an inherited disabled flag explicitly when a popup must close with its surrounding form, as described in [native popup boundaries](compatibility.md#popover-native-boundaries).
+Arrows, Home/End and typed prefixes move the highlight. Enter or Space chooses, and Escape dismisses. Typing a prefix on a closed single Select changes its selection. The popup matches the trigger width and fits its rows up to `Popup.MaxHeight` (240 DIP by default) or the available space. Placement and Offset take effect on each opening. See [popup disabling](compatibility.md#popover-native-boundaries).
 
 ### SelectMultiple: several values
 
@@ -316,7 +316,7 @@ nui.Popover(theme, anchor, app.Help, func() nui.PopoverOptions {
 
 The anchor must remain mounted for the Popover's lifetime. Open is a non-nil signal, and content runs once per opening. Popover returns no panel element; style its Panel slot and build the content with the app's captured theme. When called from inside a FormField or FieldGroup, capture the outer theme for independent popup controls.
 
-**Bind the same disabled/loading flag to both anchor and PopoverOptions.Disabled.** True closes and prevents opening even with `Dismissible: Set(false)`. The native popup does not detect a disabled anchor on its own. Application writes are not user notifications.
+Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
 
 Popover is non-modal. Native outside presses dismiss it and continue to their target; Escape outside IME composition dismisses it. Tab follows native order after the anchor. Native dismissal returns focus to a still-valid previous target when appropriate; an outside action can focus its own target. Dismissible false refuses native closing while keeping the mounted content; explicit app close still works.
 

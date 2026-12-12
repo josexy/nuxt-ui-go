@@ -239,7 +239,15 @@ In the enclosing Form's Validate callback, compare the parsed date (or a fixed-w
 
 The label area (Label, Hint, Description) sits above the control, or beside it with `Orientation: nui.Set(nui.Horizontal)`. Help or Error appears below the control, and Error takes precedence. When Error is empty, a Form error for a touched field is shown instead.
 
+#### Popover and ScrollArea › Popover: show content next to a control (excerpt)
+
+Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
+
 ### Compatibility and known limitations
+
+#### Accessibility and motion › Popover native boundaries (excerpt)
+
+Pass the theme supplied by Form, FormField or FieldGroup to Popover and menus. Disabling the container closes its popup, including a SelectMenu with focus in the search box. A pending Form submission also closes it when `LoadingAuto` is enabled. If only the native anchor is disabled, bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
 #### Accessibility and motion › Native date and time boundaries (excerpt)
 

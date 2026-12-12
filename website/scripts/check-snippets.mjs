@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const env = { ...process.env, CGO_ENABLED: '0' }
@@ -8,14 +8,16 @@ delete env.GOOS
 delete env.GOARCH
 const work = path.join(root, '.work', 'website')
 mkdirSync(work, { recursive: true })
-// A fresh output directory excludes snippets left by removed or renamed
-// catalog entries. Keep the generated programs as verification artifacts.
+// Compile the actual programs offered by the website's Copy button.
+const { components } = JSON.parse(
+  readFileSync(path.join(root, 'website/app/data/catalog.json'), 'utf8')
+)
 const snippets = mkdtempSync(path.join(work, 'snippets-'))
-execFileSync('go', ['run', './internal/cmd/genwebsite', '-snippets', snippets], {
-  cwd: root,
-  env,
-  stdio: 'inherit'
-})
+for (const { id, source } of components) {
+  if (!/^[a-z0-9-]+$/.test(id) || !source) throw new Error(`Invalid example: ${id}`)
+  mkdirSync(path.join(snippets, id))
+  writeFileSync(path.join(snippets, id, 'main.go'), source)
+}
 execFileSync(
   'go',
   ['build', '-p', '2', `./${path.relative(root, snippets).replaceAll('\\', '/')}/...`],
@@ -48,11 +50,14 @@ try {
   const componentIDs = JSON.parse(
     readFileSync(path.join(root, 'internal/showcase/catalog.json'), 'utf8')
   ).map(component => component.id)
+  if (componentIDs.length !== components.length) throw new Error('Incomplete example catalog')
   const fieldReport = JSON.parse(readFileSync(path.join(configured, 'field-report.json'), 'utf8'))
   const nestedReport = JSON.parse(readFileSync(path.join(configured, 'nested-report.json'), 'utf8'))
   let fieldCases = 0
   let nestedCases = 0
   for (const id of componentIDs) {
+    if (!components.some(component => component.id === id))
+      throw new Error(`Missing example: ${id}`)
     const cases = readdirSync(path.join(configured, id))
     const fields = cases.filter(name => name.startsWith('field_') || name.startsWith('data_'))
     const nested = cases.filter(name => name.startsWith('nested_'))

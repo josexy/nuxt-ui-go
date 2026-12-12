@@ -116,7 +116,7 @@ When you supply custom content, keep control names, focus, and interaction seman
 
 ### Popover native boundaries
 
-The native popup does not automatically close when its anchor becomes disabled. Bind the same application disabled/loading flag to the anchor and `PopoverOptions.Disabled`; this closes and prevents opening even with Dismissible false.
+Pass the theme supplied by Form, FormField or FieldGroup to Popover and menus. Disabling the container closes its popup, including a SelectMenu with focus in the search box. A pending Form submission also closes it when `LoadingAuto` is enabled. If only the native anchor is disabled, bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
 The mounted anchor and native positioning are fixed for an opening. Placement, Offset and MatchAnchor changes apply on the next opening, or an explicit keyed remount. Same-anchor movement/resizing and bound panel width, max-height, theme and style keep the editor mounted. Anchor replacement is a close/reopen or remount boundary, preserving app-owned signals while local selection, focus and scrolling may start fresh. MatchAnchor uses native equal-width behavior.
 

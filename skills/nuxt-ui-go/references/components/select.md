@@ -144,7 +144,7 @@ nui.Select(theme, region, []nui.Option[nui.Optional[string]]{
 
 An unknown value without a cached label shows Placeholder. Leading, Trailing (default ChevronDown), Avatar, SelectedIcon, Loading and Highlight style the trigger and rows. Loading displays a waiting status and blocks choosing. `Open *ui.Signal[bool]` is borrowed at mount; nil keeps opening local. Native dismissal returns focus where appropriate. `Popup.Dismissible: Set(false)` refuses native dismissal, while app closing and explicit disabling still work.
 
-Arrows, Home/End and typed prefixes move the highlight; Enter/Space chooses, and Escape dismisses. A closed single Select accepts typeahead selection. Popups fit their measured content up to `Popup.MaxHeight` (240 DIP by default), then scroll within the native available room. Short lists do not reserve the maximum height; descriptions and custom row content contribute their measured height. Placement/Offset/MatchAnchor apply on each opening; other bound presentation updates in place. Share an inherited disabled flag explicitly when a popup must close with its surrounding form, as described in [native popup boundaries](popover.md).
+Arrows, Home/End and typed prefixes move the highlight. Enter or Space chooses, and Escape dismisses. Typing a prefix on a closed single Select changes its selection. The popup matches the trigger width and fits its rows up to `Popup.MaxHeight` (240 DIP by default) or the available space. Placement and Offset take effect on each opening. See [popup disabling](popover.md).
 
 ##### SelectMultiple: several values
 

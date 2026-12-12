@@ -186,46 +186,31 @@ func TestTabsRovingFocusRevealsItsTrigger(t *testing.T) {
 }
 
 func TestTabsConstantTriggerAndIndicatorPrecedence(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, override := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%v/%v", dark, override), func(t *testing.T) {
-				value := ui.NewSignal("a")
-				want := s.RGB(0, 120, 220)
+	blue, pink := s.RGB(0, 120, 220), s.RGB(255, 0, 255)
+	for _, tc := range []struct {
+		name          string
+		global, local nui.Slots
+		want          s.Color
+	}{
+		{"trigger", nui.Slots{nui.Trigger: s.Background(blue)}, nil, blue},
+		{"indicator", nui.Slots{nui.Indicator: s.Background(blue)}, nil, blue},
+		{"instance", nui.Slots{nui.Trigger: s.Background(blue)}, nui.Slots{nui.Indicator: s.Background(pink)}, pink},
+	} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/dark=%v", tc.name, dark), func(t *testing.T) {
 				tt := tester(t, func() {
-					th := nui.App(nui.AppConfig{DisableAnimations: true}).WithComponent(nui.ComponentTabs, nui.ComponentTheme{Slots: nui.Slots{nui.Trigger: s.Background(want)}})
-					parts := nui.Slots{}
-					if override {
-						parts[nui.Indicator] = s.Background(s.RGB(255, 0, 255))
-					}
-					nui.Tabs(th, value, []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nui.TabsOptions{Slots: parts}).Style(s.Width(400))
+					th := nui.App(nui.AppConfig{DisableAnimations: true}).WithComponent(nui.ComponentTabs, nui.ComponentTheme{Slots: tc.global})
+					nui.Tabs(th, ui.NewSignal("a"), []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nui.TabsOptions{Slots: tc.local}).Style(s.Width(400))
 				}, 450, 100)
 				tt.SetDark(dark)
 				click(t, tt, "Second")
-				if override {
-					want = s.RGB(255, 0, 255)
-				}
-				area := bounds(t, tt, "Second")
-				if countWhere(tt.Image(), area, func(c color.RGBA) bool { return shows(c, want) }) < 100 {
-					t.Fatal("constant Trigger / specific Indicator precedence changed")
+				if countWhere(tt.Image(), bounds(t, tt, "Second"), func(c color.RGBA) bool { return shows(c, tc.want) }) < 100 {
+					t.Fatalf("selected pill did not show %v", tc.want)
 				}
 				clean(t, tt)
 			})
 		}
 	}
-}
-
-func TestTabsGlobalIndicatorSlot(t *testing.T) {
-	value := ui.NewSignal("a")
-	ink := s.RGB(0, 120, 220)
-	tt := tester(t, func() {
-		th := nui.App(nui.AppConfig{DisableAnimations: true}).WithComponent(nui.ComponentTabs, nui.ComponentTheme{Slots: nui.Slots{nui.Indicator: s.Background(ink)}})
-		nui.Tabs(th, value, []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nui.TabsOptions{}).Style(s.Width(400))
-	}, 450, 100)
-	click(t, tt, "Second")
-	if countWhere(tt.Image(), bounds(t, tt, "Second"), func(c color.RGBA) bool { return shows(c, ink) }) < 100 {
-		t.Fatal("global Indicator slot did not reach the selected pill")
-	}
-	clean(t, tt)
 }
 
 func TestTabsOrientationAndRTLKeys(t *testing.T) {

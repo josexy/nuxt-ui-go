@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"flag"
 	"fmt"
@@ -76,5 +77,9 @@ func generate(root string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(root, "ui", "palette_gen.go"), formatted, 0644)
+	target := filepath.Join(root, "ui", "palette_gen.go")
+	if current, err := os.ReadFile(target); err == nil && bytes.Equal(current, formatted) {
+		return nil
+	}
+	return os.WriteFile(target, formatted, 0644)
 }

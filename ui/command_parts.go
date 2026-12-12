@@ -92,7 +92,7 @@ func (p *commandPalette) mount(t Theme) {
 		all[Root] = s.Of(s.BorderWidth(0), s.Background(s.Transparent), all[Root])
 		return ListboxOptions{Label: resultsName(), Size: size(), Disabled: o.Disabled || p.t.disabledIn(), IgnoreFilter: true, Loop: o.Loop, HighlightOnHover: o.HighlightOnHover, SelectedIcon: o.SelectedIcon, OnHighlight: o.OnHighlight, Slots: all, Build: func(it ListboxItem) { p.row(t, it.ID, size) }}
 	}
-	l := newListbox(t, selected, items, listOptions, listOptions)
+	l := newListbox(t, selected, listboxItems(items), listOptions, listOptions)
 	l.query = p.query
 	l.embedded = true
 	p.list = l

@@ -22,6 +22,7 @@ Keep the open flag and durable draft in app-owned signals. Pass a mounted anchor
 - Closing may unmount local content immediately. Exiting visuals are inert; reopening creates one interactive panel. Full uses a native fade/scale, Reduced omits movement and Off starts no transition. An exit already underway may finish naturally after motion is disabled.
 - Hover mode owns the anchor’s native OnHover handler; use one hover behavior per anchor and a close delay to cross the gap. Click mode leaves custom hover handlers intact.
 - No modal mode, arrow, portal or virtual anchor is provided.
+- Pass the inner theme from Form, FormField or FieldGroup. Disabling that container closes the popup silently.
 
 ## API
 
@@ -119,7 +120,7 @@ nui.Popover(theme, anchor, app.Help, func() nui.PopoverOptions {
 
 The anchor must remain mounted for the Popover's lifetime. Open is a non-nil signal, and content runs once per opening. Popover returns no panel element; style its Panel slot and build the content with the app's captured theme. When called from inside a FormField or FieldGroup, capture the outer theme for independent popup controls.
 
-**Bind the same disabled/loading flag to both anchor and PopoverOptions.Disabled.** True closes and prevents opening even with `Dismissible: Set(false)`. The native popup does not detect a disabled anchor on its own. Application writes are not user notifications.
+Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
 
 Popover is non-modal. Native outside presses dismiss it and continue to their target; Escape outside IME composition dismisses it. Tab follows native order after the anchor. Native dismissal returns focus to a still-valid previous target when appropriate; an outside action can focus its own target. Dismissible false refuses native closing while keeping the mounted content; explicit app close still works.
 
@@ -172,7 +173,7 @@ Keep one Tooltip mounted per anchor and bind its text and Disabled option. A dis
 
 #### Accessibility and motion › Popover native boundaries
 
-The native popup does not automatically close when its anchor becomes disabled. Bind the same application disabled/loading flag to the anchor and `PopoverOptions.Disabled`; this closes and prevents opening even with Dismissible false.
+Pass the theme supplied by Form, FormField or FieldGroup to Popover and menus. Disabling the container closes its popup, including a SelectMenu with focus in the search box. A pending Form submission also closes it when `LoadingAuto` is enabled. If only the native anchor is disabled, bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
 The mounted anchor and native positioning are fixed for an opening. Placement, Offset and MatchAnchor changes apply on the next opening, or an explicit keyed remount. Same-anchor movement/resizing and bound panel width, max-height, theme and style keep the editor mounted. Anchor replacement is a close/reopen or remount boundary, preserving app-owned signals while local selection, focus and scrolling may start fresh. MatchAnchor uses native equal-width behavior.
 

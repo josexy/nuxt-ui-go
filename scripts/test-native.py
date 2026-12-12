@@ -2,7 +2,7 @@
 """Run the native Gallery interaction tests in a desktop session.
 
 Runs on Windows, Linux and macOS with Python 3.9 or later and only the
-standard library. Use `task test:native` or `task test:native:smoke`, or run
+standard library. Use `task test:native` or `task test:native -- --hidden-smoke`, or run
 it directly from any directory:
 
     python3 scripts/test-native.py [--hidden-smoke]

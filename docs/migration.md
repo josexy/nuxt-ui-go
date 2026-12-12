@@ -1,14 +1,8 @@
 # Migrating to the run-once API
 
-NuxtUI Go now runs on MyGo's run-once model. A view is made once; state lives in signals; and when a signal changes, only what reads it changes, in place. Every component signature changes with it. This guide maps each 0.x pattern to its replacement. The general sections apply to every component; the [component table](#components) lists each component's own changes.
-
-The required toolchain and runtime are pinned in [go.mod](../go.mod). The tables below label the former API explicitly; only the replacement column and current examples are supported.
-
-Preserving Nuxt UI-like appearance does not require recreating every web feature. The component sections identify removed features, native callback/overlay boundaries, and application-owned remote work. Start with the current [minimal app](../examples/minimal/main.go); [command search](../examples/command-search/main.go) and [manual sorting](../examples/table-manual-sorting/main.go) show cancellation and stale-result rejection.
+A MyGo view runs once per mount. Keep values in signals, pass bindings to properties and use stable keys for changing collections. Start with the [minimal app](../examples/minimal/main.go) and check [go.mod](../go.mod) for the required toolchain and runtime. The [component guide](#components) maps the previous API to its replacements.
 
 ## How a view changes
-
-In 0.x a view ran on every frame, rebuilt its elements, and found their state again through `c.Key` and handles. Now a view and every component run once, when their elements are made, and the elements stay as long as their component does.
 
 | 0.x | Now |
 | --- | --- |
@@ -106,11 +100,13 @@ Each component's row in the [component table](#components) gives its new state s
 
 ## Content callbacks
 
-Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
+Builders run once per mount. Use `ui.Show`, `ui.For` and bindings inside them for changes. Register cleanup with `ui.OnCleanup`.
 
-FormField, FieldGroup and ScrollArea build their children once. FieldGroup items use stable IDs and `Build func(Theme) ui.Element`; publish a new item slice to reorder them. ScrollArea takes a native state made with `ui.NewScrollState()`: read `X()`/`Y()` in bindings and call `ScrollTo` from handlers, instead of assigning raw state fields. Its state binding is fixed at mount.
-
-FormField and Form content and FieldGroup items take a `Theme` argument: the app's theme with the size and position those components give the controls inside them. Show the controls with that theme.
+| Component | Builder and state |
+| --- | --- |
+| Card, Container, ScrollArea | Capture the theme in `func()`. Bind a ScrollArea to `ui.NewScrollState()` at mount, read `X()` and `Y()` in bindings and call `ScrollTo` from handlers |
+| Form, FormField, Modal, Slideover | Use the `nui.Theme` passed to the builder for scoped controls |
+| FieldGroup | Each item needs a stable ID and `Build func(nui.Theme) ui.Element`. Publish a new slice to reorder the controls |
 
 ## Background work
 
@@ -129,11 +125,11 @@ ui.Errored(func(err error, retry func()) {
 })
 ```
 
-When explicit handlers or goroutines fit better, capture `ui.Current()` while mounting and publish through `c.Post`. Cancel on cleanup and check both a request generation and mounted lifetime before applying a result; comparing the query text alone does not reject an older request for the same text. Never keep the window Context or an Element in a model shared between windows.
+For manual tasks, capture `c := ui.Current()` at mount. Post results through `c.Post`, cancel on cleanup and reject stale request IDs even when two requests have the same query. See [command search](../examples/command-search/main.go) and [manual sorting](../examples/table-manual-sorting/main.go).
 
 ## Languages
 
-Message keys and the override API are unchanged. Built-in messages are said in bindings, so a language change translates them again in place. A label your catalog said and you pass as a string is translated again too. See [Internationalization](i18n.md).
+Built-in labels follow the window locale. Translate app-owned strings in your catalog or pass a reactive label. See [internationalization](i18n.md).
 
 ## Tests
 
@@ -177,11 +173,12 @@ RangeSlider now takes two `*ui.Signal[float64]` values and bound `RangeSliderOpt
 
 ### Popover
 
-Use `Popover(theme, anchor, openSignal, optionsOrGetter, func() { ... })`. There is no Context argument or returned transient panel. Style Panel through Slots; capture the outer app theme for controls independent of a FormField/FieldGroup. Content is made once per opening and may unmount at close; retain durable data in signals.
+Call `Popover(theme, anchor, open, props, func() { ... })` with a mounted anchor. Style `Panel` through Slots. Content mounts once per opening, so keep durable drafts in application signals.
 
-Share the anchor's disabled/loading state explicitly with the new `PopoverOptions.Disabled`, which closes and blocks opening even when dismissal is refused. Disabling the anchor alone does not close the native layer. Native positioning (Placement, Offset, MatchAnchor) is chosen per opening. Applying it to an existing popup or replacing its anchor uses close/reopen or keyed remount; local focus/selection/scroll need not survive. Same-anchor movement and ordinary bound presentation still preserve the editor. MatchAnchor now matches width, instead of setting a minimum.
-
-Use the native transition's settled state instead of old exit trajectories/deadlines or retained local content. Motion Off starts no new transition; already departing visuals may finish naturally and remain inert. Hover mode uses the anchor's native OnHover slot and cancellable delays; add a close delay for crossing the gap. See [Popover](inputs.md#popover-show-content-next-to-a-control) and [native boundaries](compatibility.md#popover-native-boundaries).
+- Pass the inner form theme to inherit disabled and submission state. For a separately disabled or loading anchor, bind the same flag to `PopoverOptions.Disabled`.
+- Placement, Offset and MatchAnchor apply on the next opening. MatchAnchor sets the exact width. Replacing the anchor requires remounting the Popover.
+- Hover mode owns the anchor’s OnHover handler. A close delay lets the pointer cross the gap.
+- A closing panel can finish its exit animation after the content unmounts. See [Popover](inputs.md#popover-show-content-next-to-a-control) and [native boundaries](compatibility.md#popover-native-boundaries).
 
 ### Select, InputMenu and SelectMenu
 

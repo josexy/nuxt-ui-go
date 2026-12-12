@@ -212,7 +212,7 @@ OnChange runs once per effective native edit. OnComplete runs when the last cell
 
 #### Listbox, SelectMenu, and async search › SelectMenu: searchable popup (excerpt)
 
-OnChange reports effective user selection changes; OnSelect also reports choosing an already selected single item. Item PreventDefault cancels both and keeps the popup open. OnQuery/OnSearchTermChange report native text edits; native undo/redo updates the query but omits these notifications. OnOpenChange reports user opening and accepted dismissal. App writes, query resets and option/theme changes emit no user callbacks.
+OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits. App writes, query resets and native undo/redo are silent.
 
 #### Table › Sorting, selection, and custom cells (excerpt)
 

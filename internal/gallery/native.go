@@ -184,7 +184,7 @@ func (a *State) View() {
 				}
 				a.SidebarCollapsed.Set(false)
 			})
-			ui.Text("NuxtUI Go Gallery").Style(s.FontSize(18), s.FontWeight(600), s.Grow(1))
+			ui.Text("NuxtUI Go Gallery").Style(s.FontSize(18), s.FontWeight(600), s.NoShrink(true), s.MarginEnd(s.AutoMargin))
 			nui.Button(t, "Search commands", nui.ButtonOptions{Variant: nui.Ghost, Leading: lucide.Search()}).OnClick(func() { a.CommandsOpen.Set(true) })
 			a.themeControls(t)
 			if a.NewWindow != nil {
@@ -258,7 +258,7 @@ func (a *State) directory(t nui.Theme, trigger *ui.Element) {
 	nui.Sidebar(t, a.SidebarCollapsed, func() nui.SidebarOptions {
 		return nui.SidebarOptions{Title: "Components", State: a.Sidebar, Resizable: true, MinWidth: nui.Set(float32(200)), MaxWidth: nui.Set(float32(360)), Breakpoint: nui.Set(directoryBreakpoint), Toggle: nui.Set(size.Get().Width >= directoryBreakpoint), ReturnFocus: trigger, NavigationKey: a.ActiveID.Get(), ToggleLabel: "Toggle gallery sidebar", ResizeLabel: "Resize gallery sidebar", HeaderContent: func(t nui.Theme, scope nui.SidebarScope) {
 			ui.Show(func() bool { return !scope.Collapsed() || scope.Mobile() }, func() {
-				nui.Input(t, a.DirectorySearch, nui.InputOptions{Label: "Search components", Placeholder: "Search components…", Leading: lucide.Search(), Clearable: true})
+				nui.Input(t, a.DirectorySearch, nui.InputOptions{Label: "Search components", Placeholder: "Search…", Leading: lucide.Search(), Clearable: true})
 			})
 		}}
 	}, func(t nui.Theme, compact func() bool) {

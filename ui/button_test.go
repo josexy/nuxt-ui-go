@@ -39,21 +39,33 @@ func TestButtonStaticOptions(t *testing.T) {
 	clean(t, tt)
 }
 
-// A change of appearance restyles a button in place: nothing is made anew.
 func TestButtonFollowsAppearance(t *testing.T) {
 	tt := tester(t, func() {
 		theme := nui.App(nui.DefaultApp())
-		nui.Button(theme, "Save", nui.ButtonOptions{})
-	}, 240, 80)
-	p := edge(t, tt, "Save")
-	if got, want := pixel(tt, p), nui.Light().Primary; !shows(got, want) {
-		t.Fatalf("light: %v, want %v", got, want)
+		ui.Column().Children(func() {
+			nui.Button(theme, "Default", nui.ButtonOptions{})
+			nui.Button(theme.WithComponent(nui.ComponentButton, nui.ComponentTheme{Size: nui.LG}), "Large", nui.ButtonOptions{})
+			nui.Button(theme, "Slot", nui.ButtonOptions{Slots: nui.Slots{
+				nui.Root: theme.Style(func(tk nui.Tokens) s.Attr { return s.Background(tk.Elevated) }),
+			}})
+		})
+	}, 240, 180)
+	check := func(tk nui.Tokens) {
+		t.Helper()
+		for name, want := range map[string]s.Color{"Default": tk.Primary, "Large": tk.Primary, "Slot": tk.Elevated} {
+			if got := pixel(tt, edge(t, tt, name)); !shows(got, want) {
+				t.Errorf("%s: %v, want %v", name, got, want)
+			}
+		}
 	}
+	check(nui.Light())
+	h := bounds(t, tt, "Large").H
 	if n := made(tt, func() { tt.SetDark(true); tt.Advance(time.Second) }); n != 0 {
 		t.Errorf("the appearance made %d nodes", n)
 	}
-	if got, want := pixel(tt, p), nui.Dark().Primary; !shows(got, want) {
-		t.Errorf("dark: %v, want %v", got, want)
+	check(nui.Dark())
+	if got := bounds(t, tt, "Large").H; got != h || got <= bounds(t, tt, "Default").H {
+		t.Errorf("derived LG height %v, want %v above default", got, h)
 	}
 	clean(t, tt)
 }
@@ -339,8 +351,6 @@ func TestButtonSlotInstanceBackground(t *testing.T) {
 	clean(t, tt)
 }
 
-// part-styling "Unknown slot", with Button for Badge until Badge migrates:
-// a slot the component does not have changes nothing.
 func TestButtonSlotUnknown(t *testing.T) {
 	tt := tester(t, func() {
 		theme := nui.App(nui.DefaultApp())
@@ -456,28 +466,6 @@ func TestButtonThemeSlots(t *testing.T) {
 	clean(t, tt)
 }
 
-// part-styling "Token-based override in dark mode", with Button for Card
-// until Card migrates.
-func TestButtonSlotFollowsTokens(t *testing.T) {
-	tt := tester(t, func() {
-		theme := nui.App(nui.DefaultApp())
-		nui.Button(theme, "Save", nui.ButtonOptions{Slots: nui.Slots{
-			nui.Root: theme.Style(func(tk nui.Tokens) s.Attr { return s.Background(tk.Elevated) }),
-		}})
-	}, 240, 80)
-	p := edge(t, tt, "Save")
-	if got := pixel(tt, p); !shows(got, nui.Light().Elevated) {
-		t.Errorf("light: %v", got)
-	}
-	if n := made(tt, func() { tt.SetDark(true); tt.Advance(time.Second) }); n != 0 {
-		t.Errorf("the appearance made %d nodes", n)
-	}
-	if got, want := pixel(tt, p), nui.Dark().Elevated; !shows(got, want) {
-		t.Errorf("dark: %v, want %v", got, want)
-	}
-	clean(t, tt)
-}
-
 // Slots given through an options function restyle in place.
 func TestButtonSlotsFollowOptions(t *testing.T) {
 	light := nui.Light()
@@ -500,8 +488,7 @@ func TestButtonSlotsFollowOptions(t *testing.T) {
 	clean(t, tt)
 }
 
-// part-styling "Hidden-looking control stays operable", with Button for
-// Checkbox until Checkbox migrates.
+// A transparent button still accepts keyboard and accessibility actions.
 func TestButtonSlotKeepsBehavior(t *testing.T) {
 	clicks := 0
 	tt := tester(t, func() {
@@ -539,25 +526,6 @@ func TestButtonComponentDefaults(t *testing.T) {
 	}
 	if got, want := bounds(t, tt, "Small").H, bounds(t, tt, "Plain XS").H; got != want {
 		t.Errorf("an explicit size: height %v, want XS's %v", got, want)
-	}
-	clean(t, tt)
-}
-
-// app-theme "Derived theme follows the appearance".
-func TestDerivedThemeFollowsAppearance(t *testing.T) {
-	tt := tester(t, func() {
-		theme := nui.App(nui.DefaultApp())
-		nui.Button(theme.WithComponent(nui.ComponentButton, nui.ComponentTheme{Size: nui.LG}), "Save", nui.ButtonOptions{})
-	}, 240, 80)
-	h := bounds(t, tt, "Save").H
-	if n := made(tt, func() { tt.SetDark(true); tt.Advance(time.Second) }); n != 0 {
-		t.Errorf("the appearance made %d nodes", n)
-	}
-	if got, want := pixel(tt, edge(t, tt, "Save")), nui.Dark().Primary; !shows(got, want) {
-		t.Errorf("dark: %v, want %v", got, want)
-	}
-	if got := bounds(t, tt, "Save").H; got != h {
-		t.Errorf("height %v, want the derived LG %v", got, h)
 	}
 	clean(t, tt)
 }

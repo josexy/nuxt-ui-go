@@ -12,15 +12,7 @@ Filter and select one or more items in an always-visible list.
 
 ## Usage
 
-Bind the chosen item's ID to a `*ui.Signal[string]` with `nui.Listbox`, or a set of IDs to a `*ui.Set[string]` with `nui.ListboxMultiple`. Items are a slice, or a function, signal or memo of one; every item, headings and separators included, needs a unique `ID`, by which its row is kept as the items change. `Filter` adds a search field; `Loading` shows a spinner in place of the rows.
-
-#### Items and callbacks
-
-The listbox follows its items: give it a signal or a memo, and set it from a handler as the data changes. OnChange takes no arguments and runs once per change of the user's; read the signal or the set there. Changes from code are silent. The query and the highlight live in the listbox, each instance its own; `SearchTerm` lends it a signal of the app's for the query.
-
-#### Local search execution
-
-Set Local search execution to background and type into the filter to watch a background search. SearchAuto, the default, searches in the background above 2,048 items. While a search runs, the list shows a loading message and the query stays editable, but Enter and clicks are ignored so that a stale result cannot be chosen. A newer query, or the listbox going, cancels the search.
+Bind a single ID to `*ui.Signal[string]` or multiple IDs to `*ui.Set[string]`. Give every item a unique, nonempty ID, including headings and separators. Changing the selection from Go reveals the active row without firing OnChange.
 
 ## Things to know
 
@@ -224,7 +216,7 @@ nui.Listbox(theme, app.Language, app.Languages, nui.ListboxOptions{
 })
 ```
 
-Every item, headings and separators included, needs a unique, non-empty ID; a repeated or empty ID panics. Label and Description give the text, Group adds a heading, and Kind can be ListboxOption, ListboxLabel, or ListboxSeparator. Publish new items from a handler. Unchanged visible items keep their mounted rows; changing an item's content may remount that row, while selection and highlight follow its stable ID. Chosen IDs missing from the items stay chosen, which helps async search.
+Give each option, heading and separator a unique nonempty ID. Blank or duplicate IDs panic. Publish a new slice from a handler when items change. An edited row may remount, but selection and highlight follow the ID. A missing ID stays selected during async search. Changing the selection from Go or switching orientation reveals the current enabled row without firing OnChange.
 
 The default SelectionToggle takes the chosen item out when it is activated again. SelectionReplace makes it the only one chosen, and in ListboxMultiple Shift with the arrows chooses a range. OnChange takes no arguments and runs once for each change of the user's; OnSelect runs for each activation, even of an item already chosen; OnHighlight reports highlight moves by the keys, the pointer or the query. The app's own writes to the signal or the set are silent.
 

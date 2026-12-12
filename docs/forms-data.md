@@ -115,7 +115,8 @@ Each candidate is trimmed, passed through ConvertValue, checked for case-sensiti
 | Option | Behavior |
 | --- | --- |
 | AddOnPaste | Defaults off: paste inserts text. On: split the pasted text using Separators and admit tags without inserting rejected candidates into the draft |
-| AddOnTab / AddOnBlur | Commit a nonempty draft on Tab or blur; committing with Tab retains editor focus |
+| AddOnTab | Tab or Shift+Tab keeps focus after adding a tag. If no tag is accepted, the draft stays and focus moves on |
+| AddOnBlur | Try to add the draft when focus leaves. A rejected Tab does not trigger a second attempt |
 | Duplicate / MaxTags | Permit duplicate values; limit admitted tag count |
 | MaxLength | `InputTagsOptions.MaxLength` supersedes the embedded field. It limits the draft in UTF-16 units. Zero is unlimited. Batch paste bypasses the draft |
 | Separators | A set of delimiter characters, comma by default; no regular expressions |
@@ -170,7 +171,7 @@ nui.Listbox(theme, app.Language, app.Languages, nui.ListboxOptions{
 })
 ```
 
-Every item, headings and separators included, needs a unique, non-empty ID; a repeated or empty ID panics. Label and Description give the text, Group adds a heading, and Kind can be ListboxOption, ListboxLabel, or ListboxSeparator. Publish new items from a handler. Unchanged visible items keep their mounted rows; changing an item's content may remount that row, while selection and highlight follow its stable ID. Chosen IDs missing from the items stay chosen, which helps async search.
+Give each option, heading and separator a unique nonempty ID. Blank or duplicate IDs panic. Publish a new slice from a handler when items change. An edited row may remount, but selection and highlight follow the ID. A missing ID stays selected during async search. Changing the selection from Go or switching orientation reveals the current enabled row without firing OnChange.
 
 The default SelectionToggle takes the chosen item out when it is activated again. SelectionReplace makes it the only one chosen, and in ListboxMultiple Shift with the arrows chooses a range. OnChange takes no arguments and runs once for each change of the user's; OnSelect runs for each activation, even of an item already chosen; OnHighlight reports highlight moves by the keys, the pointer or the query. The app's own writes to the signal or the set are silent.
 
@@ -193,7 +194,7 @@ Empty and loading messages, here and in the other choice controls, are polite st
 
 ### SelectMenu: searchable popup
 
-`SelectMenu(theme, value, items, props)` binds a `*ui.Signal[string]`, with empty meaning none. `SelectMenuMultiple` binds a `*ui.Set[string]`. Supply immutable ListboxItem data through a slice, getter, signal or memo. Items retain the Listbox contract: unique nonempty IDs, groups, structural rows, custom Build and item-level OnSelect cancellation.
+`SelectMenu(theme, value, items, props)` binds a `*ui.Signal[string]`, with empty meaning none. `SelectMenuMultiple` binds a `*ui.Set[string]`. The trigger lists selected labels in option order, then missing IDs in lexical order using their last known labels when available. Supply immutable ListboxItem data through a slice, getter, signal or memo. Items retain the Listbox contract: unique nonempty IDs, groups, structural rows, custom Build and item-level OnSelect cancellation.
 
 Open and SearchTerm borrow their signal pointers at mount. Change the signal values in place. Replacing a pointer in the options does not rebind the control. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
 
@@ -209,9 +210,11 @@ The default vertical popup fits the measured rows, group headings and search/sta
 | OnCreate / CreateWhenAlways / CreateAtTop | Keyboard-reachable creation request; never inserts/selects automatically |
 | Loading / Error / EmptyText | Pending status that blocks selection, error status and empty text |
 
-OnChange reports effective user selection changes; OnSelect also reports choosing an already selected single item. Item PreventDefault cancels both and keeps the popup open. OnQuery/OnSearchTermChange report native text edits; native undo/redo updates the query but omits these notifications. OnOpenChange reports user opening and accepted dismissal. App writes, query resets and option/theme changes emit no user callbacks.
+OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits. App writes, query resets and native undo/redo are silent.
 
-The default popup height is 240 DIP. Height customizes the embedded list including its filter; Popup.MaxHeight constrains the panel to available room. Root/Trigger/Leading/Label/Trailing style the trigger, Header the group headings, and ItemLeadingSlot/ItemTrailingSlot the row adornments. Panel and Popup.Slots style the popup. The clear action is a sibling of the popup button so it remains accessible. Popup placement is chosen per opening; local content may remount after closing. See [native boundaries](compatibility.md#popover-native-boundaries).
+In a FormField, use the selected ID as `Value`. Renaming an option or editing the popup search leaves the field clean. Disabling the enclosing field or submitting with the default `LoadingAuto` closes the popup without changing the selection or firing OnOpenChange.
+
+The clear button is a sibling of the trigger. Style the trigger with Root and Trigger, group headings with Header and row adornments with ItemLeadingSlot and ItemTrailingSlot. Panel and Popup.Slots style the popup. See [native boundaries](compatibility.md#popover-native-boundaries).
 
 ### Caching and large data sets
 

@@ -94,6 +94,8 @@ Disabled passes down to the items. Size comes from the instance, then the Compon
 
 The anchor must remain mounted for the Popover's lifetime. Open is a non-nil signal, and content runs once per opening. Popover returns no panel element; style its Panel slot and build the content with the app's captured theme. When called from inside a FormField or FieldGroup, capture the outer theme for independent popup controls.
 
+Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
+
 ### Themes and basic components
 
 #### Components and parts › Displaying information (excerpt)
@@ -103,6 +105,12 @@ The anchor must remain mounted for the Popover's lifetime. Open is a non-nil sig
 #### Components and parts › Toggle and ToggleGroup (excerpt)
 
 Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / `Soft`, at `MD` size (`ComponentToggle` / `ComponentToggleGroup`). Both controls accept Button's six variants, icons, avatars, loading, `Square`, `Block`, and `Animate: nui.Set(false)`. Unset size inherits from a parent field; standalone `Toggle` also joins `FieldGroup` corners and responds to a `FormField` label.
+
+### Compatibility and known limitations
+
+#### Accessibility and motion › Popover native boundaries (excerpt)
+
+Pass the theme supplied by Form, FormField or FieldGroup to Popover and menus. Disabling the container closes its popup, including a SelectMenu with focus in the search box. A pending Form submission also closes it when `LoadingAuto` is enabled. If only the native anchor is disabled, bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
 ## Complete example
 

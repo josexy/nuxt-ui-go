@@ -79,10 +79,21 @@ func (e *extractor) fields(expr ast.Expr, seen map[string]bool, owner string) []
 		seen[v.Name] = true
 		return e.fields(e.types[v.Name], seen, owner)
 	case *ast.StructType:
+		// Direct fields shadow promoted fields regardless of declaration order.
+		declared := make(map[string]bool)
+		for _, f := range v.Fields.List {
+			for _, name := range f.Names {
+				declared[name.Name] = true
+			}
+		}
 		var result []field
 		for _, f := range v.Fields.List {
 			if len(f.Names) == 0 {
-				result = append(result, e.fields(f.Type, seen, owner)...)
+				for _, promoted := range e.fields(f.Type, seen, owner) {
+					if !declared[promoted.Name] {
+						result = append(result, promoted)
+					}
+				}
 				continue
 			}
 			for _, name := range f.Names {
@@ -271,26 +282,11 @@ func write(path string, data []byte) {
 
 func main() {
 	root := flag.String("root", ".", "repository root")
-	snippets := flag.String("snippets", "", "also write standalone examples into this directory")
 	flag.Parse()
-	invalid := false
-	for _, demo := range showcase.Catalog() {
-		if _, _, err := demo.Source(showcase.Settings{}); err != nil {
-			log.Printf("%s: %v", demo.ID, err)
-			invalid = true
-		}
-	}
-	if invalid {
-		log.Fatal("invalid example templates")
-	}
 	e := extract(*root)
 	var pages []page
 	for _, demo := range showcase.Catalog() {
-		cfg, err := demo.Normalize(showcase.Settings{})
-		if err != nil {
-			log.Fatal(demo.ID, ": ", err)
-		}
-		snippet, source, err := demo.Source(cfg)
+		snippet, source, err := demo.Source(showcase.Settings{})
 		if err != nil {
 			log.Fatal(demo.ID, ": ", err)
 		}
@@ -309,9 +305,9 @@ func main() {
 			p.API = append(p.API, a)
 		}
 		pages = append(pages, p)
-		if *snippets != "" {
-			write(filepath.Join(*snippets, demo.ID, "main.go"), []byte(source))
-		}
+	}
+	// Validate the whole catalog before replacing any pages.
+	for _, demo := range pages {
 		for _, language := range []string{"zh", "en"} {
 			description, guide, note := demo.Description.ZH, demo.Guide.ZH, demo.Note.ZH
 			noteTitle := "注意事项"

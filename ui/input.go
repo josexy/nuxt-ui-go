@@ -390,7 +390,12 @@ func (f textField) make(props any) {
 				return f.edit()
 			}
 			o := opts()
-			edit := formEdit{draft: f.value.Get(), error: o.ErrorMessage}
+			edit := formEdit{error: o.ErrorMessage}
+			// Selection labels may change with the locale or a new option
+			// snapshot. FormField.Value already tracks the selected ID.
+			if f.id != ComponentSelect && f.id != ComponentSelectMenu {
+				edit.draft = f.value.Get()
+			}
 			if edit.error == "" && o.Invalid {
 				edit.error, edit.key = check(), "checkValue"
 			}

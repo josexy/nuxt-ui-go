@@ -169,7 +169,7 @@ func TestKbdPreviewPlatformAndExplicitSymbols(t *testing.T) {
 // The Badge, Kbd and Alert previews' custom neutral parameter sets the
 // inverted background their neutral solid look shows, in both appearances.
 func TestNeutralSolidPreviews(t *testing.T) {
-	for _, id := range []string{"badge", "kbd", "alert"} {
+	for _, id := range []string{"button", "badge", "kbd", "alert"} {
 		t.Run(id, func(t *testing.T) {
 			r := start(t, id, nil)
 			r.set(t, func(st *showcase.Settings) {

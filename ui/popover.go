@@ -123,9 +123,14 @@ func Popover[P PopoverProps](t Theme, anchor ui.Element, open *ui.Signal[bool], 
 }
 
 // dismissed reports only accepted native dismissal, never application writes.
-func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], opts func() PopoverOptions, content func(), dismissed func(), allowHover func() bool) {
+func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], read func() PopoverOptions, content func(), dismissed func(), allowHover func() bool) {
 	if open == nil {
 		panic("nui: Popover requires an open signal")
+	}
+	opts := func() PopoverOptions {
+		o := read()
+		o.Disabled = o.Disabled || t.popupDisabled()
+		return o
 	}
 	c := ui.Current()
 	nativeOpen, panelIntent := ui.NewSignal(false), ui.NewSignal(false)

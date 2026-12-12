@@ -25,12 +25,12 @@ type FormProps interface {
 }
 
 type formMount struct {
-	state    *FormState
-	c        *ui.Context
-	fields   []*fieldScope
-	byName   map[string]*fieldScope
-	disabled func() bool
-	closed   bool
+	state   *FormState
+	c       *ui.Context
+	fields  []*fieldScope
+	byName  map[string]*fieldScope
+	loading func() bool
+	closed  bool
 }
 
 type formEdit struct{ draft, error, key string }
@@ -49,8 +49,12 @@ func Form[P FormProps](t Theme, state *FormState, props P, content func(Theme)) 
 	state.init()
 	opts := options[FormOptions](props)
 	disabled := func() bool { return t.disabledIn() || opts().Disabled }
-	m := &formMount{state: state, c: ui.Current(), disabled: disabled, byName: make(map[string]*fieldScope)}
-	root := ui.Column().Role(ui.RoleGroup).Label(func() string { return opts().Label }).Disabled(func() bool { return disabled() || state.Submitting.Get() && valueOr(opts().LoadingAuto, true) })
+	parent := t.inScope().form
+	loading := func() bool {
+		return state.Submitting.Get() && valueOr(opts().LoadingAuto, true) || parent != nil && parent.loading()
+	}
+	m := &formMount{state: state, c: ui.Current(), loading: loading, byName: make(map[string]*fieldScope)}
+	root := ui.Column().Role(ui.RoleGroup).Label(func() string { return opts().Label }).Disabled(func() bool { return disabled() || loading() })
 	root.Style(partStyle(t, ComponentForm, Root, func() Slots { return opts().Slots }, func() (look, s.Attr) {
 		tk := t.Get()
 		return look{base: part{Gap: Set(tk.spacing(16)), Font: Set(tk.Font), Foreground: Set(tk.Text)}}, s.MinWidth(0)
@@ -110,6 +114,13 @@ func (t Theme) disabledIn() bool {
 		return d()
 	}
 	return false
+}
+
+// Popup layers live outside the disabled native subtree. A pending submit
+// blocks their input while keeping the field in the submitted values.
+func (t Theme) popupDisabled() bool {
+	form := t.inScope().form
+	return t.disabledIn() || form != nil && form.loading()
 }
 
 func (f *fieldScope) formInput() formFieldInput {

@@ -223,11 +223,7 @@ func TestClearedFieldSources(t *testing.T) {
 				}
 				options[binding.ID] = fields
 			}
-			settings, err := demo.Normalize(showcase.Settings{Options: options})
-			if err != nil {
-				t.Fatal(err)
-			}
-			writeFieldProgram(t, demo, "cleared", settings)
+			writeFieldProgram(t, demo, "cleared", showcase.Settings{Options: options})
 		})
 	}
 }
@@ -274,11 +270,7 @@ func TestNestedFieldSources(t *testing.T) {
 						for _, p := range slices.Backward(path) {
 							patch = map[string]any{p: patch}
 						}
-						settings, err := demo.Normalize(showcase.Settings{Options: map[string]any{binding.ID: patch}})
-						if err != nil {
-							t.Fatal(err)
-						}
-						writeFieldProgram(t, demo, fmt.Sprintf("nested_%04d", count), settings)
+						writeFieldProgram(t, demo, fmt.Sprintf("nested_%04d", count), showcase.Settings{Options: map[string]any{binding.ID: patch}})
 						count++
 						counts[demo.ID]++
 					})

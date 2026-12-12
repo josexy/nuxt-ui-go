@@ -580,8 +580,8 @@
     "en": "Maximum number of tags."
   },
   "AddOnTab": {
-    "zh": "按 Tab 时添加标签。",
-    "en": "Add a tag on Tab."
+    "zh": "按 Tab 或 Shift+Tab 添加标签。添加成功后继续输入，全部被拒绝时保留草稿并移出焦点。",
+    "en": "Tab or Shift+Tab adds tags. A successful addition keeps focus. If every tag is rejected, the draft stays and focus moves on."
   },
   "AddOnBlur": {
     "zh": "失去焦点时添加标签。",
@@ -1056,8 +1056,8 @@
     "en": "Application callback when a navigation item is activated."
   },
   "OnQuery": {
-    "zh": "搜索词变化时通知应用的回调。",
-    "en": "Application callback when the search query changes."
+    "zh": "用户编辑搜索词时通知。应用赋值和自动重置不触发回调。",
+    "en": "Reports user edits to the search field. App writes and automatic resets are silent."
   },
   "OnRemove": {
     "zh": "移除项目时通知应用的回调。",
@@ -1656,8 +1656,8 @@
     "en": "Avatar when no leading icon or loader is active. Unset avatar Size follows the input icon size."
   },
   "SelectOptions.Loading": {
-    "zh": "显示等待状态并阻止选择，已有选择和查询保留。",
-    "en": "Shows a waiting status and blocks choosing, preserving selection and query."
+    "zh": "显示等待状态，保留当前选择并阻止选中新值。",
+    "en": "Shows a loading indicator and blocks selection changes."
   },
   "SelectOptions.LoadingTrailing": {
     "zh": "默认 false，加载显示在前侧。true 时移到尾部；显式 Leading 仍优先使用前侧加载。",
@@ -2808,8 +2808,8 @@
     "en": "Show the colored border even without focus. Disabled appearance and instance Root styles still apply."
   },
   "ListboxOptions.Loading": {
-    "zh": "用加载图标替换选项内容，阻止选择和列表导航；筛选框仍可编辑。SelectMenu 自身 Loading 的行为不同。",
-    "en": "Replace options with a spinner and block selection and list navigation. The filter remains editable. SelectMenu Loading has different behavior."
+    "zh": "用加载图标替换选项并暂停列表导航和选择。筛选框仍可编辑。",
+    "en": "Shows a spinner and suspends list navigation and selection. The filter remains editable."
   },
   "ListboxOptions.Filter": {
     "zh": "默认 false；显示筛选输入框。隐藏输入框仍使用已有查询词筛选，IgnoreFilter 才会跳过筛选。",
@@ -2840,12 +2840,12 @@
     "en": "Notify when navigation, typeahead or hover changes the highlighted ID. Initialization, external selection and configuration rebuilds are silent."
   },
   "ListboxOptions.OnSearchTermChange": {
-    "zh": "用户编辑查询时通知；外部赋值不通知。SelectMenu 的选择、关闭或清空重置也会在查询实际变化时通知。",
-    "en": "Notify on user query edits, not external assignments. SelectMenu also notifies when selection, dismissal or clear actually resets a query."
+    "zh": "用户编辑筛选词时通知。应用赋值和原生撤销、重做不触发回调。",
+    "en": "Reports edits to the filter. App writes, native undo and redo are silent."
   },
   "ListboxOptions.Height": {
-    "zh": "原生列表总高度，包含筛选框。未设置或非正数时纵向默认 224 DIP、横向 64 DIP；SelectMenu 内部按可用空间计算。",
-    "en": "Native total list height, including the filter. Unset/nonpositive values default to 224 DIP vertically or 64 horizontally; SelectMenu computes available space internally."
+    "zh": "列表和筛选框的总高度（DIP）。默认纵向 224，横向 64。SelectMenu 的纵向列表默认随内容调整，高度受 Popup.MaxHeight 限制。",
+    "en": "Total height in DIP, including the filter. Defaults to 224 vertically or 64 horizontally. A vertical SelectMenu fits its contents up to Popup.MaxHeight."
   },
   "ListboxItem.Kind": {
     "zh": "ListboxOption 为默认可选项；ListboxLabel 和 ListboxSeparator 为不可选择的结构行，仍需要唯一 ID。",
@@ -4104,8 +4104,8 @@
     "zh": "每次有效的用户编辑通知一次，参数为当前低值和高值。应用写入及外观变化保持静默。"
   },
   "PopoverOptions.Disabled": {
-    "en": "Bind the anchor’s application disabled/loading flag here too. True closes and blocks opening even when Dismissible is false; native anchor disabling alone is not observed.",
-    "zh": "同时绑定锚点的应用禁用或加载标志。为 true 时关闭并阻止打开，即使 Dismissible 为 false；不会自动观察原生锚点禁用状态。"
+    "en": "Closes the panel and blocks opening even when Dismissible is false. The supplied theme carries form disabling. Bind this flag too if only the anchor is disabled.",
+    "zh": "关闭弹层并阻止打开，即使 Dismissible 为 false。会继承传入主题的表单禁用状态。锚点单独禁用时，请同时设置此项。"
   },
   "PopoverOptions.Offset": {
     "en": "Gap from the anchor, default 8 DIP scaled by density. Chosen for each opening.",
@@ -4564,8 +4564,8 @@
     "en": "Show application-provided options without local filtering, retaining the query and notifications."
   },
   "SelectMenuOptions.OnSearchTermChange": {
-    "zh": "用户编辑查询时通知；外部赋值不通知。SelectMenu 的选择、关闭或清空重置也会在查询实际变化时通知。",
-    "en": "Notify on user query edits, not external assignments. SelectMenu also notifies when selection, dismissal or clear actually resets a query."
+    "zh": "与 OnQuery 一起报告用户输入。选中、关闭或清空时重置搜索词不会触发回调。",
+    "en": "Reports user edits alongside OnQuery. Resets on selection, dismissal or clear are silent."
   },
   "SelectMenuOptions.OnHighlight": {
     "zh": "用户方向键、前缀检索或悬停使高亮 ID 发生变化时通知；初始化、外部选中值与配置重建不通知。",

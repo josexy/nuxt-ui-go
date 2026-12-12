@@ -75,12 +75,14 @@ Run commands through [Taskfile.yml](Taskfile.yml). The scripts behind `task veri
 | `task fmt` (alias of `task fmt:go`) | Format Go code and organize imports with goimports; edits files |
 | `task fmt:website` | Format website sources with Prettier; edits files |
 | `task lint:go` | Validate the golangci-lint configuration and lint all Go code |
-| `task lint:go:fix` | Apply supported lint and formatting fixes; edits files |
+| `task lint:go -- --fix` | Apply supported lint and formatting fixes; edits files |
 | `task modernize` | Preview Go modernization changes; exits nonzero if any are suggested |
 | `task modernize:fix` | Apply Go modernization changes; edits files |
-| `task verify` | Check formatting, tests, `go vet`, MyGo lifecycle rules, generated source consistency, and cross-platform builds |
+| `task test` | Run Go tests with caching. Use `task test -- ./ui -run TestSelect` to narrow the run |
+| `task verify` | Check formatting, tests with `-vet=all`, MyGo lifecycle rules and generated source consistency |
+| `task verify -- --full` | Run verification without cached test results and build every CI target |
 | `task test:native` | Run native Gallery interaction tests; needs a desktop session |
-| `task test:native:smoke` | Check the first frame of a hidden native window; needs a desktop session |
+| `task test:native -- --hidden-smoke` | Check the first frame of a hidden native window in a desktop session |
 | `task website:dev` | Run the website locally with live Go previews |
 | `task website:check` | Check website formatting, types, Go previews, and standalone examples |
 | `task website:build` | Generate the static website, API pages, and WASM previews |
@@ -106,7 +108,8 @@ Never edit generated files by hand. Change the generator or its pinned inputs, t
 | --- | --- |
 | `ui/palette_gen.go` | `internal/cmd/genpalettes` |
 | Go files in `icons/lucide/` marked `Code generated` | `internal/cmd/genicons` |
-| `internal/showcase/field_types_gen.go`, `internal/showcase/preview/generated.go` | `internal/cmd/genshowcase`, also run by `pnpm --dir website prepare:site` |
+| `internal/showcase/field_types_gen.go` | `internal/cmd/genshowcase` via `go generate` or `pnpm --dir website prepare:site` |
+| `internal/showcase/preview/generated.go` | `internal/cmd/genwebsite` via `pnpm --dir website prepare:site` |
 | `skills/nuxt-ui-go/references/components/*.md` | `internal/cmd/genskill` (`go run ./internal/cmd/genskill`); not part of `go generate` or `task verify`, so run it with `-check` after changing a component's API, docs or catalog entry |
 
 - The nuxt-ui-go skill is given to library users as a standalone folder. Keep it self-contained: no repository paths, and links only to files inside the skill.

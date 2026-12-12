@@ -1,6 +1,8 @@
 package nui
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -71,40 +73,51 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 	if query == nil {
 		query = ui.NewSignal("")
 	}
-	data := listOf[ListboxItem](items)
-	source := ui.NewMemo(func() *listboxSource { return newListboxSource(data()) })
-	keys := ui.NewMemoFunc(func() []string {
-		if sel.set != nil {
-			return sel.set.Keys()
-		}
-		if key := sel.value.Get(); key != "" {
-			return []string{key}
-		}
-		return nil
-	}, nil)
+	source := listboxItems(items)
 	label := ui.NewSignal("")
 	known := map[string]string{}
+	hasSelection := func() bool {
+		if sel.set != nil {
+			return sel.set.Len() != 0
+		}
+		return sel.value.Get() != ""
+	}
 	type labelKey struct {
 		source *listboxSource
-		keys   *[]string
+		keys   []string
 	}
-	// The immutable key projection keeps unrelated styling from walking a large set.
-	chosen := ui.NewMemo(func() *[]string { v := keys.Get(); return &v })
-	ui.Watch(func() labelKey { return labelKey{source.Get(), chosen.Get()} }, func(v, _ labelKey) {
-		all := make(map[string]string, len(v.source.items))
-		for _, item := range v.source.items {
-			if item.Kind == ListboxOption {
-				all[item.ID] = item.Label
-			}
+	ui.WatchFunc(func() labelKey {
+		v := labelKey{source: source.Get()}
+		if sel.set != nil {
+			v.keys = sel.set.Keys()
+		} else if id := sel.value.Get(); id != "" {
+			v.keys = []string{id}
 		}
-		next := make(map[string]string, len(*v.keys))
-		texts := make([]string, 0, len(*v.keys))
-		for _, key := range *v.keys {
-			text, ok := all[key]
-			if !ok {
-				text, ok = known[key]
+		return v
+	}, func(v, _ labelKey) {
+		// Set.Keys has no order. Display known options in list order,
+		// followed by absent IDs in lexical order during remote search.
+		slices.SortFunc(v.keys, func(a, b string) int {
+			i, foundA := v.source.index[a]
+			j, foundB := v.source.index[b]
+			switch {
+			case foundA && foundB:
+				return cmp.Compare(i, j)
+			case foundA:
+				return -1
+			case foundB:
+				return 1
+			default:
+				return strings.Compare(a, b)
 			}
-			if !ok {
+		})
+		next := make(map[string]string, len(v.keys))
+		texts := make([]string, 0, len(v.keys))
+		for _, key := range v.keys {
+			text, knownLabel := known[key]
+			if i, ok := v.source.index[key]; ok && v.source.items[i].Kind == ListboxOption {
+				text = v.source.items[i].Label
+			} else if !knownLabel {
 				text = key
 			}
 			next[key] = text
@@ -112,7 +125,7 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 		}
 		known = next
 		label.Set(strings.Join(texts, ", "))
-	})
+	}, nil)
 	notifyOpen := func(on bool) {
 		if fn := ui.Untrack(opts).OnOpenChange; fn != nil {
 			fn(on)
@@ -127,7 +140,7 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 	resetQuery := func() { query.Set("") }
 	root := ui.Column().Style(s.MinWidth(0)).Disabled(func() bool { return opts().Disabled })
 	var anchor ui.Element
-	clearShown := func() bool { return opts().Clearable && len(keys.Get()) > 0 && valueOr(opts().ShowTrailing, true) }
+	clearShown := func() bool { return opts().Clearable && hasSelection() && valueOr(opts().ShowTrailing, true) }
 	root.Children(func() {
 		anchor = ui.ButtonBase().Role(ui.RolePopUpButton).FocusRing(false).Expanded(open).Busy(func() bool { return opts().Loading })
 		shown := func() string {
@@ -278,7 +291,10 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 			p.Decoration = Decoration{Slots: selectMenuListSlots(t, o)}
 			return p
 		}
-		l = newListbox(t, sel, func() []ListboxItem { return source.Get().items }, listOpts, listOpts)
+		// The filter is local to the popup. Only the trigger registers
+		// with the field and receives its validation and focus requests.
+		inner := t.withScope(func(sc *scope) { sc.field = nil; sc.group = nil })
+		l = newListbox(inner, sel, source, listOpts, listOpts)
 		l.embedded = true
 		l.maxHeight = func() float32 { return valueOr(opts().Popup.MaxHeight, float32(240)) }
 		base := l.view
@@ -293,15 +309,15 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 			if v.pending || o.loading || !o.enabled || q == "" || !o.always && len(v.items) > 0 {
 				return v
 			}
-			ids := make(map[string]bool, len(source.Get().items))
-			for _, it := range source.Get().items {
-				ids[it.ID] = true
-			}
-			if ids[q] {
+			ids := source.Get().index
+			if _, exists := ids[q]; exists {
 				return v
 			}
 			id := "\x00nui:create"
-			for ids[id] {
+			for {
+				if _, exists := ids[id]; !exists {
+					break
+				}
 				id += "_"
 			}
 			entry := ListboxItem{ID: id, Label: createLabel(), Options: &ListboxItemOptions{OnSelect: func(e *ListboxEvent) {
@@ -326,7 +342,7 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 		ui.Show(func() bool { return opts().Error != "" }, func() {
 			statusText(func() string { return opts().Error }).Style(t.Style(func(tk Tokens) s.Attr { return s.Of(s.TextColor(tk.Error), s.Padding(tk.spacing(8))) }))
 		})
-		l.make(listOpts).Style(s.Width(s.Fill))
+		l.make().Style(s.Width(s.Fill))
 		type focusIntent struct{ open, search bool }
 		ui.Watch(func() focusIntent {
 			o := opts()

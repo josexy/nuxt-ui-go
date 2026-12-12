@@ -80,20 +80,18 @@ const (
 	reactivePath = "github.com/egoist/mygo/internal/reactive"
 )
 
+var packageNames = strings.NewReplacer(nuiPackagePath+".", "nui.", mygoUIPath+".", "ui.", stylePackagePath+".", "s.")
+
 func goType(t reflect.Type) string {
-	names := strings.NewReplacer(nuiPackagePath+".", "nui.", mygoUIPath+".", "ui.", stylePackagePath+".", "s.")
 	switch t.PkgPath() {
-	case reactivePath:
-		// ui.Signal names MyGo's internal reactive.Signal.
-		return "ui." + names.Replace(t.Name())
-	case mygoUIPath:
-		return "ui." + names.Replace(t.Name())
+	case reactivePath, mygoUIPath:
+		return "ui." + packageNames.Replace(t.Name())
 	case nuiPackagePath:
 		// Keep the editor ID and copyable code of the string alias.
 		if t.Name() == "KeyedTableOptions[string]" {
 			return "nui.TableOptions"
 		}
-		return "nui." + names.Replace(t.Name())
+		return "nui." + packageNames.Replace(t.Name())
 	case stylePackagePath:
 		return "s." + t.Name()
 	}
@@ -146,8 +144,9 @@ func publicFields(t reflect.Type) []reflect.StructField {
 }
 
 func fieldSchemas(t reflect.Type) []ValueField {
-	notes := APINotes()
+	notes := apiNotes()
 	name := strings.TrimPrefix(goType(t), "nui.")
+	owner, _, _ := strings.Cut(name, "[")
 	var fields []ValueField
 	for _, field := range publicFields(t) {
 		choices := enumNames(field.Type, t.Name(), field.Name)
@@ -165,7 +164,6 @@ func fieldSchemas(t reflect.Type) []ValueField {
 			choices = fieldFunctionModes(field.Type, field.Name)
 		}
 		description := notes[field.Name]
-		owner, _, _ := strings.Cut(strings.TrimPrefix(goType(t), "nui."), "[")
 		if specific, ok := notes[owner+"."+field.Name]; ok {
 			description = specific
 		}
@@ -353,7 +351,7 @@ func componentFields(t reflect.Type, component string) []ValueField {
 	if owner == "" {
 		return fields
 	}
-	notes := APINotes()
+	notes := apiNotes()
 	for i := range fields {
 		field := &fields[i]
 		if description, ok := notes[owner+"."+field.Name]; ok {

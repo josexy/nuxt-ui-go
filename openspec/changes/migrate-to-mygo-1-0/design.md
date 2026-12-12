@@ -2,13 +2,9 @@
 
 ## Context
 
-See proposal.md for the migration's motivation and approved feature scope.
+The [proposal](proposal.md) defines the supported scope. The [checklist](tasks.md) records progress. For the current API and platform limits, see the [migration guide](../../../docs/migration.md) and [compatibility notes](../../../docs/compatibility.md).
 
-- **Current progress.** The theme, style, signal, showcase and shared-search foundations are migrated. Tasks 1.1 through 5.3 contain 29 completed records; 5.4 through 11.9 contain 43 unfinished tasks. Table has implementation and test changes, but its task is not complete. The old root-owned-popup emphasis expectation still fails and must be reconciled with the approved limitation in 5.4.
-- **Inventory.** Keep all 75 catalog entries. The original test inventory contains 695 ui, 88 showcase and 46 Gallery tests; these are historical inputs to the disposition audit, not required final test counts.
-- **Runtime constraints.** Views run once; bindings and structural helpers follow signals. Base styles and state layers accept constants; theme-dependent styles use dynamic bindings. Animations take cached transition pointers. Contexts are captured while components mount, and asynchronous results publish through the UI thread with cleanup and stale-result rejection.
-- **Repository constraints.** Follow AGENTS.md: generated outputs come from their generators, code and bilingual examples move together, tests use CGO disabled except race checks, and verification artifacts live in `.work/`. The dependency and toolchain versions come from `go.mod`; publication requires explicit permission.
-- **Environment.** The current workspace is on Windows. Check desktop/browser automation availability when verifying; Linux and macOS native claims require those environments. An unavailable interaction check is reported as not run, never inferred from a headless image.
+All 75 entries remain in the catalog. The original inventory of 695 UI tests, 88 showcase tests and 46 Gallery tests is a baseline for tracking coverage. Test names and file counts may change as scenarios are consolidated.
 
 ## Goals / Non-Goals
 
@@ -30,22 +26,11 @@ See proposal.md for the migration's motivation and approved feature scope.
 
 ## Decisions
 
-### D1. Staged migration inside `ui/` behind a legacy build tag
+### D1. Migrate in place
 
-At the start, every unmigrated `.go` file in `ui/` gets `//go:build nui_legacy`, a tag nothing sets. The same goes for whole packages that depend on unmigrated components: `internal/showcase/...`, `internal/gallery`, `internal/settings`, `internal/databrowser`, `examples/*`, and the `internal/cmd` tools that import `ui`. Migrating a file removes the tag. A test in `ui/` lists the files still tagged, so progress is visible, and the last phase asserts the list is empty. Tagged files are invisible to `go build`, `go vet`, `go generate`, golangci-lint and `mygo vet`. `task verify` therefore keeps working on the migrated subset.
+The migration used the temporary `nui_legacy` build tag to keep partially migrated packages buildable. The tag is retired. The public package stays in `ui/`, and the previous implementation is available from the merge base in Git.
 
-Before each file is migrated, the old version stays available through `git show main:<path>` as the reference. Nothing old is kept beside the new code.
-
-Alternatives:
-- **A parallel package (`ui2/`) swapped in at the end.** It doubles import paths in the generators, and the swap becomes one giant diff.
-- **Leaving the branch red until done.** `verify` would be unusable for the whole migration.
-- **An adapter that emulates `*ui.Context`.** Impossible under run-once semantics.
-
-The `//go:generate` lines in `ui/theme.go` and `internal/showcase/fields.go` move with their files: `theme.go` is migrated in phase 2, so `genpalettes` keeps running.
-
-The showcase and skill generators run as soon as the showcase framework is migrated (phase 3). They skip catalog entries whose symbols are still defined only in tagged files, and print the IDs they skip. Each component's website example, guide and skill reference can then move in the same task as the component, instead of in one late batch. The final phase turns a skipped entry into an error.
-
-Shared helpers move with their first user, or with the foundation when several groups need them. `line.go` and `live_status.go` go with the foundation.
+The generators now require every catalog entry to resolve to public Go declarations. Run `go generate ./...` for the pinned assets and configuration types, then `pnpm --dir website prepare:site` for the compiled examples and website. Run `go run ./internal/cmd/genskill -check` to check the standalone references.
 
 ### D2. Foundation taken from the pilot, made public in `ui/`
 
@@ -205,10 +190,9 @@ The catalog, the app override API and the ICU formatting are unchanged, and no m
 - **Compatibility page.** `docs/compatibility.md` records GTK 4.14 or newer, WebKitGTK 6.0 and the verified platforms.
 - **CHANGELOG.** An Unreleased entry names the MyGo version (allowed there) and lists the breaking changes.
 
-### D15. Pinning and retiring the pilot
+### D15. Keep the dependency reproducible
 
-- **Pinning.** `go.mod` is the source of truth for the official MyGo dependency and toolchain. This scope revision changes neither. A fork, local replace or upstream focus patch is not required for acceptance.
-- **Retiring the pilot.** Back up internal/pilot outside the repository, check references, and remove it after its supported code has moved into ui. Preserve the completed migration; do not restart the foundation to implement this scope revision.
+Use the official dependency pinned in `go.mod`. The pilot has been retired. The library, examples and generators all use `ui/`.
 
 ## Risks / Trade-offs
 
@@ -221,16 +205,9 @@ The catalog, the app override API and the ICU formatting are unchanged, and no m
 - **[Branch or upstream changes during migration]** → Preserve the official pin and existing work; review any new dependency/API decision explicitly. Commits and merges are not implied by this plan.
 - **[Unavailable desktop or browser checks]** → Record each unverified check and its environment. Do not replace interaction evidence with first-frame or compilation claims.
 
-## Migration Plan
+## Verification
 
-1. Preserve the 29 completed task records and all completed foundations; keep the original baseline as diagnostic history.
-2. Close Table task 5.4 against the revised native contract, including a documented limitation test instead of the obsolete emphasis guarantee. Record collection outcomes in 5.5 and run the group checks in 5.6.
-3. Continue the existing dependency order through inputs, overlays/navigation, forms/data and advanced components. Each task lands its retained tests, removed-API cleanup, migration notes, bilingual examples and visual evidence.
-4. Apply Tree, command-search, Drawer/Carousel and editor simplifications in their existing numbered tasks. Reuse completed workers and styles. Review dependent examples and generated references at the same time.
-5. Finish Gallery, applications, examples and README. Resolve the complete historical test/scenario disposition inventory.
-6. Remove legacy tags and the pilot, require all 75 entries, then run full Go/generator/website checks, both-theme rendering and available browser/native interactions.
-
-**Rollback.** Work stays local/on the migration branch until separately approved for publication. Existing consumers keep their previous release. Do not merge a partially migrated public API or make local module replacements part of the deliverable.
+Use the [repository checks](../../../AGENTS.md#formatting-and-verification) and record platform limitations alongside the results.
 
 ## Open Questions
 

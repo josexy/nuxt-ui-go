@@ -38,8 +38,22 @@ func TestCatalogAndStandaloneCode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			check := func(key string, value any) {
+				t.Helper()
+				_, code, err := demo.Source(cfg)
+				if err != nil {
+					t.Fatalf("%s=%v: %v", key, value, err)
+				}
+				if placeholder.MatchString(code) {
+					t.Fatalf("%s=%v left a placeholder:\n%s", key, value, code)
+				}
+				if _, err := parser.ParseFile(token.NewFileSet(), "main.go", code, parser.AllErrors); err != nil {
+					t.Fatalf("%s=%v: %v", key, value, err)
+				}
+			}
+			check("defaults", nil)
 			for _, control := range demo.Controls {
-				values := []any{control.Default}
+				var values []any
 				switch control.Kind {
 				case "select":
 					for _, choice := range control.Choices {
@@ -55,17 +69,9 @@ func TestCatalogAndStandaloneCode(t *testing.T) {
 					values = append(values, control.Min, control.Max)
 				}
 				for _, value := range values {
-					cfg.Values[control.Key] = value
-					_, code, err := demo.Source(cfg)
-					if err != nil {
-						t.Fatalf("%s=%v: %v", control.Key, value, err)
-					}
-					// A Go composite literal may open with {{, as []T{{ID: "a"}}.
-					if placeholder.MatchString(code) {
-						t.Fatalf("%s=%v left a placeholder:\n%s", control.Key, value, code)
-					}
-					if _, err := parser.ParseFile(token.NewFileSet(), "main.go", code, parser.AllErrors); err != nil {
-						t.Fatalf("%s=%v: %v", control.Key, value, err)
+					if value != control.Default {
+						cfg.Values[control.Key] = value
+						check(control.Key, value)
 					}
 				}
 				cfg.Values[control.Key] = control.Default

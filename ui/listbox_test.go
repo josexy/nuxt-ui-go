@@ -65,6 +65,42 @@ func TestListboxFocusRingFollowsFirstFocusAndReplacement(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestListboxRevealsExternalSelectionAcrossOrientationChanges(t *testing.T) {
+	items := make([]nui.ListboxItem, 100)
+	for i := range items {
+		items[i] = nui.ListboxItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Option %02d", i)}
+	}
+	horizontal, value := ui.NewSignal(false), ui.NewSignal("")
+	changes := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Listbox(th, value, items, func() nui.ListboxOptions {
+			o := nui.ListboxOptions{Label: "Choices", OnChange: func() { changes++ }}
+			if horizontal.Get() {
+				o.Orientation = nui.Set(nui.Horizontal)
+			}
+			return o
+		}).Style(s.Width(300))
+	}, 360, 300)
+	tt.Key(0, ui.KeyTab)
+	value.Set("97")
+	tt.Frame()
+	for _, h := range []bool{false, true, false} {
+		horizontal.Set(h)
+		tt.Advance(50 * time.Millisecond)
+		r, ok := tt.Find("Option 97")
+		if !ok || !tt.Focused("Choices") || !bounds(t, tt, "Choices").Contains(r.Center()) || changes != 0 {
+			t.Errorf("horizontal=%v: selection out of view or focus lost, row=%+v changes=%d, texts=%v", h, r, changes, tt.Texts())
+		}
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != "98" || changes != 1 {
+		t.Fatalf("keyboard selection=%q changes=%d", value.Peek(), changes)
+	}
+	clean(t, tt)
+}
+
 func TestListboxSubmittedEdits(t *testing.T) {
 	items := ui.NewSignalFunc([]nui.ListboxItem{{ID: "a", Label: "Alpha", Group: "First"}, {ID: "b", Label: "Beta", Group: "Second"}}, slices.Equal)
 	selected := ui.NewSet("b")
@@ -109,6 +145,27 @@ func TestListboxSubmittedEdits(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("Renamed") {
 		t.Fatal("a removed item stayed")
+	}
+	clean(t, tt)
+}
+
+func TestListboxMultipleFollowsAppAfterAddingAnotherChoice(t *testing.T) {
+	selected := ui.NewSet("a")
+	tt := tester(t, func() {
+		nui.ListboxMultiple(nui.App(nui.DefaultApp()), selected, []nui.ListboxItem{
+			{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Gamma"},
+		}, nui.ListboxOptions{Label: "Choices"})
+	}, 320, 280)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if selected.PeekLen() != 2 || !lit(tt, "Beta") {
+		t.Fatal("adding a choice moved the keyboard highlight")
+	}
+	selected.Replace("c")
+	tt.Frame()
+	if !lit(tt, "Gamma") {
+		t.Fatal("the next app selection did not move the highlight")
 	}
 	clean(t, tt)
 }
@@ -562,8 +619,6 @@ func TestListboxInstancesKeepTheirOwnSearch(t *testing.T) {
 	clean(t, tt)
 }
 
-// A listbox's separators are single device pixels at every scale and
-// zoom, as 0.x's TestDIPComponentStrokes checked.
 func TestDIPListboxSeparators(t *testing.T) {
 	ink := s.RGB(255, 0, 255)
 	for _, dark := range []bool{false, true} {
@@ -643,8 +698,6 @@ func TestHiddenHorizontalListboxWaitsAndShowsRows(t *testing.T) {
 	clean(t, tt)
 }
 
-// A settled frame of a vertical or horizontal listbox costs the same at
-// any item count: the Listbox kinds of 0.x's BenchmarkDataComponents.
 func BenchmarkListboxFrames(b *testing.B) {
 	for _, horizontal := range []bool{false, true} {
 		for _, count := range []int{100, 10000, 100000} {

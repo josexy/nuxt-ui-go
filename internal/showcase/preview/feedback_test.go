@@ -3,6 +3,7 @@ package preview
 import (
 	"image/color"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/internal/showcase"
@@ -175,6 +176,109 @@ func TestSkeletonPreviewRadius(t *testing.T) {
 	r.value(t, "radius", float64(0))
 	if corner() != center() {
 		t.Fatalf("a radius of 0 left round corners: %v != %v", corner(), center())
+	}
+	clean(t, r.tt)
+}
+
+func TestBannerPreviewNativeOptionsAndActions(t *testing.T) {
+	r := start(t, "banner", nil)
+	click(t, r.tt, "Release notes")
+	r.value(t, "color", "info")
+	r.value(t, "label", "Release available")
+	if !r.tt.Focused("Release notes") {
+		t.Fatal("banner options replaced focused action")
+	}
+	r.value(t, "selectable", true)
+	if err := r.tt.Focus("Release available"); err != nil {
+		t.Fatal(err)
+	}
+	r.tt.Key(0, ui.KeyEnter)
+	r.value(t, "customClose", true)
+	renderChoicePopup(t, r, "banner")
+	r.tt.Resize(1200, 340)
+	renderChoicePopup(t, r, "banner-wide")
+	click(t, r.tt, "Close update")
+	if !r.tt.HasText("Selections: 1 · Actions: 1 · Closed: 1") {
+		t.Fatal("banner action/close counts")
+	}
+	click(t, r.tt, "Show banner")
+	click(t, r.tt, "Release notes")
+	if !r.tt.HasText("Selections: 1 · Actions: 2 · Closed: 1") {
+		t.Fatal("reopen or child action notified banner")
+	}
+	clean(t, r.tt)
+}
+
+func TestErrorPreviewNativeRetryAndCustomActions(t *testing.T) {
+	r := start(t, "error", nil)
+	click(t, r.tt, "Try again")
+	r.value(t, "label", "Connection unavailable")
+	r.value(t, "customRetry", true)
+	if !r.tt.Focused("Try again") {
+		t.Fatal("error options replaced retry")
+	}
+	r.tt.Key(0, ui.KeyEnter)
+	renderChoicePopup(t, r, "error")
+	r.value(t, "clear", false)
+	r.value(t, "customActions", true)
+	click(t, r.tt, "Recover locally")
+	if !r.tt.HasText("Retry attempts: 2 · Recoveries: 1") {
+		t.Fatal("error action counts")
+	}
+	renderChoicePopup(t, r, "error-actions")
+	clean(t, r.tt)
+}
+
+func TestToastPreviewNativeOptionsAndViewport(t *testing.T) {
+	r := start(t, "toast", nil)
+	r.value(t, "persistent", true)
+	click(t, r.tt, "Show notification")
+	r.tt.Advance(time.Second)
+	if err := r.tt.Focus("Undo"); err != nil {
+		t.Fatal(err)
+	}
+	r.value(t, "width", float64(320))
+	r.value(t, "position", "top-left")
+	if !r.tt.Focused("Undo") {
+		t.Fatal("viewport edit replaced the action")
+	}
+	renderChoicePopup(t, r, "toast")
+	r.value(t, "label", "Replacement")
+	click(t, r.tt, "Show notification")
+	r.tt.Advance(time.Second)
+	if !r.tt.HasText("Replacement") || !r.tt.HasText("Published: 2 · Actions: 0 · Closed: 0") {
+		t.Fatal("same ID did not replace silently")
+	}
+	click(t, r.tt, "Undo")
+	if !r.tt.HasText("Published: 2 · Actions: 1 · Closed: 1") {
+		t.Fatal("action or close callback count")
+	}
+	r.set(t, func(s *showcase.Settings) {
+		s.Options["ToastOptions"] = map[string]any{"Title": "Edited title", "Action": "Apply"}
+	})
+	click(t, r.tt, "Show notification")
+	r.tt.Advance(time.Second)
+	if !r.tt.HasText("Edited title") || !r.tt.HasText("Apply") {
+		t.Fatal("Toast value service ignored All fields edits")
+	}
+	click(t, r.tt, "Apply")
+	r.value(t, "sameID", false)
+	for range 4 {
+		click(t, r.tt, "Show notification")
+	}
+	r.tt.Advance(time.Second)
+	statuses := 0
+	for _, n := range r.tt.AccessAll() {
+		if n.Role == ui.RoleStatus && n.Name == "Edited title" {
+			statuses++
+		}
+	}
+	if statuses != 3 {
+		t.Fatalf("native queue: %d statuses", statuses)
+	}
+	click(t, r.tt, "Clear notifications")
+	if !r.tt.HasText("Published: 7 · Actions: 2 · Closed: 6") {
+		t.Fatalf("clear-all callbacks: %v", r.tt.Texts())
 	}
 	clean(t, r.tt)
 }

@@ -31,8 +31,8 @@ func newMenuSource(items []MenuItem) *menuSource {
 				panic("nui: invalid menu item kind")
 			}
 			seen[it.ID] = true
-			ids[i] = optionIdentity[string]{it.ID, it.Label, it.Description, !menuEnabled(it)}
-			records[i] = choiceSearchRecord{id: it.ID, label: it.Label, description: it.Description, shortcut: it.Shortcut, structural: it.Kind != MenuAction, disabled: it.Disabled}
+			ids[i] = optionIdentity[string]{it.ID, !menuEnabled(it)}
+			records[i] = choiceSearchRecord{id: it.ID, label: it.Label, description: it.Description, shortcut: it.Shortcut, structural: it.Kind != MenuAction}
 			if it.Kind == MenuAction {
 				count++
 			}
@@ -68,7 +68,7 @@ func newMenuView(src *menuLevelSource, st choiceSearchState) *menuView {
 	for i, at := range st.result.indices {
 		it := src.items[at]
 		items[i] = it
-		ids[i] = optionIdentity[string]{it.ID, it.Label, it.Description, !menuEnabled(it)}
+		ids[i] = optionIdentity[string]{it.ID, !menuEnabled(it)}
 	}
 	return &menuView{items: items, optionMetadata: newOptionMetadata(ids)}
 }

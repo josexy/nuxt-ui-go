@@ -199,7 +199,7 @@ func datePopup(t Theme, opts func() InputDateOptions, text, draft func() string,
 		return false
 	})
 	// Sharing the field flag also closes a popup when Form loading disables it.
-	Popover(t, e, open, func() PopoverOptions { return PopoverOptions{Disabled: opts().Disabled || t.disabledIn()} }, func() {
+	Popover(t, e, open, func() PopoverOptions { return PopoverOptions{Disabled: opts().Disabled} }, func() {
 		keyboard := ui.Untrack(e.FocusVisible)
 		cal := content(func() { open.Set(false) })
 		focusOnKeys(cal, ui.KeyEscape)

@@ -237,7 +237,7 @@ func (s *FileUploadState) Add(files []UploadFile, rules UploadRules) {
 }
 
 func (s *FileUploadState) Begin(id string) (context.Context, UploadTicket) {
-	s.Cancel(id)
+	s.stopJob(id)
 	next := slices.Clone(s.Files.Peek())
 	for i := range next {
 		f := &next[i]
@@ -285,32 +285,42 @@ func (s *FileUploadState) Report(ticket UploadTicket, progress float64, done boo
 			f.Progress = 1
 		}
 		if err != nil || done {
-			j.cancel()
-			delete(s.jobs, ticket.id)
+			s.stopJob(ticket.id)
 		}
 		s.Files.Set(next)
 		return true
 	}
-	j.cancel()
-	delete(s.jobs, ticket.id)
+	s.stopJob(ticket.id)
 	return false
 }
-func (s *FileUploadState) Cancel(id string) {
+
+// Restarting or removing a job publishes only the final file state.
+func (s *FileUploadState) stopJob(id string) bool {
 	if j, ok := s.jobs[id]; ok {
 		j.cancel()
 		delete(s.jobs, id)
-		next := slices.Clone(s.Files.Peek())
-		for i := range next {
-			if next[i].ID == id {
-				next[i].Status = UploadCanceled
-				s.Files.Set(next)
-				break
-			}
+		return true
+	}
+	return false
+}
+
+func (s *FileUploadState) Cancel(id string) {
+	if !s.stopJob(id) {
+		return
+	}
+	files := s.Files.Peek()
+	for i := range files {
+		if files[i].ID == id {
+			next := slices.Clone(files)
+			next[i].Status = UploadCanceled
+			s.Files.Set(next)
+			return
 		}
 	}
 }
+
 func (s *FileUploadState) Remove(id string) {
-	s.Cancel(id)
+	s.stopJob(id)
 	old := s.Files.Peek()
 	next := slices.DeleteFunc(slices.Clone(old), func(f UploadFile) bool { return f.ID == id })
 	if len(next) != len(old) {
@@ -330,8 +340,25 @@ func (s *FileUploadState) stopInspection() {
 // unmounted. Metadata stays available for later mounting or application use.
 func (s *FileUploadState) Dispose() {
 	s.stopInspection()
+	if len(s.jobs) == 0 {
+		return
+	}
+	files := s.Files.Peek()
+	var next []UploadFile
+	for i, file := range files {
+		if s.stopJob(file.ID) {
+			if next == nil {
+				next = slices.Clone(files)
+			}
+			next[i].Status = UploadCanceled
+		}
+	}
+	// The app may have replaced Files while an upload was running.
 	for id := range s.jobs {
-		s.Cancel(id)
+		s.stopJob(id)
+	}
+	if next != nil {
+		s.Files.Set(next)
 	}
 }
 func (s *FileUploadState) Pending() bool { return s.loading.Get() }

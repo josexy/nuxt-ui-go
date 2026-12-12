@@ -1,7 +1,6 @@
 package nui
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -15,17 +14,14 @@ import (
 type optionSource[T comparable] struct {
 	items []Option[T]
 	optionMetadata[T]
-	search *choiceSearchData
 }
 
 func newOptionSource[T comparable](items []Option[T]) *optionSource[T] {
 	identities := make([]optionIdentity[T], len(items))
-	search := &choiceSearchData{kind: searchOptions, candidates: len(items), records: make([]choiceSearchRecord, len(items))}
 	for i, o := range items {
-		identities[i] = optionIdentity[T]{o.Value, o.Label, o.Description, o.Disabled}
-		search.records[i] = choiceSearchRecord{id: fmt.Sprint(o.Value), label: o.Label, description: o.Description, disabled: o.Disabled}
+		identities[i] = optionIdentity[T]{o.Value, o.Disabled}
 	}
-	return &optionSource[T]{items, newOptionMetadata(identities), search}
+	return &optionSource[T]{items, newOptionMetadata(identities)}
 }
 
 type optionRowsOptions struct {

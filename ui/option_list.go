@@ -81,20 +81,15 @@ func stepChoice(at, count int, enabled func(int) bool, key ui.Key, loop bool) in
 	return at
 }
 
-// optionIdentity is what an option's row shows and what its keys follow.
+// Keep navigation independent of labels and custom row content.
 type optionIdentity[T comparable] struct {
-	value              T
-	label, description string
-	disabled           bool
+	value    T
+	disabled bool
 }
 
-// optionMetadata indexes a component's options by value: for its keys,
-// which move the highlight over the enabled options (stepChoice), and its
-// list's height, which counts the rows with a description.
 type optionMetadata[T comparable] struct {
 	identities   []optionIdentity[T]
 	index        map[T]int
-	descriptions int
 	enabledCount int
 }
 
@@ -107,9 +102,6 @@ func newOptionMetadata[T comparable](options []optionIdentity[T]) optionMetadata
 			panic("nui: selection values must be unique and reflexive")
 		}
 		m.index[o.value] = i
-		if o.description != "" {
-			m.descriptions++
-		}
 		if !o.disabled {
 			m.enabledCount++
 		}

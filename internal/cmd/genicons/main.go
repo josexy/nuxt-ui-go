@@ -163,6 +163,9 @@ func %s() *ui.SVG { return %sCache.load(%sSource) }
 		if generated && !output {
 			return fmt.Errorf("stale generated file: %s; remove it after reconciling the SVG manifest", entry.Name())
 		}
+		if output && bytes.Equal(current, files[entry.Name()]) {
+			delete(files, entry.Name())
+		}
 	}
 	names := make([]string, 0, len(files))
 	for name := range files {

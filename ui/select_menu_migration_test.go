@@ -69,6 +69,56 @@ func TestSelectMenuGroupsCancellationAndSilentUpdates(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestSelectMenuSearchIsNotAFormEdit(t *testing.T) {
+	form := nui.NewFormState()
+	open, value, label := ui.NewSignal(false), ui.NewSignal("a"), ui.NewSignal("Alpha")
+	locked, queries := ui.NewSignal(true), 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Form(th, form, func() nui.FormOptions { return nui.FormOptions{LoadingAuto: nui.Set(locked.Get())} }, func(th nui.Theme) {
+			nui.FormField(th, func() nui.FormFieldOptions {
+				return nui.FormFieldOptions{Name: "choice", Value: value.Get()}
+			}, func(th nui.Theme) {
+				nui.SelectMenu(th, value, func() []nui.ListboxItem {
+					return []nui.ListboxItem{{ID: "a", Label: label.Get()}, {ID: "b", Label: "Beta"}}
+				}, nui.SelectMenuOptions{Label: "Choice", Open: open, OnSearchTermChange: func(string) { queries++ }})
+			})
+		})
+	}, 420, 360)
+	tt.Frame()
+	field := form.Field("choice")
+	if field.Peek().Dirty {
+		t.Error("initial selection marked the field dirty")
+	}
+	label.Set("Renamed")
+	tt.Frame()
+	if field.Peek().Dirty {
+		t.Error("a label update marked the field dirty")
+	}
+	click(t, tt, "Choice")
+	tt.Type("Beta")
+	if field.Peek().Dirty || queries != 1 {
+		t.Errorf("search changed the form: %+v edits=%d", field.Peek(), queries)
+	}
+	ticket := form.BeginAsync()
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if open.Peek() || value.Peek() != "a" || queries != 1 || !form.CompleteAsync(ticket, nil) {
+		t.Fatalf("submission lost its value or ticket: open=%v value=%q field=%+v", open.Peek(), value.Peek(), field.Peek())
+	}
+	locked.Set(false)
+	tt.Frame()
+	ticket = form.BeginAsync()
+	tt.Frame()
+	click(t, tt, "Choice")
+	click(t, tt, "Beta")
+	if !field.Peek().Dirty || value.Peek() != "b" || form.CompleteAsync(ticket, nil) {
+		t.Fatal("a real edit did not invalidate the pending submission")
+	}
+	clean(t, tt)
+}
+
 func TestSelectMenuSearchCompositionAndCreateAction(t *testing.T) {
 	value, query, open := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(false)
 	created, edits := "", 0
@@ -198,6 +248,26 @@ func TestChoiceBorrowedQueryUndoKeepsNativeNotificationLimit(t *testing.T) {
 			clean(t, tt)
 		})
 	}
+}
+
+func TestSelectMenuMultipleLabelsFollowOptionOrder(t *testing.T) {
+	items := ui.NewSignalFunc([]nui.ListboxItem{{ID: "b", Label: "Beta"}, {ID: "a", Label: "Alpha"}}, slices.Equal)
+	selected := ui.NewSet("z", "a", "b", "x")
+	tt := tester(t, func() {
+		nui.SelectMenuMultiple(nui.App(nui.DefaultApp()), selected, items, nui.SelectMenuOptions{Label: "Choice"})
+	}, 440, 200)
+	check := func(want string) {
+		t.Helper()
+		tt.Frame()
+		a, ok := tt.AccessByRole(ui.RolePopUpButton, "Choice")
+		if !ok || a.Value != want {
+			t.Errorf("selected labels %q, want %q", a.Value, want)
+		}
+	}
+	check("Beta, Alpha, x, z")
+	items.Set([]nui.ListboxItem{{ID: "a", Label: "Alpha"}})
+	check("Alpha, Beta, x, z")
+	clean(t, tt)
 }
 
 func TestSelectMenuCreationStaysOutsideBusinessSelectionAndBuilder(t *testing.T) {

@@ -43,11 +43,8 @@ type choiceSearchKey struct {
 	execution SearchExecution
 }
 
-// choiceSearchFor is the key of a search of data for query in fields: the
-// zero key without data, or for a query that is empty once normalized
-// (choiceQuery: a listbox's keeps its spaces, as in 0.x, and options and
-// menus trim theirs). An unknown field or policy panics, whatever the
-// query.
+// Empty queries bypass search after validation. Listboxes keep surrounding
+// spaces, while menus and typed options trim them.
 func choiceSearchFor(data *choiceSearchData, query string, fields []string, execution SearchExecution) choiceSearchKey {
 	if execution > SearchBackground {
 		panic("nui: invalid search execution policy")
@@ -74,21 +71,14 @@ type choiceSearchJob struct {
 	post func(choiceSearchResult)
 }
 
-// choiceSearchResult are the choices matching a query: indices into the
-// records, structural rows kept where the component's rules keep them,
-// and, prepared alongside the matching so the main thread does not walk
-// a large result again, each result's position by ID (at), the positions
-// that can be chosen (neither structural nor disabled), and how many have
-// a description.
+// Indices refer to the immutable records in key.data. Each component
+// applies its own selection and disabled rules when building the rows.
 type choiceSearchResult struct {
 	key          choiceSearchKey
 	commandMarks map[int]commandMarks
 	ticket       uint64
 	index        *choiceSearchIndex
 	indices      []int
-	at           map[string]int
-	enabled      []int
-	descriptions int
 }
 
 func runChoiceSearch(job choiceSearchJob, index *choiceSearchIndex) choiceSearchResult {
@@ -104,23 +94,6 @@ func runChoiceSearch(job choiceSearchJob, index *choiceSearchIndex) choiceSearch
 		out.indices, out.commandMarks = index.commandMatches(job.ctx, key.query, key.limit)
 	} else {
 		out.indices = index.indices(job.ctx, key.query)
-	}
-	if job.ctx.Err() != nil {
-		return out
-	}
-	out.at = make(map[string]int, len(out.indices))
-	for i, source := range out.indices {
-		if choiceSearchCancelled(job.ctx, i) {
-			return choiceSearchResult{ticket: job.ticket, index: index}
-		}
-		record := key.data.records[source]
-		out.at[record.id] = i
-		if !record.structural && !record.disabled {
-			out.enabled = append(out.enabled, i)
-		}
-		if record.description != "" {
-			out.descriptions++
-		}
 	}
 	return out
 }
@@ -218,7 +191,7 @@ func (w *choiceSearchWorker) run() {
 }
 
 // choiceSearch matches a component's choices against its query as either
-// changes (design D7): at once on the main thread, or on the instance's
+// changes, on the main thread or on the instance's
 // worker goroutine, whose result the window's main thread takes through
 // Context.Post. A ticket per search drops a result that a newer search, or
 // the component going (OnCleanup), superseded.

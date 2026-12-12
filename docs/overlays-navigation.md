@@ -138,7 +138,7 @@ ContextMenu pointer requests keep their original window point while open. Keyboa
 
 Mount DropdownMenu once with its anchor. It owns the anchor's OnClick and registers keyboard handlers. Control visibility through the open signal. Passing nil creates instance state. Application writes are silent. Use OnOpenChange for user opening and dismissal.
 
-Bind MenuOptions.Disabled and the dropdown anchor's disabled/loading state to the same flag. ContextMenu.Disabled blocks the popup without disabling the target's ordinary clicks.
+DropdownMenu and ContextMenu inherit disabling from the supplied form theme. For an independently disabled or loading dropdown trigger, bind the same flag to `MenuOptions.Disabled`. A disabled ContextMenu leaves ordinary clicks on its target intact.
 
 ### Items, style and size
 

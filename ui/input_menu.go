@@ -155,14 +155,24 @@ func makeInputMenu(t Theme, single *ui.Signal[string], many *ui.Signal[[]string]
 		}
 		m.labels.Set(next)
 	})
+	// Only the editable menu needs search records. Plain Select and
+	// filtered result rows use their typed keys directly.
+	records := ui.NewMemo(func() *choiceSearchData {
+		items := m.source.Get().items
+		data := &choiceSearchData{kind: searchOptions, candidates: len(items), records: make([]choiceSearchRecord, len(items))}
+		for i, item := range items {
+			data.records[i] = choiceSearchRecord{id: item.Value, label: item.Label, description: item.Description}
+		}
+		return data
+	})
 	search := newChoiceSearch(func() choiceSearchKey {
-		o, src := opts(), m.source.Get()
+		o := opts()
 		isOpen, filter := open.Get(), m.filtering.Get()
 		term := query.Get()
 		if !isOpen || !filter || o.ExternalFilter {
 			return choiceSearchKey{}
 		}
-		return choiceSearchFor(src.search, term, o.FilterFields, o.SearchExecution)
+		return choiceSearchFor(records.Get(), term, o.FilterFields, o.SearchExecution)
 	})
 	createLabel := namedMessage("createItem", func() string { return strings.TrimSpace(query.Get()) })
 	type createOptions struct{ enabled, always, top, loading bool }
@@ -172,7 +182,7 @@ func makeInputMenu(t Theme, single *ui.Signal[string], many *ui.Signal[[]string]
 	})
 	m.view = ui.NewMemo(func() *inputMenuView {
 		src, st, o := m.source.Get(), search.state(), creation.Get()
-		if st.pending || st.active && (st.result == nil || st.result.index == nil || st.result.index.data != src.search) {
+		if st.pending || st.active && (st.result == nil || st.result.index == nil || st.result.index.data != records.Get()) {
 			return &inputMenuView{source: newOptionSource[string](nil), pending: true}
 		}
 		visible := src.items

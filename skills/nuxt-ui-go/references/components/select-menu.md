@@ -16,10 +16,11 @@ Search and select one or more options inside a popup list.
 
 ## Things to know
 
-- The default vertical popup fits options, groups and search/status content up to Popup.MaxHeight (240 DIP by default). A positive Height still requests a fixed height. Type a query to see the list shrink.
-- Open and SearchTerm borrow signals at mount. Update their values in place. Replacing a pointer does not rebind the control. App writes are silent.
-- Local filtering reuses cancellable search work and blocks obsolete rows while pending. ExternalFilter bypasses local matching; the app owns remote cancellation, errors and stale results.
-- Missing options retain selection and last-known labels. Popup content mounts while open, and placement options apply on the next opening.
+- The vertical popup fits its rows and search field up to Popup.MaxHeight (240 DIP by default). Set Height for a fixed list height.
+- Open and SearchTerm borrow signals at mount. Update their values in place. User edits trigger OnQuery and OnSearchTermChange. Automatic resets are silent.
+- Selection follows IDs. Multiple labels follow option order, then missing IDs in lexical order with their last known labels.
+- With ExternalFilter, the app owns remote cancellation, errors and stale results.
+- Use the inner form theme. A disabled field or a pending submission with LoadingAuto closes the popup. Editing the filter or renaming an option leaves the field clean.
 
 ## API
 
@@ -128,7 +129,7 @@ From the library documentation. Links point to other component references in thi
 
 ##### SelectMenu: searchable popup
 
-`SelectMenu(theme, value, items, props)` binds a `*ui.Signal[string]`, with empty meaning none. `SelectMenuMultiple` binds a `*ui.Set[string]`. Supply immutable ListboxItem data through a slice, getter, signal or memo. Items retain the Listbox contract: unique nonempty IDs, groups, structural rows, custom Build and item-level OnSelect cancellation.
+`SelectMenu(theme, value, items, props)` binds a `*ui.Signal[string]`, with empty meaning none. `SelectMenuMultiple` binds a `*ui.Set[string]`. The trigger lists selected labels in option order, then missing IDs in lexical order using their last known labels when available. Supply immutable ListboxItem data through a slice, getter, signal or memo. Items retain the Listbox contract: unique nonempty IDs, groups, structural rows, custom Build and item-level OnSelect cancellation.
 
 Open and SearchTerm borrow their signal pointers at mount. Change the signal values in place. Replacing a pointer in the options does not rebind the control. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
 
@@ -144,9 +145,11 @@ The default vertical popup fits the measured rows, group headings and search/sta
 | OnCreate / CreateWhenAlways / CreateAtTop | Keyboard-reachable creation request; never inserts/selects automatically |
 | Loading / Error / EmptyText | Pending status that blocks selection, error status and empty text |
 
-OnChange reports effective user selection changes; OnSelect also reports choosing an already selected single item. Item PreventDefault cancels both and keeps the popup open. OnQuery/OnSearchTermChange report native text edits; native undo/redo updates the query but omits these notifications. OnOpenChange reports user opening and accepted dismissal. App writes, query resets and option/theme changes emit no user callbacks.
+OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits. App writes, query resets and native undo/redo are silent.
 
-The default popup height is 240 DIP. Height customizes the embedded list including its filter; Popup.MaxHeight constrains the panel to available room. Root/Trigger/Leading/Label/Trailing style the trigger, Header the group headings, and ItemLeadingSlot/ItemTrailingSlot the row adornments. Panel and Popup.Slots style the popup. The clear action is a sibling of the popup button so it remains accessible. Popup placement is chosen per opening; local content may remount after closing. See [native boundaries](popover.md).
+In a FormField, use the selected ID as `Value`. Renaming an option or editing the popup search leaves the field clean. Disabling the enclosing field or submitting with the default `LoadingAuto` closes the popup without changing the selection or firing OnOpenChange.
+
+The clear button is a sibling of the trigger. Style the trigger with Root and Trigger, group headings with Header and row adornments with ItemLeadingSlot and ItemTrailingSlot. Panel and Popup.Slots style the popup. See [native boundaries](popover.md).
 
 ##### Caching and large data sets
 
@@ -226,6 +229,10 @@ Affected: Input, Textarea, InputMenu, InputTags, PinInput, the Listbox filter fi
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
 | Listbox / SelectMenu | String IDs, structural rows, filtering and ranking, cancellable item actions | No arbitrary objects or property paths. Case and diacritic folding, not full locale collation |
+
+#### Accessibility and motion › Popover native boundaries (excerpt)
+
+Pass the theme supplied by Form, FormField or FieldGroup to Popover and menus. Disabling the container closes its popup, including a SelectMenu with focus in the search box. A pending Form submission also closes it when `LoadingAuto` is enabled. If only the native anchor is disabled, bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
 ## Complete example
 

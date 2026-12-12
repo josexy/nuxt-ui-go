@@ -138,7 +138,7 @@ func Listbox[I ui.ListValue[ListboxItem], P ListboxProps](t Theme, value *ui.Sig
 	if value == nil {
 		panic("nui: Listbox requires a value signal")
 	}
-	return newListbox(t, listboxSelection{value: value, is: ui.NewSelector(value)}, items, props, options[ListboxOptions](props)).make(props)
+	return newListbox(t, listboxSelection{value: value, is: ui.NewSelector(value)}, listboxItems(items), props, options[ListboxOptions](props)).make()
 }
 
 // ListboxMultiple binds selected to a Listbox whose options each go in it
@@ -147,7 +147,7 @@ func ListboxMultiple[I ui.ListValue[ListboxItem], P ListboxProps](t Theme, selec
 	if selected == nil {
 		panic("nui: ListboxMultiple requires a selection set")
 	}
-	return newListbox(t, listboxSelection{set: selected}, items, props, options[ListboxOptions](props)).make(props)
+	return newListbox(t, listboxSelection{set: selected}, listboxItems(items), props, options[ListboxOptions](props)).make()
 }
 
 // listboxSelection is a Listbox's selection: a signal holding one ID, or
@@ -183,12 +183,17 @@ func (sel listboxSelection) preferred(v *listboxView) string {
 		}
 		return ""
 	}
+	// A native Set is unordered. Start at its first enabled row.
+	first := len(v.items)
 	for _, id := range sel.set.Keys() {
-		if v.enabledAt(id) >= 0 {
-			return id
+		if at := v.enabledAt(id); at >= 0 && at < first {
+			first = at
 		}
 	}
-	return ""
+	if first == len(v.items) {
+		return ""
+	}
+	return v.items[first].ID
 }
 
 // replace makes ids the selection, and reports whether that changed it.
@@ -249,14 +254,19 @@ type listbox struct {
 	// highlighted.
 	holder, field ui.Element
 	// embedded lists draw no focus ring of their own, as in SelectMenu's
-	// popup (task 6.5).
+	// popup.
 	embedded bool
 	// A popup can cap the default vertical layout without reserving its height.
 	maxHeight func() float32
 	c         *ui.Context
 }
 
-func newListbox(t Theme, sel listboxSelection, items, props any, opts func() ListboxOptions) *listbox {
+func listboxItems(items any) *ui.Memo[*listboxSource] {
+	list := listOf[ListboxItem](items)
+	return ui.NewMemo(func() *listboxSource { return newListboxSource(list()) })
+}
+
+func newListbox(t Theme, sel listboxSelection, source *ui.Memo[*listboxSource], props any, opts func() ListboxOptions) *listbox {
 	first := ui.Untrack(opts)
 	if first.SelectionBehavior > SelectionReplace {
 		panic("nui: invalid selection behavior")
@@ -285,8 +295,6 @@ func newListbox(t Theme, sel listboxSelection, items, props any, opts func() Lis
 		})
 	}
 	l.lit = ui.NewSelector(l.highlight)
-	list := listOf[ListboxItem](items)
-	source := ui.NewMemo(func() *listboxSource { return newListboxSource(list()) })
 	search := newChoiceSearch(func() choiceSearchKey {
 		o := opts()
 		if o.IgnoreFilter {
@@ -513,7 +521,9 @@ func (l *listbox) follow() {
 			l.field.ActiveDescendant(ui.Element{})
 		}
 	})
-	ui.Watch(func() highlightKey {
+	// A multi-select edit can leave the preferred ID unchanged. Consume
+	// the user-edit flag on every set change, including that case.
+	ui.WatchFunc(func() highlightKey {
 		v := l.view.Get()
 		return highlightKey{view: v, preferred: l.sel.preferred(v), query: l.query.Get()}
 	}, func(k, prev highlightKey) {
@@ -541,10 +551,10 @@ func (l *listbox) follow() {
 				l.highlight.Set(id)
 			}
 		}
-		if k.view != prev.view && at >= 0 && l.reveal != nil {
+		if (external || k.view != prev.view) && at >= 0 && l.reveal != nil {
 			l.reveal(at)
 		}
-	})
+	}, nil)
 }
 
 // look is the listbox's look; ringed says it shows its focus, its list
@@ -567,7 +577,7 @@ func (l *listbox) look(tk Tokens, o ListboxOptions, ringed bool) (ComponentTheme
 	})
 }
 
-func (l *listbox) make(props any) ui.Element {
+func (l *listbox) make() ui.Element {
 	t, opts := l.t, l.opts
 	slots := func() Slots { return opts().Slots }
 	horizontal := func() bool { return !vertical(valueOr(opts().Orientation, Vertical)) }
@@ -628,6 +638,17 @@ func (l *listbox) make(props any) ui.Element {
 			holder.Role(ui.RoleList).Label(func() string { return opts().Label }).Focusable().FocusRing(false).
 				OnKey(func(k ui.KeyEvent) bool { return l.key(k, h) }).
 				OnShortcut(0, ui.KeyEnter, l.chooseHighlighted)
+			// A replacement viewport starts at zero. Reveal the current row
+			// once the native list knows its size, including after loading.
+			size := holder.Size()
+			ui.Watch(func() bool {
+				v := size.Get()
+				return v.Width > 0 && v.Height > 0
+			}, func(visible, _ bool) {
+				if visible {
+					l.reveal(l.view.Peek().enabledAt(l.highlight.Peek()))
+				}
+			})
 		})
 	})
 	l.follow()

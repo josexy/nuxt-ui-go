@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"runtime"
 	"slices"
 	"strconv"
 	"sync"
@@ -49,23 +50,25 @@ func resultIDs(data *choiceSearchData, r *choiceSearchResult) []string {
 }
 
 func TestChoiceSearchPreservesMatchingAndGrouping(t *testing.T) {
-	data := listboxSearchData(
-		choiceSearchRecord{id: "heading", label: "Heading", group: "one", structural: true},
-		choiceSearchRecord{id: "contains", label: "A café", group: "one"},
-		choiceSearchRecord{id: "prefix", label: "Cafeteria", group: "one"},
-		choiceSearchRecord{id: "exact", label: "CAFÉ", group: "one", disabled: true},
-		choiceSearchRecord{id: "separator", group: "one", structural: true},
-		choiceSearchRecord{id: "later", label: "Cafe", group: "one"},
-		choiceSearchRecord{id: "other-heading", label: "Empty group", group: "two", structural: true},
-		choiceSearchRecord{id: "other", label: "Unrelated", group: "two"},
-		choiceSearchRecord{id: "again", label: "Cafe", group: "one"},
-	)
+	src := newListboxSource([]ListboxItem{
+		{ID: "heading", Label: "Heading", Group: "one", Kind: ListboxLabel},
+		{ID: "contains", Label: "A café", Group: "one"},
+		{ID: "prefix", Label: "Cafeteria", Group: "one"},
+		{ID: "exact", Label: "CAFÉ", Group: "one", Disabled: true},
+		{ID: "separator", Group: "one", Kind: ListboxSeparator},
+		{ID: "later", Label: "Cafe", Group: "one"},
+		{ID: "other-heading", Label: "Empty group", Group: "two", Kind: ListboxLabel},
+		{ID: "other", Label: "Unrelated", Group: "two"},
+		{ID: "again", Label: "Cafe", Group: "one"},
+	})
+	data := src.search
 	r := searchOnce(nil, data, "cafe", nil)
 	want := []string{"heading", "exact", "prefix", "contains", "separator", "later", "again"}
 	if got := resultIDs(data, &r); !slices.Equal(got, want) {
 		t.Fatalf("group, rank and structure order = %v, want %v", got, want)
 	}
-	if slices.Contains(r.enabled, r.at["exact"]) || slices.Contains(r.enabled, r.at["heading"]) || !slices.Contains(r.enabled, r.at["later"]) {
+	v := newListboxView(src, choiceSearchState{active: true, result: &r})
+	if v.enabledAt("exact") >= 0 || v.enabledAt("heading") >= 0 || v.enabledAt("later") < 0 {
 		t.Fatal("the result made disabled or structural rows choosable")
 	}
 	previous := slices.Clone(r.indices)
@@ -85,7 +88,7 @@ func TestChoiceSearchPreservesMatchingAndGrouping(t *testing.T) {
 		t.Fatal("new choices under the same ID kept their old text")
 	}
 	r = searchOnce(r.index, renamed, "cafe", []string{"description"})
-	if got := resultIDs(renamed, &r); !slices.Equal(got, []string{"exact"}) || r.descriptions != 1 {
+	if got := resultIDs(renamed, &r); !slices.Equal(got, []string{"exact"}) {
 		t.Fatalf("new fields did not normalize the choices again: %v", got)
 	}
 }
@@ -144,8 +147,7 @@ func TestChoiceSearchKeyNormalizesAndValidates(t *testing.T) {
 		choiceSearchFor(nil, "Item", nil, SearchAuto) != (choiceSearchKey{}) {
 		t.Fatal("an empty query or no choices asked for a search")
 	}
-	// A listbox's query keeps its spaces, as in 0.x; options and menus trim
-	// theirs.
+	// Listboxes preserve whitespace. Options and menus trim it.
 	if choiceSearchFor(data, "  ", nil, SearchAuto) == (choiceSearchKey{}) {
 		t.Fatal("a listbox query of spaces asked for no search")
 	}
@@ -354,7 +356,7 @@ func TestChoiceSearchWorkerKeepsOnlyLatestRequest(t *testing.T) {
 	clean(t, h.tt)
 }
 
-// Task 5.2's check: a result of a superseded search is dropped, whether
+// A result of a superseded search is dropped, whether
 // the worker finishes it or it lands at the window late.
 func TestChoiceSearchDropsStaleResults(t *testing.T) {
 	h := newSearchHarness(t, numberedChoices(100), SearchBackground)
@@ -370,7 +372,7 @@ func TestChoiceSearchDropsStaleResults(t *testing.T) {
 	}
 	// The superseded search's result reaching the window after all: its
 	// ticket is no longer the component's.
-	old.post(choiceSearchResult{ticket: old.ticket, indices: []int{0}, at: map[string]int{"0": 0}})
+	old.post(choiceSearchResult{ticket: old.ticket, indices: []int{0}})
 	h.tt.Advance(16 * time.Millisecond)
 	if !h.state().pending || len(h.results()) != 0 {
 		t.Fatal("a superseded result was shown")
@@ -478,9 +480,9 @@ func TestStepChoiceSkipsDisabledAndWraps(t *testing.T) {
 
 func TestOptionMetadataStepsAndRejectsRepeats(t *testing.T) {
 	m := newOptionMetadata([]optionIdentity[float64]{
-		{value: 0, label: "Zero"}, {value: 1, label: "One", disabled: true}, {value: 2, label: "Two", description: "The second"},
+		{value: 0}, {value: 1, disabled: true}, {value: 2},
 	})
-	if _, ok := m.enabled(1); ok || m.descriptions != 1 || m.enabledCount != 2 {
+	if _, ok := m.enabled(1); ok || m.enabledCount != 2 {
 		t.Fatal("a disabled option is enabled, or the counts are wrong")
 	}
 	if v, ok := m.step(Optional[float64]{}, ui.KeyDown, false); !ok || v != 0 {
@@ -501,5 +503,35 @@ func TestOptionMetadataStepsAndRejectsRepeats(t *testing.T) {
 			}()
 			newOptionMetadata(bad)
 		}()
+	}
+}
+
+// These are synchronous worker-kernel timings, not UI dispatch latency or
+// background completion latency. First includes normalization; cached reuses it.
+func BenchmarkChoiceSearchOperations(b *testing.B) {
+	for _, n := range []int{100, 100000} {
+		for _, operation := range []string{"first", "cached-changed"} {
+			b.Run(fmt.Sprintf("N=%d/%s", n, operation), func(b *testing.B) {
+				data := numberedChoices(n)
+				var index *choiceSearchIndex
+				if operation == "cached-changed" {
+					index = searchOnce(nil, data, "item", nil).index
+				}
+				var result choiceSearchResult
+				turn := false
+				b.ReportAllocs()
+				b.ResetTimer()
+				for b.Loop() {
+					query := "000"
+					turn = !turn
+					if turn {
+						query = "001"
+					}
+					result = searchOnce(index, data, query, nil)
+				}
+				b.StopTimer()
+				runtime.KeepAlive(result)
+			})
+		}
 	}
 }

@@ -115,6 +115,30 @@ func TestTagsSignalCommitPoliciesAndIdentity(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestTagsRejectedTabKeepsDraftAndLetsFocusLeave(t *testing.T) {
+	for _, blur := range []bool{false, true} {
+		values := ui.NewSignalFunc([]string{"Go"}, slices.Equal)
+		rejected := 0
+		tt := tester(t, func() {
+			th := nui.App(nui.AppConfig{DisableAnimations: true})
+			ui.Column().Children(func() {
+				nui.InputTags(th, values, nui.InputTagsOptions{
+					Label: "Tags", AddOnTab: true, AddOnBlur: blur,
+					OnInvalid: func(string) { rejected++ },
+				})
+				nui.Button(th, "Leave", nui.ButtonOptions{})
+			})
+		}, 400, 180)
+		click(t, tt, "Tags")
+		tt.Type("Go")
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("Leave") || numberDraft(tt, "Tags") != "Go" || rejected != 1 || len(values.Peek()) != 1 {
+			t.Errorf("blur=%v: focus left=%v, draft=%q, rejected=%d, tags=%v", blur, tt.Focused("Leave"), numberDraft(tt, "Tags"), rejected, values.Peek())
+		}
+		clean(t, tt)
+	}
+}
+
 func TestTagsCompositionLimitsAndUnmount(t *testing.T) {
 	values := ui.NewSignalFunc([]string{"Kept"}, slices.Equal)
 	mounted := ui.NewSignal(true)

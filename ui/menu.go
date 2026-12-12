@@ -127,9 +127,15 @@ func (m *menuTrigger) dismiss() {
 
 func (m *menuTrigger) key(k ui.KeyEvent) bool { return m.onKey != nil && m.onKey(k) }
 
-func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, opts func() MenuOptions, contextMenu bool) *menuTrigger {
+func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, read func() MenuOptions, contextMenu bool) *menuTrigger {
 	if open == nil {
 		open = ui.NewSignal(false)
+	}
+	disabled := t.popupDisabled
+	opts := func() MenuOptions {
+		o := read()
+		o.Disabled = o.Disabled || disabled()
+		return o
 	}
 	t.scope = nil
 	data := listOf[MenuItem](items)

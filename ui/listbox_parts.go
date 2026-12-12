@@ -52,7 +52,6 @@ func (l *listbox) row(r listboxRow, slots func() Slots, size func() Size, width 
 		ui.Column().Style(s.Dynamic(func() s.Attr {
 			return s.Of(s.PaddingTop(t.Get().spacing(4)), s.PaddingBottom(t.Get().spacing(4)), fixedWidth(width))
 		})).Children(func() {
-			// A hairline: one pixel, as 0.x drew it.
 			line := ui.Box().Role(ui.RoleSeparator).Style(s.Width(s.Fill), s.Height(1))
 			styleLine(t, ComponentListbox, SeparatorSlot, line, slots, func() (part, lineMaterial) {
 				return part{Background: Set(t.Get().Border)}, lineMaterial{hairline: true}

@@ -158,7 +158,7 @@ const (
 )
 
 func slotSchemas(out map[string]ValueSchema) {
-	notes := APINotes()
+	notes := apiNotes()
 	var fields []ValueField
 	for _, p := range slotProperties {
 		typ := map[string]string{"color": slotColorSchema, "number": "float32", "weight": slotWeightSchema, "shadow": slotShadowSchema}[p.kind]

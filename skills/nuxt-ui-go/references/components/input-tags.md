@@ -12,7 +12,7 @@ Turn typed or pasted text into removable tags.
 
 ## Usage
 
-Bind InputTags to `*ui.Signal[[]string]` and publish independent slices; `ui.NewSignalFunc(values, slices.Equal)` is suitable. Draft and active-tag state belong to the component. Enter commits. Backspace at the beginning of an empty draft first selects the last tag, then deletes it.
+Store tags in `ui.NewSignalFunc(values, slices.Equal)` and publish a fresh slice on each update. Press Enter or type a separator to add a tag. With an empty draft, press Backspace twice to remove the last tag.
 
 ## Things to know
 
@@ -87,7 +87,8 @@ Each candidate is trimmed, passed through ConvertValue, checked for case-sensiti
 | Option | Behavior |
 | --- | --- |
 | AddOnPaste | Defaults off: paste inserts text. On: split the pasted text using Separators and admit tags without inserting rejected candidates into the draft |
-| AddOnTab / AddOnBlur | Commit a nonempty draft on Tab or blur; committing with Tab retains editor focus |
+| AddOnTab | Tab or Shift+Tab keeps focus after adding a tag. If no tag is accepted, the draft stays and focus moves on |
+| AddOnBlur | Try to add the draft when focus leaves. A rejected Tab does not trigger a second attempt |
 | Duplicate / MaxTags | Permit duplicate values; limit admitted tag count |
 | MaxLength | `InputTagsOptions.MaxLength` supersedes the embedded field. It limits the draft in UTF-16 units. Zero is unlimited. Batch paste bypasses the draft |
 | Separators | A set of delimiter characters, comma by default; no regular expressions |

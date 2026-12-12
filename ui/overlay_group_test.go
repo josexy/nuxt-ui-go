@@ -236,3 +236,54 @@ func TestOverlaySiblingLifetimeKeepsMountedEditor(t *testing.T) {
 	tt.Frame()
 	clean(t, tt)
 }
+
+func TestDisabledFieldClosesDetachedPopups(t *testing.T) {
+	for _, kind := range []string{"SelectMenu", "DropdownMenu", "ContextMenu", "Popover"} {
+		t.Run(kind, func(t *testing.T) {
+			disabled, open, value := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal("")
+			events := 0
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				nui.FormField(th, func() nui.FormFieldOptions {
+					return nui.FormFieldOptions{Disabled: disabled.Get()}
+				}, func(inner nui.Theme) {
+					notify := func(bool) { events++ }
+					if kind == "SelectMenu" {
+						nui.SelectMenu(inner, value, []nui.ListboxItem{{ID: "a", Label: "Alpha"}}, nui.SelectMenuOptions{
+							Label: "Choice", Open: open, OnOpenChange: notify,
+						})
+						return
+					}
+					anchor := nui.Button(inner, "Choice", nui.ButtonOptions{})
+					choose := func() { value.Set("a") }
+					items := []nui.MenuItem{{ID: "a", Label: "Alpha", OnSelect: choose}}
+					opts := nui.MenuOptions{OnOpenChange: notify}
+					switch kind {
+					case "DropdownMenu":
+						nui.DropdownMenu(inner, anchor, open, items, opts)
+					case "ContextMenu":
+						nui.ContextMenu(inner, anchor, open, items, opts)
+					case "Popover":
+						nui.Popover(inner, anchor, open, nui.PopoverOptions{Dismissible: nui.Set(false)}, func() {
+							nui.Button(inner, "Alpha", nui.ButtonOptions{}).OnClick(choose)
+						})
+					}
+				})
+			}, 420, 340)
+			open.Set(true)
+			tt.Frame()
+			if !tt.HasText("Alpha") || kind == "SelectMenu" && !tt.Focused("Search Choice") {
+				t.Fatal("popup did not open", tt.Texts())
+			}
+			disabled.Set(true)
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			open.Set(true)
+			tt.Frame()
+			if open.Peek() || tt.HasText("Alpha") || events != 0 || value.Peek() != "" {
+				t.Fatalf("disabled field: open=%v events=%d value=%q texts=%v", open.Peek(), events, value.Peek(), tt.Texts())
+			}
+			clean(t, tt)
+		})
+	}
+}

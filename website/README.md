@@ -34,13 +34,17 @@ pnpm --dir website generate
 pnpm --dir website preview
 ```
 
-- `check`: checks formatting, generated data, and WASM; type-checks TypeScript; compiles the default examples; and type-checks the standalone examples generated from every field configuration with `go vet`, which is much faster than compiling them.
-- `generate`: writes `website/.output/public/`, which you can deploy to any static host.
-- `preview`: serves the static output at `http://127.0.0.1:4173/`.
+| Command                                | Coverage                                                                                                        |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `task test -- ./internal/showcase/...` | Go preview interactions, option combinations, generated views and copied code                                   |
+| `pnpm --dir website test:snippets`     | Prepare pages and WASM, compile the default programs from the generated catalog and vet the configured programs |
+| `task website:check`                   | Run formatting, snippet checks and TypeScript checks                                                            |
+| `task website:build`                   | Prepare the site and generate `website/.output/public/` for static hosting                                      |
+| `pnpm --dir website preview`           | Serve the static output at `http://127.0.0.1:4173/`                                                             |
 
-Run the example regression tests with `CGO_ENABLED=0 go test ./internal/showcase/...` (in PowerShell, set `$env:CGO_ENABLED='0'` first), and view one example natively with `go run ./internal/cmd/sitepreview button`. Library checks still use `task lint:go` and `task verify`.
+After a successful `check`, CI runs `pnpm --dir website exec nuxt generate` on the same inputs to reuse the prepared files. After editing Go or catalog sources, use the regular build command to refresh them.
 
-The regression tests render every enum, toggle, numeric bound, and empty text the editors offer, and check that input survives, actions are counted, menus, forms, and dialogs work, and narrow layouts keep their content in bounds. Keep option ranges to what each component supports; for example, inputs support `outline / soft / subtle / ghost / none`, not Button's `solid / link`. `test:snippets` runs these tests, compiles the default examples, and type-checks the configured ones.
+To inspect a native example, set `CGO_ENABLED=0` and run `go run ./internal/cmd/sitepreview button` at the repository root. Keep editor choices within the component's supported range. For example, Input accepts `outline / soft / subtle / ghost / none`.
 
 ## Where examples and docs come from
 

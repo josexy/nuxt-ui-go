@@ -14,8 +14,8 @@
     "generate": "pnpm prepare:site && nuxt generate",
     "typecheck": "nuxt typecheck",
     "preview": "node scripts/serve.mjs",
-    "test:snippets": "node scripts/check-snippets.mjs",
-    "check": "pnpm format:check && pnpm prepare:site && pnpm typecheck && pnpm test:snippets"
+    "test:snippets": "pnpm prepare:site && node scripts/check-snippets.mjs",
+    "check": "pnpm format:check && pnpm test:snippets && pnpm typecheck"
   },
   "dependencies": {
     "@iconify-json/lucide": "1.2.86",

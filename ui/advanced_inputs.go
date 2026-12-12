@@ -39,27 +39,43 @@ type InputTagsOptions struct {
 
 // AddTags trims and deduplicates without changing the order of existing tags.
 func AddTags(tags []string, text, separators string, limit int) []string {
-	return addTags(tags, text, separators, limit, false)
+	return appendTags(tags, text, InputTagsOptions{Separators: separators, MaxTags: limit})
 }
-func addTags(tags []string, text, separators string, limit int, duplicate bool) []string {
-	if separators == "" {
-		separators = ","
+
+func (o InputTagsOptions) separators() string {
+	if o.Separators == "" {
+		return ","
 	}
+	return o.Separators
+}
+
+func appendTags(tags []string, text string, o InputTagsOptions) []string {
 	out := slices.Clone(tags)
 	var members map[string]bool
-	if !duplicate {
+	if !o.Duplicate {
 		members = make(map[string]bool, len(tags))
 		for _, tag := range tags {
 			members[tag] = true
 		}
 	}
+	separators := o.separators()
 	for _, v := range strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(separators, r) }) {
 		v = strings.TrimSpace(v)
-		if v != "" && (duplicate || !members[v]) && (limit <= 0 || len(out) < limit) {
-			out = append(out, v)
-			if !duplicate {
-				members[v] = true
+		if v == "" {
+			continue
+		}
+		if o.ConvertValue != nil {
+			v = o.ConvertValue(v)
+		}
+		if v == "" || members[v] || o.MaxTags > 0 && len(out) >= o.MaxTags {
+			if o.OnInvalid != nil {
+				o.OnInvalid(v)
 			}
+			continue
+		}
+		out = append(out, v)
+		if members != nil {
+			members[v] = true
 		}
 	}
 	return out
@@ -120,12 +136,6 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 	closed := false
 	ui.OnCleanup(func() { closed = true })
 	mutable := func() bool { o := ui.Untrack(opts); return !o.Disabled && !o.ReadOnly && !ui.Untrack(t.disabledIn) }
-	separators := func(o InputTagsOptions) string {
-		if o.Separators != "" {
-			return o.Separators
-		}
-		return ","
-	}
 	emit := func(next []string) {
 		if !slices.Equal(value.Peek(), next) {
 			value.Set(next)
@@ -139,30 +149,9 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 			return false
 		}
 		o := ui.Untrack(opts)
-		next := slices.Clone(value.Peek())
-		members := make(map[string]bool, len(next))
-		for _, v := range next {
-			members[v] = true
-		}
-		var added []string
-		for _, candidate := range strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(separators(o), r) }) {
-			candidate = strings.TrimSpace(candidate)
-			if candidate == "" {
-				continue
-			}
-			if o.ConvertValue != nil {
-				candidate = o.ConvertValue(candidate)
-			}
-			if candidate == "" || o.MaxTags > 0 && len(next) >= o.MaxTags || !o.Duplicate && members[candidate] {
-				if o.OnInvalid != nil {
-					o.OnInvalid(candidate)
-				}
-				continue
-			}
-			next = append(next, candidate)
-			members[candidate] = true
-			added = append(added, candidate)
-		}
+		before := value.Peek()
+		next := appendTags(before, text, o)
+		added := next[len(before):]
 		if len(added) == 0 {
 			return false
 		}
@@ -339,9 +328,9 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 		text := query.Peek()
 		o := ui.Untrack(opts)
 		active.Set(Optional[tagKey]{})
-		if !pasted && insertedSeparator(previous, text, separators(o)) {
+		if !pasted && insertedSeparator(previous, text, o.separators()) {
 			if !add(text, true) {
-				query.Set(strings.TrimFunc(text, func(r rune) bool { return strings.ContainsRune(separators(o), r) }))
+				query.Set(strings.TrimFunc(text, func(r rune) bool { return strings.ContainsRune(o.separators(), r) }))
 			}
 		}
 		previous, pasted = query.Peek(), false
@@ -369,15 +358,20 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 		add(text, false)
 		return true
 	})
+	rejectedTab := false
 	editor.OnTextKey(func(k ui.TextKey) bool {
 		o := ui.Untrack(opts)
 		if !mutable() {
 			return false
 		}
 		if o.AddOnTab && k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) && k.Text() != "" {
-			add(k.Text(), true)
-			k.SetText(query.Peek())
-			return true
+			if add(k.Text(), true) {
+				return true
+			}
+			// Let MyGo move focus. Blur must not retry the same rejected batch.
+			rejectedTab = true
+			c.Post(func() { rejectedTab = false })
+			return false
 		}
 		if k.Mods != 0 {
 			active.Set(Optional[tagKey]{})
@@ -444,7 +438,7 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 	editor.OnFocus(func(in bool) {
 		if !in && !closed {
 			active.Set(Optional[tagKey]{})
-			if ui.Untrack(opts).AddOnBlur {
+			if !rejectedTab && ui.Untrack(opts).AddOnBlur {
 				add(query.Peek(), true)
 			}
 		}

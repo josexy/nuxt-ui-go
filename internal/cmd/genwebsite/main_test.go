@@ -103,7 +103,7 @@ func TestSidebarDescriptionsDoNotInheritAccordionMeaning(t *testing.T) {
 	}
 }
 
-func TestChoiceAPITablesUseTheDeclaredAlias(t *testing.T) {
+func TestChoiceAPITablesUseTheDeclaredFields(t *testing.T) {
 	e := extract("../../..")
 	for _, tc := range []struct{ owner, field string }{
 		{"CheckboxOptions", "Loading"},
@@ -115,11 +115,17 @@ func TestChoiceAPITablesUseTheDeclaredAlias(t *testing.T) {
 		{"RadioGroupOptions", "Max"},
 		{"CheckboxOptions", "Variant"},
 		{"CheckboxGroupOptions", "Variant"},
+		{"InputTagsOptions", "MaxLength"},
+		{"SelectMenuOptions", "Loading"},
+		{"SelectMenuOptions", "FilterFields"},
 	} {
 		fields := e.fields(e.types[tc.owner], map[string]bool{}, tc.owner)
 		found := false
 		for _, f := range fields {
 			if f.Name == tc.field {
+				if found {
+					t.Errorf("%s.%s appears more than once", tc.owner, tc.field)
+				}
 				found = true
 				want := e.notes[tc.owner+"."+tc.field]
 				if want.EN == "" || want.ZH == "" || f.Description != want {

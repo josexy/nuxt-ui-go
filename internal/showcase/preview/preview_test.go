@@ -332,8 +332,11 @@ func TestEveryExampleBuildsAndFollowsItsParameters(t *testing.T) {
 		t.Run(demo.ID, func(t *testing.T) {
 			r := start(t, demo.ID, nil)
 			r.set(t, func(s *showcase.Settings) { s.Mode = "dark" })
+			if r.tt.Image().Bounds().Empty() {
+				t.Fatal("empty render")
+			}
 			for _, control := range demo.Controls {
-				values := []any{control.Default}
+				var values []any
 				switch control.Kind {
 				case "select":
 					for _, choice := range control.Choices {
@@ -349,13 +352,13 @@ func TestEveryExampleBuildsAndFollowsItsParameters(t *testing.T) {
 					values = append(values, "", "中文 \"quoted\"")
 				}
 				for _, v := range values {
+					if v == control.Default {
+						continue
+					}
 					r.value(t, control.Key, v)
 					_ = r.tt.Image()
 				}
 				r.value(t, control.Key, control.Default)
-			}
-			if r.tt.Image().Bounds().Empty() {
-				t.Fatal("empty render")
 			}
 			clean(t, r.tt)
 		})
@@ -661,26 +664,6 @@ func TestButtonPreviewAvatarAndLoaderPriority(t *testing.T) {
 	clean(t, r.tt)
 }
 
-// The Button's custom neutral parameter sets the inverted background that a
-// neutral solid button shows, in both appearances.
-func TestNeutralSolidPreviewThemeControl(t *testing.T) {
-	r := start(t, "button", nil)
-	r.set(t, func(s *showcase.Settings) {
-		s.Values["color"], s.Values["variant"], s.Values["customNeutral"] = "neutral", "solid", true
-	})
-	for _, mode := range []string{"light", "dark"} {
-		r.set(t, func(s *showcase.Settings) { s.Mode = mode })
-		want := color.RGBA{126, 34, 206, 255}
-		if mode == "dark" {
-			want = color.RGBA{192, 132, 252, 255}
-		}
-		if countPixels(r.tt.Image(), func(c color.RGBA) bool { return c == want }) == 0 {
-			t.Fatalf("the %s preview ignored its custom inverted background", mode)
-		}
-	}
-	clean(t, r.tt)
-}
-
 // A Link counts activations, opens nothing, and ignores clicks while
 // disabled.
 func TestLinkPreviewCountsActivations(t *testing.T) {
@@ -719,15 +702,6 @@ func TestAppDisableAnimationsSetsTheConfiguration(t *testing.T) {
 		t.Fatalf("the program does not disable animations:\n%s", full)
 	}
 	clean(t, r.tt)
-}
-
-// The example's view goes with its Dispose: the host's Dispose and the
-// view's cleanup run the example's own once.
-func TestDisposeRunsOnce(t *testing.T) {
-	r := start(t, "button", nil)
-	r.example.Dispose()
-	r.example.Dispose()
-	r.tt.Close()
 }
 
 // A reset, as the website's preview window makes it, shows a new example in

@@ -749,11 +749,16 @@ func TestProgressNeutralUsesInvertedBackground(t *testing.T) {
 	tk.InvertedBackground = s.Hex("#7e22ce")
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode, Light: tk})
-		nui.Progress(th, 50, nui.ProgressOptions{Label: "Progress", Color: nui.Neutral, Animate: nui.Set(false)}).Style(s.Width(200))
-	}, 240, 60)
-	r := bounds(t, tt, "Progress")
-	if got := pixel(tt, ui.Point{X: r.X + 30, Y: r.Y + r.H/2}); got != rgba(tk.InvertedBackground) {
-		t.Fatalf("a neutral progress ignored InvertedBackground: %v", got)
+		ui.Column().Style(s.Width(200), s.Gap(12)).Children(func() {
+			nui.Progress(th, 50, nui.ProgressOptions{Label: "Progress", Color: nui.Neutral, Animate: nui.Set(false)})
+			nui.ProgressGroup(th, []nui.ProgressSegment{{ID: "first", Label: "First", Value: 50, Color: nui.Neutral}}, nui.ProgressGroupOptions{Label: "Group"})
+		})
+	}, 240, 140)
+	for _, label := range []string{"Progress", "Group"} {
+		r := bounds(t, tt, label)
+		if got := pixel(tt, ui.Point{X: r.X + 30, Y: r.Y + r.H/2}); got != rgba(tk.InvertedBackground) {
+			t.Errorf("%s ignored InvertedBackground: %v", label, got)
+		}
 	}
 	clean(t, tt)
 }
@@ -876,20 +881,6 @@ func TestProgressIndeterminateHalfTrack(t *testing.T) {
 	vert.Set(true)
 	tt.Frame()
 	half()
-	clean(t, tt)
-}
-
-func TestProgressGroupNeutralUsesInvertedBackground(t *testing.T) {
-	tk := nui.Light()
-	tk.InvertedBackground = s.Hex("#7e22ce")
-	tt := tester(t, func() {
-		th := nui.App(nui.AppConfig{Mode: nui.LightMode, Light: tk})
-		nui.ProgressGroup(th, []nui.ProgressSegment{{ID: "first", Label: "First", Value: 50, Color: nui.Neutral}}, nui.ProgressGroupOptions{Label: "Group"}).Style(s.Width(200))
-	}, 240, 100)
-	r := bounds(t, tt, "Group")
-	if got := pixel(tt, ui.Point{X: r.X + 30, Y: r.Y + r.H/2}); got != rgba(tk.InvertedBackground) {
-		t.Fatalf("a neutral segment ignored InvertedBackground: %v", got)
-	}
 	clean(t, tt)
 }
 

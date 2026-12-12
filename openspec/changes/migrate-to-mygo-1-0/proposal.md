@@ -61,8 +61,6 @@ MyGo's retained, signal-based engine requires a breaking migration of NuxtUI Go'
 
 ## Impact
 
-- **Implementation:** `ui/`, showcase generators/templates, Gallery, applications and examples continue the same staged migration. The completed foundation and search work remain in place. Removal of legacy state/gesture APIs affects their callers and tests; public alternatives must be documented in the same component task.
-- **Content:** migration guide, component docs, compatibility notes, bilingual website examples, generated skill references and CHANGELOG describe retained features, removals and native limits. Existing generated files are regenerated from their sources.
-- **Progress:** the 29 completed tasks remain historical records. The 43 unfinished tasks are revised in place, starting with Table closure; no implementation checkbox is changed by this planning revision.
-- **Validation:** keep lifecycle diagnostics, relevant regressions, lint, repository verification, website checks/builds, generated references, and supported race checks. Screenshots verify style and readable layout in both appearances. Browser/native checks record their actual environment and remain unverified when unavailable.
+- The library, Gallery, examples and website use the same public API. See the [migration guide](../../../docs/migration.md) for removed features and their replacements.
+- Track remaining work in [tasks.md](tasks.md). Include regression tests, updated bilingual examples, generated references and platform-specific verification with each change.
 - **Delivery:** the module path stays unchanged and no new direct dependency is required. Linux runtime prerequisites follow the pinned dependency. Commits, publication, spec sync and archive remain separate actions requiring the appropriate user instruction.

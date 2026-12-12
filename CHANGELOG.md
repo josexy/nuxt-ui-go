@@ -6,6 +6,8 @@
 - `Tokens` holds theme values. `App` returns a reactive `Theme`. Use `Slots` on components and themes in place of `UI`, `PartStyle` and style callbacks.
 - Native editors, calendars, overlays and virtualized collections now own their interaction lifetimes. Date and time fields use regional formats. PIN completion follows the native editor. See [compatibility](docs/compatibility.md) for undo, IME, read-only and motion limitations.
 - Preserve menu editing and submenu focus across item updates, support dragging overlapping range thumbs apart, and report compound form errors once per field.
+- Keep rejected tag drafts when Tab moves focus away. Reveal the active Listbox row after a selection or orientation change.
+- Close form popups when disabled or locked for submission. SelectMenu search and label updates leave the form value and dirty state unchanged.
 - Updated the examples, bilingual website, option editors and generated component references for the new APIs.
 
 ## v0.2.0 - 2026-11-28

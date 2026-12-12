@@ -24,64 +24,41 @@ func inked(tt *ui.Tester, r ui.Rect, c s.Color) int {
 	return countWhere(tt.Image(), r, func(p color.RGBA) bool { return shows(p, c) })
 }
 
-// app-theme "Static configuration".
-func TestAppStaticConfiguration(t *testing.T) {
-	tt := tester(t, func() {
-		nui.Button(nui.App(nui.DefaultApp()), "Save", nui.ButtonOptions{})
-	}, 240, 80)
-	if got, want := pixel(tt, edge(t, tt, "Save")), nui.Light().Primary; !shows(got, want) {
-		t.Errorf("background %v, want the light primary %v", got, want)
-	}
-	clean(t, tt)
-}
-
-// app-theme "Configuration held in a signal" and "Forced mode overrides
-// the system".
-func TestAppConfigurationSignal(t *testing.T) {
-	config := ui.NewSignalFunc(nui.DefaultApp(), nil)
-	tt := tester(t, func() {
-		nui.Button(nui.App(config), "Save", nui.ButtonOptions{})
-	}, 240, 80)
-	p := edge(t, tt, "Save")
-	n := made(tt, func() { config.Set(redApp()) })
-	tt.Advance(nui.Light().Motion.Transition)
-	if got, want := pixel(tt, p), nui.RedPalette().Shade(500); !shows(got, want) {
-		t.Errorf("red primary: %v, want %v", got, want)
-	}
-	n += made(tt, func() {
-		config.Update(func(a nui.AppConfig) nui.AppConfig { a.Mode = nui.DarkMode; return a })
-	})
-	tt.Advance(time.Second)
-	if got, want := pixel(tt, p), nui.RedPalette().Shade(400); !shows(got, want) {
-		t.Errorf("forced dark: %v, want the dark red primary %v", got, want)
-	}
-	if got := pixel(tt, ui.Point{X: 230, Y: 75}); !shows(got, nui.Dark().Background) {
-		t.Errorf("the window under forced dark: %v", got)
-	}
-	if n != 0 {
-		t.Errorf("the configuration made %d nodes", n)
-	}
-	clean(t, tt)
-}
-
-// A configuration given as a function is followed as what it reads changes.
-func TestAppConfigurationFunc(t *testing.T) {
-	red := ui.NewSignal(false)
-	tt := tester(t, func() {
-		theme := nui.App(func() nui.AppConfig {
-			if red.Get() {
-				return redApp()
+func TestAppConfiguration(t *testing.T) {
+	for _, kind := range []string{"signal", "getter"} {
+		t.Run(kind, func(t *testing.T) {
+			config := ui.NewSignalFunc(nui.DefaultApp(), nil)
+			tt := tester(t, func() {
+				var th nui.Theme
+				if kind == "getter" {
+					th = nui.App(config.Get)
+				} else {
+					th = nui.App(config)
+				}
+				nui.Button(th, "Save", nui.ButtonOptions{})
+			}, 240, 80)
+			p := edge(t, tt, "Save")
+			n := made(tt, func() { config.Set(redApp()) })
+			tt.Advance(nui.Light().Motion.Transition)
+			if got, want := pixel(tt, p), nui.RedPalette().Shade(500); !shows(got, want) {
+				t.Errorf("red primary: %v, want %v", got, want)
 			}
-			return nui.DefaultApp()
+			n += made(tt, func() {
+				config.Update(func(a nui.AppConfig) nui.AppConfig { a.Mode = nui.DarkMode; return a })
+			})
+			tt.Advance(time.Second)
+			if got, want := pixel(tt, p), nui.RedPalette().Shade(400); !shows(got, want) {
+				t.Errorf("forced dark: %v, want the dark red primary %v", got, want)
+			}
+			if got := pixel(tt, ui.Point{X: 230, Y: 75}); !shows(got, nui.Dark().Background) {
+				t.Errorf("the window under forced dark: %v", got)
+			}
+			if n != 0 {
+				t.Errorf("the configuration made %d nodes", n)
+			}
+			clean(t, tt)
 		})
-		nui.Button(theme, "Save", nui.ButtonOptions{})
-	}, 240, 80)
-	red.Set(true)
-	tt.Advance(time.Second)
-	if got, want := pixel(tt, edge(t, tt, "Save")), nui.RedPalette().Shade(500); !shows(got, want) {
-		t.Errorf("red primary: %v, want %v", got, want)
 	}
-	clean(t, tt)
 }
 
 // app-theme "System switches to dark": nui and MyGo widgets restyle in

@@ -28,6 +28,7 @@ Filter uses the shared local-search worker; a pending result cannot activate. Qu
 - DropdownMenu owns the anchor click handler; use OnOpenChange for opening notifications. Bind Disabled to the same app flag used by the anchor. ContextMenu keeps the target’s ordinary click handler.
 - Native undo/redo changes text without OnSearchTermChange; observe the query signal when all value changes matter.
 - With the filter focused, letters and spaces edit the query. Hovering opens a submenu without taking focus. Keyboard activation moves into it.
+- Pass the inner theme from Form, FormField or FieldGroup. Disabling that container closes the popup silently.
 
 ## API
 
@@ -212,7 +213,7 @@ ContextMenu pointer requests keep their original window point while open. Keyboa
 
 Mount DropdownMenu once with its anchor. It owns the anchor's OnClick and registers keyboard handlers. Control visibility through the open signal. Passing nil creates instance state. Application writes are silent. Use OnOpenChange for user opening and dismissal.
 
-Bind MenuOptions.Disabled and the dropdown anchor's disabled/loading state to the same flag. ContextMenu.Disabled blocks the popup without disabling the target's ordinary clicks.
+DropdownMenu and ContextMenu inherit disabling from the supplied form theme. For an independently disabled or loading dropdown trigger, bind the same flag to `MenuOptions.Disabled`. A disabled ContextMenu leaves ordinary clicks on its target intact.
 
 ##### Items, style and size
 

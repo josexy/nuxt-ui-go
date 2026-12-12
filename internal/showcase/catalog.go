@@ -1,6 +1,6 @@
 // Package showcase owns the website's examples: their templates, quick
 // parameters and All fields editors, the copyable Go code made from them, and
-// the views internal/cmd/genwebsite compiles them into for the live previews.
+// the views internal/cmd/genwebsite generates for the live previews.
 //
 // A template is the body of a view, run once as every MyGo view is. Its
 // {{param}} placeholders become the parameters' values in the copied code. In
@@ -15,9 +15,11 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
@@ -28,14 +30,17 @@ var catalogJSON []byte
 //go:embed api-notes.json
 var notesJSON []byte
 
-// APINotes are the bilingual descriptions of Options fields, keyed by field
-// name or by "Type.Field".
-func APINotes() map[string]Text {
+var apiNotes = sync.OnceValue(func() map[string]Text {
 	var notes map[string]Text
 	if err := json.Unmarshal(notesJSON, &notes); err != nil {
 		panic(err)
 	}
 	return notes
+})
+
+// APINotes returns bilingual descriptions keyed by field name or "Type.Field".
+func APINotes() map[string]Text {
+	return maps.Clone(apiNotes())
 }
 
 type Text struct {

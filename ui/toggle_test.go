@@ -134,9 +134,6 @@ func TestToggleActivationAndControlledState(t *testing.T) {
 	clean(t, tt)
 }
 
-// A disabled or loading toggle, or one in a disabled parent, takes no
-// activation. The FormField and FieldGroup halves are in
-// toggle_fields_test.go, until those migrate (6.1).
 func TestToggleDisabledAndLoading(t *testing.T) {
 	for _, mode := range []string{"disabled", "loading", "parent"} {
 		t.Run(mode, func(t *testing.T) {
@@ -481,9 +478,6 @@ func TestToggleGroupNormalTabOrderAndReorder(t *testing.T) {
 	clean(t, tt)
 }
 
-// A disabled group, a group in a disabled parent, and disabled or loading
-// items take no press; the other items still do. The FormField half is in
-// toggle_fields_test.go, until FormField migrates (6.1).
 func TestToggleGroupDisabledAndLoading(t *testing.T) {
 	for _, mode := range []string{"group", "parent", "items"} {
 		t.Run(mode, func(t *testing.T) {

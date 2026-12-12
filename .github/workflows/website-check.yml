@@ -40,4 +40,5 @@ jobs:
       - run: pnpm --dir website install --frozen-lockfile
       - run: pnpm --dir website check
       - run: git diff --exit-code -- internal/showcase/preview/generated.go internal/showcase/field_types_gen.go
-      - run: pnpm --dir website generate
+      # check already prepared the pages, Go examples and WASM bundle.
+      - run: pnpm --dir website exec nuxt generate
