@@ -104,6 +104,9 @@ func (m *inputMenu) makeTags() {
 					return true
 				case ui.KeyTab:
 					if k.Mods == ui.Shift {
+						if at == 0 {
+							return false
+						}
 						m.requestTag(at - 1)
 					} else {
 						m.requestTag(at + 1)

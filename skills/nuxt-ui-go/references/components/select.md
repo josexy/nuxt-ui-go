@@ -77,7 +77,7 @@ Input, Textarea, Select, and InputMenu support these variants:
 
 #### State, themes, and events › Focus and callbacks (excerpt)
 
-Fields show an accent border and focus ring while focused. Read-only fields can still be focused, selected, and copied. An open Select panel inherits its trigger's disabled state.
+Editable fields show their focus border and ring for both pointer and keyboard input. Buttons, sliders and popup triggers keep focus after a click without an outer ring. Tab or a keyboard action on the focused control shows the ring. Read-only fields can still be focused, selected, and copied. An open Select panel inherits its trigger's disabled state.
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
@@ -99,7 +99,7 @@ Build runs once for each mounted ID. Pass a new slice, signal or getter to reord
 
 ##### Reactive items and selection
 
-Pass immutable items as a slice, getter, signal or memo. Publish a replacement slice when labels, callbacks or disabled flags change; do not mutate a published slice. Duplicate keys, non-reflexive values and empty IDs where forbidden are programming errors. There are no SelectState, SearchState, SelectMenuState, SetOptions or SetItems submission containers for these controls.
+Pass immutable items as a slice, getter, signal or memo. Publish a replacement slice when labels, callbacks or disabled flags change; do not mutate a published slice. Duplicate keys, non-reflexive values and empty IDs where forbidden are programming errors.
 
 ```go
 // Application setup; retain these signals in the app model.
@@ -152,6 +152,8 @@ SelectMultiple takes the same options. Choosing toggles a value and keeps the po
 
 ##### Option row appearance
 
+Select and InputMenu expose `Root`, `Editor`, `Leading`, `Trailing`, `Panel`, `List`, `Item`, `ItemLeadingSlot`, `ItemLabelSlot`, `Description`, `Indicator`, `LoadingSlot` and `EmptySlot`. Select also exposes `Label` for the trigger text.
+
 Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
 
 | Size | XS | SM | MD | LG | XL |
@@ -175,18 +177,6 @@ A highlighted row uses Elevated at 50% with Highlighted text, and the background
 #### Listbox, SelectMenu, and async search › Caching and large data sets (excerpt)
 
 Listbox indexes a new item snapshot when it changes. Unrelated updates do not scan the items, and only visible rows are built. Publishing data, filtering, Select All, prefix search and enumerating selected keys still cost time in proportion to the data.
-
-### Migrating to the run-once API
-
-#### Components › Select, InputMenu and SelectMenu
-
-Use `Select(theme, valueSignal, items, props)` and `SelectMultiple(theme, orderedSliceSignal, items, props)`. SelectState and SetOptions are removed; publish immutable option snapshots directly. Typed zero keys remain valid; use Optional[T] to represent absence explicitly.
-
-Use InputMenu / InputMenuMultiple with a selected string / ordered slice signal. SearchState and the Multiple option are removed. SearchTerm and Open are optional signals borrowed at mount. The return value is InputMenuElement: its embedded Element is the compound layout, and Input is the native editor. SearchSelect now takes `(theme, selectedSignal, items, label)`. Autocomplete permits free text but does not change the selected-state type.
-
-Use SelectMenu / SelectMenuMultiple with a string signal / native set and reactive ListboxItem data. SelectMenuState, SetItems and Handles are removed. Open borrows a signal; OnOpenChange reports user changes only. Both Loading and a pending local search block choosing obsolete results. Item cancellation, groups and virtualized rows remain supported.
-
-Use Slots in place of UI/Style. Popups follow the [native lifetime/placement boundary](popover.md). Keep durable selections/queries in the app; app assignments and option changes are silent. Native query undo/redo updates bound values without change callbacks.
 
 ## Complete example
 

@@ -79,7 +79,7 @@ type buttonLook struct {
 	icon                           float32
 }
 
-func resolveButton(t Theme, tk Tokens, o ButtonOptions, label string, id Component, fallback ComponentTheme, rtl func() bool) buttonLook {
+func resolveButton(t Theme, tk Tokens, o ButtonOptions, label string, id Component, fallback ComponentTheme, rtl func() bool, pointerFocus bool) buttonLook {
 	if o.Neutral {
 		o.Color = Neutral
 	}
@@ -94,6 +94,9 @@ func resolveButton(t Theme, tk Tokens, o ButtonOptions, label string, id Compone
 	square := o.Square || label == ""
 	sc := t.inScope()
 	config, l := resolve(tk, id, fallback, ComponentTheme{Color: o.Color, Size: t.sizeIn(o.Size), Variant: o.Variant}, interactive, func(v ComponentTheme, st state) parts {
+		if pointerFocus {
+			st.focus = false
+		}
 		m := buttonMetrics(tk, v.Size)
 		root := mergePart(controlStyle(tk, m), appearance(tk, v.Color, v.Variant, st))
 		if st.focus {
@@ -124,6 +127,10 @@ type iconPart struct {
 // Button shows label in a Nuxt UI button. label is a string, or a function,
 // signal or memo giving one, which it follows; so are props.
 func Button[L ui.StringValue, P ButtonProps](t Theme, label L, props P) ui.Element {
+	return makeButton(t, label, props, nil)
+}
+
+func makeButton[L ui.StringValue, P ButtonProps](t Theme, label L, props P, pointerFocus func() bool) ui.Element {
 	opts := options[ButtonOptions](props)
 	text := stringOf(label)
 	first := ui.Untrack(opts)
@@ -151,7 +158,7 @@ func Button[L ui.StringValue, P ButtonProps](t Theme, label L, props P) ui.Eleme
 	default:
 		e.Label(func() string { return opts().AccessibleLabel })
 	}
-	return buttonView(t, e, labelOf(label), opts, ComponentButton, ComponentTheme{Color: Primary, Size: MD, Variant: Solid})
+	return renderButton(t, e, labelOf(label), opts, ComponentButton, ComponentTheme{Color: Primary, Size: MD, Variant: Solid}, pointerFocus)
 }
 
 // label is a component's label as it was given: what it says now, and its
@@ -171,11 +178,16 @@ func labelOf[V ui.StringValue](v V) label {
 // buttonView gives e, a button's base, the look and parts of a Nuxt UI
 // button; Button and Toggle share it. The caller names e.
 func buttonView(t Theme, e ui.Element, l label, opts func() ButtonOptions, id Component, fallback ComponentTheme) ui.Element {
+	return renderButton(t, e, l, opts, id, fallback, nil)
+}
+
+func renderButton(t Theme, e ui.Element, l label, opts func() ButtonOptions, id Component, fallback ComponentTheme, pointerFocus func() bool) ui.Element {
+	focusOnKeys(e, ui.KeyEnter, ui.KeySpace, ui.KeyEscape)
 	text := l.get
-	c := ui.Current()
+	c := *ui.Current()
 	rtl := func() bool { return c.Direction() == ui.RightToLeft }
 	lk := ui.NewMemoFunc(func() buttonLook {
-		return resolveButton(t, t.Get(), opts(), text(), id, fallback, rtl)
+		return resolveButton(t, t.Get(), opts(), text(), id, fallback, rtl, pointerFocus != nil && pointerFocus())
 	}, nil)
 	slots := func() Slots { return opts().Slots }
 	block := func() bool { return opts().Block }
@@ -287,7 +299,7 @@ type LinkProps interface {
 func Link[L ui.StringValue, P LinkProps](t Theme, label L, props P) ui.Element {
 	opts := options[LinkOptions](props)
 	slots := func() Slots { return opts().Slots }
-	e := ui.ButtonBase().Role(ui.RoleLink).Label(label).Disabled(func() bool { return opts().Disabled }).FocusRing(false)
+	e := linkBase().Label(label).Disabled(func() bool { return opts().Disabled }).FocusRing(false)
 	lk := ui.NewMemoFunc(func() looks {
 		tk, o := t.Get(), opts()
 		_, l := resolve(tk, ComponentLink, ComponentTheme{Color: Primary}, ComponentTheme{Color: o.Color}, interactive, func(v ComponentTheme, st state) parts {
@@ -337,10 +349,14 @@ type IconProps interface {
 // Icon shows svg, a 20 DIP icon by default in the text's colour.
 func Icon[V ui.SVGValue, P IconProps](t Theme, svg V, props P) ui.Element {
 	opts := options[IconOptions](props)
-	e := ui.Icon(svg)
-	if label := ui.Untrack(opts).Label; label != "" {
-		e.Role(ui.RoleImage).Label(func() string { return opts().Label })
-	}
+	e := ui.Icon(svg).Label(func() string { return opts().Label })
+	follow(props, func() bool { return opts().Label != "" }, func(named bool) {
+		if named {
+			e.Role(ui.RoleImage)
+		} else {
+			e.Role(ui.RoleNone)
+		}
+	})
 	e.Style(partStyle(t, ComponentIcon, Root, func() Slots { return opts().Slots }, func() (look, s.Attr) {
 		o := opts()
 		size := valueOr(o.Size, t.Get().text(20))

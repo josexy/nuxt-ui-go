@@ -17,7 +17,7 @@ InputRating binds an integer signal: zero is unrated and Max defaults to five (1
 ## Things to know
 
 - Whole-star ratings only. Display is clamped to 0–Max while application values remain untouched; user actions commit in range.
-- Horizontal arrows follow RTL; Down increases a vertical rating. Keys stop at the ends. Space selects one or clears when Clearable.
+- Horizontal arrows follow RTL. Down increases a vertical rating. PageUp or End selects Max, PageDown or Home selects one. Space selects one from zero or clears a rating when Clearable.
 - Read-only preserves focus while blocking edits and previews. Assistive technology sees one slider; local feedback requires no public state container.
 
 ## API
@@ -69,10 +69,10 @@ From the library documentation. Links point to other component references in thi
 | Action | Behavior |
 | --- | --- |
 | Left/Right (horizontal) or Up/Down (vertical) | One step, stopping at one and Max; horizontal follows RTL and Down increases vertically |
-| Home / PageUp, End / PageDown | One or Max |
+| Home / PageDown, End / PageUp | One or Max, respectively |
 | Space | Rates an empty rating one, or clears it when Clearable |
 
-Hoverable defaults off and previews stars without changing the value. Native hover styles scale the hovered star; Reduced/Off displays the target immediately. ReadOnly preserves focus and disables editing and hover previews. Assistive technology sees one slider. Root, Item, Indicator, IconSlot and EmptyIconSlot are styled through Slots.
+Clicking a star focuses the control without a ring. Keyboard navigation outlines the current star. Hoverable defaults off and previews stars without changing the value. Native hover styles scale the hovered star; Reduced/Off displays the target immediately. ReadOnly preserves focus and disables editing and hover previews. Assistive technology sees one slider. Root, Item, Indicator, IconSlot and EmptyIconSlot are styled through Slots.
 
 #### Style part index (excerpt)
 
@@ -90,19 +90,7 @@ Hoverable defaults off and previews stars without changing the value. Native hov
 
 #### Limitations (excerpt)
 
-Slider and RangeSlider expose their value, range, and step to assistive technology, but do not report a vertical orientation. InputRating uses a single-focus slider role.
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| InputTags / InputRating / CheckboxTri | Immutable string-slice / integer / CheckState signals, with native editing or accessibility and Slots |
-
-#### Components › Tags, PIN, rating and mixed checkboxes (excerpt)
-
-InputTags, PinInput, InputRating and CheckboxTri take a theme, value signal and value/getter options, without Context, TagsState or PinState. InputTags uses an immutable string-slice signal; InputRating uses int; CheckboxTri uses CheckState (a native alias). Use Slots instead of UI/Style. App writes and presentation changes are silent. InputTags owns its draft and returns InputTagsElement with a native Input for text operations.
+Slider and RangeSlider expose their value, limits, step and orientation to assistive technology. InputRating has one focusable slider with the configured orientation.
 
 ### Compatibility and known limitations
 

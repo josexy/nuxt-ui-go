@@ -388,6 +388,8 @@ func (l *listbox) choose(id string, toggle bool) {
 
 // chooseHighlighted is Enter or Space on the highlighted item.
 func (l *listbox) chooseHighlighted() {
+	showKeyboardFocus(l.holder)
+	showKeyboardFocus(l.field)
 	if l.view.Peek().enabledAt(l.highlight.Peek()) >= 0 {
 		l.choose(l.highlight.Peek(), ui.Untrack(l.opts).SelectionBehavior != SelectionReplace)
 	}
@@ -397,6 +399,15 @@ func (l *listbox) chooseHighlighted() {
 // typed, as the arrows of the orientation, Home, End, Space and the
 // letters and digits do.
 func (l *listbox) key(k ui.KeyEvent, horizontal bool) bool {
+	if !l.handleKey(k, horizontal) {
+		return false
+	}
+	showKeyboardFocus(l.holder)
+	showKeyboardFocus(l.field)
+	return true
+}
+
+func (l *listbox) handleKey(k ui.KeyEvent, horizontal bool) bool {
 	if !l.enabled() {
 		return false
 	}
@@ -496,6 +507,12 @@ type highlightKey struct {
 // or the first, as the items, the app's selection or the query change.
 // A query the user typed highlights the first match, as Nuxt's does.
 func (l *listbox) follow() {
+	ui.Watch(l.highlight.Get, func(id, _ string) {
+		if id == "" {
+			l.holder.ActiveDescendant(ui.Element{})
+			l.field.ActiveDescendant(ui.Element{})
+		}
+	})
 	ui.Watch(func() highlightKey {
 		v := l.view.Get()
 		return highlightKey{view: v, preferred: l.sel.preferred(v), query: l.query.Get()}
@@ -570,8 +587,8 @@ func (l *listbox) make(props any) ui.Element {
 		}
 		return h
 	}
-	ringed := func() bool { return l.holder.FocusVisible() || l.field.FocusVisible() }
 	root := ui.Column().Disabled(func() bool { return opts().Disabled })
+	ringed := func() bool { return root.FocusWithin() && (l.holder.FocusVisible() || l.field.FocusVisible()) }
 	root.Style(partStyle(t, ComponentListbox, Root, slots, func() (look, s.Attr) {
 		_, lk := l.look(t.Get(), opts(), ringed())
 		sizing := s.Height(height())
@@ -605,17 +622,12 @@ func (l *listbox) make(props any) ui.Element {
 			} else {
 				holder = l.verticalList(slots, size)
 			}
+			if l.embedded {
+				focusOnKeys(holder, ui.KeyEscape)
+			}
 			holder.Role(ui.RoleList).Label(func() string { return opts().Label }).Focusable().FocusRing(false).
 				OnKey(func(k ui.KeyEvent) bool { return l.key(k, h) }).
 				OnShortcut(0, ui.KeyEnter, l.chooseHighlighted)
-			ui.Watch(l.highlight.Get, func(id, _ string) {
-				if id == "" {
-					holder.ActiveDescendant(ui.Element{})
-					if l.field.Valid() {
-						l.field.ActiveDescendant(ui.Element{})
-					}
-				}
-			})
 		})
 	})
 	l.follow()

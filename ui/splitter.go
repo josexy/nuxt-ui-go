@@ -150,6 +150,9 @@ func Splitter[P SplitterProps](t Theme, value *ui.Signal[float32], props P, firs
 		if v := limits.Get().step; v >= 0 {
 			return v
 		}
+		if mode.Get().percent && room() <= 0 {
+			return 1
+		}
 		return fromDIP(t.Get().spacing(10))
 	}
 	change := func(v float32) {
@@ -268,6 +271,7 @@ func Splitter[P SplitterProps](t Theme, value *ui.Signal[float32], props P, firs
 				default:
 					return false
 				}
+				showKeyboardFocus(handle)
 				return true
 			})
 		})

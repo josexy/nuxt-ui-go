@@ -9,12 +9,46 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
 func treeNodes() []nui.TreeNode {
 	return []nui.TreeNode{{ID: "p", Label: "Parent", Children: []nui.TreeNode{{ID: "a", Label: "Alpha"}, {ID: "x", Label: "Disabled", Disabled: true}, {ID: "b", Label: "Beta"}}}, {ID: "c", Label: "Charlie"}}
 }
+func TestTreeTrailingLeafIconSelectsRow(t *testing.T) {
+	value := ui.NewSignal("")
+	tt := tester(t, func() {
+		nui.Tree(nui.App(nui.AppConfig{}), value, ui.NewSet[string](), []nui.TreeNode{{ID: "leaf", Label: "Leaf", TrailingIcon: lucide.Square()}}, nui.TreeOptions{Slots: nui.Slots{nui.Trailing: s.TextColor(magenta)}}).Style(s.Width(240))
+	}, 300, 180)
+	r := magentaBox(t, tt)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	if value.Peek() != "leaf" {
+		t.Fatal("leaf icon intercepted selection")
+	}
+	clean(t, tt)
+}
+
+func TestTreeSkipsDisabledPageAndAncestor(t *testing.T) {
+	nodes := []nui.TreeNode{{ID: "p", Label: "Parent", Children: []nui.TreeNode{
+		{ID: "d", Label: "Disabled", Disabled: true, Children: []nui.TreeNode{{ID: "a", Label: "Alpha"}}},
+	}}}
+	tt := tester(t, func() {
+		nui.Tree(nui.App(nui.AppConfig{}), ui.NewSignal("p"), ui.NewSet("p", "d"), nodes, nui.TreeOptions{Label: "Files", Height: 64})
+	}, 360, 180)
+	tt.Key(0, ui.KeyTab)
+	for _, tc := range []struct {
+		key  ui.Key
+		want string
+	}{{ui.KeyPageDown, "Alpha"}, {ui.KeyPageUp, "Parent"}, {ui.KeyDown, "Alpha"}, {ui.KeyLeft, "Parent"}} {
+		tt.Key(0, tc.key)
+		if !lit(tt, tc.want) {
+			t.Errorf("key %v: expected %s", tc.key, tc.want)
+		}
+	}
+	clean(t, tt)
+}
+
 func TestTreeNativeHierarchySelectionAndCancellation(t *testing.T) {
 	value, open := ui.NewSignal(""), ui.NewSet[string]()
 	items := ui.NewSignalFunc(treeNodes(), nil)

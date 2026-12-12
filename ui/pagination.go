@@ -31,7 +31,7 @@ func Pagination[P PaginationProps](t Theme, page *ui.Signal[int], props P) ui.El
 		panic("nui: Pagination requires a page signal")
 	}
 	opts := options[PaginationOptions](props)
-	c := ui.Current()
+	c := *ui.Current()
 	pages := ui.NewMemo(func() int {
 		o := opts()
 		size := o.PageSize
@@ -139,10 +139,14 @@ func Pagination[P PaginationProps](t Theme, page *ui.Signal[int], props P) ui.El
 					icon = last
 				}
 			}
+			root := s.Of(s.NoShrink(true), slotOverride(t, ComponentPagination, Item, o.Slots))
+			if slot != Item {
+				root = s.Of(root, slotOverride(t, ComponentPagination, slot, o.Slots))
+			}
 			return ButtonOptions{Color: color, Variant: variant, Size: v.Size, Disabled: disabled(), Square: true, Leading: icon, Active: active, AccessibleLabel: label(), Slots: Slots{
-				Root:    s.Of(partStyle(t, ComponentPagination, Item, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }), partStyle(t, ComponentPagination, slot, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) })),
-				Label:   partStyle(t, ComponentPagination, Label, slots, func() (look, s.Attr) { return look{}, s.Of(s.MinWidth(t.Get().text(20)), s.TextAlign(s.Center)) }),
-				Leading: partStyle(t, ComponentPagination, Leading, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }),
+				Root:    root,
+				Label:   s.Of(s.MinWidth(t.Get().text(20)), s.TextAlign(s.Center), slotOverride(t, ComponentPagination, Label, o.Slots)),
+				Leading: s.Of(s.NoShrink(true), slotOverride(t, ComponentPagination, Leading, o.Slots)),
 			}}
 		}).OnClick(func() { choose(ui.Untrack(target)) })
 	}

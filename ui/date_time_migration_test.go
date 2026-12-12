@@ -1,6 +1,7 @@
 package nui_test
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -91,6 +92,38 @@ func TestRangeCalendarNativeCommitCancelAndMonths(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestDatePopupPointerThenKeyboardFocus(t *testing.T) {
+	for _, pair := range []bool{false, true} {
+		tt := tester(t, func() {
+			th := nui.App(nui.AppConfig{DisableAnimations: true})
+			o := nui.InputDateOptions{Label: "When"}
+			if pair {
+				nui.InputDateRange(th, ui.NewSignal(ui.DateRange{Start: civil(10), End: civil(12)}), o)
+			} else {
+				nui.InputDate(th, ui.NewSignal(civil(15)), o)
+			}
+		}, 500, 420)
+		click(t, tt, "When")
+		tt.MoveTo(ui.Point{X: 470, Y: 390})
+		pointer := tt.Image()
+		tt.Key(0, ui.KeyRight)
+		tt.Key(0, ui.KeyLeft)
+		keyboard := tt.Image()
+		if bytes.Equal(pointer.Pix, keyboard.Pix) {
+			t.Error("date popup did not distinguish pointer and keyboard focus")
+		}
+		tt.Key(0, ui.KeyEscape)
+		if !tt.Focused("When") {
+			t.Fatal("calendar did not restore trigger")
+		}
+		tt.Key(0, ui.KeyDown)
+		if !bytes.Equal(keyboard.Pix, tt.Image().Pix) {
+			t.Error("keyboard opening lost the calendar outline")
+		}
+		clean(t, tt)
+	}
+}
+
 func TestDatePopupNativeLifetimeDisabledAndCallbacks(t *testing.T) {
 	value, disabled, variant := ui.NewSignal(civil(15)), ui.NewSignal(false), ui.NewSignal(nui.Outline)
 	calls := 0
@@ -154,6 +187,9 @@ func TestDateRangePopupNativeValueAndEmpty(t *testing.T) {
 	}
 	value.Set(ui.DateRange{})
 	tt.Frame()
+	if a, ok := tt.AccessByRole(ui.RolePopUpButton, "Stay"); !ok || a.Value != "" {
+		t.Fatalf("empty prompt exposed as selected dates: %+v", a)
+	}
 	if !tt.HasText("Choose dates") || calls != 1 {
 		t.Fatal("empty range prompt", tt.Texts())
 	}

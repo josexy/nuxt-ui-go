@@ -1,6 +1,7 @@
 package nui
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -49,6 +50,21 @@ func TestMotionLevelHelpers(t *testing.T) {
 // Surfaces fade their colours and shadows over Motion.Transition, at Full
 // and Reduced, and change at once at Off or for no duration.
 func TestColorTransitionHelper(t *testing.T) {
+	light := Light()
+	slow := light
+	slow.Motion.Transition = 300 * time.Millisecond
+	if light.fadeColors() != Dark().fadeColors() || light.fadeColors() == slow.fadeColors() {
+		t.Error("color transition identity must depend on duration, not palette")
+	}
+	for i, first := range []uint8{transitionPose, transitionOpacityPose} {
+		d := time.Duration(200+i) * time.Millisecond
+		cachedTransition(transitionKey{d, first})
+		pose := cachedTransition(transitionKey{d, transitionPose})
+		both := cachedTransition(transitionKey{d, transitionOpacityPose})
+		if !pose.Pose || pose.Opacity || !both.Pose || !both.Opacity {
+			t.Errorf("mixed transitions at %v: pose=%+v, combined=%+v", d, pose, both)
+		}
+	}
 	for _, tc := range motionCases() {
 		for _, d := range []time.Duration{150 * time.Millisecond, 0, -time.Millisecond} {
 			th := tc.resolve()
@@ -151,4 +167,56 @@ func TestVerticalOrientation(t *testing.T) {
 		}
 	}()
 	vertical(Vertical + 1)
+}
+
+func TestHighContrastDefaultAccentText(t *testing.T) {
+	luminance := func(c s.Color) float64 {
+		linear := func(v uint8) float64 {
+			x := float64(v) / 255
+			if x <= .04045 {
+				return x / 12.92
+			}
+			return math.Pow((x+.055)/1.055, 2.4)
+		}
+		return .2126*linear(c.R) + .7152*linear(c.G) + .0722*linear(c.B)
+	}
+	for _, tk := range []Tokens{Light(), Dark()} {
+		tk = tk.FollowPreferences(ui.Preferences{HighContrast: true})
+		for _, accent := range []s.Color{tk.Primary, tk.Secondary, tk.Success, tk.Info, tk.Warning, tk.Error} {
+			x, y := luminance(accent), luminance(tk.Inverted)
+			if ratio := (math.Max(x, y) + .05) / (math.Min(x, y) + .05); ratio < 4.5 {
+				t.Errorf("dark=%v high contrast solid text %.2f:1", tk.Dark, ratio)
+			}
+		}
+	}
+}
+
+func TestBlackPrimaryTheme(t *testing.T) {
+	palettes := DefaultPalettes()
+	palettes.Neutral = MauvePalette()
+	for _, dark := range []bool{false, true} {
+		original := NewTokens(dark, palettes).WithComponent(ComponentButton, ComponentTheme{Size: XL})
+		original.Radius, original.Density = 10, .8
+		tk := original.WithBlackPrimary()
+		want := s.Hex("#000000")
+		if dark {
+			want = s.Hex("#ffffff")
+		}
+		for _, highContrast := range []bool{false, true} {
+			prefs := ui.Preferences{HighContrast: highContrast}
+			got, baseline := tk.FollowPreferences(prefs), original.FollowPreferences(prefs)
+			if got.Primary != want || got.Native().Accent != want || got.Native().AccentText != baseline.Inverted {
+				t.Fatalf("incorrect Black primary/foreground: dark=%v highContrast=%v", dark, highContrast)
+			}
+			if got.Background != baseline.Background || got.Success != baseline.Success || got.Warning != baseline.Warning || got.Palettes.Neutral != palettes.Neutral {
+				t.Fatal("Black primary changed other theme colors")
+			}
+			if got.Radius != 10 || got.Density != .8 || got.Component(ComponentButton).Size != XL {
+				t.Fatal("Black primary discarded theme customization")
+			}
+		}
+		if original.Palettes != palettes || original.Primary == want {
+			t.Fatal("Black primary mutated the original snapshot")
+		}
+	}
 }

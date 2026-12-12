@@ -286,11 +286,14 @@ func TestLink(t *testing.T) {
 func TestIcon(t *testing.T) {
 	red := nui.RedPalette().Shade(500)
 	size := ui.NewSignal(float32(20))
+	label := ui.NewSignal("")
 	tt := tester(t, func() {
 		nui.Icon(nui.App(nui.DefaultApp()), lucide.Check(), func() nui.IconOptions {
-			return nui.IconOptions{Size: nui.Set(size.Get()), Color: nui.Set(red), Label: "Done"}
+			return nui.IconOptions{Size: nui.Set(size.Get()), Color: nui.Set(red), Label: label.Get()}
 		})
 	}, 120, 120)
+	label.Set("Done")
+	tt.Frame()
 	a, ok := tt.AccessByRole(ui.RoleImage, "Done")
 	if !ok || a.Bounds.W != 20 {
 		t.Fatalf("icon: %+v", a)
@@ -300,6 +303,11 @@ func TestIcon(t *testing.T) {
 	}
 	if a, _ := tt.AccessByRole(ui.RoleImage, "Done"); a.Bounds.W != 32 {
 		t.Errorf("resized icon: %v", a.Bounds)
+	}
+	label.Set("")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleImage, "Done"); ok {
+		t.Fatal("decorative icon kept an old label")
 	}
 	clean(t, tt)
 }

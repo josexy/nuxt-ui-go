@@ -81,6 +81,7 @@ func Marquee[P MarqueeProps](t Theme, offset *ui.Signal[float32], props P, conte
 	}))
 	root.OnKey(func(e ui.KeyEvent) bool {
 		if e.Mods == 0 && e.Key == ui.KeySpace && root.Focused() {
+			showKeyboardFocus(root)
 			paused.Set(!paused.Peek())
 			return true
 		}

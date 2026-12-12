@@ -2,6 +2,7 @@ package nui
 
 import (
 	"runtime"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -62,9 +63,33 @@ func (l *menuLevel) make(last bool) {
 	}
 	ui.Show(func() bool { return l.view.Get().pending }, func() { status(loading, LoadingSlot) })
 	ui.Show(func() bool { return !l.view.Get().pending && len(l.view.Get().items) == 0 }, func() { status(empty, EmptySlot) })
-	rows := ui.NewMemoFunc(func() []MenuItem { return l.view.Get().items }, nil)
-	list := ui.List(rows, func(it MenuItem) string { return it.ID }, func(it MenuItem, lr ui.ListRow) { l.row(it, lr.Element(), slots, size) })
-	list.Role(ui.RoleNone).KeepFocus().OnKey(l.key)
+	// Keep rows across presentation changes. A change of role or branch
+	// replaces the native row and drops its old handlers and expanded state.
+	type rowIdentity struct {
+		id     string
+		kind   MenuItemKind
+		branch bool
+	}
+	rows := ui.NewMemoFunc(func() []rowIdentity {
+		items := l.view.Get().items
+		keys := make([]rowIdentity, len(items))
+		for i, it := range items {
+			keys[i] = rowIdentity{it.ID, it.Kind, len(it.Children) > 0}
+		}
+		return keys
+	}, slices.Equal)
+	list := ui.List(rows, func(row rowIdentity) string { return row.id }, func(row rowIdentity, lr ui.ListRow) {
+		key := row.id
+		get := func() MenuItem {
+			src := l.source()
+			if at, ok := src.index[key]; ok {
+				return src.items[at]
+			}
+			return MenuItem{ID: key}
+		}
+		l.row(get, lr.Element(), slots, size)
+	})
+	list.Role(ui.RoleNone).OnKey(l.key)
 	list.RowStyle(s.Of(s.Background(s.Transparent), s.Radius(0)))
 	list.Style(partStyle(t, id, List, slots, func() (look, s.Attr) {
 		return look{}, s.Of(s.MinHeight(0), s.MaxHeight(max(0, limit()-t.Get().spacing(8))))
@@ -75,7 +100,7 @@ func (l *menuLevel) make(last bool) {
 			l.active.Set("")
 			l.move(ui.KeyHome)
 		}
-		if _, ok := v.enabled(l.child.Peek()); !ok {
+		if at, ok := v.enabled(l.child.Peek()); !ok || len(v.items[at].Children) == 0 {
 			l.child.Set("")
 		}
 	})
@@ -98,13 +123,19 @@ func (l *menuLevel) make(last bool) {
 		} else if l.active.Peek() == "" {
 			l.move(ui.KeyHome)
 		}
-		o := ui.Untrack(opts)
-		if o.Filter && (o.FilterInput == nil || !o.FilterInput.Disabled) {
-			l.field.Focus()
-		} else {
-			l.panel.Focus()
+		if l.parent == nil || l.parent.childFocus {
+			l.focus()
 		}
 	})
+}
+
+func (l *menuLevel) focus() {
+	o := ui.Untrack(l.opts)
+	if o.Filter && (o.FilterInput == nil || !o.FilterInput.Disabled) {
+		l.field.Focus()
+	} else {
+		l.panel.Focus()
+	}
 }
 
 func (l *menuLevel) filter(slots func() Slots, size func() Size) {
@@ -140,16 +171,17 @@ func (l *menuLevel) filter(slots func() Slots, size func() Size) {
 		}
 		in.OnSubmit = func(text string) {
 			if !l.view.Peek().pending {
+				showKeyboardFocus(l.field)
 				l.activate()
 				if submitted != nil {
 					submitted(text)
 				}
 			}
 		}
+		in.Slots = mergeSlots(in.Slots, Slots{Root: s.Of(s.Width(s.Fill), s.NoShrink(true), s.MarginBottom(t.Get().spacing(4)), slotOverride(t, l.id, Editor, slots()))})
 		return in
 	})
 	l.field = input.Element
-	input.Style(s.Width(s.Fill), partStyle(t, l.id, Editor, slots, func() (look, s.Attr) { return look{}, s.MarginBottom(t.Get().spacing(4)) }))
 	input.OnTextKey(func(k ui.TextKey) bool {
 		if input.Composing() || k.Mods != 0 {
 			return false
@@ -160,6 +192,7 @@ func (l *menuLevel) filter(slots func() Slots, size func() Size) {
 			return true
 		case ui.KeyEscape:
 			if l.query.Peek() != "" {
+				l.child.Set("")
 				l.query.Set("")
 				o := ui.Untrack(opts)
 				if o.FilterInput != nil && o.FilterInput.OnChange != nil {
@@ -178,9 +211,11 @@ func (l *menuLevel) filter(slots func() Slots, size func() Size) {
 	ui.OnCleanup(func() { l.field = ui.Element{} })
 }
 
-func (l *menuLevel) row(it MenuItem, item ui.Element, allSlots func() Slots, size func() Size) {
+func (l *menuLevel) row(get func() MenuItem, item ui.Element, allSlots func() Slots, size func() Size) {
 	t, opts, id := l.t, l.opts, l.id
-	slots := func() Slots { return mergeSlots(allSlots(), it.Slots) }
+	it := ui.Untrack(get)
+	key := it.ID
+	slots := func() Slots { return mergeSlots(allSlots(), get().Slots) }
 	item.Role(ui.RoleNone)
 	switch it.Kind {
 	case MenuSeparator:
@@ -189,36 +224,42 @@ func (l *menuLevel) row(it MenuItem, item ui.Element, allSlots func() Slots, siz
 		}))
 		return
 	case MenuLabel:
-		ui.Text(it.Label).Style(partStyle(t, id, Header, slots, func() (look, s.Attr) { return look{base: optionHeading(t.Get(), size())}, s.SingleLine(true) }))
+		ui.Text(func() string { return get().Label }).Style(partStyle(t, id, Header, slots, func() (look, s.Attr) { return look{base: optionHeading(t.Get(), size())}, s.SingleLine(true) }))
 		return
 	}
-	lit := func() bool { return l.lit.Is(it.ID) && !it.Disabled }
-	role := ui.RoleMenuItem
-	if it.Checked.Set {
-		role = ui.RoleMenuItemCheckBox
-		if it.Radio {
-			role = ui.RoleMenuItemRadio
+	lit := func() bool { return l.lit.Is(key) && !get().Disabled }
+	ui.Watch(func() ui.AccessRole {
+		it := get()
+		if it.Checked.Set {
+			if it.Radio {
+				return ui.RoleMenuItemRadio
+			}
+			return ui.RoleMenuItemCheckBox
 		}
-	}
-	item.Role(role).Label(it.Label).Description(it.Description).Disabled(it.Disabled).KeepFocus().Checked(valueOr(it.Checked, false))
+		return ui.RoleMenuItem
+	}, func(role, _ ui.AccessRole) { item.Role(role) })
+	item.Label(func() string { return get().Label }).Description(func() string { return get().Description }).Disabled(func() bool { return get().Disabled }).Checked(func() bool { return valueOr(get().Checked, false) })
 	item.OnClick(func() {
-		if it.Disabled || ui.Untrack(opts).Disabled {
+		if ui.Untrack(get).Disabled || ui.Untrack(opts).Disabled {
 			return
 		}
-		l.highlight(it.ID)
+		l.highlight(key)
 		l.activate()
 	})
-	item.OnPointerMove(func(float32, float32) {
+	move := func(float32, float32) {
+		it := ui.Untrack(get)
 		if it.Disabled || ui.Untrack(opts).Disabled {
 			return
 		}
 		l.highlight(it.ID)
 		if len(it.Children) > 0 {
+			l.childFocus = false
 			l.child.Set(it.ID)
 		} else {
 			l.child.Set("")
 		}
-	})
+	}
+	item.OnPointerMove(move)
 	ui.Watch(lit, func(on, _ bool) {
 		if on {
 			l.panel.ActiveDescendant(item)
@@ -226,6 +267,7 @@ func (l *menuLevel) row(it MenuItem, item ui.Element, allSlots func() Slots, siz
 		}
 	})
 	row := ui.Row().Style(partStyle(t, id, Item, slots, func() (look, s.Attr) {
+		it := get()
 		tk := t.Get()
 		p := optionItem(tk, optionRecipe(tk, size()), lit())
 		if it.Color != ColorDefault && it.Color != Neutral {
@@ -241,25 +283,57 @@ func (l *menuLevel) row(it MenuItem, item ui.Element, allSlots func() Slots, siz
 			return 1
 		}()))
 	}))
-	row.Children(func() { l.content(it, slots, size, lit) })
-	if len(it.Children) > 0 {
-		childSource := ui.Untrack(l.source).children[it.ID]
+	// Keep the filter's caret for branches and non-closing actions. A
+	// closing press goes straight to the item, giving the panel pointer
+	// focus for native return. Neither path rebuilds the row.
+	row.KeepFocus().OnPointerMove(move).PassThrough(func() bool {
+		it := get()
+		if len(it.Children) != 0 {
+			return false
+		}
+		if !valueOr(it.Close, true) {
+			// A submenu opened on hover can still be using its parent's filter.
+			for level := l; level != nil; level = level.parent {
+				if level.opts().Filter {
+					return false
+				}
+			}
+		}
+		return true
+	})
+	row.Children(func() { l.content(get, slots, size, lit) })
+	ui.Show(func() bool { return len(get().Children) > 0 }, func() {
+		childSource := func() *menuLevelSource {
+			if src := l.source().children[key]; src != nil {
+				return src
+			}
+			return &menuLevelSource{}
+		}
 		open := ui.NewSignal(false)
-		ui.Watch(func() bool { return l.child.Get() == it.ID }, func(on, _ bool) { open.Set(on) })
+		item.Expanded(open)
+		ui.Watch(func() bool { return l.child.Get() == key }, func(on, _ bool) { open.Set(on) })
 		ui.Watch(open.Get, func(on, was bool) {
-			if !on && was && l.child.Peek() == it.ID {
+			if !on && was && l.child.Peek() == key {
 				l.child.Set("")
 			}
 		})
 		ui.Show(open, func() {
-			childOpts := func() MenuOptions { return submenuOptions(opts(), it) }
+			childOpts := func() MenuOptions { return submenuOptions(opts(), get()) }
 			o := ui.Untrack(childOpts)
 			place := menuPlacement(t.Peek(), o, true)
-			if !o.Placement.Set && ui.Untrack(l.c.Direction) == ui.RightToLeft {
+			if !o.Placement.Set && ui.Untrack(l.direction) == ui.RightToLeft {
 				place.Side = ui.SideLeft
 			}
 			ui.PopoverBase(item, open, func(panel ui.Element) {
-				level := newMenuLevel(t, id, panel, func() *menuLevelSource { return childSource }, childOpts, func() { open.Set(false) }, l.closeAll)
+				close := func() { open.Set(false) }
+				level := newMenuLevel(t, id, panel, childSource, childOpts, close, func() {
+					// The parent must still be mounted when the child gives
+					// back focus, including its pointer/keyboard visibility.
+					close()
+					ui.Flush()
+					l.closeAll()
+				})
+				level.parent = l
 				l.submenu = level
 				ui.OnCleanup(func() {
 					if l.submenu == level {
@@ -269,7 +343,7 @@ func (l *menuLevel) row(it MenuItem, item ui.Element, allSlots func() Slots, siz
 				level.make(false)
 			}, place)
 		})
-	}
+	})
 }
 
 // Native virtual lists take a viewport width. Size the common descriptor
@@ -315,13 +389,14 @@ func (l *menuLevel) width(t Tokens, size Size) float32 {
 	return width
 }
 
-func (l *menuLevel) content(it MenuItem, slots func() Slots, size func() Size, lit func() bool) {
+func (l *menuLevel) content(get func() MenuItem, slots func() Slots, size func() Size, lit func() bool) {
 	t, opts, id := l.t, l.opts, l.id
 	metric := func() s.Attr {
 		m := optionRecipe(t.Get(), size())
 		return s.Of(s.Width(m.Icon), s.Height(m.Icon), s.NoShrink(true))
 	}
 	leading := func() (look, s.Attr) {
+		it := get()
 		tk := t.Get()
 		color := optionLeadingColor(tk, lit())
 		if it.Color != ColorDefault && it.Color != Neutral {
@@ -329,9 +404,9 @@ func (l *menuLevel) content(it MenuItem, slots func() Slots, size func() Size, l
 		}
 		return look{base: part{Foreground: Set(color)}}, metric()
 	}
-	switch {
-	case it.Loading || it.Icon != nil:
+	ui.Show(func() bool { it := get(); return it.Loading || it.Icon != nil }, func() {
 		ui.DynamicOn(func() iconPart {
+			it := get()
 			p := iconPart{icon: it.Icon}
 			if it.Loading {
 				p.icon = opts().LoadingIcon
@@ -345,48 +420,56 @@ func (l *menuLevel) content(it MenuItem, slots func() Slots, size func() Size, l
 			}
 			return p
 		}, func(p iconPart) { buttonIcon(p).Style(partStyle(t, id, Leading, slots, leading)) })
-	case it.Avatar != nil:
-		avatar(t, func() AvatarOptions { return *it.Avatar }, func() (float32, bool) { return optionRecipe(t.Get(), size()).Icon, it.Avatar.Size == SizeDefault }, true, partAttrs(t, id, Leading, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
-	}
-	ui.Column().Style(partStyle(t, id, Body, slots, func() (look, s.Attr) { return look{}, s.Of(s.Grow(1), s.MinWidth(0)) })).Children(func() {
-		if it.Build != nil {
-			it.Build(t)
-			return
-		}
-		ui.Text(it.Label).Style(partStyle(t, id, Label, slots, func() (look, s.Attr) { return look{}, s.Of(s.SingleLine(true), s.MinWidth(0)) }))
-		if it.Description != "" {
-			ui.Text(it.Description).Style(partStyle(t, id, Description, slots, func() (look, s.Attr) {
-				return look{base: part{Foreground: Set(t.Get().Muted)}}, s.Of(s.SingleLine(true), s.MinWidth(0))
-			}))
-		}
+	}, func() {
+		ui.Show(func() bool { return get().Avatar != nil }, func() {
+			avatarOptions := func() AvatarOptions {
+				if a := get().Avatar; a != nil {
+					return *a
+				}
+				return AvatarOptions{}
+			}
+			avatar(t, avatarOptions, func() (float32, bool) { return optionRecipe(t.Get(), size()).Icon, avatarOptions().Size == SizeDefault }, true, partAttrs(t, id, Leading, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
+		})
 	})
-	if len(it.Children) == 0 && it.Shortcut == "" && !valueOr(it.Checked, false) {
-		return
-	}
-	ui.Row().Style(partStyle(t, id, Trailing, slots, func() (look, s.Attr) {
-		return look{base: part{Gap: Set(t.Get().spacing(6))}}, s.Of(s.NoShrink(true), s.Align(s.Center))
-	})).Children(func() {
-		if len(it.Children) > 0 {
-			ui.DynamicOn(func() bool { return l.c.Direction() == ui.RightToLeft }, func(rtl bool) {
-				icon := lucide.ChevronRight()
-				if rtl {
-					icon = lucide.ChevronLeft()
-				}
-				ui.Icon(icon).Style(s.Dynamic(metric))
+	ui.Column().Style(partStyle(t, id, Body, slots, func() (look, s.Attr) { return look{}, s.Of(s.Grow(1), s.MinWidth(0)) })).Children(func() {
+		ui.Show(func() bool { return get().Build != nil }, func() { ui.Untrack(get).Build(t) }, func() {
+			ui.Text(func() string { return get().Label }).Style(partStyle(t, id, Label, slots, func() (look, s.Attr) { return look{}, s.Of(s.SingleLine(true), s.MinWidth(0)) }))
+			ui.Show(func() bool { return get().Description != "" }, func() {
+				ui.Text(func() string { return get().Description }).Style(partStyle(t, id, Description, slots, func() (look, s.Attr) {
+					return look{base: part{Foreground: Set(t.Get().Muted)}}, s.Of(s.SingleLine(true), s.MinWidth(0))
+				}))
 			})
-		} else if it.Shortcut != "" {
-			Kbd(t, shortcutKeys(it.Shortcut), KbdOptions{Size: SM})
-		}
-		if valueOr(it.Checked, false) {
-			ui.DynamicOn(func() *ui.SVG {
-				icon := opts().CheckedIcon
-				if icon == nil {
-					icon = lucide.Check()
-				}
-				return icon
-			}, func(icon *ui.SVG) {
-				ui.Icon(icon).Style(partStyle(t, id, Indicator, slots, func() (look, s.Attr) { return look{}, metric() }))
+		})
+	})
+	ui.Show(func() bool {
+		it := get()
+		return len(it.Children) > 0 || it.Shortcut != "" || valueOr(it.Checked, false)
+	}, func() {
+		ui.Row().Style(partStyle(t, id, Trailing, slots, func() (look, s.Attr) {
+			return look{base: part{Gap: Set(t.Get().spacing(6))}}, s.Of(s.NoShrink(true), s.Align(s.Center))
+		})).Children(func() {
+			ui.Show(func() bool { return len(get().Children) > 0 }, func() {
+				ui.DynamicOn(func() bool { return l.direction() == ui.RightToLeft }, func(rtl bool) {
+					icon := lucide.ChevronRight()
+					if rtl {
+						icon = lucide.ChevronLeft()
+					}
+					ui.Icon(icon).Style(s.Dynamic(metric))
+				})
+			}, func() {
+				ui.Show(func() bool { return get().Shortcut != "" }, func() { Kbd(t, func() []string { return shortcutKeys(get().Shortcut) }, KbdOptions{Size: SM}) })
 			})
-		}
+			ui.Show(func() bool { return valueOr(get().Checked, false) }, func() {
+				ui.DynamicOn(func() *ui.SVG {
+					icon := opts().CheckedIcon
+					if icon == nil {
+						icon = lucide.Check()
+					}
+					return icon
+				}, func(icon *ui.SVG) {
+					ui.Icon(icon).Style(partStyle(t, id, Indicator, slots, func() (look, s.Attr) { return look{}, metric() }))
+				})
+			})
+		})
 	})
 }

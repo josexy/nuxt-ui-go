@@ -43,14 +43,6 @@ From the library documentation. Links point to other component references in thi
 
 A window has one main landmark. For a nested or preview `Main`, replace the role on the returned element as it is made: `nui.Main(theme, body).Role(ui.RoleGroup)`.
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Main | `Main(theme, children)`. To opt a nested Main out of the landmark, call `.Role(ui.RoleGroup)` as it is made |
-
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.

@@ -1,6 +1,7 @@
 package nui_test
 
 import (
+	"bytes"
 	"fmt"
 	"slices"
 	"testing"
@@ -14,6 +15,81 @@ import (
 type choiceID struct{ n int }
 
 func (choiceID) String() string { return "same display key" }
+
+func TestPopupTriggerFocusAfterSelection(t *testing.T) {
+	for _, kind := range []string{"select", "select-menu", "date"} {
+		t.Run(kind, func(t *testing.T) {
+			value := ui.NewSignal("a")
+			choice := "Beta"
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				ui.Column().Style(s.Padding(16)).Children(func() {
+					switch kind {
+					case "select":
+						nui.Select(th, value, []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}, nui.SelectOptions{Label: "Choice"})
+					case "select-menu":
+						nui.SelectMenu(th, value, []nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, nui.SelectMenuOptions{Label: "Choice", Clearable: true})
+					case "date":
+						choice = "February 20, 2024"
+						nui.InputDate(th, ui.NewSignal(civil(15)), nui.InputDateOptions{Label: "Choice"})
+					}
+				})
+			}, 520, 460)
+			defer clean(t, tt)
+			check := func(keyboard bool) {
+				t.Helper()
+				if !tt.Focused("Choice") {
+					t.Fatal("trigger lost focus")
+				}
+				away := ui.Point{X: 495, Y: 430}
+				tt.MoveTo(away)
+				got := tt.Image()
+				tt.ClickAt(away)
+				if bytes.Equal(got.Pix, tt.Image().Pix) == keyboard {
+					t.Errorf("wrong trigger indicator, keyboard=%v", keyboard)
+				}
+			}
+			click(t, tt, "Choice")
+			click(t, tt, choice)
+			check(false)
+			click(t, tt, "Choice")
+			tt.Key(0, ui.KeyEscape)
+			check(true)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyDown)
+			click(t, tt, choice)
+			check(false)
+			if kind == "select-menu" {
+				click(t, tt, "Clear selection")
+				check(false)
+			}
+		})
+	}
+}
+
+func TestSelectClosedTypeaheadCyclesFromCurrentValue(t *testing.T) {
+	value, open := ui.NewSignal("a"), ui.NewSignal(false)
+	changes := 0
+	tt := tester(t, func() {
+		nui.Select(nui.App(nui.AppConfig{}), value, []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Alpine"}, {Value: "disabled", Label: "Also", Disabled: true}, {Value: "c", Label: "Amber"}}, nui.SelectOptions{Label: "Choice", Open: open, OnChange: func() { changes++ }})
+	}, 400, 220)
+	if err := tt.Focus("Choice"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"b", "c", "a"} {
+		tt.Key(0, ui.KeyA)
+		if value.Peek() != want || open.Peek() {
+			t.Fatalf("typeahead chose %q, want %q, open=%v", value.Peek(), want, open.Peek())
+		}
+	}
+	value.Set("b")
+	tt.Frame()
+	tt.Key(0, ui.KeyA)
+	if value.Peek() != "c" || changes != 4 {
+		t.Fatal("typeahead ignored external selection or notified twice")
+	}
+	clean(t, tt)
+}
 
 func TestSelectPopupFitsContentAndCapsLongLists(t *testing.T) {
 	items := ui.NewSignalFunc([]nui.Option[int]{{Value: 0, Label: "Light"}, {Value: 1, Label: "Dark"}, {Value: 2, Label: "System"}}, nil)

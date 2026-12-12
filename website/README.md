@@ -1,6 +1,6 @@
 # NuxtUI Go website
 
-The bilingual component website is built with Nuxt 4, Nuxt UI 4, and Nuxt Content, and its live previews run this repository's Go components compiled to WASM. Its catalog covers 75 components and layouts. Migrated entries generate bilingual pages, complete API references, supported option editors and copyable Go examples. Reference coverage is distinct from interactive editor coverage.
+The bilingual component website uses Nuxt 4, Nuxt UI 4 and Nuxt Content. Its catalog generates API references, option editors and copyable Go programs for 75 components and layouts. Live previews run the Go components compiled to WASM.
 
 The output is a static site: neither visitors nor the host need Go or Node, and Go users install the library as usual.
 
@@ -54,7 +54,12 @@ A template is the body of a view, and like every MyGo view it runs once. `{{para
 
 Anywhere else, such as a plain `if` in the body, would be read once, and the generator rejects it. A token change goes in a `theme.Derive`; when every branch is off, the copyable code drops the Derive.
 
-All fields edits supported Options and list literals given to the example's components, directly or through an unambiguous variable/getter. Borrowed signals and native state objects are documented as Go-only bindings, including opening and search signals, Table selection, sorting and column layout: their panel shows a bilingual reason and rejects override payloads that would detach the example controls. Theme-taking content builders are also Go-only: a callback recorder cannot build a retained region. Dedicated quick parameters can still select builders already authored in the example. FieldGroup collections can reorder or remove authored items; adding an item requires a Go builder. Their normal Go API remains supported. A list that the view reorders binds too, when it sits in a variable that a function given to the component reads as the list it returns, for example `func() []nui.ToggleGroupItem[string] { return ordered(items) }`. The preview reads the edited list there, and the copyable code shows the edit in the variable. The generated preview type of each example implements `Example`, whose `View(nui.Theme, showcase.Config)` builds the view once; switching components or resetting makes a new example.
+All fields edits supported options and list literals, directly or through an unambiguous variable or getter.
+
+- The example owns borrowed signals, table state and content builders. The editor explains these Go-only bindings in both languages and rejects overrides that would detach them.
+- Quick parameters can select predefined builders. FieldGroup items can be reordered or removed. Adding an item requires a Go builder.
+- Reordered lists remain editable when a getter returns them, for example `func() []nui.ToggleGroupItem[string] { return ordered(items) }`. Copied code shows edits in the original variable.
+- Each preview implements `Example`. Its `View(nui.Theme, showcase.Config)` runs once. Switching components or resetting creates a fresh instance.
 
 Each component's `description` states its purpose, `guide` is Markdown with basic usage and preview steps, and `note`, when non-empty, appears under "Things to know" with limitations and easy mistakes. Update both languages together, check button names, options, and preview results, and do not present example settings as component defaults.
 

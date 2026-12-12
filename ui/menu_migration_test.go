@@ -58,6 +58,201 @@ func TestMenuCallbacksCheckedStateAndStableHighlight(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestMenuFilterLeavesCharacterKeysToEditor(t *testing.T) {
+	for _, contextMenu := range []bool{false, true} {
+		t.Run(fmt.Sprint(contextMenu), func(t *testing.T) {
+			open, query := ui.NewSignal(false), ui.NewSignal("")
+			selected, unclaimed := 0, 0
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				// A character left by the editor must reach window dispatch,
+				// rather than being consumed by a parent menu's typeahead.
+				ui.Shortcut(0, ui.KeyA, func() { unclaimed++ })
+				anchor := nui.Button(th, "Actions", nui.ButtonOptions{})
+				items := []nui.MenuItem{{ID: "alpha", Label: "Alpha", OnSelect: func() { selected++ }}}
+				o := nui.MenuOptions{Filter: true, SearchTerm: query, FilterInput: &nui.InputOptions{Label: "Find action"}}
+				if contextMenu {
+					nui.ContextMenu(th, anchor, open, items, o)
+				} else {
+					nui.DropdownMenu(th, anchor, open, items, o)
+				}
+			}, 500, 340)
+			click(t, tt, "Actions")
+			if contextMenu {
+				tt.Key(ui.Shift, ui.KeyF10)
+			}
+			tt.Key(0, ui.KeySpace)
+			tt.Key(0, ui.KeyA)
+			if !open.Peek() || selected != 0 || unclaimed != 1 || !tt.Focused("Find action") {
+				t.Fatalf("filter keys escaped to menu: open=%v selections=%d unclaimed=%d", open.Peek(), selected, unclaimed)
+			}
+			tt.Compose("lin", 3)
+			tt.Key(0, ui.KeyEnter)
+			if selected != 0 || !open.Peek() {
+				t.Fatal("composition activated a menu item")
+			}
+			tt.Compose("", 0)
+			tt.Type("al")
+			tt.Key(0, ui.KeyEscape)
+			if !open.Peek() || query.Peek() != "" {
+				t.Fatal("Escape did not clear the filter first")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if selected != 1 || open.Peek() || !tt.Focused("Actions") {
+				t.Fatal("Enter failed to choose once and restore focus")
+			}
+			clean(t, tt)
+		})
+	}
+}
+
+func TestRootMenuBackArrowKeepsMenuOpen(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		open := ui.NewSignal(false)
+		tt := tester(t, func() {
+			th := nui.App(nui.AppConfig{DisableAnimations: true})
+			a := nui.Button(th, "Actions", nui.ButtonOptions{})
+			nui.DropdownMenu(th, a, open, []nui.MenuItem{{ID: "one", Label: "One"}}, nui.MenuOptions{})
+		}, 400, 300)
+		key := ui.KeyLeft
+		if rtl {
+			tt.SetDirection(ui.RightToLeft)
+			key = ui.KeyRight
+		}
+		click(t, tt, "Actions")
+		tt.Key(0, key)
+		if !open.Peek() {
+			t.Fatal("root back arrow closed the menu")
+		}
+		clean(t, tt)
+	}
+}
+
+func TestMenuPointerAfterChangingClosePolicy(t *testing.T) {
+	open, closeOnClick := ui.NewSignal(false), ui.NewSignal(true)
+	calls, builds := 0, 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		trigger := nui.Button(th, "Actions", nui.ButtonOptions{})
+		nui.DropdownMenu(th, trigger, open, func() []nui.MenuItem {
+			return []nui.MenuItem{{ID: "same", Label: "Mark", Close: nui.Set(closeOnClick.Get()), OnSelect: func() { calls++ }, Build: func(nui.Theme) { builds++; ui.Text("Mark") }}}
+		}, nui.MenuOptions{Filter: true, FilterInput: &nui.InputOptions{Label: "Filter actions"}})
+	}, 450, 350)
+	click(t, tt, "Actions")
+	tt.Type("Ma")
+	closeOnClick.Set(false)
+	tt.Frame()
+	click(t, tt, "Mark")
+	if !tt.Focused("Filter actions") || !open.Peek() || calls != 1 || builds != 1 {
+		t.Fatalf("filter lost focus or rebuilt: open=%v calls=%d builds=%d", open.Peek(), calls, builds)
+	}
+	tt.Type("r")
+	if search, ok := tt.AccessNamed("Filter actions"); !ok || search.Value != "Mar" {
+		t.Fatal("filter draft lost")
+	}
+	closeOnClick.Set(true)
+	tt.Frame()
+	click(t, tt, "Mark")
+	if !tt.Focused("Actions") || open.Peek() || calls != 2 || builds != 1 {
+		t.Fatal("closing action lost state")
+	}
+	clean(t, tt)
+}
+
+func TestMenuPublicationKeepsOpenSubmenuAndItsContent(t *testing.T) {
+	open, checked := ui.NewSignal(false), ui.NewSignal(false)
+	label := ui.NewSignal("Choice")
+	leaf := ui.NewSignal(false)
+	builds, changes := 0, 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Actions", nui.ButtonOptions{})
+		nui.DropdownMenu(th, anchor, open, func() []nui.MenuItem {
+			if leaf.Get() {
+				return []nui.MenuItem{{ID: "parent", Label: "Parent"}}
+			}
+			return []nui.MenuItem{{ID: "parent", Label: "Parent", Children: []nui.MenuItem{{ID: "choice", Label: label.Get(), Checked: nui.Set(checked.Get()), Close: nui.Set(false), OnCheckedChange: func(on bool) { checked.Set(on); changes++ }, Build: func(nui.Theme) { builds++; ui.Text(label) }}}}}
+		}, nui.MenuOptions{Label: "Root"})
+	}, 600, 400)
+	click(t, tt, "Actions")
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnter)
+	label.Set("Renamed choice")
+	tt.Frame()
+	choice, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Renamed choice")
+	if !open.Peek() || !ok || !choice.Checked || builds != 1 || changes != 1 {
+		t.Fatalf("publication rebuilt or lost submenu: found=%v checked=%v builds=%d changes=%d", ok, choice.Checked, builds, changes)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if checked.Peek() || changes != 2 {
+		t.Fatal("updated submenu lost keyboard activation")
+	}
+	leaf.Set(true)
+	tt.Frame()
+	if parent, ok := tt.AccessByRole(ui.RoleMenuItem, "Parent"); !ok || parent.Expanded || parent.Expandable || tt.HasText("Renamed choice") {
+		t.Errorf("leaf retained a submenu: %+v", parent)
+	}
+	leaf.Set(false)
+	tt.Frame()
+	if tt.HasText("Renamed choice") {
+		t.Error("republishing children reopened the old submenu")
+	}
+	clean(t, tt)
+}
+
+func TestMenuHoverSubmenuDoesNotStealFilterFocus(t *testing.T) {
+	open := ui.NewSignal(false)
+	var anchor ui.Element
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor = nui.Button(th, "Actions", nui.ButtonOptions{})
+		nui.DropdownMenu(th, anchor, open, []nui.MenuItem{{ID: "parent", Label: "Parent", Children: []nui.MenuItem{
+			{ID: "keep", Label: "Pin", Close: nui.Set(false)},
+			{ID: "child", Label: "Child"},
+		}}}, nui.MenuOptions{Filter: true, FilterInput: &nui.InputOptions{Label: "Search"}})
+	}, 600, 400)
+	click(t, tt, "Actions")
+	if err := tt.Hover("Parent"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("Child") || !tt.Focused("Search") {
+		t.Fatal("hover submenu stole search focus")
+	}
+	click(t, tt, "Pin")
+	if !tt.Focused("Search") || !open.Peek() {
+		t.Fatal("non-closing submenu action stole parent filter focus")
+	}
+	click(t, tt, "Child")
+	if open.Peek() || !anchor.Focused() || anchor.FocusVisible() {
+		t.Fatalf("submenu click returned focus=%v visible=%v", anchor.Focused(), anchor.FocusVisible())
+	}
+	clean(t, tt)
+}
+
+func TestSubmenuActivationReturnsFocus(t *testing.T) {
+	for _, keys := range []bool{false, true} {
+		open := ui.NewSignal(false)
+		var anchor ui.Element
+		tt := tester(t, func() {
+			th := nui.App(nui.AppConfig{DisableAnimations: true})
+			anchor = nui.Button(th, "Actions", nui.ButtonOptions{})
+			nui.DropdownMenu(th, anchor, open, []nui.MenuItem{{ID: "p", Label: "Parent", Children: []nui.MenuItem{{ID: "c", Label: "Child"}}}}, nui.MenuOptions{})
+		}, 600, 400)
+		click(t, tt, "Actions")
+		tt.Key(0, ui.KeyRight)
+		if keys {
+			tt.Key(0, ui.KeyEnter)
+		} else {
+			click(t, tt, "Child")
+		}
+		if open.Peek() || !anchor.Focused() || anchor.FocusVisible() != keys {
+			t.Errorf("keys=%v open=%v focus=%v visible=%v", keys, open.Peek(), anchor.Focused(), anchor.FocusVisible())
+		}
+		clean(t, tt)
+	}
+}
+
 func TestMenuSubmenuFilterIMEAndFocusReturn(t *testing.T) {
 	open, query := ui.NewSignal(false), ui.NewSignal("")
 	selected, queries := "", 0

@@ -91,18 +91,6 @@ User edits snap to the step and stop at the other endpoint, leaving `Step × Min
 
 The accessible name is Label, then the FormField label, then a localized "Slider". The label is not drawn. User actions snap to multiples of Step from Min without floating-point noise, so 0.2 + 0.1 shows 0.3.
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| User | `User(theme, props)`. Whether it is a button is decided by `OnActivate` when it is made. `Leading` and `Body` run once each time their part is made |
-
-#### Components › Choice controls and sliders (excerpt)
-
-Slider takes `*ui.Signal[float64]`. Presentation changes preserve its focus and current value. It renders an out-of-range assignment at the nearest endpoint without rewriting app state; clamp application values yourself if needed. User edits clamp and snap. The value tooltip follows native placement/timing beside the slider. With Slots, Indicator styles the track and Thumb styles its own fill/border; set both colors explicitly when they should match. Full Switch motion uses the theme transition, Reduced snaps its thumb while fading the track, and Off settles without interpolation.
-
 ### Overlays, menus, and navigation
 
 #### Shared conventions › Styles and callbacks (excerpt)

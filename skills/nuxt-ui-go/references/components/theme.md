@@ -695,16 +695,7 @@ Slots a component does not have are ignored. Custom-drawn parts take their color
 
 #### Theme-wide defaults
 
-`Theme.WithComponent` derives a theme that gives every component of a kind shown with it a default colour, size, variant and slots. An option set on an instance still wins over the default, and the instance's slots apply over the theme's, property by property. A derived theme follows its parent's changes, such as the appearance.
-
-```go
-large := theme.WithComponent(nui.ComponentButton, nui.ComponentTheme{
-	Size:  nui.LG,
-	Slots: nui.Slots{nui.Root: s.Radius(0)},
-})
-nui.Button(large, "Large", nui.ButtonOptions{})
-nui.Button(large, "Small", nui.ButtonOptions{Size: nui.XS})
-```
+`Theme.WithComponent` sets defaults for a component and follows its parent theme. Instance options and slots take precedence. See style overrides.
 
 ## Complete example
 

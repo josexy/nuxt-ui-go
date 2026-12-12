@@ -453,6 +453,7 @@ func (b *sidebarView) resize() {
 		default:
 			return false
 		}
+		showKeyboardFocus(handle)
 		return true
 	})
 	handle.Children(func() {

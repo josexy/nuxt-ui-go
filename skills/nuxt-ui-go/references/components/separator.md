@@ -93,7 +93,7 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | Separator | A horizontal or vertical line with optional text, icon, avatar, or custom content | Root, Body, Label, Leading, Indicator |
 
-Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default; set its length with `.Style(s.Height(…))` or the parent's layout. Set the stroke color with `s.Background` in the `Indicator` slot. `nui.Separator(theme, props)` takes `SeparatorOptions` or a function returning them. `Content` runs once each time the content is made, and the content keeps its focus and selection as `Position` and `Orientation` change: only the lines around it come and go. The line is decorative: MyGo has no static separator role.
+Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default; set its length with `.Style(s.Height(…))` or the parent's layout. Set the stroke color with `s.Background` in the `Indicator` slot. `Content` keeps its focus and selection as `Position` and `Orientation` change: only the lines around it come and go. The line is decorative: MyGo has no static separator role.
 
 ### Forms, dates, and data components
 
@@ -106,14 +106,6 @@ Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixe
 #### Numbers, tags, PINs, and ratings › PinInput (excerpt)
 
 Length is 1–32, defaulting to five. Numeric accepts ASCII digits after native full-width Latin/digit folding; otherwise printable Unicode is accepted. SeparatorEvery and Separator split the native cells into groups. Cells stay left to right, including in an RTL window. Native editing overwrites occupied cells, and pasting a complete code replaces the whole value. Mask hides characters from copying and assistive technology.
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Separator | `Separator(theme, props)`. The stroke color is `s.Background` in the `Indicator` slot, in place of `UI[Indicator].Background`. `Content` runs once each time the content is made |
 
 ## Complete example
 

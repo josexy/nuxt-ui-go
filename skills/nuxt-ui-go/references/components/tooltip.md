@@ -16,10 +16,10 @@ Show a short text and shortcut hint on hover or keyboard focus.
 
 ## Things to know
 
-- MyGo controls opening, placement, warm switching and dismissal. Open, Placement, Offset and DelayDuration have been removed.
+- MyGo controls timing, placement and dismissal. Mount one tooltip per anchor and bind its text and Disabled option.
 - Disabled buttons may still show explanations; set TooltipOptions.Disabled to suppress help.
 - Tooltips take no pointer or keyboard input. Use Popover for app-controlled opening/placement or interactive content.
-- Full uses basic native transitions, Reduced omits spatial movement, and Off starts no component animation. Legacy exact timing and trajectories are not promised.
+- Reduced omits movement. Off starts no component animation.
 
 ## API
 
@@ -73,9 +73,9 @@ Use Slots and the usual [override order](theme.md). Modal, Slideover and Tooltip
 | Kbds | Displays formatted shortcut labels; does not install shortcuts |
 | Slots | Panel, Label and Trailing appearance |
 
-Open, Placement, Offset and DelayDuration are removed. There is no tooltip opening scheduler or programmatic open state. A disabled anchor may still show a native explanation; set TooltipOptions.Disabled when that help should be hidden. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening, placement or interactive content, use [Popover](popover.md).
+Keep one Tooltip mounted per anchor and bind its text and Disabled option. A disabled anchor may still show a native explanation; set TooltipOptions.Disabled when that help should be hidden. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening, placement or interactive content, use [Popover](popover.md).
 
-Full uses basic native transitions, Reduced omits movement and Off starts no component animation. Native hover delay remains independent of animation preference. Exact legacy timer windows and trajectories are not promised.
+Native hover delay is independent of animation preference.
 
 #### Part index (excerpt)
 
@@ -97,7 +97,7 @@ Full uses basic native transitions, Reduced omits movement and Off starts no com
 
 The defaults are Primary and Soft (pill); LinkVariant gives the link style. Highlight adds an active indicator line. An active descendant emphasizes its ancestors. In compact mode, tooltips and side popovers are on by default; turn them off with `Tooltip: nui.Set(false)` or `Popover: nui.Set(false)`, and move the popovers with PopupPlacement.
 
-Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover; their placement is sampled per opening. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
+Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline. Non-nil `PopoverOptions` replace the compact defaults in full, including zero delays and click mode. Item options override menu options. `PopupPlacement` takes precedence over both. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
 
 ### Forms, dates, and data components
 
@@ -109,29 +109,7 @@ Horizontal children reuse DropdownMenu, including native focus restoration and d
 
 #### Slider (excerpt)
 
-Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, the native tooltip shows the value beside the slider on hover or keyboard focus, using native placement and timing. `Slots[Indicator]` styles the filled track and `Slots[Thumb]` styles the thumb. Set the thumb border explicitly to match a custom track color. `Slots[Root]` padding also adjusts the pointer track area. The same signal can drive several sliders; only the one edited notifies its callbacks. For vertical sliders and their accessibility limits, see [Sliders, tabs, and accordions](slider.md).
-
-### Migrating to the run-once API
-
-#### Components › Modal, Slideover and Tooltip
-
-ModalWithOptions is removed; call `Modal(theme, openSignal, props, func(inner Theme) { ... })`. Slideover uses the same signal/callback shape. Header/Footer take `func(Theme)` without Context. ReturnFocus is `*ui.Element`, usually a local variable filled by Ref. Both overlays return no transient panel. Use Slots to style them and keep app drafts in signals; reopening may create fresh local content.
-
-Tooltip now calls `Tooltip(theme, anchor, text, props)` and returns nothing. Remove Open, Placement, Offset and DelayDuration from TooltipOptions. Native TooltipBase owns timing, placement and dismissal. Keep Disabled, MaxWidth, Kbds and Slots; a disabled anchor can still show native help unless TooltipOptions.Disabled suppresses it. Use Popover when you need application-controlled opening or placement. See overlay guidance.
-
-#### Drawer, Carousel and Marquee › Chart (excerpt)
-
-Use Slots in place of UI/Style callbacks, `[]s.Color` for Colors, and `func(Theme)` for Center. Center runs once per mounted region and reads changing data through bindings. Native Plot retains the area and updates axis labels. Input subscriptions request Repaint; Draw reads snapshots and uses the native painter's animation frame API, with no signal writes or per-frame rebuilding. The native tooltip owns timing/placement under the previously approved Tooltip scope.
-
-### Compatibility and known limitations
-
-#### Accessibility and motion (excerpt)
-
-Native Button and Toggle hold their pressed feedback during Space and activate once on release, ignoring repeated key downs. Unclaimed Enter activates on key down. Disabled or loading controls do not activate, including when that state begins during a hold. List-selection shortcuts retain their own behavior, and nui Tooltip remains suppressed on disabled anchors.
-
-#### Native tooltip control (excerpt)
-
-Tooltip uses native hover/keyboard timing, placement and suppression. It has no Open, Placement, Offset or DelayDuration controls. Disabled anchors can show explanatory native help; TooltipOptions.Disabled explicitly suppresses it. Text, maximum width, shortcut labels and styling remain supported. A regression checks disabled-anchor behavior and names these docs if native behavior changes. Use Popover for controlled opening/placement or interactive content.
+Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, the native tooltip shows the value beside the slider on hover or keyboard focus, using native placement and timing. `Slots[Indicator]` styles the filled track and `Slots[Thumb]` styles the thumb. Set the thumb border explicitly to match a custom track color. `Slots[Root]` padding also adjusts the pointer track area. The same signal can drive several sliders; only the one edited notifies its callbacks.
 
 ## Complete example
 

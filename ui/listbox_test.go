@@ -26,6 +26,45 @@ func chosen(set *ui.Set[string]) []string {
 	return keys
 }
 
+func TestListboxFocusRingFollowsFirstFocusAndReplacement(t *testing.T) {
+	filter, horizontal := ui.NewSignal(false), ui.NewSignal(false)
+	var root ui.Element
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Column().Style(s.Padding(12), s.Align(s.Start)).Children(func() {
+			root = nui.Listbox(th, ui.NewSignal(""), []nui.ListboxItem{{ID: "a", Label: "Alpha"}}, func() nui.ListboxOptions {
+				o := nui.ListboxOptions{Label: "Choices", Filter: filter.Get()}
+				if horizontal.Get() {
+					o.Orientation = nui.Set(nui.Horizontal)
+				}
+				return o
+			}).Style(s.Width(260))
+		})
+	}, 340, 320)
+	check := func() {
+		t.Helper()
+		r := root.Bounds()
+		// Native focus outlines can blend with the inset border. Both must
+		// retain the green accent, rather than the unfocused gray border.
+		if got := pixel(tt, ui.Point{X: r.X + r.W/2, Y: r.Y + r.H - .5}); int(got.G)-int(got.R) < 20 || int(got.G)-int(got.B) < 20 {
+			t.Fatalf("keyboard focus did not update list border: %v", got)
+		}
+	}
+	tt.Key(0, ui.KeyTab)
+	check()
+	filter.Set(true)
+	tt.Frame()
+	if err := tt.Focus("Search Choices"); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	filter.Set(false)
+	horizontal.Set(true)
+	tt.Frame()
+	check()
+	clean(t, tt)
+}
+
 func TestListboxSubmittedEdits(t *testing.T) {
 	items := ui.NewSignalFunc([]nui.ListboxItem{{ID: "a", Label: "Alpha", Group: "First"}, {ID: "b", Label: "Beta", Group: "Second"}}, slices.Equal)
 	selected := ui.NewSet("b")

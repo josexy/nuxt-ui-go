@@ -86,14 +86,6 @@ ScrollArea builds its content once and has no virtualization, edge shadows, or i
 
 Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year; Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. Its first choice previews a range; its second publishes the completed value and calls OnChange once.
 
-### Migrating to the run-once API
-
-#### Content callbacks (excerpt)
-
-Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
-
-FormField, FieldGroup and ScrollArea build their children once. FieldGroup items use stable IDs and `Build func(Theme) ui.Element`; publish a new item slice to reorder them. ScrollArea takes a native state made with `ui.NewScrollState()`: read `X()`/`Y()` in bindings and call `ScrollTo` from handlers, instead of assigning raw state fields. Its state binding is fixed at mount.
-
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.

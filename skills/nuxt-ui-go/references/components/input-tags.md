@@ -12,13 +12,14 @@ Turn typed or pasted text into removable tags.
 
 ## Usage
 
-Bind InputTags to `*ui.Signal[[]string]` and publish independent slices; `ui.NewSignalFunc(values, slices.Equal)` is suitable. TagsState is removed; draft and active-tag state belong to the component. Enter commits. Backspace at the beginning of an empty draft first selects the last tag, then deletes it.
+Bind InputTags to `*ui.Signal[[]string]` and publish independent slices; `ui.NewSignalFunc(values, slices.Equal)` is suitable. Draft and active-tag state belong to the component. Enter commits. Backspace at the beginning of an empty draft first selects the last tag, then deletes it.
 
 ## Things to know
 
 - Conversion, duplicate checks and limits follow candidate order. OnTagsChange runs once per effective batch with an independent slice.
 - Identity is the string value plus duplicate occurrence. DisplayValue changes presentation only; equal duplicate copies are indistinguishable.
 - Option getters preserve the editor. Read-only permits selection and copying. Unmount drops the draft; composing keys do not submit or remove tags.
+- MaxLength limits draft UTF-16 units. Batch paste bypasses this limit. ClearLabel names the clear button.
 
 ## API
 
@@ -77,7 +78,7 @@ From the library documentation. Links point to other component references in thi
 
 #### Numbers, tags, PINs, and ratings › InputTags
 
-`InputTags(theme, values, props)` binds a `*ui.Signal[[]string]`. Publish immutable slices with `ui.NewSignalFunc(initial, slices.Equal)`; the component never mutates a published slice. TagsState is removed. The returned InputTagsElement sizes the complete field, and its Input exposes native focus and text selection. Draft and active-tag state belong to the mounted instance and are dropped on unmount.
+`InputTags(theme, values, props)` binds a `*ui.Signal[[]string]`. Publish immutable slices with `ui.NewSignalFunc(initial, slices.Equal)`; the component never mutates a published slice. The returned InputTagsElement sizes the complete field, and its Input exposes native focus and text selection. Draft and active-tag state belong to the mounted instance and are dropped on unmount.
 
 Enter commits the draft. Backspace at its start selects the last tag, then removes it on the next press. Left/Right follow writing direction; Home/End move the active tag. Deletion returns focus to the input. Reordering unique values retains tag identities, and removing a focused tag restores editor focus. Duplicate copies use value plus occurrence as their key and are otherwise indistinguishable; DisplayValue changes only the visible label.
 
@@ -88,7 +89,7 @@ Each candidate is trimmed, passed through ConvertValue, checked for case-sensiti
 | AddOnPaste | Defaults off: paste inserts text. On: split the pasted text using Separators and admit tags without inserting rejected candidates into the draft |
 | AddOnTab / AddOnBlur | Commit a nonempty draft on Tab or blur; committing with Tab retains editor focus |
 | Duplicate / MaxTags | Permit duplicate values; limit admitted tag count |
-| MaxLength | Limits native draft editing in UTF-16 units, not the length of submitted batch-paste candidates |
+| MaxLength | `InputTagsOptions.MaxLength` supersedes the embedded field. It limits the draft in UTF-16 units. Zero is unlimited. Batch paste bypasses the draft |
 | Separators | A set of delimiter characters, comma by default; no regular expressions |
 
 ReadOnly preserves draft selection and copying while blocking tag and text edits. Disabled inherits native ancestor disabling. Slots style Root, Editor, Leading, Trailing, Body, Item, Label, Close and Indicator. Root owns the border and focus/error feedback; option getters preserve the native editor.
@@ -116,18 +117,6 @@ InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
 Build runs once for each mounted ID. Pass a new slice, signal or getter to reorder items without losing focus or drafts; bindings inside Build update its content. Change an ID to replace its builder. Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| InputTags / InputRating / CheckboxTri | Immutable string-slice / integer / CheckState signals, with native editing or accessibility and Slots |
-
-#### Components › Tags, PIN, rating and mixed checkboxes (excerpt)
-
-InputTags, PinInput, InputRating and CheckboxTri take a theme, value signal and value/getter options, without Context, TagsState or PinState. InputTags uses an immutable string-slice signal; InputRating uses int; CheckboxTri uses CheckState (a native alias). Use Slots instead of UI/Style. App writes and presentation changes are silent. InputTags owns its draft and returns InputTagsElement with a native Input for text operations.
 
 ### Compatibility and known limitations
 

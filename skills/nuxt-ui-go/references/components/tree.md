@@ -16,7 +16,7 @@ Display a native virtual tree with independent selection, expansion sets and app
 
 ## Things to know
 
-- PropagateSelect, BubbleSelect, Indeterminate, Lazy, OnLoad, TreeTicket and TreeState are removed. Applications compute their own aggregate selection when needed.
+- The app computes aggregate selection. Page and ancestor navigation skip disabled nodes. Clicking a trailing leaf icon selects the row.
 - Run real I/O in a goroutine, publish through a captured Context.Post and cancel with context.Context.
 - Nil Children means a leaf; an empty non-nil slice remains an expandable branch. DefaultExpanded applies only when a new ID enters the instance.
 - Custom builders receive a state getter: read it from bindings and keep content display-only. Indicator Background/Width styles ancestor lines. Native TreeBase virtualizes rows; indexing, expansion reconciliation and per-row guide costs depend on data size or depth.
@@ -132,7 +132,7 @@ From the library documentation. Links point to other component references in thi
 
 `Tree(theme, value, expanded, items, options)` takes a selected-ID signal and an expanded-ID set. `TreeMultiple` takes a selection set instead of that signal. Items accept a slice, getter, signal or memo of `[]TreeNode`. IDs must be non-empty and unique across the hierarchy; publish fresh immutable snapshots instead of mutating their slices. Selection is independent: choosing a parent or child does not change any other node.
 
-The native TreeBase owns hierarchy, virtual rows, levels and expansion accessibility. The wrapper retains a separate keyboard highlight and cancellable activation. Up/Down, Home/End, PageUp/PageDown and typeahead move the highlight; Enter/Space chooses. Left/Right collapse/expand or move to the parent/first enabled child, mirrored in RTL. Disabled nodes are skipped. Loop wraps Up/Down. SelectionToggle is the default; SelectionReplace replaces on a plain activation, Ctrl/Cmd toggles, and Shift extends a visible range in multiple mode. Ctrl/Cmd+A selects enabled visible nodes.
+The native TreeBase owns hierarchy, virtual rows, levels and expansion accessibility. Clicks focus the tree without outlining the row. Tab and keyboard navigation outline the active row independently of selection. Up/Down, Home/End, PageUp/PageDown and typeahead move the outline. Enter/Space chooses. Left/Right collapse/expand or move to the parent/first enabled child, mirrored in RTL. Disabled nodes are skipped. Loop wraps Up/Down. SelectionToggle is the default; SelectionReplace replaces on a plain activation, Ctrl/Cmd toggles, and Shift extends a visible range in multiple mode. Ctrl/Cmd+A selects enabled visible nodes.
 
 A row click selects and toggles expansion by default; ExpandOnClick=false leaves expansion to the arrow and keys. OnSelect and OnToggle receive pre-action TreeEvent state; PreventDefault cancels only that action, and a node's handler overrides the matching tree handler. Publishing replacement data in a handler cancels the old action. OnChange reports effective user-selection changes; OnExpandedChange reports pointer/key expansion changes as sorted IDs. Application writes, pruning removed keys, default expansion and child publication are silent. Native assistive expansion actions directly write the bound expansion set; Watch that set when every source matters.
 
@@ -140,7 +140,7 @@ Nil Children means a leaf; an empty non-nil slice remains an expandable branch, 
 
 Nested defaults to true: child surfaces are inset and ancestor lines are drawn even with ancestors offscreen. False keeps full-width surfaces and indents their content. Both retain native virtualization. Root, List, Item, Leading, Label, Trailing, Indicator and EmptySlot styles use Slots; a node's Item/Leading/Label/Trailing override tree-level styles. Indicator Background and Width control guide lines. Custom Build/BuildLeading/BuildTrailing callbacks receive a `func() TreeItemState`; use that getter inside property bindings and keep the content non-interactive. Builders run once per content mounting, not on every selection change.
 
-TreeState, TreeTicket, Lazy, OnLoad, CompleteLoad, Retry and Close are removed, as are PropagateSelect/BubbleSelect and Indeterminate/Loading row summaries. Applications compute cascading selection or loading/error presentation explicitly. For real I/O, capture the window Context in the view, start a context-cancellable goroutine from a handler/Watch, publish with Context.Post, and reject results after request/data replacement or unmount. Keep these requests in application code, outside the component.
+Applications compute cascading selection or loading/error presentation explicitly. For real I/O, capture the window Context in the view, start a context-cancellable goroutine from a handler/Watch, publish with Context.Post, and reject results after request/data replacement or unmount. Keep these requests in application code, outside the component.
 
 Only visible rows and native overscan are built. Publishing a hierarchy validates/indexes its nodes; expansion updates traverse visible branches. Each shown row's guide elements depend on its depth. These costs are data-dependent, not constant for every tree shape. There is no tree drag and drop.
 
@@ -163,26 +163,6 @@ Only visible rows and native overscan are built. Publishing a hierarchy validate
 | Component or option | Behavior |
 | --- | --- |
 | `Tree(*ui.Signal[string])` / `TreeMultiple(*ui.Set[string])` | Independent choices; both take an expanded-key set. Choosing a parent never chooses descendants; applications own child loading |
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Tree / TreeMultiple | Selected ID or independent key set plus expansion set and immutable nodes; remove TreeState, linked selection and lazy-load tickets. Applications own loading and aggregation |
-
-#### Tree hierarchy and application-owned loading
-
-Replace TreeState with reactive TreeNode items, a selected-ID signal (`Tree`) or independent selection set (`TreeMultiple`), and an expanded-ID set. Call `Tree(theme, selected, expanded, items, options)` without Context; remove Multiple from options. Replace UI/Style with Slots. Builders now take `(Theme, func() TreeItemState)`; use the getter in bindings to follow selected/expanded state without rebuilding rows.
-
-Remove PropagateSelect, BubbleSelect, Indeterminate, Lazy, OnLoad, TreeTicket, CompleteLoad, Retry, Error, Close and Outline/RowBuilds access. Compute aggregate selection and loading/error state in application code, cancel I/O on replacement/unmount and reject stale results before publishing fresh children. Publishing children never expands a collapsed branch. An empty non-nil Children slice is now an expandable native branch; use nil for a leaf. DefaultExpanded is per mounted instance; application-owned expanded keys persist across remounts. See Tree for callbacks, native assistive expansion and scalability boundaries.
-
-##### Navigation and header/footer layouts
-
-Replace NavigationState with an active-ID signal and expanded-ID set: `NavigationMenu(theme, active, expanded, items, options)`. Nil expanded state is instance-local. Publish immutable NavigationItem snapshots; labels, order and options bind in place. DefaultOpen initializes newly introduced IDs, while Single reconciles open siblings in data order without user callbacks. Native menus/side popovers replace the old popup state; compact placement takes effect per opening. Full collapse/chevron transitions use native animation, and Reduced/Off settle geometry immediately.
-
-HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mounted region. Use signals inside their bindings so title, styles and optional sibling regions preserve action editors. FooterColumns accepts snapshots/signals/getters and Options values/getters; columns and links retain their IDs. Replace UI/Style with Slots throughout. The header demo composes Slideover directly; Sidebar retains its separate layout example. See [advanced layouts](header.md).
 
 ### Compatibility and known limitations
 

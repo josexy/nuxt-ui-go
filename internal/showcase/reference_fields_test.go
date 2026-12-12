@@ -53,22 +53,6 @@ func TestMountedBindingsAreDocumentedAndRejectOverrides(t *testing.T) {
 	}
 }
 
-func TestNativePinRemovedAppearanceFieldsAreRejected(t *testing.T) {
-	demo, _ := Find("pin-input")
-	for _, field := range []string{"Variant", "Placeholder", "ReadOnly"} {
-		_, err := demo.Normalize(Settings{Options: map[string]any{"PinInputOptions": map[string]any{field: true}}})
-		if err == nil {
-			t.Fatalf("removed PinInput field %s accepted", field)
-		}
-	}
-	for _, slot := range []string{"item", "label", "separator"} {
-		_, err := demo.Normalize(Settings{Options: map[string]any{"PinInputOptions": map[string]any{"Slots": map[string]any{slot: map[string]any{}}}}})
-		if err == nil {
-			t.Fatalf("removed PinInput slot %s accepted", slot)
-		}
-	}
-}
-
 func TestChoiceCopiedExamplesDoNotIntroduceConstantWatches(t *testing.T) {
 	for _, id := range []string{"listbox", "select-menu"} {
 		for _, protect := range []bool{true, false} {
@@ -110,56 +94,43 @@ func TestChoiceCopiedExamplesDoNotIntroduceConstantWatches(t *testing.T) {
 	}
 }
 
-func TestNativeDateTimeRemovedFieldsAndSlotsRejected(t *testing.T) {
+func TestRemovedFieldsAndSlotsRejected(t *testing.T) {
+	dateSlots := []string{"item", "editor", "segment", "leading", "heading"}
 	for _, tc := range []struct {
-		id, typ string
-		fields  []string
+		id, options   string
+		fields, slots []string
 	}{
-		{"calendar", "CalendarOptions", []string{"Range", "ReadOnly", "Min", "Max", "WeekStart", "WeekNumbers", "BuildDay", "ViewControl"}},
-		{"input-date", "InputDateOptions", []string{"InputOptions", "ReadOnly", "Step", "ShowCalendar", "Calendar", "BuildSeparator", "Clearable"}},
-		{"input-time", "InputTimeOptions", []string{"ReadOnly", "TwelveHour", "Seconds", "Granularity", "Step", "StepSnapping", "Min", "Max"}},
+		{"pin-input", "PinInputOptions", []string{"Variant", "Placeholder", "ReadOnly"}, []string{"item", "label", "separator"}},
+		{"calendar", "CalendarOptions", []string{"Range", "ReadOnly", "Min", "Max", "WeekStart", "WeekNumbers", "BuildDay", "ViewControl"}, dateSlots},
+		{"input-date", "InputDateOptions", []string{"InputOptions", "ReadOnly", "Step", "ShowCalendar", "Calendar", "BuildSeparator", "Clearable"}, dateSlots},
+		{"input-time", "InputTimeOptions", []string{"ReadOnly", "TwelveHour", "Seconds", "Granularity", "Step", "StepSnapping", "Min", "Max"}, dateSlots},
+		{"tree", "TreeOptions", []string{"PropagateSelect", "BubbleSelect", "OnLoad", "Multiple", "UI", "Style"}, nil},
+		{"drawer", "DrawerOptions", []string{"SnapPoints", "OnSnap", "DismissDistance", "DismissVelocity"}, nil},
+		{"carousel", "CarouselOptions", []string{"WatchDrag"}, nil},
+		{"command-palette", "CommandPaletteOptions", []string{"Search", "UI", "Style"}, nil},
 	} {
-		demo, _ := Find(tc.id)
-		for _, field := range tc.fields {
-			if _, err := demo.Normalize(Settings{Options: map[string]any{tc.typ: map[string]any{field: true}}}); err == nil {
-				t.Fatalf("%s accepted removed %s", tc.id, field)
+		t.Run(tc.id, func(t *testing.T) {
+			demo, ok := Find(tc.id)
+			if !ok {
+				t.Fatal("missing example")
 			}
-		}
-		for _, slot := range []string{"item", "editor", "segment", "leading", "heading"} {
-			if _, err := demo.Normalize(Settings{Options: map[string]any{tc.typ: map[string]any{"Slots": map[string]any{slot: map[string]any{}}}}}); err == nil {
-				t.Fatalf("%s accepted removed slot %s", tc.id, slot)
+			check := func(patch map[string]any) {
+				t.Helper()
+				if _, err := demo.Normalize(Settings{Options: map[string]any{tc.options: patch}}); err == nil {
+					t.Errorf("accepted retired %s option: %v", tc.options, patch)
+				}
 			}
-		}
+			for _, field := range tc.fields {
+				check(map[string]any{field: true})
+			}
+			for _, slot := range tc.slots {
+				check(map[string]any{"Slots": map[string]any{slot: map[string]any{}}})
+			}
+		})
 	}
 }
 
-func TestTreeRemovedFieldsRejected(t *testing.T) {
-	demo, _ := Find("tree")
-	for _, field := range []string{"PropagateSelect", "BubbleSelect", "OnLoad", "Multiple", "UI", "Style"} {
-		if _, err := demo.Normalize(Settings{Options: map[string]any{"TreeOptions": map[string]any{field: true}}}); err == nil {
-			t.Fatalf("accepted removed Tree option %s", field)
-		}
-	}
-}
-
-func TestMotionRemovedFieldsRejected(t *testing.T) {
-	for _, tc := range []struct {
-		id, options string
-		fields      []string
-	}{
-		{"drawer", "DrawerOptions", []string{"SnapPoints", "OnSnap", "DismissDistance", "DismissVelocity"}},
-		{"carousel", "CarouselOptions", []string{"WatchDrag"}},
-	} {
-		demo, _ := Find(tc.id)
-		for _, field := range tc.fields {
-			if _, err := demo.Normalize(Settings{Options: map[string]any{tc.options: map[string]any{field: true}}}); err == nil {
-				t.Fatalf("accepted retired %s.%s", tc.options, field)
-			}
-		}
-	}
-}
-
-func TestAdvancedBuildersRequireGoAndRemovedCommandFieldsRejectOverrides(t *testing.T) {
+func TestAdvancedBuildersRequireGo(t *testing.T) {
 	for _, tc := range []struct{ id, options, field string }{
 		{"chart", "ChartOptions", "Center"},
 		{"command-palette", "CommandPaletteOptions", "BuildEmpty"},
@@ -176,10 +147,52 @@ func TestAdvancedBuildersRequireGoAndRemovedCommandFieldsRejectOverrides(t *test
 			}
 		}
 	}
-	demo, _ := Find("command-palette")
-	for _, field := range []string{"Search", "UI", "Style"} {
-		if _, err := demo.Normalize(Settings{Options: map[string]any{"CommandPaletteOptions": map[string]any{field: true}}}); err == nil {
-			t.Fatalf("accepted retired CommandPaletteOptions.%s", field)
+}
+
+func TestRangeCalendarConfigurationRejectsUnsupportedMonthCounts(t *testing.T) {
+	demo, _ := Find("calendar")
+	for _, count := range []float64{-1, 4} {
+		if _, err := demo.Normalize(Settings{Options: map[string]any{"RangeCalendarOptions": map[string]any{"Months": count}}}); err == nil {
+			t.Fatalf("unsupported native month count %g reached the preview", count)
 		}
 	}
+	for _, count := range []float64{0, 1, 2, 3} {
+		if _, err := demo.Normalize(Settings{Options: map[string]any{"RangeCalendarOptions": map[string]any{"Months": count}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRangeSliderConfigurationRejectsNativeInvalidRanges(t *testing.T) {
+	demo, _ := Find("slider")
+	if _, err := demo.Normalize(Settings{Values: map[string]any{"step": float64(25)}, Options: map[string]any{"RangeSliderOptions": map[string]any{"Max": float64(20)}}}); err == nil {
+		t.Fatal("validation ignored the active quick-parameter step")
+	}
+	for _, patch := range []map[string]any{{"Min": float64(1)}, {"Min": float64(10), "Max": float64(5)}, {"Max": float64(5), "MinStepsBetweenThumbs": float64(2)}} {
+		if _, err := demo.Normalize(Settings{Options: map[string]any{"RangeSliderOptions": patch}}); err == nil {
+			t.Fatalf("invalid native range reached the preview: %v", patch)
+		}
+	}
+	for _, patch := range []map[string]any{{}, {"Min": float64(1), "Max": float64(100)}} {
+		if _, err := demo.Normalize(Settings{Options: map[string]any{"RangeSliderOptions": patch}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestFieldGroupDataEditsKeepAuthoredBuilders(t *testing.T) {
+	demo, _ := Find("field-group")
+	for _, binding := range demo.Bindings() {
+		if binding.Type != "[]nui.FieldGroupItem" {
+			continue
+		}
+		if _, err := demo.Normalize(Settings{Options: map[string]any{binding.ID: binding.Defaults}}); err != nil {
+			t.Fatal("authored collection lost Go builders", err)
+		}
+		if _, err := demo.Normalize(Settings{Options: map[string]any{binding.ID: []any{map[string]any{"ID": "new-item"}}}}); err == nil {
+			t.Fatal("a new item without a Go builder reached the preview")
+		}
+		return
+	}
+	t.Fatal("missing field-group collection")
 }

@@ -77,14 +77,6 @@ Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inver
 
 Build runs once for each mounted ID. Pass a new slice, signal or getter to reorder items without losing focus or drafts; bindings inside Build update its content. Change an ID to replace its builder. Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Badge | `Badge(theme, label, props)`, as Button |
-
 ### Overlays, menus, and navigation
 
 #### Tabs, Collapsible, and Accordion › Choose a component and its state (excerpt)

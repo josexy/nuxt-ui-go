@@ -112,26 +112,11 @@ Fields do not accept Button's Solid or LinkVariant. Color sets the focus and sel
 
 Build runs once for each mounted ID. Pass a new slice, signal or getter to reorder items without losing focus or drafts; bindings inside Build update its content. Change an ID to replace its builder. Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
-### Migrating to the run-once API
-
-#### Options and labels (excerpt)
-
-| 0.x | Now |
-| --- | --- |
-| `nui.Button(c, theme, "Save", nui.ButtonOptions{Loading: loading})`, rebuilt as `loading` changes | `nui.Button(theme, "Save", func() nui.ButtonOptions { return nui.ButtonOptions{Loading: loading.Get()} })` |
-| `nui.Button(c, theme, fmt.Sprintf("Saved %d", n), …)` | `nui.Button(theme, func() string { return fmt.Sprintf("Saved %d", count.Get()) }, …)` |
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Button | `Button(theme, label, props)`: `label` a string, function, signal or memo; `props` a `ButtonOptions` or a function returning one. `UI` and `Style` give way to `Slots`. An avatar inside a labelled button is decorative to assistive technology: the label alone names the button |
-
 ### Compatibility and known limitations
 
 #### Accessibility and motion (excerpt)
 
-Native Button and Toggle hold their pressed feedback during Space and activate once on release, ignoring repeated key downs. Unclaimed Enter activates on key down. Disabled or loading controls do not activate, including when that state begins during a hold. List-selection shortcuts retain their own behavior, and nui Tooltip remains suppressed on disabled anchors.
+Native Button and Toggle hold their pressed feedback during Space and activate once on release, ignoring repeated key downs. Unclaimed Enter activates on key down. Disabled or loading controls do not activate, including when that state begins during a hold. List-selection shortcuts retain their own behavior.
 
 ## Complete example
 

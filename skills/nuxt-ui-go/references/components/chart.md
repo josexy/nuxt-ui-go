@@ -259,20 +259,6 @@ Chart is modeled on Nuxt UI's TanStack Charts but uses MyGo's `ui/chart`. There 
 | --- | --- | --- |
 | Chart | NewChartState(), selection signals and copied data | Root, Body, Item (legend), Label, Description, EmptySlot, List, Indicator, XAxisSlot, YAxisSlot, CenterSlot |
 
-#### Website controls (excerpt)
-
-Quick parameters select supported combinations authored in each example. All fields keeps the complete API reference, but opening/state bindings and Theme-taking content builders are configured in Go. For example, Chart.Center and Sidebar.HeaderContent retain their Go builders; their preview toggles choose predefined content. Arbitrary callback code and remote schedulers are not online editors. Unsupported payloads are rejected before preview or copied code changes.
-
-### Migrating to the run-once API
-
-#### Drawer, Carousel and Marquee › Chart
-
-Create `state := nui.NewChartState()` in the model and pass it to `Chart(theme, state, options)`. Options accept a value or getter. SetData/SetCategories/SetTimeData/SetSlices retain copied, validated input; setter failures leave prior data unchanged. Replace direct Selected/SelectedSlice assignments with signal Set calls, and read them with Get in bindings or Peek in handlers. State contains no Context, Element or animation; keep one state per chart/window.
-
-Use Slots in place of UI/Style callbacks, `[]s.Color` for Colors, and `func(Theme)` for Center. Center runs once per mounted region and reads changing data through bindings. Native Plot retains the area and updates axis labels. Input subscriptions request Repaint; Draw reads snapshots and uses the native painter's animation frame API, with no signal writes or per-frame rebuilding. The native tooltip owns timing/placement under the previously approved Tooltip scope.
-
-Keyboard changes announce a point or slice once; pointer changes stay silent. OnFocusChange/OnSelect use ChartSelection, and direct application assignments and normalization remain silent. Graph types, axes, stack modes, gaps, stable visibility IDs, downsampling and basic bounded transitions remain supported. Reduced/Off settle spatial motion, and unmount releases subscriptions and drawing work.
-
 ### Compatibility and known limitations
 
 #### Feature scope › Data and files (excerpt)

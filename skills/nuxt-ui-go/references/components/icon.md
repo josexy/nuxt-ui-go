@@ -62,13 +62,13 @@ From the library documentation. Links point to other component references in thi
 
 #### Components and parts › Displaying information (excerpt)
 
-`nui.Alert(theme, props)` takes `AlertOptions` or a function returning them. Alert's Avatar takes precedence over Icon; the icon lines up with the title, or is centered beside horizontal actions. Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. `Actions` runs once each time the actions are made, and they keep their focus and drafts as the orientation, the avatar and the texts change. A close button appears when OnClose or Close is set. OnClose runs once per activation, but **the alert does not hide itself**; your app shows it with `ui.Show` on a signal. The alert is a status named by its title: a changed title or description is read once.
+Alert prefers Avatar over Icon. Actions sit below the body or alongside it with `Orientation: nui.Set(nui.Horizontal)`. Changing orientation preserves action focus and drafts. The close button appears for OnClose or Close. Bind visibility with `ui.Show` and hide the alert in OnClose. A changed title or description is announced once.
 
-`nui.Empty(theme, props)` takes `EmptyOptions` or a function returning them. Empty's Header replaces the whole default header, Leading only the icon area, and Body the default Actions. Each of these, Actions and Footer runs once each time its part is made; the header, the body and the footer come and go separately, each keeping the others' focus. The leading avatar shows `Avatar.Image`, then `Avatar.Icon`, then the Loading spinner, then `Icon`, then the avatar's text; `s.TextColor` in the `Leading` slot colors the icon and the spinner. Loading changes only the leading icon; it does not disable Actions. The padding is 16, 24 or 32 DIP as the window widens. The default title is a level-2 heading.
+Empty's Header replaces the whole header, Leading replaces the icon area and Body replaces Actions. The default leading content uses Avatar.Image, Avatar.Icon, a loading spinner, Icon or avatar text, in that order. Set `s.TextColor` on Leading to color icons and spinners. Loading keeps actions enabled. Padding follows window width at 16, 24 or 32 DIP. The default title is a level-2 heading.
 
 #### Components and parts › Indicators, separators, and loading (excerpt)
 
-Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default; set its length with `.Style(s.Height(…))` or the parent's layout. Set the stroke color with `s.Background` in the `Indicator` slot. `nui.Separator(theme, props)` takes `SeparatorOptions` or a function returning them. `Content` runs once each time the content is made, and the content keeps its focus and selection as `Position` and `Orientation` change: only the lines around it come and go. The line is decorative: MyGo has no static separator role.
+Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default; set its length with `.Style(s.Height(…))` or the parent's layout. Set the stroke color with `s.Background` in the `Indicator` slot. `Content` keeps its focus and selection as `Position` and `Orientation` change: only the lines around it come and go. The line is decorative: MyGo has no static separator role.
 
 #### Components and parts › Buttons and links (excerpt)
 
@@ -104,7 +104,7 @@ FooterColumns accepts immutable column snapshots, a signal or getter plus Option
 
 #### Numbers, tags, PINs, and ratings › InputNumber (excerpt)
 
-Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
+Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. With `FocusOnChange: nui.Set(false)`, clicking a step button leaves focus there without a ring. Tab or Space shows keyboard focus. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
@@ -128,18 +128,6 @@ Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check
 | --- | --- | --- | --- | --- | --- |
 | Icon size (DIP) | 16 | 16 | 20 | 20 | 24 |
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Icon | `Icon(theme, svg, props)`: `svg` an `*ui.SVG` or a function, signal or memo returning one |
-
-#### Components › Toast (excerpt)
-
-Removed: Progress/ProgressOptions and ToastProgressOptions, Limit, Actions/ToastActionOptions, Avatar/Icon, Orientation, Close/CloseOptions/CloseIcon and per-toast UI/Style/Decoration. Put common Slots on ToastViewport. Native queuing, newest-three display, pause, expiry and callbacks are used directly; there is no countdown or replacement queue. Put richer interactive content in application UI.
-
 ### Overlays, menus, and navigation
 
 #### DropdownMenu and ContextMenu › Items, style and size (excerpt)
@@ -147,10 +135,6 @@ Removed: Progress/ProgressOptions and ToastProgressOptions, Limit, Actions/Toast
 | Field | Behavior |
 | --- | --- |
 | ID / Label / Description / Icon | Stable identity, accessible name, supporting text and icon |
-
-#### Toast (excerpt)
-
-Removed: countdown/progress and ToastProgressOptions, custom Limit, multiple Actions/ToastActionOptions, Avatar/Icon, Orientation, per-toast Close/CloseOptions/CloseIcon and decoration. Use a regular application panel for richer content. The library keeps no parallel metadata registry, queue or timer.
 
 #### Tabs, Collapsible, and Accordion › Choose a component and its state (excerpt)
 

@@ -12,7 +12,7 @@ Show a contextual action menu when right-clicking a target area.
 
 ## Usage
 
-Pass a mounted anchor, an opening signal and immutable MenuItem data to DropdownMenu or ContextMenu. Each item has a unique ID across the tree. Publish new data with a signal or memo when labels, callbacks, checks or children change; MenuState and SetItems are removed.
+Pass a mounted anchor, an opening signal and immutable MenuItem data to DropdownMenu or ContextMenu. Each item has a unique ID across the tree. Publish new data with a signal or memo when labels, callbacks, checks or children change.
 
 #### Local and native commands
 
@@ -27,6 +27,7 @@ Filter uses the shared local-search worker; a pending result cannot activate. Qu
 - Arrows/Home/End and typeahead move the highlight; the filter retains editing focus. Escape clears its query before closing a level. Tab closes and returns to the trigger. Hover opens a submenu without a library delay or diagonal-aim scheduler.
 - DropdownMenu owns the anchor click handler; use OnOpenChange for opening notifications. Bind Disabled to the same app flag used by the anchor. ContextMenu keeps the target’s ordinary click handler.
 - Native undo/redo changes text without OnSearchTermChange; observe the query signal when all value changes matter.
+- With the filter focused, letters and spaces edit the query. Hovering opens a submenu without taking focus. Keyboard activation moves into it.
 
 ## API
 
@@ -65,7 +66,8 @@ type MenuOptions struct {
 
 ```go
 // MenuItem is an immutable menu descriptor. IDs are unique across the tree.
-// Publish a new slice when descriptors change. Build makes passive row content.
+// Publish a new slice when descriptors change. Build creates passive content
+// once per row mount. Bind changing values inside it or change the ID to replace it.
 type MenuItem struct {
 	ID, Label, Description, Shortcut string
 	Kind                             MenuItemKind
@@ -167,6 +169,8 @@ From the library documentation. Links point to other component references in thi
 
 #### DropdownMenu and ContextMenu
 
+Clicking a closing action returns focus to the trigger without a ring. Keyboard dismissal shows the ring. A filtered menu keeps the caret in its search field when you click a non-closing action.
+
 ##### Choose the native or rich path
 
 For plain commands use MyGo's `anchor.Menu` or `anchor.ContextMenu`. Items use OnClick handlers; system menus follow platform presentation, while `ui.Current().SetMenuPresentation(ui.PopoverMenus)` selects menus drawn in the window.
@@ -181,7 +185,7 @@ anchor.Menu(func(m *ui.Menu) {
 })
 ```
 
-Use nui menus for filtered, virtualized action lists and component part styles. Pass immutable descriptors with IDs unique across the whole tree. Publish a replacement slice when labels, callbacks, checks or children change. There is no MenuState or SetItems submission container.
+Use nui menus for filtered, virtualized action lists and component part styles. Pass immutable descriptors with IDs unique across the whole tree. Publish a replacement slice when labels, callbacks, checks or children change.
 
 ```go
 // Application model, made outside the view:
@@ -206,7 +210,9 @@ nui.DropdownMenu(theme, anchor, open, items, nui.MenuOptions{Label: "Document ac
 
 ContextMenu pointer requests keep their original window point while open. Keyboard requests use MyGo’s point near the current target’s top; opening only through the application signal instead anchors to that target. Placement is chosen when opening, and native collision handling keeps content reachable.
 
-Each mounted trigger owns its navigation and search. A nil open signal creates instance state. Application writes to open are silent; OnOpenChange reports user opening and dismissal. Bind MenuOptions.Disabled and the dropdown anchor's disabled/loading state to the same application flag. ContextMenu.Disabled blocks its popup without disabling the target's ordinary clicks. DropdownMenu owns the anchor's OnClick; put opening notifications in OnOpenChange.
+Mount DropdownMenu once with its anchor. It owns the anchor's OnClick and registers keyboard handlers. Control visibility through the open signal. Passing nil creates instance state. Application writes are silent. Use OnOpenChange for user opening and dismissal.
+
+Bind MenuOptions.Disabled and the dropdown anchor's disabled/loading state to the same flag. ContextMenu.Disabled blocks the popup without disabling the target's ordinary clicks.
 
 ##### Items, style and size
 
@@ -224,7 +230,7 @@ Each mounted trigger owns its navigation and search. A nil open signal creates i
 | Slots / Build | Per-item styling and passive custom content, built once per mounted row; no interactive controls inside Build |
 | OnSelect | Leaf action, once; parents only open their submenu |
 
-Rows use the [option style](select.md). The native virtual list uses a width measured from a bounded prefix of descriptors and the highlighted offscreen target, with a 128 DIP minimum; custom content should set Width or its Panel slot. Height fits measured rows, including custom Build content and headings, up to MaxHeight (320 DIP by default) and the available window space. Filtering or resizing custom content updates the height in place; longer lists scroll. This applies to DropdownMenu, ContextMenu and their submenus, including menus used by horizontal NavigationMenu. Each level builds only visible rows. Theme, Width, size and ordinary style updates keep mounted content; data publication can replace changed rows.
+Rows use the [option style](select.md). The native virtual list uses a width measured from a bounded prefix of descriptors and the highlighted offscreen target, with a 128 DIP minimum; custom content should set Width or its Panel slot. Height fits measured rows, including custom Build content and headings, up to MaxHeight (320 DIP by default) and the available window space. Filtering or resizing custom content updates the height in place; longer lists scroll. This applies to DropdownMenu, ContextMenu and their submenus, including menus used by horizontal NavigationMenu. Each level builds only visible rows. Mounted rows keep their content across theme, width, size and data updates while the ID, kind and presence of children stay the same. Bind changing values in Build or change the ID to replace custom content.
 
 Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native pointer/keyboard coordinates with a 2 DIP default offset; an application-only opening anchors beside the target. Subsequent native context requests can reposition an already open context menu. Changing from an application opening to a native context request may create fresh content. Submenus open outward in the writing direction. Placement and Offset apply on the next opening; same-anchor movement and bound width/height follow native layout.
 
@@ -235,19 +241,19 @@ Filter=true mounts a search input. SearchTerm lends its signal to that editor; l
 | Input | Behavior |
 | --- | --- |
 | Up/Down, Home/End, typeahead | Move highlight by business ID and scroll to offscreen targets; Loop wraps at an end |
-| Right/Left | Open a submenu / return, reversed in RTL |
-| Enter/Space | Activate the highlighted item; Enter submits the search result |
+| Right/Left | Open a submenu or return to its parent, reversed in RTL. Back at the root keeps the menu open |
+| Enter/Space | Activate the highlighted item. In the filter, Enter submits and Space inserts text |
 | Escape | Clear a nonempty filter first, otherwise close one level |
 | Tab / Shift+Tab | Close the menu and return to its trigger |
 | Hover | Highlight an available item and open its submenu; no library delay or diagonal-aim scheduler |
 
-The filter retains editing focus while moving its active descendant. Native IME handling consumes composition keys before menu actions. Submenus and root menus use native popup lifetime and focus restoration. Departing visuals accept no input or accessibility focus; close/reopen can create new local state. Keep durable queries in application signals. Full uses a native fade/scale, Reduced a fade, and Off no component transition. Exact legacy deadlines and exit trajectories are not promised.
+The filter keeps focus while arrows change the active item. Typing and IME composition stay with the editor. Hovering a submenu keeps the filter focused. Keyboard activation moves focus into the submenu. Keep a durable query in SearchTerm.
 
 #### Part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| DropdownMenu / ContextMenu | Panel, Header (group label), Item, Body, Leading, Label, Description, Trailing (row end), Indicator, SeparatorSlot, Editor (filter), EmptySlot |
+| DropdownMenu / ContextMenu | Panel, List, LoadingSlot, Header (group label), Item, Body, Leading, Label, Description, Trailing (row end), Indicator, SeparatorSlot, Editor (filter), EmptySlot |
 
 ### Options and defaults
 
@@ -256,14 +262,6 @@ The filter retains editing focus while moving its active descendant. Native IME 
 | Component | Common options and behavior |
 | --- | --- |
 | DropdownMenu / ContextMenu | Size MD and Loop false by default. Filter and SearchTerm enable filtering; MenuItem.Content configures a submenu |
-
-### Migrating to the run-once API
-
-#### Components › DropdownMenu and ContextMenu
-
-Replace MenuState/SetItems/Searching/Close with an opening signal, reactive MenuItem slices and component-owned local search. Call `DropdownMenu(theme, anchor, open, items, props)` or `ContextMenu(...)`; both return nothing. MenuItem.Build is func(Theme), UI/Style become Slots, and SearchTerm is a signal. Use MenuItem.Content for per-level settings. IDs remain unique across the tree. Ordinary commands use anchor.Menu/ContextMenu with OnClick instead of Chosen.
-
-DropdownMenu owns its anchor click handler. MenuOptions.Disabled should follow the same application flag as the anchor; ContextMenu preserves its target's ordinary clicks. Search retains editor focus, Tab closes and returns to the trigger, and hover opens a submenu without a library timing scheduler. Placement/Offset apply on opening. See menu guidance for native lifetime and application-open positioning.
 
 ## Complete example
 

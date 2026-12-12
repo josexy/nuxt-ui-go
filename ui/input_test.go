@@ -323,17 +323,35 @@ func TestTextareaWrapGrowthAndBounds(t *testing.T) {
 }
 
 // The loading icon takes its part's colour: the Leading slot's.
-func TestInputLoadingUsesPartForeground(t *testing.T) {
-	tt := tester(t, func() {
-		th := nui.App(nui.AppConfig{Mode: nui.LightMode})
-		nui.Input(th, ui.NewSignal(""), nui.InputOptions{Label: "Loading field", Loading: true, LoadingIcon: lucide.Square(),
-			Slots: nui.Slots{nui.Leading: s.TextColor(magenta)}}).Style(s.Width(240))
-	}, 300, 80, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	field := bounds(t, tt, "Loading field")
-	if r := magentaBox(t, tt); r.X > field.X+field.W/2 {
-		t.Fatalf("the magenta loading icon is not at the start: %+v in %+v", r, field)
+func TestInputLoaderColorAndDirection(t *testing.T) {
+	for _, trailing := range []bool{false, true} {
+		for _, rtl := range []bool{false, true} {
+			t.Run(fmt.Sprintf("trailing=%t/rtl=%t", trailing, rtl), func(t *testing.T) {
+				tt := tester(t, func() {
+					th := nui.App(nui.AppConfig{Mode: nui.LightMode})
+					slot := nui.Leading
+					var avatar *nui.AvatarOptions
+					if trailing {
+						slot = nui.Trailing
+						avatar = &nui.AvatarOptions{Text: "AL", Alt: "Input avatar"}
+					}
+					nui.Input(th, ui.NewSignal("Draft"), nui.InputOptions{Label: "Account", Avatar: avatar, Loading: true, LoadingTrailing: trailing, LoadingIcon: lucide.Square(), Slots: nui.Slots{slot: s.TextColor(magenta)}}).Style(s.Width(260))
+				}, 320, 90, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				field, load := bounds(t, tt, "Account"), magentaBox(t, tt)
+				mid := field.X + field.W/2
+				if (load.X > mid) != (trailing != rtl) {
+					t.Errorf("loader %v on wrong side of %v", load, field)
+				}
+				if trailing && (bounds(t, tt, "Input avatar").X > mid) != rtl {
+					t.Error("avatar lost its leading position")
+				}
+				clean(t, tt)
+			})
+		}
 	}
-	clean(t, tt)
 }
 
 func TestInputNeutralRingAndNoneHighlight(t *testing.T) {
@@ -413,25 +431,6 @@ func TestInputAvatarAndLoadingPriority(t *testing.T) {
 
 // A trailing loading icon takes the Trailing slot's colour and sits at the
 // end, the avatar at the start, mirrored right to left.
-func TestInputTrailingLoaderColorAndRTL(t *testing.T) {
-	for _, rtl := range []bool{false, true} {
-		tt := tester(t, func() {
-			th := nui.App(nui.AppConfig{Mode: nui.LightMode})
-			nui.Input(th, ui.NewSignal("Draft"), nui.InputOptions{Label: "Account", Avatar: &nui.AvatarOptions{Text: "AL", Alt: "Input avatar"}, Loading: true, LoadingTrailing: true, LoadingIcon: lucide.Square(),
-				Slots: nui.Slots{nui.Trailing: s.TextColor(magenta)}}).Style(s.Width(260))
-		}, 320, 90, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		if rtl {
-			tt.SetDirection(ui.RightToLeft)
-		}
-		av, field, load := bounds(t, tt, "Input avatar"), bounds(t, tt, "Account"), magentaBox(t, tt)
-		mid := field.X + field.W/2
-		if !rtl && !(av.X < mid && mid < load.X) || rtl && !(av.X > mid && mid > load.X) {
-			t.Fatalf("RTL=%v layout: avatar=%+v field=%+v loader=%+v", rtl, av, field, load)
-		}
-		clean(t, tt)
-	}
-}
-
 // The app's writes reach the field silently and keep its focus; a disabled
 // field's clear button does nothing, a read-only one shows none; a clear
 // reports once and keeps the focus in the field.
@@ -679,8 +678,6 @@ func TestLocaleSwitchPreservesInputFocusAndSelection(t *testing.T) {
 
 // Tab and a click focus a field alike, lighting its border and ring; a
 // disabled field takes no focus, and one shown again takes it as before.
-// (InputNumber, InputDate, InputTime, InputMenu and InputTags join with
-// their migration.)
 func TestTextFieldPointerAndKeyboardFocus(t *testing.T) {
 	for _, kind := range []string{"input", "textarea"} {
 		for _, dark := range []bool{false, true} {
@@ -874,4 +871,38 @@ func TestInputPanics(t *testing.T) {
 			tester(t, func() { fn(nui.Fixed(nui.Light())) }, 200, 80)
 		})
 	}
+}
+
+func TestReadOnlyControlsReportReadOnly(t *testing.T) {
+	text := ui.NewSignal("Retained")
+	number := ui.NewSignal(2.0)
+	tags := ui.NewSignalFunc([]string{"Go"}, slices.Equal)
+	rating := ui.NewSignal(3)
+	readOnly := ui.NewSignal(true)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Column().Children(func() {
+			nui.Input(th, text, func() nui.InputOptions { return nui.InputOptions{Label: "Input", ReadOnly: readOnly.Get()} })
+			nui.Textarea(th, text, func() nui.TextareaOptions { return nui.TextareaOptions{Label: "Textarea", ReadOnly: readOnly.Get()} })
+			nui.InputNumber(th, number, func() nui.InputNumberOptions {
+				return nui.InputNumberOptions{Label: "Number", ReadOnly: readOnly.Get()}
+			})
+			nui.InputTags(th, tags, func() nui.InputTagsOptions { return nui.InputTagsOptions{Label: "Tags", ReadOnly: readOnly.Get()} })
+			nui.InputMenu(th, text, []nui.Option[string]{{Value: "Retained", Label: "Retained"}}, func() nui.InputMenuOptions { return nui.InputMenuOptions{Label: "Menu", ReadOnly: readOnly.Get()} })
+			nui.InputRating(th, rating, func() nui.InputRatingOptions {
+				return nui.InputRatingOptions{Label: "Rating", ReadOnly: readOnly.Get()}
+			})
+		})
+	}, 500, 600)
+	for _, locked := range []bool{true, false} {
+		readOnly.Set(locked)
+		tt.Frame()
+		for _, name := range []string{"Input", "Textarea", "Number", "Tags", "Menu", "Rating"} {
+			a, ok := tt.AccessNamed(name)
+			if !ok || a.ReadOnly != locked || !a.Focusable || a.Disabled {
+				t.Fatalf("%s read-only=%v: %+v", name, locked, a)
+			}
+		}
+	}
+	clean(t, tt)
 }

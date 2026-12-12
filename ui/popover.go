@@ -103,16 +103,14 @@ func overlayMotion(t Tokens, d time.Duration) s.Attr {
 	if !t.fades() || d <= 0 {
 		return ui.Animate(nil)
 	}
-	kind := transitionOverlayFade
+	kind := transitionOpacity
 	enter, exit := s.Opacity(0), s.Opacity(0)
 	if t.moves() {
-		kind = transitionOverlayPose
+		kind = transitionOpacityPose
 		enter = s.Of(enter, s.Scale(.96))
 		exit = s.Of(exit, s.Scale(.96))
 	}
-	tr := cachedTransition(transitionKey{d, kind}, func() *ui.Transition {
-		return &ui.Transition{Opacity: true, Pose: kind == transitionOverlayPose, Animation: ui.Animation{Duration: d, Ease: ui.EaseOut}}
-	})
+	tr := cachedTransition(transitionKey{d, kind})
 	return s.Of(ui.Animate(tr), s.Enter(enter), s.Exit(exit))
 }
 
@@ -131,14 +129,27 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], opts func() Popo
 	}
 	c := ui.Current()
 	nativeOpen, panelIntent := ui.NewSignal(false), ui.NewSignal(false)
+	anchor.Expanded(nativeOpen)
 	anchorHover := ui.NewSignal(false)
 	hoverHook := false
 	suppressed := false
+	var cancel func()
+	var generation uint64
+	stop := func() {
+		generation++
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	}
 	// A separate native signal lets dismissal be refused without reopening the
 	// content, while an application close and explicit disabling remain final.
 	ui.Watch(func() struct{ open, disabled bool } {
 		return struct{ open, disabled bool }{open.Get(), opts().Disabled}
-	}, func(v, _ struct{ open, disabled bool }) {
+	}, func(v, was struct{ open, disabled bool }) {
+		if v.open != was.open || v.disabled {
+			stop()
+		}
 		nativeOpen.Set(v.open && !v.disabled)
 		if v.disabled && v.open {
 			open.Set(false)
@@ -153,6 +164,7 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], opts func() Popo
 			nativeOpen.Set(true)
 			return
 		}
+		stop()
 		suppressed = ui.Untrack(func() bool { return anchorHover.Get() || anchor.FocusVisible() })
 		panelIntent.Set(false)
 		if open.Peek() {
@@ -162,13 +174,6 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], opts func() Popo
 			}
 		}
 	})
-	var cancel func()
-	stop := func() {
-		if cancel != nil {
-			cancel()
-			cancel = nil
-		}
-	}
 	ui.OnCleanup(func() {
 		stop()
 		if hoverHook {
@@ -213,7 +218,19 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], opts func() Popo
 			open.Set(v.intent)
 			return
 		}
-		cancel = c.After(v.delay, func() { cancel = nil; open.Set(v.intent) })
+		ticket := generation
+		cancel = c.After(v.delay, func() {
+			if ticket != generation {
+				return
+			}
+			cancel = nil
+			o := ui.Untrack(opts)
+			intent := ui.Untrack(func() bool { return anchorHover.Get() || anchor.FocusVisible() || panelIntent.Get() })
+			if o.Disabled || o.Mode != PopoverHover || suppressed || allowHover != nil && !ui.Untrack(allowHover) || intent != v.intent {
+				return
+			}
+			open.Set(intent)
+		})
 	})
 	// Give native content this Theme too, without adding a visible layout box.
 	ui.Themed(func() *ui.Theme { return t.Get().Native() }).IgnoreInput(true).Style(s.Position(s.Absolute), s.Width(0), s.Height(0), s.Background(s.Transparent)).Children(func() {

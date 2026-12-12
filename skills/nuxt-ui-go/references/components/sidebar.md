@@ -123,9 +123,9 @@ From the library documentation. Links point to other component references in thi
 
 ##### What navigation and layout each handle
 
-`NavigationMenu(theme, active, expanded, items, options)` binds the active ID to `*ui.Signal[string]` and vertical expansion to `*ui.Set[string]` (nil uses instance-local expansion). It accepts immutable item snapshots, signals or getters and Options values/getters. NavigationState is removed. Sidebar provides the frame: title, description, actions, a scrolling body, a footer, and a collapse button. Your app stores the active ID and switches pages in `OnNavigate(id)`; the components parse no URLs.
+`NavigationMenu(theme, active, expanded, items, options)` binds the active ID to `*ui.Signal[string]` and vertical expansion to `*ui.Set[string]` (nil uses instance-local expansion). It accepts immutable item snapshots, signals or getters and Options values/getters. Sidebar provides the frame: title, description, actions, a scrolling body, a footer, and a collapse button. Your app stores the active ID and switches pages in `OnNavigate(id)`; the components parse no URLs.
 
-NavigationItem has a unique ID, text, an icon or avatar, a badge, a status dot, styles, and Children. A parent expands its children instead of navigating. A leaf's OnSelect can PreventDefault navigation; otherwise OnNavigate fires once.
+NavigationItem has a unique ID, text, an icon or avatar, a badge, a status dot, styles, and Children. `LabelOnly` adds a non-interactive heading in horizontal menus and expanded vertical navigation. A parent expands its children instead of navigating. A leaf's OnSelect can PreventDefault navigation; otherwise OnNavigate fires once.
 
 | Mode | How children are shown |
 | --- | --- |
@@ -137,7 +137,7 @@ The defaults are Primary and Soft (pill); LinkVariant gives the link style. High
 
 The expanded set holds vertical state. DefaultOpen only initializes IDs newly introduced to this mounted instance; updating an existing node does not reopen it. `Single: true` allows one open branch per level, and with it `Collapsible: false` keeps the current branch open. OnExpandedChange reports sorted IDs after user changes. Initialization, app writes and removed-ID pruning are silent. Full uses the native collapse and chevron transitions; Reduced/Off immediately settle height and arrow orientation, while native color feedback can still fade under Reduced. Collapsing, switching to compact mode, and removing focused nodes restore focus to a surviving parent or first available root item. Native vertical focus groups wrap Up/Down; horizontal Left/Right clamp at the ends. Home/End and writing direction are supported.
 
-Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover; their placement is sampled per opening. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
+Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline. Non-nil `PopoverOptions` replace the compact defaults in full, including zero delays and click mode. Item options override menu options. `PopupPlacement` takes precedence over both. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
 
 ##### Sidebar state and size
 
@@ -225,10 +225,6 @@ HeaderLayout accepts Options or a getter with Title, Description, Leading and Ac
 | --- | --- | --- |
 | Sidebar | Collapse signal, optional NewSidebarState() | Root, Header, Label, Description, Actions, Trigger, Body, Footer, SeparatorSlot, Indicator; the overlay also has Panel, Backdrop, Close and decorative Thumb in drawer mode |
 
-#### Website controls (excerpt)
-
-Quick parameters select supported combinations authored in each example. All fields keeps the complete API reference, but opening/state bindings and Theme-taking content builders are configured in Go. For example, Chart.Center and Sidebar.HeaderContent retain their Go builders; their preview toggles choose predefined content. Arbitrary callback code and remote schedulers are not online editors. Unsupported payloads are rejected before preview or copied code changes.
-
 #### Examples (excerpt)
 
 Each window owns its models; changing pages preserves drafts and selections while closing transient overlays and canceling page-owned work. A single window-owned Toast viewport follows the Toast example's controls and returns to defaults on other pages.
@@ -240,20 +236,6 @@ Each window owns its models; changing pages preserves drafts and selections whil
 | Component | Defaults |
 | --- | --- |
 | Sidebar | Resizable=false; Collapsible, Toggle, and AutoClose true; 256 and 64 DIP wide |
-
-### Migrating to the run-once API
-
-#### Tree hierarchy and application-owned loading › Navigation and header/footer layouts (excerpt)
-
-HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mounted region. Use signals inside their bindings so title, styles and optional sibling regions preserve action editors. FooterColumns accepts snapshots/signals/getters and Options values/getters; columns and links retain their IDs. Replace UI/Style with Slots throughout. The header demo composes Slideover directly; Sidebar retains its separate layout example. See [advanced layouts](header.md).
-
-#### Drawer, Carousel and Marquee › Sidebar and Splitter
-
-Pass `*ui.Signal[bool]` to Sidebar and `*ui.Signal[float32]` to Splitter; drop Context/Key arguments. Options can be values or getters. Replace UI/Style callbacks with Slots. SidebarState is created with `NewSidebarState()` and contains Width/Open signals only; keep one per instance/window and retain the same State binding while mounted. Clear remembered width with `state.Width.Set(nui.Optional[float32]{})`.
-
-Sidebar builders take Theme and SidebarScope; Collapsed/Open/Mobile are tracked getters, and the content builder receives a compact getter. Read them inside bindings or Show. Use a live Element pointer for ReturnFocus, owned by the mounted view. Resize and collapse controls use native capture, focus and keys; size/style/side changes preserve editors. Breakpoint/mode switches and zero-width collapse can remount content, so durable drafts belong in application signals. Sidebar's drawer handle is decorative.
-
-Splitter still supports drag resizing, Home/End, configured arrow increments, RTL, percentage sizes and per-pane slots. These gestures were not removed with Drawer/Carousel gestures. Both pane builders run once; use bindings for changing content. OnChange only reports an effective user resize, while app assignments and constraint normalization remain silent. Divider Disabled leaves pane controls editable; parent Disabled blocks the whole subtree.
 
 ### Compatibility and known limitations
 

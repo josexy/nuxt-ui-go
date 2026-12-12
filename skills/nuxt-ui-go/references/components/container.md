@@ -63,19 +63,7 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | Container | Centers content and limits its width. `MaxWidth` and `Padding` are `Optional[float32]` | Root |
 
-`nui.Container(theme, props, children)` takes `ContainerOptions` or a function returning them, and runs `children` once, as the container is made. Its horizontal padding follows the window width: 16 DIP below 640, 24 DIP below 1024, and 32 DIP above, times Density; crossing a width restyles the container without making anything anew. An explicit `Padding` is fixed, and `nui.Set(0)` removes it. The instance's `Root` slot is over both.
-
-### Migrating to the run-once API
-
-#### Content callbacks (excerpt)
-
-Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Container | `Container(theme, props, children)`, with `props` a `ContainerOptions` or a function returning one. `children` runs once, as the container is made |
+Container uses horizontal padding of 16 DIP below 640 DIP, 24 DIP below 1024 DIP and 32 DIP at wider sizes, scaled by Density. Changing width preserves the children. Set `Padding` explicitly or use `nui.Set(0)` to remove it. The Root slot takes precedence.
 
 ## Complete example
 

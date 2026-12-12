@@ -66,12 +66,12 @@ func navigationGroupDirection(e ui.Element, vertical func() bool) {
 // An element shared by two named parts needs one style binding. A second
 // binding whose attributes make no change can freeze the earlier native style.
 func navigationStyle(t Theme, id Component, primary Slot, slots func() Slots, recipe func() (look, s.Attr), aliases ...Slot) s.Attr {
-	base := partAttrs(t, id, primary, slots, recipe)
 	return s.Dynamic(func() s.Attr {
-		attrs := []s.Attr{base()}
-		for _, slot := range aliases {
-			attrs = append(attrs, partAttrs(t, id, slot, slots, func() (look, s.Attr) { return look{}, s.Attr{} })())
+		l, extra := recipe()
+		over := slotOverride(t, id, primary, slots())
+		for _, alias := range aliases {
+			over = s.Of(over, slotOverride(t, id, alias, slots()))
 		}
-		return s.Of(attrs...)
+		return s.Of(extra, l.attr(over))
 	})
 }

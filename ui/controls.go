@@ -53,7 +53,7 @@ const (
 	IndicatorHidden
 )
 
-type choiceTableItem struct{ grouped, first, last, afterChecked, horizontal bool }
+type choiceTableItem struct{ grouped, first, last, horizontal bool }
 
 func Checkbox[P CheckboxProps](t Theme, value *ui.Signal[bool], props P) ui.Element {
 	if value == nil {
@@ -103,7 +103,7 @@ func choiceTableCorners(t Tokens, p choiceTableItem, rtl bool) part {
 }
 
 func togglePresentation(t Theme, e ui.Element, on func() bool, id Component, isSwitch, radio bool, opts func() ToggleOptions) ui.Element {
-	c := ui.Current()
+	c := *ui.Current()
 	rowSlot := Root
 	if id == ComponentCheckboxGroup || id == ComponentRadioGroup {
 		rowSlot = Item
@@ -127,10 +127,10 @@ func togglePresentation(t Theme, e ui.Element, on func() bool, id Component, isS
 		i := sizeIndex(config().Size)
 		return tk.text([5]float32{12, 14, 16, 18, 20}[i]), tk.text([5]float32{16, 16, 20, 20, 24}[i])
 	}
-	e.FocusRing(false).Group().Label(func() string { return opts().Label }).Description(func() string { return opts().Description })
+	focusOnKeys(e, ui.KeySpace, ui.KeyEnter).FocusRing(false).Group().Label(func() string { return opts().Label }).Description(func() string { return opts().Description })
 	bindField(t, e, func() string { return opts().Label })
 	check := message("checkValue")
-	e.Error(func() string {
+	errorText := func() string {
 		o := opts()
 		if err := inheritedFieldError(t, o.ErrorMessage); err != "" {
 			return err
@@ -139,7 +139,14 @@ func togglePresentation(t Theme, e ui.Element, on func() bool, id Component, isS
 			return check()
 		}
 		return ""
-	})
+	}
+	if id == ComponentCheckboxGroup || id == ComponentRadioGroup {
+		// The group announces an error once; each focusable item retains
+		// invalid metadata and the explanation without its own live notice.
+		e.Invalid(func() bool { return errorText() != "" }).Description(errorText)
+	} else {
+		e.Error(errorText)
+	}
 	e.Style(partStyle(t, id, rowSlot, slots, func() (look, s.Attr) {
 		tk, o := t.Get(), opts()
 		v := config()
@@ -187,12 +194,9 @@ func togglePresentation(t Theme, e ui.Element, on func() bool, id Component, isS
 		if o.Variant == ChoiceCard {
 			layout = s.Of(layout, tk.fadeColors())
 		}
-		if o.Variant == ChoiceTable && o.table.grouped && !o.table.first && o.table.afterChecked {
-			if o.table.horizontal {
-				layout = s.Of(layout, s.BorderWidth(s.Pad(1, 1, 1, 0).Logical()), s.MarginStart(1))
-			} else {
-				layout = s.Of(layout, s.BorderWidth(0, 1, 1, 1), s.Margin(1, 0, 0, 0))
-			}
+		if o.Variant == ChoiceTable && o.table.grouped && selected {
+			// Draw the selected border over the shared seam without moving either row.
+			layout = s.Of(layout, s.ZIndex(1))
 		}
 		return l[rowSlot], layout
 	}))
@@ -249,9 +253,7 @@ func togglePresentation(t Theme, e ui.Element, on func() bool, id Component, isS
 						}
 						a := s.Of(s.Width(box), s.Height(box), s.Translate(x, 0))
 						if d := tk.Motion.Transition; tk.moves() && d > 0 {
-							a = s.Of(a, ui.Animate(cachedTransition(transitionKey{d, transitionPose}, func() *ui.Transition {
-								return &ui.Transition{Pose: true, Animation: ui.Animation{Duration: d, Ease: ui.EaseOut}}
-							})))
+							a = s.Of(a, ui.Animate(cachedTransition(transitionKey{d, transitionPose})))
 						}
 						return look{base: part{Background: Set(tk.Background), Radius: Set(float32(999))}}, a
 					})).Children(func() {
@@ -462,7 +464,7 @@ func choiceGroup[T comparable](t Theme, items, props any, opts func() ChoiceGrou
 	})
 	inner := t.withScope(func(sc *scope) { sc.field = nil; sc.group = nil })
 	elements := map[T]ui.Element{}
-	c := ui.Current()
+	c := *ui.Current()
 	root.Children(func() {
 		ui.For(keys.Get, func(v T) T { return v }, func(key T) {
 			item := func() Option[T] { return entries.Get().items[key] }
@@ -483,11 +485,7 @@ func choiceGroup[T comparable](t Theme, items, props any, opts func() ChoiceGrou
 			togglePresentation(inner, e, func() bool { return on(key) }, id, false, radio != nil, func() ToggleOptions {
 				o, i, g := opts(), item(), entries.Get()
 				at := g.positions[key]
-				before := false
-				if at > 0 {
-					before = on(g.keys[at-1])
-				}
-				return ToggleOptions{table: choiceTableItem{true, at == 0, at == len(g.keys)-1, before, o.Horizontal}, Label: i.Label, Description: i.Description, ErrorMessage: inheritedFieldError(t, o.ErrorMessage), Invalid: o.Invalid, Color: o.Color, Size: o.Size, Variant: o.Variant, Indicator: o.Indicator, Highlight: o.Highlight, CheckedIcon: i.Icon, Decoration: o.Decoration}
+				return ToggleOptions{table: choiceTableItem{true, at == 0, at == len(g.keys)-1, o.Horizontal}, Label: i.Label, Description: i.Description, ErrorMessage: inheritedFieldError(t, o.ErrorMessage), Invalid: o.Invalid, Color: o.Color, Size: o.Size, Variant: o.Variant, Indicator: o.Indicator, Highlight: o.Highlight, CheckedIcon: i.Icon, Decoration: o.Decoration}
 			})
 			e.OnKey(func(k ui.KeyEvent) bool {
 				if k.Mods != 0 {
@@ -521,6 +519,7 @@ func choiceGroup[T comparable](t Theme, items, props any, opts func() ChoiceGrou
 				}
 				loop := valueOr(o.Loop, radio != nil)
 				if !loop && (target < 0 || target >= len(g.enabled)) {
+					showKeyboardFocus(e)
 					return true
 				}
 				if radio == nil {
@@ -626,7 +625,7 @@ func Slider[P SliderProps](t Theme, value *ui.Signal[float64], props P) ui.Eleme
 	}
 	opts := options[SliderOptions](props)
 	limits := ui.NewMemo(func() sliderRange { return sliderLimits(opts()) })
-	c := ui.Current()
+	c := *ui.Current()
 	fallback := message("sliderThumb")
 	root := ui.Box().Focusable().Role(ui.RoleSlider).FocusRing(false).Disabled(func() bool { return opts().Disabled }).Label(func() string {
 		o := opts()
@@ -683,6 +682,7 @@ func Slider[P SliderProps](t Theme, value *ui.Signal[float64], props P) ui.Eleme
 		if k.Mods != 0 && k.Mods != ui.Shift || !slices.Contains(sliderKeys, k.Key) {
 			return false
 		}
+		showKeyboardFocus(root)
 		o, r := ui.Untrack(opts), ui.Untrack(limits.Get)
 		if set(sliderKeyValue(k.Key, k.Mods == ui.Shift, finite(value.Peek()), r.lo, r.hi, r.step, o.Vertical, o.Inverted, ui.Untrack(c.Direction) == ui.RightToLeft)) {
 			commit()

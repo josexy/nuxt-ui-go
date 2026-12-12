@@ -81,6 +81,15 @@ func TestShellVerticalExpansionCancellationAndFocus(t *testing.T) {
 	if !tt.Focused("Home") || expanded.PeekHas("tools") || calls != 2 {
 		t.Fatal("removed branch focus", tt.Texts(), calls)
 	}
+	for _, chip := range []*nui.ChipOptions{{Text: "7"}, nil} {
+		next := slices.Clone(items.Peek())
+		next[0].Chip = chip
+		items.Set(next)
+		tt.Frame()
+		if !tt.Focused("Home") || tt.HasText("7") != (chip != nil) {
+			t.Fatal("changing the icon chip lost focus or left stale content", tt.Texts())
+		}
+	}
 	disabled.Set(true)
 	tt.Frame()
 	click(t, tt, "Settings")
@@ -127,10 +136,112 @@ func TestShellHorizontalNativeMenusAndKeyboard(t *testing.T) {
 	if active.Peek() != "export" || calls != 1 || events != 3 || !tt.Focused("Tools") {
 		t.Fatal("menu action/focus", calls, events, tt.Texts())
 	}
+	click(t, tt, "Settings")
+	if err := tt.Hover("Team"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	click(t, tt, "Roles")
+	if active.Peek() != "roles" || calls != 2 || events != 4 || !tt.Focused("Settings") {
+		t.Fatal("nested menu action/focus", calls, events, tt.Texts())
+	}
+	tt.MoveTo(ui.Point{X: 600, Y: 450})
+	mouse := tt.Image()
+	if err := tt.Focus("Settings"); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(mouse.Pix, tt.Image().Pix) {
+		t.Error("submenu click showed a keyboard outline")
+	}
 	items.Set(items.Peek()[:1])
 	tt.Frame()
 	if !tt.Focused("Home") {
 		t.Fatal("removed focused trigger")
+	}
+	clean(t, tt)
+}
+
+func TestShellModeChangesKeepTriggerKeyboardOwnership(t *testing.T) {
+	vertical := ui.NewSignal(false)
+	expanded := ui.NewSet[string]()
+	tt := tester(t, func() {
+		nui.NavigationMenu(nui.App(nui.AppConfig{DisableAnimations: true}), ui.NewSignal(""), expanded,
+			[]nui.NavigationItem{{ID: "parent", Label: "Parent", Children: []nui.NavigationItem{{ID: "heading", Label: "Section", LabelOnly: true}, {ID: "child", Label: "Child"}}}, {ID: "next", Label: "Next"}},
+			func() nui.NavigationOptions { return nui.NavigationOptions{Vertical: vertical.Get()} })
+	}, 500, 350)
+	for range 3 {
+		if err := tt.Focus("Parent"); err != nil {
+			t.Fatal(err)
+		}
+		vertical.Set(true)
+		tt.Frame()
+		if !tt.Focused("Parent") {
+			t.Fatal("mode change replaced the focused trigger")
+		}
+		tt.Key(0, ui.KeyDown)
+		if !tt.Focused("Next") || tt.HasText("Child") {
+			t.Fatal("retired horizontal menu intercepted vertical navigation")
+		}
+		vertical.Set(false)
+		tt.Frame()
+		if err := tt.Focus("Parent"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyDown)
+		if !tt.HasText("Child") || !tt.HasText("Section") {
+			t.Fatal("horizontal menu lost a heading or child")
+		}
+		tt.Key(0, ui.KeyEscape)
+	}
+	clean(t, tt)
+}
+
+func TestShellCompactPopupPointerAndKeyboardRings(t *testing.T) {
+	active := ui.NewSignal("a")
+	calls := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Column().Style(s.Padding(16), s.Align(s.Start)).Children(func() {
+			nui.NavigationMenu(th, active, nil, []nui.NavigationItem{
+				{ID: "p", Label: "Group", Icon: lucide.House(), Children: []nui.NavigationItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}},
+			}, nui.NavigationOptions{Vertical: true, Compact: true, OnNavigate: func(string) { calls++ }}).Style(s.Width(52))
+		})
+	}, 400, 260)
+	// A narrow strip immediately outside the button distinguishes the
+	// native outline from the selected background and the hover fill.
+	outlined := func(name string) bool {
+		t.Helper()
+		r := bounds(t, tt, name)
+		for d := float32(0); d <= 4; d++ {
+			p := pixel(tt, ui.Point{X: r.X + r.W/2, Y: r.Y - d})
+			if int(p.G)-int(p.R) > 22 && int(p.G)-int(p.B) > 15 {
+				return true
+			}
+		}
+		return false
+	}
+	check := func(name string, want bool) {
+		t.Helper()
+		if !tt.Focused(name) || outlined(name) != want {
+			t.Errorf("%s focus=%v outline=%v, want focus with outline=%v", name, tt.Focused(name), outlined(name), want)
+		}
+	}
+	click(t, tt, "Group")
+	check("Alpha", false)
+	tt.Key(0, ui.KeyDown)
+	check("Beta", true)
+	click(t, tt, "Beta")
+	check("Group", false)
+	tt.Key(0, ui.KeyRight)
+	check("Alpha", true)
+	tt.Key(0, ui.KeyEnter)
+	check("Group", true)
+	click(t, tt, "Group")
+	check("Alpha", false)
+	tt.Key(0, ui.KeyEscape)
+	check("Group", true)
+	if calls != 2 || active.Peek() != "a" {
+		t.Fatalf("selection %q, calls %d", active.Peek(), calls)
 	}
 	clean(t, tt)
 }

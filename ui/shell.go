@@ -42,11 +42,12 @@ type NavigationOptions struct {
 	TrailingIcon                *ui.SVG
 	Tooltip, Popover            Optional[bool]
 	TooltipOptions              *TooltipOptions
-	PopoverOptions              *PopoverOptions
-	PopupPlacement              Optional[Placement]
-	OnNavigate                  func(string)
-	OnSelect                    func(*NavigationEvent)
-	OnExpandedChange            func([]string)
+	// PopoverOptions replaces the compact menu defaults, including zero fields.
+	PopoverOptions   *PopoverOptions
+	PopupPlacement   Optional[Placement]
+	OnNavigate       func(string)
+	OnSelect         func(*NavigationEvent)
+	OnExpandedChange func([]string)
 	Decoration
 }
 type NavigationProps interface {
@@ -107,7 +108,6 @@ type navigation struct {
 	opts      func() NavigationOptions
 	source    *ui.Memo[*navigationSource]
 	active    *ui.Signal[string]
-	focus     *ui.Signal[string]
 	expanded  *ui.Set[string]
 	mode      *ui.Memo[navigationMode]
 	config    *ui.Memo[ComponentTheme]
@@ -115,6 +115,7 @@ type navigation struct {
 	direction *ui.Memo[ui.Direction]
 	root      ui.Element
 	rows      map[string]*navigationRow
+	pointer   bool
 	closed    bool
 }
 
@@ -129,7 +130,7 @@ func NavigationMenu[I ui.ListValue[NavigationItem], P NavigationProps](t Theme, 
 		expanded = ui.NewSet[string]()
 	}
 	opts := options[NavigationOptions](props)
-	n := &navigation{t: t, c: ui.Current(), opts: opts, active: active, focus: ui.NewSignal(""), expanded: expanded, rows: map[string]*navigationRow{}}
+	n := &navigation{t: t, c: ui.Current(), opts: opts, active: active, expanded: expanded, rows: map[string]*navigationRow{}}
 	get := listOf[NavigationItem](items)
 	n.source = ui.NewMemo(func() *navigationSource { return newNavigationSource(get()) })
 	n.mode = ui.NewMemo(func() navigationMode { o := opts(); return navigationMode{o.Vertical, o.Vertical && o.Compact} })
@@ -226,7 +227,7 @@ func NavigationMenu[I ui.ListValue[NavigationItem], P NavigationProps](t Theme, 
 		keys   []string
 		single bool
 	}
-	ui.Watch(func() *expansion { return &expansion{n.source.Get(), expanded.Keys(), opts().Single} }, func(v, old *expansion) {
+	ui.WatchFunc(func() *expansion { return &expansion{n.source.Get(), expanded.Keys(), opts().Single} }, func(v, old *expansion) {
 		d := v.data
 		chosen := map[string]bool{}
 		for _, id := range v.keys {
@@ -256,6 +257,8 @@ func NavigationMenu[I ui.ListValue[NavigationItem], P NavigationProps](t Theme, 
 			parents[r.parent] = true
 		}
 		expanded.Replace(keys...)
+	}, func(a, b *expansion) bool {
+		return a != nil && b != nil && a.data == b.data && a.single == b.single && slices.Equal(a.keys, b.keys)
 	})
 	n.root.Children(func() { n.render(func() []string { return n.source.Get().roots }, n.mode.Get, "", nil) })
 	return n.root

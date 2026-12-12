@@ -2,7 +2,6 @@ package nui
 
 import (
 	"unicode"
-	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -84,14 +83,17 @@ func PinInput[P PinInputProps](t Theme, value *ui.Signal[string], props P) *ui.O
 		return n
 	}, nil)
 	var input *ui.OneTimeCodeElement
-	ui.Themed(native).Children(func() {
+	ui.Themed(native).Style(s.Background(s.Transparent)).Children(func() {
 		input = ui.OneTimeCodeInput(value)
+		focusOnKeys(input.Element, ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd, ui.KeyBackspace, ui.KeyDelete)
 		// A closure reads current acceptance options inside each native edit.
 		// Full-width Latin input is normalized by the native code editor first.
-		input.Accept(func(r rune) (rune, bool) {
-			o := ui.Untrack(opts)
-			return r, !unicode.IsControl(r) && (!o.Numeric || r >= '0' && r <= '9')
-		})
+		if o, fixed := any(props).(PinInputOptions); !fixed || !o.Numeric {
+			input.Accept(func(r rune) (rune, bool) {
+				o := ui.Untrack(opts)
+				return r, !unicode.IsControl(r) && (!o.Numeric || r >= '0' && r <= '9')
+			})
+		}
 		follow(props, layout.Get, func(p pinLayout) {
 			g := p.groups()
 			if len(g) == 1 {
@@ -128,7 +130,7 @@ func PinInput[P PinInputProps](t Theme, value *ui.Signal[string], props P) *ui.O
 			gap := tk.spacing(6)
 			p := layout.Get()
 			groups := p.groups()
-			width := float32(p.length)*cell + float32(p.length-1)*gap + float32(len(groups)-1)*gap*2
+			width := float32(p.length)*cell + float32(p.length-1)*gap + float32(len(groups)-1)*(gap+max(gap, 8))
 			border := tk.BorderAccented
 			if o.Highlight {
 				border = fieldColor(tk, v.Color)
@@ -147,8 +149,10 @@ func PinInput[P PinInputProps](t Theme, value *ui.Signal[string], props P) *ui.O
 			if o.OnChange != nil {
 				o.OnChange(text)
 			}
-			if utf8.RuneCountInString(text) == layout.Peek().length && o.OnComplete != nil {
-				o.OnComplete(text)
+		})
+		input.OnComplete(func(text string) {
+			if fn := ui.Untrack(opts).OnComplete; fn != nil {
+				fn(text)
 			}
 		})
 	})

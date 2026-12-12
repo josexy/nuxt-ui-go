@@ -20,7 +20,9 @@ type WizardState struct {
 }
 
 func newWizard() *WizardState {
-	return &WizardState{Form: nui.NewFormState(), Step: ui.NewSignal("details"), Name: ui.NewSignal(""), Key: ui.NewSignal(""), Status: ui.NewSignal(""), CustomKey: ui.NewSignal(false), Pending: ui.NewSignal(false), Minimum: ui.NewSignal(nui.Optional[float64]{}), Maximum: ui.NewSignal(nui.Optional[float64]{}), Start: ui.NewSignal(time.Time{}), End: ui.NewSignal(time.Time{})}
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	return &WizardState{Form: nui.NewFormState(), Step: ui.NewSignal("details"), Name: ui.NewSignal(""), Key: ui.NewSignal(""), Status: ui.NewSignal(""), CustomKey: ui.NewSignal(false), Pending: ui.NewSignal(false), Minimum: ui.NewSignal(nui.Optional[float64]{}), Maximum: ui.NewSignal(nui.Optional[float64]{}), Start: ui.NewSignal(today), End: ui.NewSignal(today)}
 }
 
 func (a *State) wizard(t nui.Theme) {

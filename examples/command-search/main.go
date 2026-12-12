@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
@@ -93,13 +94,16 @@ func fetch(ctx context.Context, query, parent string) ([]nui.CommandAction, erro
 }
 
 func main() {
+	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{Title: "Application-owned command search", Width: 760, Height: 620, Content: ui.View(func() {
 			a := newApplication()
 			a.mountSearch(fetch)
 			th := nui.App(nui.DefaultApp())
-			nui.Button(th, "Open commands", nui.ButtonOptions{}).OnClick(func() { a.open.Set(true) })
-			ui.Text(a.selected)
+			ui.Column().Style(s.Padding(20), s.Gap(12)).Children(func() {
+				nui.Button(th, "Open commands", nui.ButtonOptions{}).OnClick(func() { a.open.Set(true) })
+				ui.Text(a.selected)
+			})
 			nui.CommandPalette(th, a.open, a.query, []nui.CommandAction{}, nui.CommandPaletteOptions{Title: "Workspace commands", Results: a.results, OnParentChange: a.parent.Set, OnSelect: a.selected.Set})
 		})})
 	})

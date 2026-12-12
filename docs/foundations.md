@@ -189,7 +189,7 @@ Slots a component does not have are ignored. Custom-drawn parts take their color
 
 ## Components and parts
 
-The part names below are the keys of a component's `Slots`; parts that are not listed have no effect.
+Pass options as a value or a function returning that value. Each content builder runs once when its region mounts. Bind changing values inside it. The part names below are `Slots` keys. Unlisted keys have no effect.
 
 ### Page structure and actions
 
@@ -204,7 +204,7 @@ The part names below are the keys of a component's `Slots`; parts that are not l
 | ToggleGroup / ToggleGroupMultiple | Single or multiple selection with orientation and roving keyboard focus | Root, Item, Label, Leading, Trailing |
 | Link | Opens a URL or runs app navigation. Supports Active, Color, and Disabled | Root, Label |
 
-`nui.Container(theme, props, children)` takes `ContainerOptions` or a function returning them, and runs `children` once, as the container is made. Its horizontal padding follows the window width: 16 DIP below 640, 24 DIP below 1024, and 32 DIP above, times Density; crossing a width restyles the container without making anything anew. An explicit `Padding` is fixed, and `nui.Set(0)` removes it. The instance's `Root` slot is over both.
+Container uses horizontal padding of 16 DIP below 640 DIP, 24 DIP below 1024 DIP and 32 DIP at wider sizes, scaled by Density. Changing width preserves the children. Set `Padding` explicitly or use `nui.Set(0)` to remove it. The Root slot takes precedence.
 
 A window has one main landmark. For a nested or preview `Main`, replace the role on the returned element as it is made: `nui.Main(theme, body).Role(ui.RoleGroup)`.
 
@@ -220,13 +220,13 @@ A window has one main landmark. For a nested or preview `Main`, replace the role
 
 `nui.Badge(theme, label, props)` takes the label as a string, or a function, signal or memo giving one, and `BadgeOptions` or a function returning them; the badge follows both in place. An icon-only Badge gets equal padding on all sides. Inside a FieldGroup or FormField, a Badge inherits the size and joins the group's corners.
 
-`nui.Card(theme, props, body)` takes `CardOptions` or a function returning them. The body runs once, as the card is made; a nil body creates no body region. The header shows while `Title`, `Description` or `Header` is set and the footer while `Footer` is, and `Header` and `Footer` run once each time their part is made. The body is never made anew, so removing the header keeps focus and selection in a body editor. One-device-pixel dividers appear only between regions that show, and not on a Solid card. The horizontal padding, and the body's vertical padding, are 16 DIP, or 24 DIP from a 640 DIP window.
+Card keeps the body mounted when its header or footer changes. A nil body omits that region. The header appears for Title, Description or Header. Footer supplies the bottom region. Dividers separate visible regions except on Solid cards. Horizontal padding and body vertical padding increase from 16 to 24 DIP at a window width of 640 DIP.
 
-`nui.Alert(theme, props)` takes `AlertOptions` or a function returning them. Alert's Avatar takes precedence over Icon; the icon lines up with the title, or is centered beside horizontal actions. Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. `Actions` runs once each time the actions are made, and they keep their focus and drafts as the orientation, the avatar and the texts change. A close button appears when OnClose or Close is set. OnClose runs once per activation, but **the alert does not hide itself**; your app shows it with `ui.Show` on a signal. The alert is a status named by its title: a changed title or description is read once.
+Alert prefers Avatar over Icon. Actions sit below the body or alongside it with `Orientation: nui.Set(nui.Horizontal)`. Changing orientation preserves action focus and drafts. The close button appears for OnClose or Close. Bind visibility with `ui.Show` and hide the alert in OnClose. A changed title or description is announced once.
 
 User is a keyboard-activatable button when it is made with `OnActivate`; whether it is one is decided then, so make the User anew to change it. It then scales its avatar by 1.15 on hover and keyboard focus, through painting alone, over `Motion.Transition` at Full and at once otherwise; its name and description change color at once. Without any `AvatarOptions` field set, no avatar is shown; set `Avatar: nui.AvatarOptions{Alt: name}` for initials. `User.Size` overrides the nested avatar and chip sizes. `Leading` and `Body` replace the avatar and the text, and run once each time their part is made. OnActivate does not route or open URLs.
 
-`nui.Empty(theme, props)` takes `EmptyOptions` or a function returning them. Empty's Header replaces the whole default header, Leading only the icon area, and Body the default Actions. Each of these, Actions and Footer runs once each time its part is made; the header, the body and the footer come and go separately, each keeping the others' focus. The leading avatar shows `Avatar.Image`, then `Avatar.Icon`, then the Loading spinner, then `Icon`, then the avatar's text; `s.TextColor` in the `Leading` slot colors the icon and the spinner. Loading changes only the leading icon; it does not disable Actions. The padding is 16, 24 or 32 DIP as the window widens. The default title is a level-2 heading.
+Empty's Header replaces the whole header, Leading replaces the icon area and Body replaces Actions. The default leading content uses Avatar.Image, Avatar.Icon, a loading spinner, Icon or avatar text, in that order. Set `s.TextColor` on Leading to color icons and spinners. Loading keeps actions enabled. Padding follows window width at 16, 24 or 32 DIP. The default title is a level-2 heading.
 
 ### Indicators, separators, and loading
 
@@ -239,7 +239,7 @@ User is a keyboard-activatable button when it is made with `OnActivate`; whether
 | Skeleton | A loading placeholder, 160×16 DIP by default | Root |
 | Progress / ProgressGroup | Single or segmented progress with sizes, colors, and orientation | Progress: Root, Indicator. ProgressGroup also has Segment, List, Item, Leading, Label, Trailing |
 
-Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default; set its length with `.Style(s.Height(…))` or the parent's layout. Set the stroke color with `s.Background` in the `Indicator` slot. `nui.Separator(theme, props)` takes `SeparatorOptions` or a function returning them. `Content` runs once each time the content is made, and the content keeps its focus and selection as `Position` and `Orientation` change: only the lines around it come and go. The line is decorative: MyGo has no static separator role.
+Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default; set its length with `.Style(s.Height(…))` or the parent's layout. Set the stroke color with `s.Background` in the `Indicator` slot. `Content` keeps its focus and selection as `Position` and `Orientation` change: only the lines around it come and go. The line is decorative: MyGo has no static separator role.
 
 Chip is decorative too: include an important count or status in the host's `AccessibleLabel` or `Alt`. Its content is a `func()` run once as the chip is made; `nil` shows the chip on its own. Its corner positions are physical and are not mirrored in RTL, and it never intercepts clicks on the host. It grows with its text and its `Indicator` slot's font and padding. The default MD marker is intentionally small at 8 DIP; for larger counts use a larger Size or set both font size and height in the Indicator slot.
 
@@ -282,7 +282,7 @@ nui.ToggleGroupMultiple(theme, app.Filters, items, nui.ToggleGroupOptions{})
 
 Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / `Soft`, at `MD` size (`ComponentToggle` / `ComponentToggleGroup`). Both controls accept Button's six variants, icons, avatars, loading, `Square`, `Block`, and `Animate: nui.Set(false)`. Unset size inherits from a parent field; standalone `Toggle` also joins `FieldGroup` corners and responds to a `FormField` label.
 
-In `ToggleGroup`, activating the active item sets the value to the zero value of `T` (**use nonzero keys** when empty is a distinct state). `PreventDeselect: true` keeps it selected and is ignored by `ToggleGroupMultiple`, which adds keys in the order the user presses them. The items are a slice, or a function, signal or memo giving one. Every item needs a unique, reflexive `Value`: each keeps its toggle, its focus and its pressed state by it as the items change, move or are renamed.
+In `ToggleGroup`, activating the active item sets the value to the zero value of `T` (**use nonzero keys** when empty is a distinct state). `PreventDeselect: true` keeps it selected and is ignored by `ToggleGroupMultiple`, which adds keys in the order the user presses them. The items are a slice, or a function, signal or memo giving one. Each `Value` must be unique and satisfy `v == v`. This excludes NaN even inside a struct or array. Stable keys preserve focus and pressed state when items move or change labels.
 
 Groups default to `Horizontal` with a 4 DIP gap (`Orientation: nui.Vertical` stacks them) and act as one Tab stop (`RovingFocus` and `Loop` default to `true`). Arrows and Home/End move focus without selecting, skipping disabled and loading items; horizontal arrows mirror in RTL. Click, Space release, or unclaimed Enter key down activates a toggle and runs `OnChange`, and any `.OnChange` on the returned element, once per user change (never for the app's writes to the signal or the selection). Holding Space shows pressed feedback without repeated activation; disabling or loading during the hold cancels it. There is no read-only mode; use `Disabled`.
 

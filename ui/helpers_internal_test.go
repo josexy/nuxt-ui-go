@@ -1,6 +1,7 @@
 package nui
 
 import (
+	"image/color"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -36,4 +37,9 @@ func click(t testing.TB, tt *ui.Tester, label string) {
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func nearColor(a, b color.RGBA) bool {
+	d := func(x, y uint8) bool { v := int(x) - int(y); return v >= -6 && v <= 6 }
+	return d(a.R, b.R) && d(a.G, b.G) && d(a.B, b.B)
 }

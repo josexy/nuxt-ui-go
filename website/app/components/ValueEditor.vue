@@ -82,8 +82,9 @@ function text(event: Event) {
 function active(field: ValueField): boolean {
   if (!field.when) return true
   const name = field.when.field
-  const value = asObject(props.modelValue)[name] ?? asObject(props.fallback)[name]
-  return value === field.when.value
+  const patch = asObject(props.modelValue)
+  const value = Object.hasOwn(patch, name) ? patch[name] : asObject(props.fallback)[name]
+  return (typeof value === 'boolean' ? String(value) : value) === field.when.value
 }
 function patch(key: string, value: JSONValue | undefined) {
   const next = { ...asObject(props.modelValue) }

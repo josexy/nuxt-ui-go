@@ -202,13 +202,16 @@ func Carousel[I ui.ListValue[CarouselItem], P CarouselProps](t Theme, index *ui.
 				default:
 					return false
 				}
+				showKeyboardFocus(view)
 				change(at, true)
 				return true
 			})
+			pointer := panelPointer(view)
+			restoreNativeRing(view)
 			// Register before replacing the page so its focused editor still exists.
 			ui.Watch(current.Get, func(id, old string) {
 				if id != old && view.FocusWithin() && !view.Focused() {
-					view.Focus()
+					view.FocusRing(!pointer()).Focus()
 				}
 			})
 			view.Children(func() {
@@ -233,9 +236,7 @@ func Carousel[I ui.ListValue[CarouselItem], P CarouselProps](t Theme, index *ui.
 							if vertical(opts().Orientation) {
 								enter = s.TranslatePercent(0, 8)
 							}
-							tr := cachedTransition(transitionKey{200 * time.Millisecond, transitionPose}, func() *ui.Transition {
-								return &ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}}
-							})
+							tr := cachedTransition(transitionKey{200 * time.Millisecond, transitionOpacityPose})
 							motion = s.Of(ui.Animate(tr), s.Enter(enter, s.Opacity(0)), s.Exit(s.Opacity(0)))
 						}
 						return look{base: part{PaddingX: Set(tk.spacing(20)), PaddingY: Set(tk.spacing(20))}}, s.Of(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), motion)

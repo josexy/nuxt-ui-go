@@ -82,6 +82,7 @@ func Stepper[I ui.ListValue[StepItem], P StepperProps](t Theme, value *ui.Signal
 	})
 	elements := map[string]ui.Element{}
 	var body ui.Element
+	var bodyPointer func() bool
 	bodyID := ""
 	mounted := false
 	alive := true
@@ -103,8 +104,10 @@ func Stepper[I ui.ListValue[StepItem], P StepperProps](t Theme, value *ui.Signal
 		disabled, linear bool
 	}) {
 		restore := mounted && body.FocusWithin() && (bodyID != v.id || v.data.byID[bodyID].Content == nil)
+		pointer := restore && bodyPointer()
 		for id, e := range elements {
 			if e.Focused() && ui.Untrack(func() bool { return blocked(id) }) {
+				pointer = !e.FocusVisible()
 				restore = true
 				break
 			}
@@ -126,12 +129,13 @@ func Stepper[I ui.ListValue[StepItem], P StepperProps](t Theme, value *ui.Signal
 			return
 		}
 		if e, ok := elements[target]; ok {
-			e.Focus()
+			e.FocusRing(!pointer).Focus()
+			return
 		}
 		c.Post(func() {
 			if alive && !ui.Untrack(func() bool { return blocked(target) }) {
 				if e, ok := elements[target]; ok {
-					e.Focus()
+					e.FocusRing(!pointer).Focus()
 				}
 			}
 		})
@@ -173,7 +177,8 @@ func Stepper[I ui.ListValue[StepItem], P StepperProps](t Theme, value *ui.Signal
 						}
 						return look{}, a
 					})).Children(func() {
-						e := ui.ButtonBase().Label(func() string { return item().Title }).Description(func() string { return item().Description }).Disabled(func() bool { return blocked(id) }).Checked(func() bool { return value.Get() == id }).FocusRing(true)
+						e := actionBase().Label(func() string { return item().Title }).Description(func() string { return item().Description }).Disabled(func() bool { return blocked(id) }).Checked(func() bool { return value.Get() == id }).FocusRing(true)
+						restoreNativeRing(e)
 						elements[id] = e
 						ui.OnCleanup(func() { delete(elements, id) })
 						e.OnClick(func() {
@@ -264,6 +269,7 @@ func Stepper[I ui.ListValue[StepItem], P StepperProps](t Theme, value *ui.Signal
 			}
 			bodyID = id
 			body = ui.Column()
+			bodyPointer = panelPointer(body)
 			mounted = true
 			thisBody := body
 			ui.OnCleanup(func() {

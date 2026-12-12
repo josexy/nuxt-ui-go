@@ -89,7 +89,7 @@ func Banner[P BannerProps](t Theme, open *ui.Signal[bool], props P) ui.Element {
 				var body ui.Element
 				if selectable {
 					// The native button handles Enter/Space and stops child action bubbling.
-					body = ui.ButtonBase().Role(ui.RoleGroup).Label(func() string { return opts().Title }).OnClick(func() {
+					body = actionBase().Role(ui.RoleGroup).Label(func() string { return opts().Title }).OnClick(func() {
 						if f := ui.Untrack(opts).OnSelect; f != nil {
 							f()
 						}

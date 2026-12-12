@@ -90,14 +90,6 @@ TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, Slots, and C
 | --- | --- |
 | Timeline | Root, Item, Header, Indicator, SeparatorSlot, Body, DateSlot, Label, Description |
 
-### Migrating to the run-once API
-
-#### Components › Tabs and navigation (excerpt)
-
-Tabs and Stepper take `(theme, selectedIDSignal, items, optionsOrGetter)`; Pagination takes `(theme, pageSignal, optionsOrGetter)`. Breadcrumb and Timeline take `(theme, items, optionsOrGetter)`. Publish immutable item slices/signals/memos/getters with stable IDs. Items use Decoration.Slots; Content callbacks take only Theme and build once per mounting.
-
-Pagination quietly corrects pages after totals change. Stepper allows previous steps and the next step in Linear mode, with CanSelect evaluated on activation. Unknown step IDs remain unselected. Timeline OnSelect reports an action without changing Current/CurrentID. Native focus moves to a valid current header when mounted content disappears.
-
 ### Internationalization
 
 #### What gets translated › Text your app translates (excerpt)

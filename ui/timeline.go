@@ -85,18 +85,10 @@ func Timeline[I ui.ListValue[TimelineItem], P TimelineProps](t Theme, items I, p
 			ui.DynamicOn(func() bool { return opts().OnSelect != nil }, func(selectable bool) {
 				row := ui.Row().Role(ui.RoleListItem).Label(func() string { return item().Title })
 				if selectable {
-					row.Focusable().FocusRing(true).OnClick(func() {
+					focusOnKeys(row.Focusable(), ui.KeyEnter, ui.KeySpace).FocusRing(true).OnClick(func() {
 						if fn := ui.Untrack(opts).OnSelect; fn != nil {
 							fn(id)
 						}
-					}).OnKey(func(k ui.KeyEvent) bool {
-						if k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
-							if fn := ui.Untrack(opts).OnSelect; fn != nil {
-								fn(id)
-							}
-							return true
-						}
-						return false
 					})
 				}
 				row.Style(partStyle(t, ComponentTimeline, Item, slots, func() (look, s.Attr) {

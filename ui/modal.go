@@ -110,7 +110,9 @@ func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func
 		if target := ui.Untrack(opts).ReturnFocus; target != nil {
 			saved, at := *target, generation
 			c.Post(func() {
-				if generation == at && !open.Peek() {
+				// MyGo already restored the trigger with the dismissal's
+				// input source. Re-focusing it turns a click into keyboard focus.
+				if generation == at && !open.Peek() && !saved.Focused() {
 					saved.Focus()
 				}
 			})
@@ -275,8 +277,9 @@ func dialogSections(t Theme, opts func() ModalOptions, id Component, close func(
 							b.Leading = lucide.X()
 						}
 					}
+					b.Slots = mergeSlots(b.Slots, Slots{Root: s.Of(s.NoShrink(true), slotOverride(t, id, Close, slots()))})
 					return b
-				}).OnClick(close).Style(partStyle(t, id, Close, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
+				}).OnClick(close)
 			})
 		})
 	})
@@ -319,6 +322,15 @@ type TooltipProps interface {
 func Tooltip[V ui.StringValue, P TooltipProps](t Theme, anchor ui.Element, text V, props P) {
 	opts := options[TooltipOptions](props)
 	label := valueOf[string](text)
+	closed, visible := false, false
+	var currentTip ui.Element
+	ui.OnCleanup(func() {
+		closed = true
+		anchor.Tooltip("")
+		if visible {
+			currentTip.Hidden(true)
+		}
+	})
 	description := func() string {
 		o := opts()
 		if o.Disabled {
@@ -333,20 +345,32 @@ func Tooltip[V ui.StringValue, P TooltipProps](t Theme, anchor ui.Element, text 
 		}
 		return strings.Join(parts, " ")
 	}
-	ui.TooltipBase(anchor, description, func(tip ui.Element) {
-		slots := func() Slots { return opts().Slots }
-		tip.Hidden(func() bool { return opts().Disabled || label() == "" && len(opts().Kbds) == 0 }).IgnoreInput(true).Style(partStyle(t, ComponentTooltip, Panel, slots, func() (look, s.Attr) {
-			tk := t.Get()
-			p := part{Background: Set(tk.Background), Foreground: Set(tk.Highlighted), BorderColor: Set(tk.Border), BorderWidth: Set(float32(1)), Radius: Set(tk.radius(4)), PaddingX: Set(tk.spacing(10)), PaddingY: Set(tk.spacing(4)), Gap: Set(tk.spacing(4)), Font: Set(tk.Font), FontSize: Set(tk.text(12)), LineHeight: Set(float32(16.0 / 12)), Shadow: Set(tk.Shadow)}
-			return look{base: p}, s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.MaxWidth(valueOr(opts().MaxWidth, float32(320))), overlayMotion(tk, popupMotion))
-		}))
-		ui.Show(func() bool { return label() != "" }, func() {
-			ui.Text(label).Style(partStyle(t, ComponentTooltip, Label, slots, func() (look, s.Attr) { return look{}, s.Of(s.SingleLine(true), s.MinWidth(0)) }))
-		})
-		ui.Show(func() bool { return len(opts().Kbds) > 0 }, func() {
-			ui.Row().Style(partStyle(t, ComponentTooltip, Trailing, slots, func() (look, s.Attr) { return look{}, s.Of(s.NoShrink(true), s.Gap(t.Get().spacing(2))) })).Children(func() {
-				ui.Show(func() bool { return label() != "" }, func() { ui.Text("·").Role(ui.RoleNone) })
-				Kbd(t, func() []string { return opts().Kbds }, KbdOptions{Size: SM})
+	// DynamicOn can mount the new owner before retiring the previous one.
+	// Native cleanup deletes the builder by anchor, so install after cleanup.
+	ready := ui.NewSignal(false)
+	ui.Current().Post(func() {
+		if !closed {
+			ready.Set(true)
+		}
+	})
+	ui.Show(ready, func() {
+		ui.TooltipBase(anchor, description, func(tip ui.Element) {
+			currentTip, visible = tip, true
+			ui.OnCleanup(func() { visible = false; currentTip = ui.Element{} })
+			slots := func() Slots { return opts().Slots }
+			tip.Hidden(func() bool { return closed || opts().Disabled || label() == "" && len(opts().Kbds) == 0 }).IgnoreInput(true).Style(partStyle(t, ComponentTooltip, Panel, slots, func() (look, s.Attr) {
+				tk := t.Get()
+				p := part{Background: Set(tk.Background), Foreground: Set(tk.Highlighted), BorderColor: Set(tk.Border), BorderWidth: Set(float32(1)), Radius: Set(tk.radius(4)), PaddingX: Set(tk.spacing(10)), PaddingY: Set(tk.spacing(4)), Gap: Set(tk.spacing(4)), Font: Set(tk.Font), FontSize: Set(tk.text(12)), LineHeight: Set(float32(16.0 / 12)), Shadow: Set(tk.Shadow)}
+				return look{base: p}, s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.MaxWidth(valueOr(opts().MaxWidth, float32(320))), overlayMotion(tk, popupMotion))
+			}))
+			ui.Show(func() bool { return label() != "" }, func() {
+				ui.Text(label).Style(partStyle(t, ComponentTooltip, Label, slots, func() (look, s.Attr) { return look{}, s.Of(s.SingleLine(true), s.MinWidth(0)) }))
+			})
+			ui.Show(func() bool { return len(opts().Kbds) > 0 }, func() {
+				ui.Row().Style(partStyle(t, ComponentTooltip, Trailing, slots, func() (look, s.Attr) { return look{}, s.Of(s.NoShrink(true), s.Gap(t.Get().spacing(2))) })).Children(func() {
+					ui.Show(func() bool { return label() != "" }, func() { ui.Text("·").Role(ui.RoleNone) })
+					Kbd(t, func() []string { return opts().Kbds }, KbdOptions{Size: SM})
+				})
 			})
 		})
 	})

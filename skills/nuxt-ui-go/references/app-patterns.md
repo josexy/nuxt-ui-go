@@ -30,7 +30,7 @@ type app struct {
 func (a *app) view() {
 	theme := nui.App(a.config) // once, at the top of the view
 	ui.Column().Style(s.Padding(24), s.Gap(12), s.Align(s.Start)).Children(func() {
-		ui.TextInput(a.name).Label("Name").Style(s.Width(240))
+		nui.Input(theme, a.name, nui.InputOptions{Label: "Name"}).Style(s.Width(240))
 		nui.Button(theme, "Save", nui.ButtonOptions{Color: nui.Primary, Leading: lucide.Check()}).
 			OnClick(func() { a.saved.Update(func(n int) int { return n + 1 }) })
 		ui.Textf("Saved %d times", a.saved)
@@ -179,9 +179,9 @@ ui.Watch(query.Get, func(q, _ string) {
 
 ## 9. Overlays and notifications
 
-- Modal, Slideover, Drawer, Popover, DropdownMenu, ContextMenu and CommandPalette are controlled: they take an open signal or state that the app owns, and the app opens and closes them by setting it. Make the overlay once, not inside `ui.Show`, so that it can play its exit transition and restore focus.
+- Give Modal, Slideover, Drawer, Popover, DropdownMenu, ContextMenu and CommandPalette an app-owned opening signal. Mount the overlay once so MyGo can restore focus when it closes.
 - Their content functions run once each time the overlay opens. Use bindings, `ui.Show` and `ui.For` inside for what changes while it is open.
-- Closing plays an exit transition. Popups, menus and Tooltip scale and fade out over 100 ms, Modal fades over 200 ms, Slideover and Drawer slide out, and Toasts leave over 200 ms. Under reduced motion they only fade, and at the Off level they go at once. The leaving copy takes no input and is hidden from assistive technology at once, the window behind takes input again, and focus returns as the overlay closes.
+- Closing immediately removes input and accessibility from departing visuals. Keep durable drafts in app signals. Native timing and motion vary by component. Reduced omits spatial movement and Off starts no transition.
 - Toasts: put one `nui.ToastViewport` in each window's view, then show toasts from handlers. See `components/toast.md`.
 - Each overlay's reference gives its exact signature and options.
 

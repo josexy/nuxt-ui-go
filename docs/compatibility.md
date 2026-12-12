@@ -14,7 +14,7 @@ Platforms have not all been verified to the same depth:
 
 | Platform | Verified | Not yet verified |
 | --- | --- | --- |
-| Windows amd64 | Builds, automated component tests; Table selection and popup dismissal/focus restoration in native light/dark windows, silent appends in a light window | The latest dynamic Table separator in a native window, other native component interactions, full system IME workflows, DPI changes across monitors, screen readers, touchscreen scrolling and pinching |
+| Windows amd64 | Builds and automated component tests. Native Gallery checks cover wide and narrow windows, Table resizing and selection, menu filtering and focus, tag navigation, range dragging, dialogs and popovers | Full system IME workflows, DPI changes across monitors, screen readers, touchscreen scrolling and pinching |
 | Linux amd64 | Builds, automated component tests | Native windows on GTK 4.14 or later, full desktop interaction, system IME, distributions other than those listed above |
 | macOS arm64 | Cross-compilation | Running and interacting on the desktop |
 | Browser WASM preview | The [website previews and checks](../website/README.md) | Native file dialogs and the full assistive technology experience |
@@ -110,40 +110,38 @@ Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop 
 
 Programmatic focus reveals the target and its focus ring with the minimum scrolling that fits the viewport (see [Focus and callbacks](inputs.md#focus-and-callbacks)). Apps can preserve the current scroll offset with `ui.Element.Focus(ui.FocusOptions{PreventScroll: true})`. Ordinary `Element.Focus` and component ReturnFocus options, including Modal and Sidebar, still reveal their target by default.
 
-Native Button and Toggle hold their pressed feedback during Space and activate once on release, ignoring repeated key downs. Unclaimed Enter activates on key down. Disabled or loading controls do not activate, including when that state begins during a hold. List-selection shortcuts retain their own behavior, and nui Tooltip remains suppressed on disabled anchors.
+Native Button and Toggle hold their pressed feedback during Space and activate once on release, ignoring repeated key downs. Unclaimed Enter activates on key down. Disabled or loading controls do not activate, including when that state begins during a hold. List-selection shortcuts retain their own behavior.
 
 When you supply custom content, keep control names, focus, and interaction semantics intact, and check the contrast of custom colors. Mouse, keyboard, and browser preview tests do not replace screen reader testing on the target system.
 
-## Popover native boundaries
+### Popover native boundaries
 
-The native popup does not automatically close when its anchor becomes disabled. Bind the same application disabled/loading flag to the anchor and `PopoverOptions.Disabled`; this closes and prevents opening even with Dismissible false. `TestNativePopoverDisabledAnchorLimitation` guards the upstream behavior so these notes, the input/migration guides and bilingual Popover reference are revisited if it changes.
+The native popup does not automatically close when its anchor becomes disabled. Bind the same application disabled/loading flag to the anchor and `PopoverOptions.Disabled`; this closes and prevents opening even with Dismissible false.
 
 The mounted anchor and native positioning are fixed for an opening. Placement, Offset and MatchAnchor changes apply on the next opening, or an explicit keyed remount. Same-anchor movement/resizing and bound panel width, max-height, theme and style keep the editor mounted. Anchor replacement is a close/reopen or remount boundary, preserving app-owned signals while local selection, focus and scrolling may start fresh. MatchAnchor uses native equal-width behavior.
 
-## Native tooltip control
+### Native tooltip control
 
-Tooltip uses native hover/keyboard timing, placement and suppression. It has no Open, Placement, Offset or DelayDuration controls. Disabled anchors can show explanatory native help; TooltipOptions.Disabled explicitly suppresses it. Text, maximum width, shortcut labels and styling remain supported. A regression checks disabled-anchor behavior and names these docs if native behavior changes. Use Popover for controlled opening/placement or interactive content.
+MyGo owns tooltip placement and delay. Disabled anchors can show help. Set `TooltipOptions.Disabled` to suppress it. Keep one tooltip per anchor and bind the text, shortcut labels and visibility. Use Popover for controlled placement or interactive content.
 
-## Native PIN input
+### Native PIN input
 
-PinInput uses the native code editor and renderer, with Root as its style part. Variant, Placeholder, ReadOnly and separate cell/label/separator styles are removed. Group separators are native dashes; full-length pastes replace the whole code and full-width Latin/digit input is folded to ASCII. Native selection, caret, composition and platform autofill remain authoritative. Application assignments are silent; undo/redo does not notify OnChange or OnComplete.
+The native editor folds full-width letters and digits to ASCII. A full-length paste replaces the entire code. Native undo/redo restores values silently. Platform autofill varies.
 
-The native code widget's Element.ReadOnly method only adds accessibility metadata: typing still edits its value. Use Disabled to prevent editing, or ordinary Input with ReadOnly when selection and copying must remain available. `TestPinNativeReadOnlyMetadataDoesNotBlockEdits` reproduces this limitation and names the documentation to update when a genuine native read-only mode exists.
+The native code widget's Element.ReadOnly method only adds accessibility metadata: typing still edits its value. Use Disabled to prevent editing, or ordinary Input with ReadOnly when selection and copying must remain available.
 
-## Native date and time boundaries
+### Native date and time boundaries
 
-Calendar, RangeCalendar, InputDate, InputDateRange and InputTime use native date/range/time interaction with Root styling. Native Calendar and TimeInput do not enforce Element.ReadOnly; their current read-only metadata behavior is guarded by TestNativeDateTimeReadOnlyMetadataBoundary. nui removes that option and uses Disabled for interaction blocking. InputTime uses numeric keys and touch input, ignores text composition and does not offer clipboard editing or undo. Regional format changes can rebuild native time segments; ordinary appearance changes keep them mounted.
+Native Calendar and TimeInput expose `Element.ReadOnly` as metadata only. Use Disabled to block edits. InputTime accepts numeric keys and touch input. It has no text composition, clipboard editing or undo. Regional formats can rebuild time segments. Appearance changes preserve them.
 
 Date popup choice keeps native focus restoration and closes when its explicit or enclosing nui disabled flag changes. Business date/time restrictions belong to application/Form validation; no unsupported restriction is accepted as an ignored option. See [forms and data](forms-data.md#calendar-inputdate-and-inputtime) and the bilingual examples for the retained API and migration alternatives. No upstream patch or replacement calendar/editor is used.
 
 ### Native activity and ancestor disabling
 
-Native ancestor Disabled blocks input but does not stop independent animation values or timers. Carousel and Marquee expose explicit Disabled and Active inputs; share the ancestor's application flag when input and activity must stop together. The native behavior is guarded by TestNativeAnimationDoesNotObserveAncestorDisabled, which names this document and the advanced/migration guides and bilingual references to revisit if it changes. Both components stop automatic activity outside the viewport or in inactive/hidden windows, and Reduced/Off stop travel/autoplay.
-
-Drawer uses a configured height and controlled opening with a decorative handle. Snap points and drag resizing/dismissal are removed. Carousel retains buttons, keys, dots and autoplay, with no dragging or release continuation. Native transitions and closing lifetimes need not reproduce legacy trajectories or retained local editors.
+An ancestor's Disabled flag blocks input. To stop autoplay or travel as well, bind the same flag to `CarouselOptions.Disabled` or `MarqueeOptions.Disabled`. Both components suspend activity outside the viewport and in inactive or hidden windows. Reduced and Off stop travel and autoplay.
 
 ### FileUpload inspection and native disabling
 
-FileUpload retains library-owned metadata inspection and native file selection. FileUpload.Disabled or its nui FormField Disabled cancels pending selection/inspection and rejects late results. Ordinary ancestor Disabled blocks input but does not cancel independent work; share the application flag with FileUpload.Disabled when needed. TestUploadNativeAncestorDisabledOnlyBlocksInteraction guards this boundary and names these documents if it changes. Unmount cancels inspection and app upload contexts; disabling alone does not cancel app uploads. Native file dialogs cannot be forcibly closed through context cancellation, so their eventual results are discarded.
+FileUpload retains library-owned metadata inspection and native file selection. FileUpload.Disabled or its nui FormField Disabled cancels pending selection/inspection and rejects late results. Ordinary ancestor Disabled blocks input but does not cancel independent work; share the application flag with FileUpload.Disabled when needed. Unmount cancels inspection and app upload contexts; disabling alone does not cancel app uploads. Native file dialogs cannot be forcibly closed through context cancellation, so their eventual results are discarded.
 
-FileUpload previews are bounded native lists/grids. File metadata changes preserve action identity, and list/grid switches restore action focus by ID. Native grid height can grow to fit measured content. Complete errors stay accessible even when the visible text is limited to two lines. Browser previews use simulated metadata and provide no native OS dialog evidence.
+FileUpload previews are bounded native lists/grids. File metadata changes preserve action identity, and list/grid switches restore action focus by ID. Grid cells follow measured content and text scale. Complete errors stay accessible even when the visible text is limited to two lines. Browser previews use simulated metadata and provide no native OS dialog evidence.

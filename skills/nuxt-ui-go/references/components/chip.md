@@ -91,14 +91,6 @@ Chip is decorative too: include an important count or status in the host's `Acce
 
 Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](select.md).
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Chip | `Chip(theme, props, content)`: `content` a `func()` run once as the chip is made |
-
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.

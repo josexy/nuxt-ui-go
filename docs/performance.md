@@ -59,8 +59,6 @@ Compare the median and spread of the five samples, not a single run. Keep the ma
 
 ## What each benchmark measures
 
-These benchmarks use the current retained component API. Former submission-container and removed gesture benchmarks are retired.
-
 | Benchmark | Measures |
 | --- | --- |
 | `BenchmarkChoiceOperations` | 100/100k options: open/closed settled selected state, immutable publication, Select All plus clear, and explicit selection snapshot as separate operations |

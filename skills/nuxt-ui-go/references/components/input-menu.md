@@ -21,6 +21,7 @@ Type to filter suggestions inside an input and choose or submit a value.
 - Read-only and disabled controls do not edit selection. App writes emit no input or selection events.
 - Native undo/redo restores text and caret without OnChange; ordinary user edits notify once.
 - Autocomplete allows free-text submission; selection, query and multiple values remain separate. Closing and reopening may remount the list.
+- Clearing keeps suggestions closed until the next edit. Shift+Tab from the first tag leaves the field.
 
 ## API
 
@@ -136,7 +137,7 @@ Build runs once for each mounted ID. Pass a new slice, signal or getter to reord
 
 ##### Reactive items and selection
 
-Pass immutable items as a slice, getter, signal or memo. Publish a replacement slice when labels, callbacks or disabled flags change; do not mutate a published slice. Duplicate keys, non-reflexive values and empty IDs where forbidden are programming errors. There are no SelectState, SearchState, SelectMenuState, SetOptions or SetItems submission containers for these controls.
+Pass immutable items as a slice, getter, signal or memo. Publish a replacement slice when labels, callbacks or disabled flags change; do not mutate a published slice. Duplicate keys, non-reflexive values and empty IDs where forbidden are programming errors.
 
 ```go
 // Application setup; retain these signals in the app model.
@@ -184,11 +185,13 @@ The popup fits its measured suggestions, including descriptions and custom rows,
 | Remove a tag | OnValuesChange once; focus returns to the editor |
 | App updates query or selection | No user callback |
 
-Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End reveal/focus tags. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
+Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End move between tags. Shift+Tab from the first tag leaves the field. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
 
 OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See reset policies. `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
 
 ##### Option row appearance
+
+Select and InputMenu expose `Root`, `Editor`, `Leading`, `Trailing`, `Panel`, `List`, `Item`, `ItemLeadingSlot`, `ItemLabelSlot`, `Description`, `Indicator`, `LoadingSlot` and `EmptySlot`. Select also exposes `Label` for the trigger text.
 
 Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
 
@@ -229,18 +232,6 @@ OpenOnClick/OpenOnFocus default false; typing, arrows and the trailing button op
 ResetSearchTermOnSelect/ResetSearchTermOnBlur default true: a single selection restores its label and multiple selection clears the draft. Autocomplete fills the chosen label and retains free text on blur. Use InputMenuMultiple explicitly for multiple IDs; Mode no longer changes the selection type.
 
 ResetModelValueOnClear defaults true and controls the clear button. Autocomplete clears the model on Clear. Deleting query text with the keyboard never clears selection. Read-only or disabled controls reject selection/tag edits. Native undo/redo updates the query without OnChange.
-
-### Migrating to the run-once API
-
-#### Components › Select, InputMenu and SelectMenu
-
-Use `Select(theme, valueSignal, items, props)` and `SelectMultiple(theme, orderedSliceSignal, items, props)`. SelectState and SetOptions are removed; publish immutable option snapshots directly. Typed zero keys remain valid; use Optional[T] to represent absence explicitly.
-
-Use InputMenu / InputMenuMultiple with a selected string / ordered slice signal. SearchState and the Multiple option are removed. SearchTerm and Open are optional signals borrowed at mount. The return value is InputMenuElement: its embedded Element is the compound layout, and Input is the native editor. SearchSelect now takes `(theme, selectedSignal, items, label)`. Autocomplete permits free text but does not change the selected-state type.
-
-Use SelectMenu / SelectMenuMultiple with a string signal / native set and reactive ListboxItem data. SelectMenuState, SetItems and Handles are removed. Open borrows a signal; OnOpenChange reports user changes only. Both Loading and a pending local search block choosing obsolete results. Item cancellation, groups and virtualized rows remain supported.
-
-Use Slots in place of UI/Style. Popups follow the [native lifetime/placement boundary](popover.md). Keep durable selections/queries in the app; app assignments and option changes are silent. Native query undo/redo updates bound values without change callbacks.
 
 ### Compatibility and known limitations
 

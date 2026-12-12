@@ -16,8 +16,8 @@ Render primary app navigation and submenus in horizontal, vertical, or compact l
 
 ## Things to know
 
-- NavigationState is removed; expansion uses *ui.Set[string]. App writes and initialization emit no navigation/expansion callbacks. DefaultOpen initializes newly introduced IDs. Single keeps one open sibling per level.
-- Horizontal children reuse DropdownMenu; compact side panels reuse Popover, with placement chosen per opening. Tooltip timing and placement are native.
+- Expansion uses ui.Set[string]. DefaultOpen initializes new IDs. Single keeps one open sibling per level. Initialization and app writes are silent.
+- Horizontal menus include LabelOnly headings. In compact mode PopoverOptions replaces all defaults. Item options take precedence and PopupPlacement overrides placement.
 - Full uses native Collapse and chevron transitions; Reduced/Off settle immediately. Collapsing or changing mode returns child focus to the surviving parent button.
 - There is no route matching, shared mega-menu viewport or sliding active indicator.
 
@@ -43,11 +43,12 @@ type NavigationOptions struct {
 	TrailingIcon                *ui.SVG
 	Tooltip, Popover            Optional[bool]
 	TooltipOptions              *TooltipOptions
-	PopoverOptions              *PopoverOptions
-	PopupPlacement              Optional[Placement]
-	OnNavigate                  func(string)
-	OnSelect                    func(*NavigationEvent)
-	OnExpandedChange            func([]string)
+	// PopoverOptions replaces the compact menu defaults, including zero fields.
+	PopoverOptions   *PopoverOptions
+	PopupPlacement   Optional[Placement]
+	OnNavigate       func(string)
+	OnSelect         func(*NavigationEvent)
+	OnExpandedChange func([]string)
 	Decoration
 }
 ```
@@ -125,9 +126,9 @@ From the library documentation. Links point to other component references in thi
 
 ##### What navigation and layout each handle
 
-`NavigationMenu(theme, active, expanded, items, options)` binds the active ID to `*ui.Signal[string]` and vertical expansion to `*ui.Set[string]` (nil uses instance-local expansion). It accepts immutable item snapshots, signals or getters and Options values/getters. NavigationState is removed. Sidebar provides the frame: title, description, actions, a scrolling body, a footer, and a collapse button. Your app stores the active ID and switches pages in `OnNavigate(id)`; the components parse no URLs.
+`NavigationMenu(theme, active, expanded, items, options)` binds the active ID to `*ui.Signal[string]` and vertical expansion to `*ui.Set[string]` (nil uses instance-local expansion). It accepts immutable item snapshots, signals or getters and Options values/getters. Sidebar provides the frame: title, description, actions, a scrolling body, a footer, and a collapse button. Your app stores the active ID and switches pages in `OnNavigate(id)`; the components parse no URLs.
 
-NavigationItem has a unique ID, text, an icon or avatar, a badge, a status dot, styles, and Children. A parent expands its children instead of navigating. A leaf's OnSelect can PreventDefault navigation; otherwise OnNavigate fires once.
+NavigationItem has a unique ID, text, an icon or avatar, a badge, a status dot, styles, and Children. `LabelOnly` adds a non-interactive heading in horizontal menus and expanded vertical navigation. A parent expands its children instead of navigating. A leaf's OnSelect can PreventDefault navigation; otherwise OnNavigate fires once.
 
 | Mode | How children are shown |
 | --- | --- |
@@ -139,7 +140,7 @@ The defaults are Primary and Soft (pill); LinkVariant gives the link style. High
 
 The expanded set holds vertical state. DefaultOpen only initializes IDs newly introduced to this mounted instance; updating an existing node does not reopen it. `Single: true` allows one open branch per level, and with it `Collapsible: false` keeps the current branch open. OnExpandedChange reports sorted IDs after user changes. Initialization, app writes and removed-ID pruning are silent. Full uses the native collapse and chevron transitions; Reduced/Off immediately settle height and arrow orientation, while native color feedback can still fade under Reduced. Collapsing, switching to compact mode, and removing focused nodes restore focus to a surviving parent or first available root item. Native vertical focus groups wrap Up/Down; horizontal Left/Right clamp at the ends. Home/End and writing direction are supported.
 
-Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover; their placement is sampled per opening. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
+Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline. Non-nil `PopoverOptions` replace the compact defaults in full, including zero delays and click mode. Item options override menu options. `PopupPlacement` takes precedence over both. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
 
 ##### Toggles, side, and callbacks
 
@@ -207,17 +208,11 @@ Crossing the breakpoint, switching overlay mode, or collapsing to zero width can
 
 Each window owns its models; changing pages preserves drafts and selections while closing transient overlays and canceling page-owned work. A single window-owned Toast viewport follows the Toast example's controls and returns to defaults on other pages.
 
-### Migrating to the run-once API
-
-#### Tree hierarchy and application-owned loading › Navigation and header/footer layouts (excerpt)
-
-Replace NavigationState with an active-ID signal and expanded-ID set: `NavigationMenu(theme, active, expanded, items, options)`. Nil expanded state is instance-local. Publish immutable NavigationItem snapshots; labels, order and options bind in place. DefaultOpen initializes newly introduced IDs, while Single reconciles open siblings in data order without user callbacks. Native menus/side popovers replace the old popup state; compact placement takes effect per opening. Full collapse/chevron transitions use native animation, and Reduced/Off settle geometry immediately.
-
 ### Overlays, menus, and navigation
 
 #### DropdownMenu and ContextMenu › Items, style and size (excerpt)
 
-Rows use the [option style](select.md). The native virtual list uses a width measured from a bounded prefix of descriptors and the highlighted offscreen target, with a 128 DIP minimum; custom content should set Width or its Panel slot. Height fits measured rows, including custom Build content and headings, up to MaxHeight (320 DIP by default) and the available window space. Filtering or resizing custom content updates the height in place; longer lists scroll. This applies to DropdownMenu, ContextMenu and their submenus, including menus used by horizontal NavigationMenu. Each level builds only visible rows. Theme, Width, size and ordinary style updates keep mounted content; data publication can replace changed rows.
+Rows use the [option style](select.md). The native virtual list uses a width measured from a bounded prefix of descriptors and the highlighted offscreen target, with a 128 DIP minimum; custom content should set Width or its Panel slot. Height fits measured rows, including custom Build content and headings, up to MaxHeight (320 DIP by default) and the available window space. Filtering or resizing custom content updates the height in place; longer lists scroll. This applies to DropdownMenu, ContextMenu and their submenus, including menus used by horizontal NavigationMenu. Each level builds only visible rows. Mounted rows keep their content across theme, width, size and data updates while the ID, kind and presence of children stay the same. Bind changing values in Build or change the ID to replace custom content.
 
 ### Compatibility and known limitations
 

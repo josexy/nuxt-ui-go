@@ -180,6 +180,10 @@ type textField struct {
 	extraClear func() bool
 	clearIcon  func() *ui.SVG
 	toggle     func()
+	// Popup buttons use keyboard visibility while editable fields show focus within.
+	focusVisible func() bool
+	// An embedded step button can hold pointer focus without editing text.
+	pointerStep *ui.Signal[Slot]
 	// Compound editors reserve space for mounted controls inside the field.
 	padding func() (start, end float32)
 	attrs   func() s.Attr
@@ -324,7 +328,7 @@ func (f textField) look(tk Tokens, o InputOptions, focused, cleared bool, rtl bo
 		}
 		start += d + m.Gap
 	}
-	if p.trailing.icon != nil {
+	if p.trailing.icon != nil && (!cleared || f.toggle == nil) {
 		end += step
 	}
 	var startExtra, endExtra float32
@@ -345,7 +349,7 @@ func clearable(o InputOptions) bool { return o.Clearable && !o.ReadOnly }
 
 func (f textField) make(props any) {
 	t, e, opts := f.t, f.e, f.opts
-	c := ui.Current()
+	c := *ui.Current()
 	rtl := func() bool { return c.Direction() == ui.RightToLeft }
 	first := ui.Untrack(opts)
 	if f.static {
@@ -379,7 +383,7 @@ func (f textField) make(props any) {
 		}
 		return ""
 	})
-	e.FocusRing(false)
+	focusOnKeys(e, ui.KeyEscape).FocusRing(false)
 	if control := bindField(t, e, func() string { return opts().Label }); control != nil {
 		control.edit = func() formEdit {
 			if f.edit != nil {
@@ -403,8 +407,13 @@ func (f textField) make(props any) {
 	hasText := ui.NewMemo(func() bool { return f.value.Get() != "" })
 	canClear := func() bool { return hasText.Get() || f.extraClear != nil && f.extraClear() }
 	cleared := func() bool { return clearable(opts()) && canClear() }
+	focus := f.focusVisible
+	if focus == nil {
+		focus = e.FocusWithin
+	}
 	lk := ui.NewMemoFunc(func() fieldLook {
-		return f.look(t.Get(), opts(), e.Focused(), cleared(), rtl())
+		focused := focus() && (f.pointerStep == nil || f.pointerStep.Get() == "")
+		return f.look(t.Get(), opts(), focused, cleared(), rtl())
 	}, nil)
 	slots := func() Slots { return opts().Slots }
 	root := partAttrs(t, f.id, Root, slots, func() (look, s.Attr) {

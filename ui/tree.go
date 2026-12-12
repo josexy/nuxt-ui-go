@@ -235,8 +235,18 @@ func (tr *tree) key(k ui.KeyEvent) bool {
 			count = -count
 		}
 		target := max(0, min(len(v.ids)-1, at+count))
-		if target >= 0 && target < len(v.ids) && enabled(target) {
-			tr.move(target)
+		step := 1
+		if count < 0 {
+			step = -1
+		}
+		// Prefer the page direction on a tie, without moving backwards at an edge.
+		for distance := 0; distance < len(v.ids); distance++ {
+			for _, i := range []int{target + distance*step, target - distance*step} {
+				if i >= 0 && i < len(v.ids) && (i-at)*step > 0 && enabled(i) {
+					tr.move(i)
+					return true
+				}
+			}
 		}
 	case ui.KeyEnter, ui.KeySpace:
 		tr.choose(id, k.Mods)
@@ -256,8 +266,13 @@ func (tr *tree) key(k ui.KeyEvent) bool {
 		r := tr.data.Peek().nodes[id]
 		if r.children != nil && tr.open.PeekHas(id) {
 			tr.toggle(id)
-		} else if pos, ok := v.at[r.parent]; ok {
-			tr.move(pos)
+		} else {
+			for parent := r.parent; parent != ""; parent = tr.data.Peek().nodes[parent].parent {
+				if pos, ok := v.at[parent]; ok && enabled(pos) {
+					tr.move(pos)
+					break
+				}
+			}
 		}
 	default:
 		return false

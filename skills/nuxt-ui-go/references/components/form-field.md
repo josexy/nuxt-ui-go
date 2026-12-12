@@ -98,7 +98,7 @@ FormField associates labels only with this library's controls; associate custom 
 
 #### FileUpload and resource ownership › The component handles selection and state; your app handles transfer (excerpt)
 
-Files that break a rule or cannot be read are listed as Rejected with the reason and do not count toward MaxFiles. FileUpload inherits Disabled, Size, label, and error from its FormField. OnChange fires once with a copy of the list when the user's selection or removal changes it, and OnReject reports new rejections first. After a removal, focus returns to the picker.
+Files that break a rule or cannot be read are listed as Rejected with the reason and do not count toward MaxFiles. FileUpload inherits Disabled, Size, label, and error from its FormField. OnChange fires once with a copy of the list when the user's selection or removal changes it, and OnReject reports new rejections first. Removing a file returns focus to the picker. Keyboard removal shows its focus ring. Clicking Remove leaves the ring off.
 
 #### FileUpload and resource ownership › Cleaning up on hide and close (excerpt)
 
@@ -140,7 +140,7 @@ Built-in controls register their mounted focus targets automatically. For a cust
 
 #### Numbers, tags, PINs, and ratings › RangeSlider (excerpt)
 
-`RangeSlider(theme, low, high, props)` binds two `*ui.Signal[float64]` values, 0–100 with Step 1 by default. Each endpoint has its own focus and localized accessible name. Inside a FormField, the label focuses the first thumb. It shares [Slider's keys and styles](slider.md); `Orientation` selects the axis and `Inverted` reverses it.
+`RangeSlider(theme, low, high, props)` binds two `*ui.Signal[float64]` values, 0–100 with Step 1 by default. Each endpoint has its own focus and localized accessible name. Clicking the track or dragging a thumb focuses the affected endpoint. Tab and keyboard adjustments show its focus ring. Inside a FormField, the label focuses the first thumb. It shares [Slider's keys and styles](slider.md); `Orientation` selects the axis and `Inverted` reverses it.
 
 #### Calendar, InputDate, and InputTime › InputDate and InputDateRange (excerpt)
 
@@ -166,7 +166,7 @@ nui.FormField(theme, func() nui.FormFieldOptions {
 
 #### ColorPicker (excerpt)
 
-A FormField tracks the channel drafts as one field and focuses the first channel input for validation. The native panel stays LTR inside an RTL form so its pointer, keys, gradients and thumbs agree. Saturation/brightness, HEX, swatches and nui numeric controls follow locale; native Hue and Opacity labels currently remain English.
+A FormField tracks the channel drafts together. Validation focuses the first invalid channel, or the red channel for a field-level error. Clicking the caption focuses the native saturation control. The native panel stays LTR inside an RTL form so its pointer, keys, gradients and thumbs agree. Saturation/brightness, HEX, swatches and nui numeric controls follow locale; native Hue and Opacity labels currently remain English.
 
 ### Themes and basic components
 
@@ -178,33 +178,11 @@ A FormField tracks the channel drafts as one field and focuses the first channel
 
 Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / `Soft`, at `MD` size (`ComponentToggle` / `ComponentToggleGroup`). Both controls accept Button's six variants, icons, avatars, loading, `Square`, `Block`, and `Animate: nui.Set(false)`. Unset size inherits from a parent field; standalone `Toggle` also joins `FieldGroup` corners and responds to a `FormField` label.
 
-### Migrating to the run-once API
-
-#### Content callbacks (excerpt)
-
-Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
-
-FormField, FieldGroup and ScrollArea build their children once. FieldGroup items use stable IDs and `Build func(Theme) ui.Element`; publish a new item slice to reorder them. ScrollArea takes a native state made with `ui.NewScrollState()`: read `X()`/`Y()` in bindings and call `ScrollTo` from handlers, instead of assigning raw state fields. Its state binding is fixed at mount.
-
-FormField and Form content and FieldGroup items take a `Theme` argument: the app's theme with the size and position those components give the controls inside them. Show the controls with that theme.
-
-#### Components › Popover (excerpt)
-
-Use `Popover(theme, anchor, openSignal, optionsOrGetter, func() { ... })`. There is no Context argument or returned transient panel. Style Panel through Slots; capture the outer app theme for controls independent of a FormField/FieldGroup. Content is made once per opening and may unmount at close; retain durable data in signals.
-
-#### Components › Form (excerpt)
-
-Call `Form(theme, formState, optionsOrGetter, func(Theme))`. Initialize model state with `nui.NewFormState()`, and publish serialized FormField.Name/Value through a getter. Read `form.Submitting.Get()` and `form.Field(name).Get().Dirty` in bindings; use Peek in handlers. Field returns an immutable snapshot reader: the old mutable Fields map, Register loop and FormFieldState.Handle are removed. `BindFormControl(fieldTheme, element)` associates a custom control during mounting without saving elements in the model.
-
-#### Drawer, Carousel and Marquee › FileUpload (excerpt)
-
-Add, Begin, Report, Cancel, Remove and Dispose remain available. UploadTicket is specific to application transfers, not the removed QueryState/QueryTicket scheduler. Completed, removed, canceled and superseded tickets reject publication. Report belongs in a captured Context.Post or Window.Update; workers must not mutate signals directly. Selecting and inspecting use Context.Post with generation rejection, and component unmount calls Dispose automatically. Plain ancestor Disabled only blocks input; share the flag with FileUpload.Disabled to cancel inspection, or use FormField.Disabled. Disabling does not cancel app uploads by itself.
-
 ### Compatibility and known limitations
 
-#### Native date and time boundaries › FileUpload inspection and native disabling (excerpt)
+#### Accessibility and motion › FileUpload inspection and native disabling (excerpt)
 
-FileUpload retains library-owned metadata inspection and native file selection. FileUpload.Disabled or its nui FormField Disabled cancels pending selection/inspection and rejects late results. Ordinary ancestor Disabled blocks input but does not cancel independent work; share the application flag with FileUpload.Disabled when needed. TestUploadNativeAncestorDisabledOnlyBlocksInteraction guards this boundary and names these documents if it changes. Unmount cancels inspection and app upload contexts; disabling alone does not cancel app uploads. Native file dialogs cannot be forcibly closed through context cancellation, so their eventual results are discarded.
+FileUpload retains library-owned metadata inspection and native file selection. FileUpload.Disabled or its nui FormField Disabled cancels pending selection/inspection and rejects late results. Ordinary ancestor Disabled blocks input but does not cancel independent work; share the application flag with FileUpload.Disabled when needed. Unmount cancels inspection and app upload contexts; disabling alone does not cancel app uploads. Native file dialogs cannot be forcibly closed through context cancellation, so their eventual results are discarded.
 
 ## Complete example
 

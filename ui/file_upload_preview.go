@@ -8,6 +8,15 @@ import (
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
+func (b *uploadView) snapshot(files []UploadFile) []UploadFile {
+	out := slices.Clone(files)
+	locale := ui.Untrack(b.c.Locale)
+	for i := range out {
+		out[i].localizeError(locale)
+	}
+	return out
+}
+
 func (b *uploadView) previews() {
 	ui.Show(func() bool {
 		o := b.opts()
@@ -23,6 +32,18 @@ func (b *uploadView) previews() {
 		ui.DynamicOn(func() UploadLayout { return b.opts().Layout }, func(layout UploadLayout) {
 			grid := layout == UploadGrid
 			desired := ui.NewSignal(float32(0))
+			// Only mounted rows contribute. A large, removed or rescaled row
+			// must not leave oversized grid cells behind.
+			heights := map[ui.Element]float32{}
+			measure := func() {
+				var tallest float32
+				for _, h := range heights {
+					tallest = max(tallest, h)
+				}
+				desired.Set(tallest)
+			}
+			mounted, pendingMeasure := true, false
+			ui.OnCleanup(func() { mounted = false })
 			var list ui.Element
 			var scroll func(int)
 			row := func(id string, r ui.ListRow) {
@@ -51,8 +72,21 @@ func (b *uploadView) previews() {
 				if grid {
 					size := item.Size()
 					ui.Watch(func() float32 { return size.Get().Height }, func(h, _ float32) {
-						if h > desired.Peek() {
-							desired.Set(h)
+						if h > 0 {
+							heights[item] = h
+							measure()
+						}
+					})
+					ui.OnCleanup(func() {
+						delete(heights, item)
+						if !pendingMeasure {
+							pendingMeasure = true
+							b.c.Post(func() {
+								pendingMeasure = false
+								if mounted {
+									measure()
+								}
+							})
 						}
 					})
 				}
@@ -80,7 +114,7 @@ func (b *uploadView) previews() {
 						scroll(i)
 					} else {
 						pending = ""
-						b.focusPicker()
+						b.focusPicker(false)
 					}
 				}
 			}, slices.Equal[[]string])
@@ -156,7 +190,8 @@ func (b *uploadView) row(id string, grid bool, bind func(ui.Element)) ui.Element
 			})
 		})
 		ui.Show(func() bool { return file().Status == UploadRunning || valueOr(opts().FileDelete, true) }, func() {
-			action := Button(t, func() string {
+			var action ui.Element
+			action = Button(t, func() string {
 				if file().Status == UploadRunning {
 					return cancelLabel()
 				}
@@ -199,17 +234,18 @@ func (b *uploadView) row(id string, grid bool, bind func(ui.Element)) ui.Element
 				}
 				f := ui.Untrack(file)
 				o := ui.Untrack(opts)
+				pointer := action.Focused() && !action.FocusVisible()
 				if f.Status == UploadRunning {
 					b.state.Cancel(id)
-					b.focusPicker()
+					b.focusPicker(pointer)
 					if o.OnCancel != nil {
 						o.OnCancel(id)
 					}
 				} else {
 					b.state.Remove(id)
-					b.focusPicker()
+					b.focusPicker(pointer)
 					if o.OnChange != nil {
-						o.OnChange(slices.Clone(b.state.Files.Peek()))
+						o.OnChange(b.snapshot(b.state.Files.Peek()))
 					}
 					if o.OnRemove != nil {
 						o.OnRemove(id)

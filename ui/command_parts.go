@@ -110,7 +110,7 @@ func (p *commandPalette) mount(t Theme) {
 			})
 			ui.Show(func() bool {
 				v := p.shown.Get()
-				return (v.source != nil || v.external != nil) && len(v.matches) == 0 && failure() == ""
+				return !p.desired.Get().pending && (v.source != nil || v.external != nil) && len(v.matches) == 0 && failure() == ""
 			}, func() {
 				ui.DynamicOn(func() bool { return opts().BuildEmpty != nil }, func(custom bool) {
 					if custom {
@@ -134,7 +134,8 @@ func (p *commandPalette) mount(t Theme) {
 					}
 				})
 			})
-			l.verticalList(func() Slots { return listOptions().Slots }, size).Role(ui.RoleList).Label(func() string { return listOptions().Label }).Focusable().FocusRing(false).OnKey(func(k ui.KeyEvent) bool { return l.key(k, false) }).OnShortcut(0, ui.KeyEnter, l.chooseHighlighted)
+			holder := l.verticalList(func() Slots { return listOptions().Slots }, size)
+			focusOnKeys(holder, ui.KeyEscape).Role(ui.RoleList).Label(func() string { return listOptions().Label }).Focusable().FocusRing(false).OnKey(func(k ui.KeyEvent) bool { return l.key(k, false) }).OnShortcut(0, ui.KeyEnter, l.chooseHighlighted)
 		})
 	})
 	l.follow()
@@ -229,6 +230,7 @@ func (p *commandPalette) editor(t Theme, size func() Size) {
 					}
 				}
 				in.OnSubmit = func(v string) {
+					showKeyboardFocus(l.field)
 					q := p.query.Peek()
 					if submitted != nil {
 						submitted(v)
@@ -268,11 +270,10 @@ func (p *commandPalette) editor(t Theme, size func() Size) {
 }
 func (p *commandPalette) row(t Theme, id string, size func() Size) {
 	match := func() commandMatch { return p.shown.Get().byID[id] }
-	a := ui.Untrack(match).action
 	slots := func() Slots { return mergeSlots(p.opts().Slots, match().action.Slots) }
 	m := func() optionMetrics { return optionRecipe(t.Get(), size()) }
 	ui.Row().Style(s.MinWidth(0), s.Align(s.Start), s.Dynamic(func() s.Attr { return s.Gap(m().Gap) })).Children(func() {
-		if a.Loading {
+		ui.Show(func() bool { return match().action.Loading }, func() {
 			ui.DynamicOn(func() iconPart {
 				tk := t.Get()
 				o := p.opts()
@@ -286,25 +287,25 @@ func (p *commandPalette) row(t Theme, id string, size func() Size) {
 					return look{base: part{Foreground: Set(t.Get().Muted)}}, s.Of(s.Width(m().Icon), s.Height(m().Icon), s.NoShrink(true))
 				}))
 			})
-		}
+		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Row().Style(s.MinWidth(0), s.Dynamic(func() s.Attr { return s.Gap(t.Get().spacing(4)) })).Children(func() {
-				if a.Prefix != "" {
+				ui.Show(func() bool { return match().action.Prefix != "" }, func() {
 					commandText(t, ItemLabelPrefixSlot, slots, func() (string, []int) { return match().action.Prefix, nil })
-				}
+				})
 				commandText(t, ItemLabelSlot, slots, func() (string, []int) { v := match(); return v.action.Label, v.marks.label })
-				if a.Suffix != "" {
+				ui.Show(func() bool { return match().action.Suffix != "" }, func() {
 					commandText(t, ItemLabelSuffixSlot, slots, func() (string, []int) { v := match(); return v.action.Suffix, v.marks.suffix })
-				}
+				})
 			})
-			if a.Description != "" {
+			ui.Show(func() bool { return match().action.Description != "" }, func() {
 				commandText(t, Description, slots, func() (string, []int) { v := match(); return v.action.Description, v.marks.description })
-			}
+			})
 		})
 		ui.Row().Style(partStyle(t, ComponentCommandPalette, ItemTrailingSlot, slots, func() (look, s.Attr) {
 			return look{base: part{Gap: Set(t.Get().spacing(4))}}, s.Of(s.Align(s.Center), s.NoShrink(true))
 		})).Children(func() {
-			if len(a.Children) > 0 {
+			ui.Show(func() bool { return len(match().action.Children) > 0 }, func() {
 				direction := *ui.Current()
 				ui.DynamicOn(func() *ui.SVG {
 					if icon := p.opts().ChildrenIcon; icon != nil {
@@ -317,18 +318,27 @@ func (p *commandPalette) row(t Theme, id string, size func() Size) {
 				}, func(icon *ui.SVG) {
 					ui.Icon(icon).Style(s.Dynamic(func() s.Attr { return s.Of(s.Width(m().Icon), s.Height(m().Icon)) }))
 				})
-			} else if keys := a.Kbds; len(keys) > 0 || a.Shortcut != "" {
-				if len(keys) == 0 {
-					keys = []string{a.Shortcut}
-				}
-				Kbd(t, keys, func() KbdOptions {
-					o := KbdOptions{Size: MD}
-					if size() <= SM {
-						o.Size = SM
+			}, func() {
+				keys := func() []string {
+					a := match().action
+					if len(a.Kbds) > 0 {
+						return a.Kbds
 					}
-					return o
+					if a.Shortcut != "" {
+						return []string{a.Shortcut}
+					}
+					return nil
+				}
+				ui.Show(func() bool { return len(keys()) > 0 }, func() {
+					Kbd(t, keys, func() KbdOptions {
+						o := KbdOptions{Size: MD}
+						if size() <= SM {
+							o.Size = SM
+						}
+						return o
+					})
 				})
-			}
+			})
 		})
 	})
 }

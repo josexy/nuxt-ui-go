@@ -347,10 +347,133 @@ func (c *client) checkOtherPopupSizing() {
 	c.key("Escape")
 }
 
+func (c *client) checkMenuEditingAndNavigation() {
+	for _, tc := range []struct{ id, name, trigger string }{
+		{"dropdown-menu", "DropdownMenu", "Actions"},
+		{"context-menu", "ContextMenu", "Right click here"},
+	} {
+		c.navigate(tc.id, tc.name)
+		c.parameters("Filter input")
+		c.press("Parameter Filter input")
+		c.focus(tc.trigger)
+		if tc.id == "context-menu" {
+			c.key("Shift+F10")
+		} else {
+			c.key("Down")
+		}
+		// Native accessibility can report the highlighted descendant as focused.
+		c.capture(tc.id + "-search-focus")
+		c.key("Space")
+		if !c.has("Action search") {
+			c.t.Fatal(tc.name, "Space selected an action")
+		}
+		c.key("CmdOrCtrl+A")
+		c.call("input", map[string]any{"events": []any{map[string]any{"type": "text", "text": "Change project"}}}, nil)
+		c.idle()
+		c.expect("Edit")
+		if c.has("Duplicate") || c.find("Action search").Value != "Change project" {
+			c.t.Fatal(tc.name, "query did not filter")
+		}
+		c.capture(tc.id + "-editing")
+		c.key("Escape")
+		c.expect("Duplicate")
+		c.key("Escape")
+		if c.tree().Focus != c.find(tc.trigger).ID {
+			c.t.Fatal(tc.name, "focus not restored")
+		}
+	}
+	c.navigate("navigation-menu", "NavigationMenu")
+	c.parameters("Vertical")
+	c.press("Parameter Vertical")
+	c.focus("Overview")
+	c.key("Down")
+	if c.tree().Focus != c.find("Projects").ID {
+		c.t.Fatal("vertical mode lost arrow navigation")
+	}
+	c.press("Parameter Vertical")
+	// The directory also contains a Settings example.
+	var trigger string
+	for _, n := range c.tree().Nodes {
+		if n.Label == "Settings" && n.Role == "menuButton" {
+			trigger = n.ID
+			break
+		}
+	}
+	if trigger == "" {
+		c.t.Fatal("missing horizontal Settings menu button")
+	}
+	c.call("act", map[string]any{"id": trigger, "action": "focus"}, nil)
+	c.idle()
+	c.key("Down")
+	c.expect("Members")
+	c.key("Escape")
+}
+
+func (c *client) checkRangeAndTagFocus() {
+	c.navigate("slider", "Slider")
+	c.click("Volume")
+	c.capture("slider-pointer")
+	before := c.find("Volume").Now
+	c.key("Right")
+	after := c.find("Volume")
+	if c.tree().Focus != after.ID || before == nil || after.Now == nil || *after.Now <= *before {
+		c.t.Fatal("keyboard adjustment after click lost slider focus or value")
+	}
+	c.capture("slider-keyboard")
+	c.parameters("Minimum range gap in steps")
+	c.edit("Parameter Minimum range gap in steps", "0")
+	c.key("Enter")
+	c.focus("Price range minimum")
+	c.key("End")
+	c.expect("Range: 80–80")
+	thumb := c.find("Price range maximum")
+	x, y := thumb.Bounds.X+thumb.Bounds.Width/2, thumb.Bounds.Y+thumb.Bounds.Height/2
+	for _, ev := range []map[string]any{{"type": "pointerDown", "x": x, "y": y}, {"type": "pointerMove", "x": x - 70, "y": y}, {"type": "pointerUp", "x": x - 70, "y": y}} {
+		c.call("input", map[string]any{"events": []any{ev}}, nil)
+		c.idle()
+	}
+	lo, hi := c.find("Price range minimum"), c.find("Price range maximum")
+	if lo.Now == nil || hi.Now == nil || *lo.Now >= 80 || *hi.Now != 80 {
+		c.t.Fatal("overlapping range thumbs did not separate")
+	}
+	c.capture("range-separated")
+	c.navigate("popover", "Popover")
+	c.parameters("Trigger mode")
+	c.choose("Parameter Trigger mode", "hover")
+	c.focus("Open details")
+	deadline := time.Now().Add(2 * time.Second)
+	for !c.has("Popover draft") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	c.expect("Popover draft")
+	c.key("Escape")
+	time.Sleep(250 * time.Millisecond)
+	if c.has("Popover draft") {
+		c.t.Fatal("stale hover timer reopened a dismissed popup")
+	}
+	c.navigate("input-menu", "InputMenu")
+	c.parameters("Multiple")
+	c.press("Parameter Multiple")
+	c.edit("Project name", "Rust")
+	c.key("Enter")
+	c.key("Escape")
+	c.focus("Project name")
+	c.key("Shift+Tab")
+	if c.tree().Focus != c.find("Remove Rust").ID {
+		c.t.Fatal("Shift+Tab missed the selected tag")
+	}
+	c.key("Shift+Tab")
+	if focus := c.tree().Focus; focus == c.find("Project name").ID || focus == c.find("Remove Rust").ID {
+		c.t.Fatal("Shift+Tab trapped in tags")
+	}
+}
+
 func (c *client) checkButtonInputAndSwitch() {
 	c.navigate("button", "Button")
 	c.click("Save changes")
 	c.expect("Clicked 1 times")
+	c.key("Space")
+	c.expect("Clicked 2 times")
 	c.parameters("Disabled")
 	c.press("Parameter Disabled")
 	if !slices.Contains(c.find("Save changes").States, "disabled") {
@@ -455,6 +578,12 @@ func (c *client) checkTableAndTree() {
 	c.navigate("tree", "Tree")
 	c.click("main.go")
 	c.expect("Selected: main")
+	c.capture("tree-pointer")
+	c.key("Down")
+	c.expect("Selected: main")
+	c.capture("tree-keyboard")
+	c.key("Enter")
+	c.expect("Selected: theme")
 	c.press("Publish cached child")
 	c.click("Remote files")
 	c.expect("downloaded.go")
@@ -582,6 +711,9 @@ func TestNativeGallery(t *testing.T) {
 	if !run("other-popup-sizing", c.checkOtherPopupSizing) {
 		return
 	}
+	if !run("menu-editing-navigation", c.checkMenuEditingAndNavigation) || !run("range-tag-focus", c.checkRangeAndTagFocus) {
+		return
+	}
 	if !run("button-input-switch", c.checkButtonInputAndSwitch) {
 		return
 	}
@@ -634,5 +766,5 @@ func TestNativeGallery(t *testing.T) {
 		t.Fatal("appearance leaked across windows")
 	}
 	c.window = first
-	c.expect("Clicked 1 times")
+	c.expect("Clicked 2 times")
 }

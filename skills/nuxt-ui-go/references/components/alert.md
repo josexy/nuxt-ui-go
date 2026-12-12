@@ -78,15 +78,7 @@ Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inver
 | --- | --- | --- |
 | Alert | Defaults to Solid. Icon or avatar, Actions, and close options | Root, Body, Leading, Label, Description, Actions, Trailing |
 
-`nui.Alert(theme, props)` takes `AlertOptions` or a function returning them. Alert's Avatar takes precedence over Icon; the icon lines up with the title, or is centered beside horizontal actions. Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. `Actions` runs once each time the actions are made, and they keep their focus and drafts as the orientation, the avatar and the texts change. A close button appears when OnClose or Close is set. OnClose runs once per activation, but **the alert does not hide itself**; your app shows it with `ui.Show` on a signal. The alert is a status named by its title: a changed title or description is read once.
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Alert | `Alert(theme, props)`. `Actions` runs once each time the actions are made. Show and hide the alert with `ui.Show` on a signal that `OnClose` sets |
+Alert prefers Avatar over Icon. Actions sit below the body or alongside it with `Orientation: nui.Set(nui.Horizontal)`. Changing orientation preserves action focus and drafts. The close button appears for OnClose or Close. Bind visibility with `ui.Show` and hide the alert in OnClose. A changed title or description is announced once.
 
 ### Compatibility and known limitations
 

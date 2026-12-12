@@ -98,16 +98,7 @@ Slots given through an options function restyle the parts in place when they cha
 
 ## Theme-wide defaults
 
-`Theme.WithComponent` derives a theme that gives every component of a kind shown with it a default colour, size, variant and slots. An option set on an instance still wins over the default, and the instance's slots apply over the theme's, property by property. A derived theme follows its parent's changes, such as the appearance.
-
-```go
-large := theme.WithComponent(nui.ComponentButton, nui.ComponentTheme{
-	Size:  nui.LG,
-	Slots: nui.Slots{nui.Root: s.Radius(0)},
-})
-nui.Button(large, "Large", nui.ButtonOptions{})
-nui.Button(large, "Small", nui.ButtonOptions{Size: nui.XS})
-```
+`Theme.WithComponent` sets defaults for a component and follows its parent theme. Instance options and slots take precedence. See [style overrides](foundations.md#style-overrides).
 
 ## Frequently checked defaults
 
@@ -143,7 +134,7 @@ Use `nui.Horizontal` and `nui.Vertical`. Components that default to vertical tak
 | ToggleGroupOptions | Orientation; Horizontal | Button row or column and matching arrow keys |
 | InputRatingOptions / RangeSliderOptions | Orientation; Horizontal | The direction of the stars or slider and its arrow keys |
 | ProgressGroupOptions | Orientation; Horizontal | The track direction; vertical is 160 DIP tall |
-| CarouselOptions | Orientation; Horizontal | Layout, dragging, and arrow keys together |
+| CarouselOptions | Orientation; Horizontal | Slide layout and arrow keys |
 
 For example, `Orientation: nui.Set(nui.Horizontal)` on a FormField puts its label beside the input, and `Orientation: nui.Vertical` on a RangeSlider makes it a column with the up and down arrows.
 
@@ -238,6 +229,6 @@ The Gallery's **Props & behavior** page demonstrates loading, selection limits, 
 
 ## Limitations
 
-Slider and RangeSlider expose their value, range, and step to assistive technology, but do not report a vertical orientation. InputRating uses a single-focus slider role.
+Slider and RangeSlider expose their value, limits, step and orientation to assistive technology. InputRating has one focusable slider with the configured orientation.
 
 FormField associates labels only with this library's controls; associate custom MyGo controls yourself. Go options follow this library's API, so Nuxt Vue props cannot be copied directly. For platform, IME, and screen reader verification, see [Compatibility and known limitations](compatibility.md).

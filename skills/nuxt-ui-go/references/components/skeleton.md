@@ -68,14 +68,6 @@ From the library documentation. Links point to other component references in thi
 
 **When animations stop:** color transitions, spinners, the Skeleton pulse and Progress's indicator run at paint and run no binding. Progress's indeterminate indicator is painted, so it asks for no frames while it is out of view, unless it sits in a `ui.Show`, `ui.For` or `ui.DynamicOn`: MyGo paints what those hold out of view too. Spinners and the Skeleton pulse are MyGo animated values: they ask for frames while they play, in view or not, until they unmount, their Loading or Animate is turned off, or the level is Off. No component uses timer goroutines.
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Skeleton | `Skeleton(theme, props)`. `.Style(s.Width(s.Fill))` in place of `FillWidth()`; the color is `s.Background` in the `Root` slot, in place of `UI[Root].Background` |
-
 ### Compatibility and known limitations
 
 #### Accessibility and motion (excerpt)

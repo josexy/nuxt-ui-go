@@ -44,7 +44,7 @@ func InputRating[P InputRatingProps](t Theme, value *ui.Signal[int], props P) ui
 	})
 	current := func() int { return max(0, min(maximum.Get(), value.Get())) }
 	hover := ui.NewSignal(0)
-	c := ui.Current()
+	c := *ui.Current()
 	root := ui.Row().Focusable().FocusRing(false).Role(ui.RoleSlider).Label(func() string { return opts().Label }).Disabled(func() bool { return opts().Disabled }).ReadOnly(func() bool { return opts().ReadOnly })
 	bindField(t, root, func() string { return opts().Label })
 	root.Error(func() string { return inheritedFieldError(t, "") })
@@ -94,9 +94,9 @@ func InputRating[P InputRatingProps](t Theme, value *ui.Signal[int], props P) ui
 			if v > 1 {
 				set(v - 1)
 			}
-		case ui.KeyHome, ui.KeyPageUp:
+		case ui.KeyHome, ui.KeyPageDown:
 			set(1)
-		case ui.KeyEnd, ui.KeyPageDown:
+		case ui.KeyEnd, ui.KeyPageUp:
 			set(maximum.Peek())
 		case ui.KeySpace:
 			if v == 0 {
@@ -107,6 +107,7 @@ func InputRating[P InputRatingProps](t Theme, value *ui.Signal[int], props P) ui
 		default:
 			return false
 		}
+		showKeyboardFocus(root)
 		return true
 	})
 	root.OnHover(func(in bool) {
@@ -150,7 +151,9 @@ func InputRating[P InputRatingProps](t Theme, value *ui.Signal[int], props P) ui
 					hover.Set(i)
 				}
 			}).OnClick(func() {
-				root.Focus()
+				if !root.Focused() {
+					root.Focus()
+				}
 				o := ui.Untrack(opts)
 				if !root.Focused() || o.ReadOnly {
 					return
@@ -175,9 +178,7 @@ func InputRating[P InputRatingProps](t Theme, value *ui.Signal[int], props P) ui
 				if !o.ReadOnly && !o.Disabled {
 					a = s.Of(a, s.Hover(s.Scale(1.1)))
 					if d := tk.Motion.Transition; d > 0 && tk.moves() {
-						a = s.Of(a, ui.Animate(cachedTransition(transitionKey{d, transitionPose}, func() *ui.Transition {
-							return &ui.Transition{Pose: true, Animation: ui.Animation{Duration: d, Ease: ui.EaseOut}}
-						})))
+						a = s.Of(a, ui.Animate(cachedTransition(transitionKey{d, transitionPose})))
 					}
 				}
 				return look{base: p, extraStates: []func(...s.Attr) s.Attr{s.Hover}}, a

@@ -122,6 +122,66 @@ func TestRangeSliderPointerAndCancel(t *testing.T) {
 	}
 }
 
+func TestRangeSliderOverlappingThumbsSeparateInEitherDirection(t *testing.T) {
+	for _, initial := range []float64{0, 50, 100} {
+		for _, axis := range []string{"ltr", "rtl", "vertical"} {
+			vertical, rtl := axis == "vertical", axis == "rtl"
+			for _, inverted := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%g/%s/inverted=%v", initial, axis, inverted), func(t *testing.T) {
+					low, high := ui.NewSignal(initial), ui.NewSignal(initial)
+					commits := 0
+					tt := tester(t, func() {
+						o := nui.RangeSliderOptions{Label: "Range", Inverted: inverted, OnCommit: func(float64, float64) { commits++ }}
+						if vertical {
+							o.Orientation = nui.Vertical
+						}
+						direction := ui.LeftToRight
+						if rtl {
+							direction = ui.RightToLeft
+						}
+						ui.Column().Direction(direction).Children(func() {
+							nui.RangeSlider(nui.App(nui.AppConfig{}), low, high, o)
+						})
+					}, 400, 300)
+					r := bounds(t, tt, "Range")
+					point := func(v float32) ui.Point {
+						f := v / 100
+						if (vertical || rtl) != inverted {
+							f = 1 - f
+						}
+						if vertical {
+							return ui.Point{X: r.X + r.W/2, Y: r.Y + 8 + (r.H-16)*f}
+						}
+						return ui.Point{X: r.X + 8 + (r.W-16)*f, Y: r.Y + r.H/2}
+					}
+					for _, target := range []float64{25, 75} {
+						low.Set(initial)
+						high.Set(initial)
+						tt.Frame()
+						tt.Press(point(float32(initial)), 0)
+						tt.MoveTo(point(float32(target)))
+						tt.Release(point(float32(target)))
+						if low.Peek() != min(initial, target) || high.Peek() != max(initial, target) {
+							t.Fatalf("overlap could not separate towards %g: %g/%g", target, low.Peek(), high.Peek())
+						}
+					}
+					if commits != 2 {
+						t.Fatalf("drag commits=%d, want 2", commits)
+					}
+					low.Set(0)
+					high.Set(0)
+					tt.Frame()
+					tt.ClickAt(point(75))
+					if low.Peek() != 0 || high.Peek() != 75 {
+						t.Fatal("track click did not select the upper overlapping endpoint")
+					}
+					clean(t, tt)
+				})
+			}
+		}
+	}
+}
+
 func TestRangeSliderMinimumGapAndNativeStops(t *testing.T) {
 	for _, tc := range []struct{ lo, hi, step, gap, want float64 }{{20, 40, 5, 1, 35}, {0, 1e-12, 1e-12, 1, 0}, {.1, .3, .1, 1, .2}, {20, 40, 5, 0, 40}} {
 		t.Run(fmt.Sprint(tc), func(t *testing.T) {

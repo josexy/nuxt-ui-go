@@ -24,7 +24,7 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 		}
 		ui.Show(func() bool { m := mode(); return m.vertical && !m.compact && record().group != "" }, func() { heading(func() string { return record().group }) })
 		ui.Column().Style(partStyle(n.t, ComponentNavigationMenu, Body, slots, func() (look, s.Attr) { return look{}, s.MinWidth(0) })).Children(func() {
-			ui.Show(func() bool { m := mode(); return item().LabelOnly && m.vertical && !m.compact }, func() { heading(func() string { return item().Label }) })
+			ui.Show(func() bool { m := mode(); return item().LabelOnly && !m.compact }, func() { heading(func() string { return item().Label }) })
 			ui.Show(func() bool { return !item().LabelOnly }, func() {
 				ui.DynamicOn(func() bool { return len(record().children) > 0 }, func(parent bool) {
 					row := &navigationRow{popup: ui.NewSignal(false)}
@@ -47,7 +47,27 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 						b.Expanded(open)
 					}
 					var enterPopup func()
+					var menuKeys *menuTrigger
+					// Compact popups move focus between separate native layers.
+					// Keep the input source through both opening and focus return.
+					b.OnPointer(func(ev ui.PointerEvent) {
+						if ev.Kind == ui.PointerPress && ev.Button == 0 {
+							n.pointer = true
+						}
+					}).OnFocus(func(focused bool) {
+						if !focused {
+							b.FocusRing(true)
+						}
+					})
 					b.OnKey(func(k ui.KeyEvent) bool {
+						n.pointer = false
+						b.FocusRing(true)
+						if k.Mods == 0 && (k.Key == ui.KeyRight || k.Key == ui.KeyLeft) {
+							showKeyboardFocus(b)
+						}
+						if menuKeys != nil && menuKeys.key(k) {
+							return true
+						}
 						m := ui.Untrack(mode)
 						if !m.vertical {
 							return n.horizontalKey(id, k)
@@ -97,22 +117,21 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 					})
 					// Native help owns timing and positioning. Suppress it beside a compact
 					// child popup, which already carries the parent's label.
-					ui.Show(func() bool {
+					tooltipShown := func() bool {
 						m := mode()
 						it, o := item(), n.opts()
 						return valueOr(it.Tooltip, m.compact && valueOr(o.Tooltip, true)) && (m.compact || !m.vertical) && (!parent || !m.compact || !valueOr(it.Popover, valueOr(o.Popover, true)))
-					}, func() {
-						Tooltip(n.t, b, func() string { return item().Label }, func() TooltipOptions {
-							o := TooltipOptions{}
-							if n.opts().TooltipOptions != nil {
-								o = *n.opts().TooltipOptions
-							}
-							if item().TooltipOptions != nil {
-								o = *item().TooltipOptions
-							}
-							o.Disabled = o.Disabled || item().Disabled || n.opts().Disabled || n.t.disabledIn()
-							return o
-						})
+					}
+					Tooltip(n.t, b, func() string { return item().Label }, func() TooltipOptions {
+						o := TooltipOptions{}
+						if n.opts().TooltipOptions != nil {
+							o = *n.opts().TooltipOptions
+						}
+						if item().TooltipOptions != nil {
+							o = *item().TooltipOptions
+						}
+						o.Disabled = o.Disabled || !tooltipShown() || item().Disabled || n.opts().Disabled || n.t.disabledIn()
+						return o
 					})
 					if !parent {
 						b.OnClick(func() {
@@ -144,14 +163,17 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 					})
 					ui.DynamicOn(kind.Get, func(kind int) {
 						enterPopup = nil
+						menuKeys = nil
+						b.Role(ui.RoleButton)
 						b.OnClick(nil)
 						b.OnPointerMove(nil)
 						switch kind {
 						case 1:
-							menuItems := ui.NewMemoFunc(func() []MenuItem { return n.menuItems(record().children, row.popup, after) }, nil)
-							DropdownMenu(n.t, b, row.popup, menuItems.Get, func() MenuOptions {
+							menuItems := ui.NewMemoFunc(func() []MenuItem { return n.menuItems(record().children, func() { menuKeys.dismiss() }, after) }, nil)
+							menuKeys = menu(n.t, b, row.popup, menuItems.Get, func() MenuOptions {
 								return MenuOptions{Label: item().Label, Disabled: item().Disabled || n.opts().Disabled || n.t.disabledIn(), Slots: n.menuSlots(slots())}
-							})
+							}, false)
+							b.Role(ui.RoleMenuButton).OnClick(menuKeys.click)
 						case 2:
 							pinned := ui.NewSignal(false)
 							// Restoring focus while entering compact mode must not
@@ -180,7 +202,7 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 								row.popup.Set(false)
 								pinned.Set(false)
 								suppressed.Set(true)
-								b.Focus()
+								b.FocusRing(!n.pointer).Focus()
 								if after != nil {
 									after()
 								}
@@ -240,7 +262,7 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 											for _, key := range n.source.Peek().byID[id].children {
 												if n.enabled(key) {
 													if child := n.rows[key]; child != nil {
-														child.element.Focus()
+														child.element.FocusRing(!n.pointer).Focus()
 														break
 													}
 												}
@@ -285,7 +307,7 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 func (n *navigation) button(id string, item func() NavigationItem, mode func() navigationMode, open func() bool, slots func() Slots) ui.Element {
 	t := n.t
 	active := func() bool { return n.marked.Get().ids[id] }
-	b := ui.ButtonBase().Label(func() string { return item().Label }).Description(func() string { return item().Description }).Disabled(func() bool { return item().Disabled }).AccessSelected(active).FocusRing(true).FocusBind(n.focus, id)
+	b := actionBase().Label(func() string { return item().Label }).Description(func() string { return item().Description }).Disabled(func() bool { return item().Disabled }).AccessSelected(active).FocusRing(true)
 	b.Style(partStyle(t, ComponentNavigationMenu, Item, slots, func() (look, s.Attr) {
 		tk, o, v, m := t.Get(), n.opts(), n.config.Get(), mode()
 		fg, bg := tk.Muted, s.Transparent
@@ -396,9 +418,7 @@ func (n *navigation) button(id string, item func() NavigationItem, mode func() n
 							motion := ui.Animate(nil)
 							if tk.moves() && tk.Motion.Transition > 0 {
 								d := tk.Motion.Transition
-								motion = ui.Animate(cachedTransition(transitionKey{d, transitionPose}, func() *ui.Transition {
-									return &ui.Transition{Pose: true, Animation: ui.Animation{Duration: d, Ease: ui.EaseOut}}
-								}))
+								motion = ui.Animate(cachedTransition(transitionKey{d, transitionPose}))
 							}
 							return s.Of(s.Width(tk.text(20)), s.Height(tk.text(20)), s.Rotate(angle), motion)
 						}))
@@ -451,21 +471,22 @@ func (n *navigation) menuSlots(slots Slots) Slots {
 	}
 	return out
 }
-func (n *navigation) menuItems(ids []string, open *ui.Signal[bool], after func()) []MenuItem {
+func (n *navigation) menuItems(ids []string, dismiss, after func()) []MenuItem {
 	out := []MenuItem{}
 	for _, id := range ids {
 		r := n.source.Get().byID[id]
 		it := r.item
 		if it.LabelOnly {
+			out = append(out, MenuItem{ID: id, Kind: MenuLabel, Label: it.Label, Slots: n.menuSlots(mergeSlots(n.opts().Slots, it.Slots))})
 			continue
 		}
 		m := MenuItem{ID: id, Label: it.Label, Description: it.Description, Icon: it.Icon, Avatar: it.Avatar, Disabled: it.Disabled, Checked: Set(n.marked.Get().ids[id]), Close: Set(false), Slots: n.menuSlots(mergeSlots(n.opts().Slots, it.Slots))}
 		if len(r.children) > 0 {
-			m.Children = n.menuItems(r.children, open, after)
+			m.Children = n.menuItems(r.children, dismiss, after)
 		} else {
 			m.OnSelect = func() {
 				if n.choose(id) && !n.closed {
-					open.Set(false)
+					dismiss()
 					if after != nil {
 						after()
 					}

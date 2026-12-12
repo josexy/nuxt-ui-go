@@ -209,6 +209,8 @@ InputTimeOptions keeps the same field presentation options and OnValueChange(tim
 
 #### Calendar, InputDate, and InputTime › Date and time scope (excerpt)
 
+Use `time.Parse` and `time.Time` methods to import dates. Initialize single values explicitly and validate business limits in the app or Form.
+
 Business restrictions are validation rules, not disabled calendar cells. For example, serialize a booking date into a FormField and reject an earlier date from Form's Validate callback:
 
 ```go
@@ -237,33 +239,9 @@ In the enclosing Form's Validate callback, compare the parsed date (or a fixed-w
 
 The label area (Label, Hint, Description) sits above the control, or beside it with `Orientation: nui.Set(nui.Horizontal)`. Help or Error appears below the control, and Error takes precedence. When Error is empty, a Form error for a touched field is shown instead.
 
-### Migrating to the run-once API
-
-#### Content callbacks (excerpt)
-
-Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
-
-FormField and Form content and FieldGroup items take a `Theme` argument: the app's theme with the size and position those components give the controls inside them. Show the controls with that theme.
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Form | `NewFormState()` stores data; FormField binds serialized values and mounted focus targets. Async validation tickets invalidate on data changes and unmount; application I/O cancellation remains explicit |
-
-#### Components › Form
-
-Call `Form(theme, formState, optionsOrGetter, func(Theme))`. Initialize model state with `nui.NewFormState()`, and publish serialized FormField.Name/Value through a getter. Read `form.Submitting.Get()` and `form.Field(name).Get().Dirty` in bindings; use Peek in handlers. Field returns an immutable snapshot reader: the old mutable Fields map, Register loop and FormFieldState.Handle are removed. `BindFormControl(fieldTheme, element)` associates a custom control during mounting without saving elements in the model.
-
-BeginAsync/CompleteAsync/Cancel remain UI-thread actions, with independent ticket values and stale-result rejection. Removing fields or unmounting invalidates pending work. LoadingAuto disables interaction without removing submitted values. Reset takes the next published values/drafts as the clean baseline; restore app signals before calling it. UI/Style are replaced by Slots.
-
-#### Native Calendar, InputDate and InputTime (excerpt)
-
-Remove ReadOnly, optional single values, date text/paste and draft callbacks, seconds editing, TwelveHour/Granularity, custom steps/snapping, min/max and unavailable-date/time predicates, range-length/fixed-end constraints, week numbers, custom month/year views/builders and individual cell/segment/adornment styles. Native regional formats own week starts and the hour cycle. Native cells keep their geometry. RangeCalendar Months supports one to three; popup fields use one month. Use Form/application validation for booking rules rather than disabled date cells.
-
 ### Compatibility and known limitations
 
-#### Native date and time boundaries (excerpt)
+#### Accessibility and motion › Native date and time boundaries (excerpt)
 
 Date popup choice keeps native focus restoration and closes when its explicit or enclosing nui disabled flag changes. Business date/time restrictions belong to application/Form validation; no unsupported restriction is accepted as an ignored option. See [forms and data](calendar.md) and the bilingual examples for the retained API and migration alternatives. No upstream patch or replacement calendar/editor is used.
 

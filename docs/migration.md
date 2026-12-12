@@ -148,40 +148,24 @@ See [Performance](performance.md#measuring-a-change).
 
 ## Components
 
-| Component | Changes |
+For all components, drop the Context argument, pass options directly or as a getter and replace `UI` and `Style` with `Slots`. Builders run once per mounted region. The table lists changes specific to common components.
+
+| Component | Migration |
 | --- | --- |
-| Button | `Button(theme, label, props)`: `label` a string, function, signal or memo; `props` a `ButtonOptions` or a function returning one. `UI` and `Style` give way to `Slots`. An avatar inside a labelled button is decorative to assistive technology: the label alone names the button |
-| Link | `Link(theme, label, props)`, as Button |
-| Icon | `Icon(theme, svg, props)`: `svg` an `*ui.SVG` or a function, signal or memo returning one |
-| Badge | `Badge(theme, label, props)`, as Button |
-| Avatar | `Avatar(theme, props)`, with `props` an `AvatarOptions` or a function returning one. `Style` gives way to `Slots` |
-| AvatarGroup | `AvatarGroup(theme, items, props)`: `items` a `[]AvatarItem` or a function, signal or memo returning one. The ring is an outer shadow: `Slots{nui.Item: s.Shadow(…)}` in place of `UI[Item]`'s `BorderWidth` and `BorderColor` |
-| Chip | `Chip(theme, props, content)`: `content` a `func()` run once as the chip is made |
-| Kbd | `Kbd(theme, keys, props)`: `keys` a `[]string` or a function, signal or memo returning one |
-| User | `User(theme, props)`. Whether it is a button is decided by `OnActivate` when it is made. `Leading` and `Body` run once each time their part is made |
-| Initials, FormatKey | Unchanged |
-| Container | `Container(theme, props, children)`, with `props` a `ContainerOptions` or a function returning one. `children` runs once, as the container is made |
-| Main | `Main(theme, children)`. To opt a nested Main out of the landmark, call `.Role(ui.RoleGroup)` as it is made |
-| Card | `Card(theme, props, body)`. `body` runs once, as the card is made; `Header` and `Footer` once each time their part is made. `UI` and `Style` give way to `Slots` |
-| Separator | `Separator(theme, props)`. The stroke color is `s.Background` in the `Indicator` slot, in place of `UI[Indicator].Background`. `Content` runs once each time the content is made |
-| Alert | `Alert(theme, props)`. `Actions` runs once each time the actions are made. Show and hide the alert with `ui.Show` on a signal that `OnClose` sets |
-| Empty | `Empty(theme, props)`. `Header`, `Leading`, `Body`, `Actions` and `Footer` run once each time their part is made. The icon and spinner color is `s.TextColor` in the `Leading` slot, in place of `UI[Leading].Foreground` |
-| Skeleton | `Skeleton(theme, props)`. `.Style(s.Width(s.Fill))` in place of `FillWidth()`; the color is `s.Background` in the `Root` slot, in place of `UI[Root].Background` |
-| Progress | `Progress(theme, value, props)`: `value` a number or a function, signal or memo giving one. The fill color is a constant `s.Background` in the `Indicator` slot, in place of `UI[Indicator].Background` |
-| ProgressGroup | `ProgressGroup(theme, segments, props)`: `segments` a `[]ProgressSegment` or a function, signal or memo giving one. A segment's `UI` gives way to `Slots`, and `Build` is a `func()` run once each time its legend row is made |
-| Toggle | `Toggle(theme, value, props)`: `value` a `*ui.Signal[bool]`; `props` a `ToggleButtonOptions` or a function returning one. `UI` and `Style` give way to `Slots` |
-| ToggleGroup, ToggleGroupMultiple | `ToggleGroup(theme, value, items, props)` with `value` a `*ui.Signal[T]`, and `ToggleGroupMultiple(theme, selected, items, props)` with `selected` a `*SelectionState[T]`; `items` a `[]ToggleGroupItem[T]` or a function, signal or memo returning one. An item's `UI` and `Style` give way to `Slots` |
-| SelectionState | Held in a signal: `Values`, `Has` and `Len` follow it, and `PeekValues`, `PeekHas` and `PeekLen` read it in handlers. `NewSelection(keys...)` makes one, and the zero value still works. `Revision` is gone: follow the selection instead |
-| Input, Textarea | `Input(theme, value, props)` and `Textarea(theme, value, props)`: `value` a `*ui.Signal[string]`, `props` the options or a function returning them. They return the `*ui.TextInputElement` or `*ui.TextAreaElement` that edits the text, the field itself, so `.Focus()`, `.Ref` and `.Style` reach it; there is no outer container. `UI` and `Style` give way to `Slots` (Root, Editor, Leading, Trailing). The clear button is no stop of Tab, and a clear is one undoable edit. Textarea's Cmd+Enter (Ctrl+Enter) calls `OnSubmit`. Native undo/redo restores values and history without `OnChange`; see [undo and redo notifications](compatibility.md#undo-and-redo-notifications) |
-| Listbox, ListboxMultiple | `Listbox(theme, value, items, props)` with `value` a `*ui.Signal[string]`, and `ListboxMultiple(theme, selected, items, props)` with `selected` a `*ui.Set[string]`, in place of `Multiple`; `items` a `[]ListboxItem` or a function, signal or memo returning one, and `props` the options or a function returning them. `ListboxState` is gone, with `SetItems`, `Close` and `Searching`: set the items from a handler, and the query, the highlight, the scroll position and the search live in the listbox, which cancels its search as it goes. `SearchTerm` is a `*ui.Signal[string]` the app lends for the query. `Build` takes the item alone, `func(ListboxItem)`. `UI` and `Style`, the listbox's and an item's, give way to `Slots` |
-| Table | `Table(theme, items, key, columns, props)` replaces `TableState`, `KeyedTableState`, `SetRows` and `SetBorrowedRows`. Pass items as a slice, function, signal or memo; keys are always validated. Bind Selected, Active, Sort, SortBy, Columns and Cells to sets or signals in the options. RowHeight, NearEnd and EndReached move to the options. Scroll through `.Table.Rows` on the returned `TableElement`. Cell takes the item; BuildCell and TableCell are removed. UI and Style give way to Slots. Selected keys remain in the set when rows leave; remove them in the app when needed. A root-anchored popup can show inactive selection colors without changing selected keys or the active record; see [Table popup selection](compatibility.md#table-popup-selection) |
-| Form | `NewFormState()` stores data; FormField binds serialized values and mounted focus targets. Async validation tickets invalidate on data changes and unmount; application I/O cancellation remains explicit |
-| InputNumber | Optional or required float64 signal, per-instance native draft; remove NumberState. Native undo/redo restores valid values silently |
-| InputTags / InputRating / CheckboxTri | Immutable string-slice / integer / CheckState signals, with native editing or accessibility and Slots |
-| PinInput | String signal and native code editor; remove PinState, ReadOnly, Variant, Placeholder and independent cell styles; Root styling remains |
-| Calendar / InputDate / InputTime | time.Time or ui.DateRange signals; native calendars, date popups and regional time segments replace custom date/time states, segments and constraints; use Form for business validation |
-| ColorPicker | Concrete color signal, native panel plus RGBA fields, retained throttle/parts; remove ColorPickerState |
-| Tree / TreeMultiple | Selected ID or independent key set plus expansion set and immutable nodes; remove TreeState, linked selection and lazy-load tickets. Applications own loading and aggregation |
+| Button, Link, Badge | Pass `(theme, label, props)`. Labels can be strings, functions, signals or memos. A labelled button's avatar is decorative |
+| Icon, Kbd | Pass `(theme, svg, props)` or `(theme, keys, props)`. The SVG or string slice can be reactive |
+| User | `OnActivate` determines button behavior at mount. User size controls the avatar and chip |
+| AvatarGroup | Replace the Item border with `s.Shadow` for the outer ring |
+| Main | Use `.Role(ui.RoleGroup)` for a nested Main that should not be a landmark |
+| Card, Chip, Container | Pass content after options. Card's header and footer mount independently of the body |
+| Separator, Empty | Set the Indicator background for a line and the Leading text color for Empty's icon or spinner |
+| Alert | Bind visibility with `ui.Show` and update the signal in `OnClose` |
+| Skeleton, Progress | Replace `FillWidth()` with `.Style(s.Width(s.Fill))`. Set the background of Root or Progress's Indicator |
+| ProgressGroup | Pass a slice or reactive source of segments. Each Build creates its own legend row |
+| Toggle, ToggleGroup | Bind a boolean or the selected key. Use `NewSelection(keys...)` for ToggleGroupMultiple. Read Values, Has or Len in bindings and their Peek variants in handlers |
+| Input, Textarea | Bind a string signal. Use the returned native editor for focus, selection and styling. Clear is undoable. [Undo and redo](compatibility.md#undo-and-redo-notifications) update the value silently |
+| Listbox, ListboxMultiple | Replace ListboxState and Multiple with a string signal or a set of IDs. Publish items directly. Lend a query signal through SearchTerm. Build takes one ListboxItem |
+| Table | Replace TableState and SetRows with `Table(theme, items, key, columns, props)`. Bind selection, sorting and layout in options. Scroll with `.Table.Rows`. Cell takes the item. Remove stale selected keys explicitly. See [Table popup selection](compatibility.md#table-popup-selection) |
 
 ### Choice controls and sliders
 
@@ -205,7 +189,7 @@ Use `Select(theme, valueSignal, items, props)` and `SelectMultiple(theme, ordere
 
 Use InputMenu / InputMenuMultiple with a selected string / ordered slice signal. SearchState and the Multiple option are removed. SearchTerm and Open are optional signals borrowed at mount. The return value is InputMenuElement: its embedded Element is the compound layout, and Input is the native editor. SearchSelect now takes `(theme, selectedSignal, items, label)`. Autocomplete permits free text but does not change the selected-state type.
 
-Use SelectMenu / SelectMenuMultiple with a string signal / native set and reactive ListboxItem data. SelectMenuState, SetItems and Handles are removed. Open borrows a signal; OnOpenChange reports user changes only. Both Loading and a pending local search block choosing obsolete results. Item cancellation, groups and virtualized rows remain supported.
+Use SelectMenu / SelectMenuMultiple with a string signal / native set and reactive ListboxItem data. SelectMenuState, SetItems and Handles are removed. Open and SearchTerm borrow their signals at mount; OnOpenChange reports user changes only. Both Loading and a pending local search block choosing obsolete results. Item cancellation, groups and virtualized rows remain supported.
 
 Use Slots in place of UI/Style. Popups follow the [native lifetime/placement boundary](compatibility.md#popover-native-boundaries). Keep durable selections/queries in the app; app assignments and option changes are silent. Native query undo/redo updates bound values without change callbacks. Remote scheduling is application-owned; the website simulation demonstrates rejecting obsolete request numbers without QueryState or query tickets.
 
@@ -263,9 +247,9 @@ PinInput is the native OneTimeCodeInput. Remove Variant, Placeholder and ReadOnl
 
 Rating application values are no longer normalized during rendering: keep your intended value in the signal; the displayed rating is bounded by Max, and user edits commit in range. Three-state checkboxes use the native mixed-state base; parent-child selection remains application-owned.
 
-## Native Calendar, InputDate and InputTime
+### Native Calendar, InputDate and InputTime
 
-Use `ui.NewSignal(time.Time)` for Calendar, InputDate and InputTime and `ui.NewSignal(ui.DateRange{})` for RangeCalendar and InputDateRange. Remove CalendarState/DateInputState/DateRangeInputState/TimeInputState and the old Date/ClockTime/DateSelection helpers. Native single date/time fields always hold a value; initialize the intended time. Use `time.Parse`, time.Time methods and application-owned time zones. Replace Calendar's Range option with RangeCalendar.
+Use `ui.NewSignal(time.Now())` for Calendar, InputDate and InputTime and `ui.NewSignal(ui.DateRange{})` for RangeCalendar and InputDateRange. Remove CalendarState/DateInputState/DateRangeInputState/TimeInputState and the old Date/ClockTime/DateSelection helpers. Native single date/time fields always hold a value; initialize the intended time. Use `time.Parse`, time.Time methods and application-owned time zones. Replace Calendar's Range option with RangeCalendar.
 
 InputDate and InputDateRange now open native calendars instead of editing date segments. InputTime edits hours/minutes and the regional AM/PM period, retaining the value's other fields. Options are direct fields, no longer embedded InputOptions. Root is the only style slot. Color, Size, field Variant/Highlight/errors, Disabled and effective user callbacks remain; application writes are silent.
 
@@ -273,13 +257,13 @@ Remove ReadOnly, optional single values, date text/paste and draft callbacks, se
 
 Native Calendar/TimeInput ReadOnly metadata does not prevent editing; use Disabled, or format the value in a regular read-only Input for selectable text. The native time editor has numeric key/touch input, without text composition, clipboard editing, clearing or undo. Regional layout changes follow native segment lifetime. See [date/time guidance](forms-data.md#calendar-inputdate-and-inputtime) and [compatibility](compatibility.md#native-date-and-time-boundaries).
 
-## ColorPicker signals
+### ColorPicker signals
 
 Replace ColorPickerState and `*ui.Color` with `*ui.Signal[s.Color]`; call `nui.ColorPicker(theme, color, options)`. Options may be a getter. Size, Throttle, callbacks and Root/Panel/Body/Item/Label styles remain. The native SV area now keeps its own fixed height while Size controls width/text. Use Slots instead of UI/Style.
 
 The native panel and nui RGBA inputs share the signal. App assignments stay silent, and stale trailing notifications are cancelled on overwrite, disabling or unmount. RGBA undo/redo synchronizes silently; HEX history follows native ColorPicker notifications. See [ColorPicker guidance](forms-data.md#colorpicker) for native formatting, locale and color-space boundaries.
 
-## Tree hierarchy and application-owned loading
+### Tree hierarchy and application-owned loading
 
 Replace TreeState with reactive TreeNode items, a selected-ID signal (`Tree`) or independent selection set (`TreeMultiple`), and an expanded-ID set. Call `Tree(theme, selected, expanded, items, options)` without Context; remove Multiple from options. Replace UI/Style with Slots. Builders now take `(Theme, func() TreeItemState)`; use the getter in bindings to follow selected/expanded state without rebuilding rows.
 
@@ -295,7 +279,7 @@ Replace NavigationState with an active-ID signal and expanded-ID set: `Navigatio
 
 HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mounted region. Use signals inside their bindings so title, styles and optional sibling regions preserve action editors. FooterColumns accepts snapshots/signals/getters and Options values/getters; columns and links retain their IDs. Replace UI/Style with Slots throughout. The header demo composes Slideover directly; Sidebar retains its separate layout example. See [advanced layouts](advanced.md#headerlayout-and-footerlayout).
 
-## Drawer, Carousel and Marquee
+### Drawer, Carousel and Marquee
 
 - Replace DrawerState with an opening signal: `Drawer(theme, open, options, content)`. Use Extent in DIP for the sheet height (unset is half the available height). SnapPoints, OnSnap, drag thresholds and drag resizing/dismissal are removed. The handle is decorative. Native dialog lifetime, dismissal and focus restoration apply; Header/Footer remain outside the scrolling Body.
 - Replace CarouselState.Index with `*ui.Signal[int]` passed to `Carousel(theme, index, items, options)`. Optional `CarouselOptions.Paused` borrows a signal at mount. Publish immutable keyed items; Build takes Theme and runs only when the current page mounts. Keep cross-page drafts in application signals. WatchDrag and release continuation are removed; arrows, keys, dots, orientation, RTL, Wrap and optional autoplay remain.
@@ -304,7 +288,7 @@ HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mount
 
 ### Sidebar and Splitter
 
-Pass `*ui.Signal[bool]` to Sidebar and `*ui.Signal[float32]` to Splitter; drop Context/Key arguments. Options can be values or getters. Replace UI/Style callbacks with Slots. SidebarState is created with `NewSidebarState()` and contains Width/Open signals only; keep one per instance/window and retain the same State binding while mounted. Clear remembered width with `state.Width.Set(nui.Optional[float32]{})`.
+Pass `*ui.Signal[bool]` to Sidebar and `*ui.Signal[float32]` to Splitter; drop Context/Key arguments. SidebarState is created with `NewSidebarState()` and contains Width/Open signals only; keep one per instance/window and retain the same State binding while mounted. Clear remembered width with `state.Width.Set(nui.Optional[float32]{})`.
 
 Sidebar builders take Theme and SidebarScope; Collapsed/Open/Mobile are tracked getters, and the content builder receives a compact getter. Read them inside bindings or Show. Use a live Element pointer for ReturnFocus, owned by the mounted view. Resize and collapse controls use native capture, focus and keys; size/style/side changes preserve editors. Breakpoint/mode switches and zero-width collapse can remount content, so durable drafts belong in application signals. Sidebar's drawer handle is decorative.
 

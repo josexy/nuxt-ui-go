@@ -138,7 +138,7 @@ The same anchor moving/resizing, panel width/height changes and theme/style chan
 
 Native positioning flips or shifts at the window edge; top/bottom start and end follow writing direction. The panel has 16 DIP padding; override `Slots[Panel]` for custom spacing. Use ScrollArea for content beyond the native available height. Hover mode owns the anchor's native OnHover slot; use one hover behavior per anchor and a close delay to cross the gap. Click mode leaves custom hover handlers intact.
 
-Full uses a basic native fade/scale transition, Reduced only fades and Off starts no transition. Departing visuals are inert and absent from accessibility. An exit already underway when motion turns Off may finish naturally; it cannot hold a live editor or intercept input. Reopening creates at most one interactive panel. Exact old timings and interrupted trajectories are not retained. See native boundaries.
+Full uses a basic native fade/scale transition, Reduced only fades and Off starts no transition. Departing visuals are inert and absent from accessibility. An exit already underway when motion turns Off may finish naturally; it cannot hold a live editor or intercept input. Reopening creates at most one interactive panel. See native boundaries.
 
 ### Options and defaults
 
@@ -160,39 +160,25 @@ Full uses a basic native fade/scale transition, Reduced only fades and Off start
 
 The defaults are Primary and Soft (pill); LinkVariant gives the link style. Highlight adds an active indicator line. An active descendant emphasizes its ancestors. In compact mode, tooltips and side popovers are on by default; turn them off with `Tooltip: nui.Set(false)` or `Popover: nui.Set(false)`, and move the popovers with PopupPlacement.
 
-Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover; their placement is sampled per opening. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
-
-### Migrating to the run-once API
-
-#### Components › Popover
-
-Use `Popover(theme, anchor, openSignal, optionsOrGetter, func() { ... })`. There is no Context argument or returned transient panel. Style Panel through Slots; capture the outer app theme for controls independent of a FormField/FieldGroup. Content is made once per opening and may unmount at close; retain durable data in signals.
-
-Share the anchor's disabled/loading state explicitly with the new `PopoverOptions.Disabled`, which closes and blocks opening even when dismissal is refused. Disabling the anchor alone does not close the native layer. Native positioning (Placement, Offset, MatchAnchor) is chosen per opening. Applying it to an existing popup or replacing its anchor uses close/reopen or keyed remount; local focus/selection/scroll need not survive. Same-anchor movement and ordinary bound presentation still preserve the editor. MatchAnchor now matches width, instead of setting a minimum.
-
-Use the native transition's settled state instead of old exit trajectories/deadlines or retained local content. Motion Off starts no new transition; already departing visuals may finish naturally and remain inert. Hover mode uses the anchor's native OnHover slot and cancellable delays; add a close delay for crossing the gap. See Popover and native boundaries.
-
-#### Components › Modal, Slideover and Tooltip (excerpt)
-
-Tooltip now calls `Tooltip(theme, anchor, text, props)` and returns nothing. Remove Open, Placement, Offset and DelayDuration from TooltipOptions. Native TooltipBase owns timing, placement and dismissal. Keep Disabled, MaxWidth, Kbds and Slots; a disabled anchor can still show native help unless TooltipOptions.Disabled suppresses it. Use Popover when you need application-controlled opening or placement. See [overlay guidance](tooltip.md).
+Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline. Non-nil `PopoverOptions` replace the compact defaults in full, including zero delays and click mode. Item options override menu options. `PopupPlacement` takes precedence over both. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
 
 ### Overlays, menus, and navigation
 
 #### Tooltip (excerpt)
 
-Open, Placement, Offset and DelayDuration are removed. There is no tooltip opening scheduler or programmatic open state. A disabled anchor may still show a native explanation; set TooltipOptions.Disabled when that help should be hidden. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening, placement or interactive content, use Popover.
+Keep one Tooltip mounted per anchor and bind its text and Disabled option. A disabled anchor may still show a native explanation; set TooltipOptions.Disabled when that help should be hidden. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening, placement or interactive content, use Popover.
 
 ### Compatibility and known limitations
 
-#### Popover native boundaries
+#### Accessibility and motion › Popover native boundaries
 
-The native popup does not automatically close when its anchor becomes disabled. Bind the same application disabled/loading flag to the anchor and `PopoverOptions.Disabled`; this closes and prevents opening even with Dismissible false. `TestNativePopoverDisabledAnchorLimitation` guards the upstream behavior so these notes, the input/migration guides and bilingual Popover reference are revisited if it changes.
+The native popup does not automatically close when its anchor becomes disabled. Bind the same application disabled/loading flag to the anchor and `PopoverOptions.Disabled`; this closes and prevents opening even with Dismissible false.
 
 The mounted anchor and native positioning are fixed for an opening. Placement, Offset and MatchAnchor changes apply on the next opening, or an explicit keyed remount. Same-anchor movement/resizing and bound panel width, max-height, theme and style keep the editor mounted. Anchor replacement is a close/reopen or remount boundary, preserving app-owned signals while local selection, focus and scrolling may start fresh. MatchAnchor uses native equal-width behavior.
 
-#### Native tooltip control (excerpt)
+#### Accessibility and motion › Native tooltip control (excerpt)
 
-Tooltip uses native hover/keyboard timing, placement and suppression. It has no Open, Placement, Offset or DelayDuration controls. Disabled anchors can show explanatory native help; TooltipOptions.Disabled explicitly suppresses it. Text, maximum width, shortcut labels and styling remain supported. A regression checks disabled-anchor behavior and names these docs if native behavior changes. Use Popover for controlled opening/placement or interactive content.
+MyGo owns tooltip placement and delay. Disabled anchors can show help. Set `TooltipOptions.Disabled` to suppress it. Keep one tooltip per anchor and bind the text, shortcut labels and visibility. Use Popover for controlled placement or interactive content.
 
 ## Complete example
 

@@ -79,14 +79,6 @@ From the library documentation. Links point to other component references in thi
 
 Every AvatarGroup and ProgressGroup item needs a unique, non-empty ID. `nui.AvatarGroup(theme, items, props)` takes the items as a slice, or a function, signal or memo giving one, and keeps each avatar by its ID as they change or reorder. Its positive `Max` limits the visible avatars and adds a `+n` avatar for the rest. `Overlap: nui.Set(0)` turns the overlap off. The separating ring is an outer shadow in the background color: the `Item` slot changes it with `s.Shadow`, and `s.Shadow(s.BoxShadow{})` removes it.
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| AvatarGroup | `AvatarGroup(theme, items, props)`: `items` a `[]AvatarItem` or a function, signal or memo returning one. The ring is an outer shadow: `Slots{nui.Item: s.Shadow(…)}` in place of `UI[Item]`'s `BorderWidth` and `BorderColor` |
-
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.

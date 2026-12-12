@@ -36,8 +36,9 @@ export interface Demo {
   height: number
   bindings: Binding[] | null
 }
+// Vue infers prop constructors in this order. String before Boolean keeps '' as text.
 export type JSONValue =
-  null | boolean | number | string | JSONValue[] | { [key: string]: JSONValue }
+  string | boolean | number | null | JSONValue[] | { [key: string]: JSONValue }
 export interface ValueField {
   name: string
   type: string

@@ -175,14 +175,6 @@
     "zh": "激活文字和焦点圈的语义颜色，默认 Primary；未激活时使用 Muted，悬停时使用 Text。",
     "en": "Semantic color for active text and the focus ring, defaulting to Primary. Inactive text uses Muted and hovered text uses Text."
   },
-  "PaddingX": {
-    "zh": "水平内边距，单位为 DIP。",
-    "en": "Horizontal padding in device-independent pixels."
-  },
-  "PaddingY": {
-    "zh": "垂直内边距，单位为 DIP。",
-    "en": "Vertical padding in device-independent pixels."
-  },
   "Gap": {
     "zh": "相邻内容之间的间距。",
     "en": "Spacing between adjacent content."
@@ -191,21 +183,9 @@
     "zh": "圆角半径。",
     "en": "Corner radius."
   },
-  "BorderWidth": {
-    "zh": "边框宽度。",
-    "en": "Border width."
-  },
-  "Opacity": {
-    "zh": "不透明度，通常为 0 到 1。",
-    "en": "Opacity, normally between 0 and 1."
-  },
   "Background": {
     "zh": "背景颜色。",
     "en": "Background color."
-  },
-  "BorderColor": {
-    "zh": "边框颜色。",
-    "en": "Border color."
   },
   "Font": {
     "zh": "字体族名称。",
@@ -214,10 +194,6 @@
   "FontSize": {
     "zh": "字体大小。",
     "en": "Font size."
-  },
-  "LineHeight": {
-    "zh": "文字行高。",
-    "en": "Text line height."
   },
   "Shadow": {
     "zh": "阴影颜色、模糊和偏移配置。",
@@ -1344,8 +1320,8 @@
     "en": "Builds the action area synchronously. Button sizes are caller-chosen (use XS to match Nuxt UI defaults). Child identity is preserved across orientation changes."
   },
   "AvatarOptions.Image": {
-    "zh": "已解码的图片，优先级最高（为 nil 时按图标 → 文字 → 首字母依次替代）。图片居中裁剪填满容器，可用 UI[Body] 调样式。",
-    "en": "Decoded bitmap with top priority (falls back to icon, text, or initials when nil). Fills the container with center cover crop; style via UI[Body]."
+    "zh": "图片居中裁剪并填满容器。为空时依次尝试图标、文字和首字母。通过 Slots[Body] 调整样式。",
+    "en": "A bitmap fills the container with a centered crop. Fallbacks are icon, text and initials, in order. Style with Slots[Body]."
   },
   "AvatarOptions.Alt": {
     "zh": "无障碍名称；当没有图片、图标和 Text 时，自动取前两个词的首字母作为备用显示。",
@@ -1992,8 +1968,8 @@
     "en": "String signal lent to the filter; lending another signal updates the editor. Nil uses an opening-local query."
   },
   "MenuOptions.FilterInput": {
-    "zh": "可选 InputOptions，默认当前尺寸、None 样式和本地化搜索名称；支持输入外观和回调，不能跨构建保留 Style 的元素。",
-    "en": "Optional InputOptions, defaulting to the current size, None variant and a localized search name. Supports input styling and callbacks; never retain Style elements across builds."
+    "zh": "筛选框的 InputOptions。默认沿用当前尺寸、None 外观和本地化搜索名称。",
+    "en": "InputOptions for the filter. Defaults to the current size, None variant and localized search name."
   },
   "MenuOptions.OnSearchTermChange": {
     "zh": "原生输入和 Escape 清空通知；撤销重做更新值但不报告此回调。",
@@ -2112,8 +2088,8 @@
     "en": "String signal lent to this submenu filter; nil uses an opening-local query."
   },
   "MenuContentOptions.FilterInput": {
-    "zh": "可选 InputOptions，默认当前尺寸、None 样式和本地化搜索名称；支持输入外观和回调，不能跨构建保留 Style 的元素。",
-    "en": "Optional InputOptions, defaulting to the current size, None variant and a localized search name. Supports input styling and callbacks; never retain Style elements across builds."
+    "zh": "筛选框的 InputOptions。默认沿用当前尺寸、None 外观和本地化搜索名称。",
+    "en": "InputOptions for the filter. Defaults to the current size, None variant and localized search name."
   },
   "MenuContentOptions.OnSearchTermChange": {
     "zh": "用户编辑、清空或 Escape 清除查询时通知；不因外部赋值、无输入重建或关闭而通知。",
@@ -2632,8 +2608,8 @@
     "en": "Permits finite out-of-range typed numbers without snapping on Enter (still rejects invalid text, NaN, and Inf); step buttons stay bounded."
   },
   "InputNumberOptions.FocusOnChange": {
-    "zh": "默认 true，增减后聚焦输入框并在指针操作时保留编辑焦点。false 允许按钮保留焦点；外部赋值不主动聚焦。",
-    "en": "Defaults to true and focuses the editor after stepping, retaining its focus during pointer input. False allows a control to keep focus. External assignments do not request focus."
+    "zh": "默认 true，增减后聚焦输入框。设为 false 时，点击加减按钮后焦点留在按钮上，键盘操作时显示焦点框。外部赋值不主动聚焦。",
+    "en": "Defaults to true and focuses the editor after stepping. With false, a clicked step button keeps focus and shows its ring on keyboard use. External assignments do not request focus."
   },
   "InputNumberOptions.DisableWheelChange": {
     "zh": "默认 false；仅编辑器聚焦且纵向滚动量大于横向时处理滚轮。true 将滚动交回父级。",
@@ -2768,8 +2744,8 @@
     "en": "Notifies once per effective native user edit. App assignments stay unchanged and silent; length/mode changes do not truncate the model. Undo/redo does not notify."
   },
   "PinInputOptions.OnComplete": {
-    "zh": "用户修改后的字符数达到 Length 时调用一次；再次修改完整内容可再次通知，不自动提交。",
-    "en": "Called once when a user change reaches Length. Further edits to a full value can emit again; it does not submit automatically."
+    "zh": "首次填满或用完整验证码替换时通知。单独改写已填满的一格不会再次通知。",
+    "en": "Runs when an edit fills the code or a whole code replaces it. Changing one occupied cell in a full code does not repeat the callback."
   },
   "InputRatingOptions.Label": {
     "zh": "评分控件的无障碍名称；不会在星标旁额外绘制文字。",
@@ -2848,8 +2824,8 @@
     "en": "Fields matched by search, default label only (supports label, description, value/id, group). Case- and accent-insensitive, ranked exact → prefix → substring."
   },
   "ListboxOptions.SearchTerm": {
-    "zh": "可选的持久查询指针；nil 使用 ListboxState.Query。外部赋值不触发搜索变化通知，重建后 Query 镜像当前值。",
-    "en": "Optional persistent query pointer; nil uses ListboxState.Query. External assignments are silent and Query mirrors the value after building."
+    "zh": "挂载时借用查询信号。nil 使用内部查询，应用赋值不触发编辑回调。",
+    "en": "Query signal borrowed at mount. Nil uses a local query. App writes are silent."
   },
   "ListboxOptions.IgnoreFilter": {
     "zh": "直接显示应用提供的选项，保留查询词和搜索通知，适用于外部筛选。",
@@ -2908,8 +2884,8 @@
     "en": "Defaults to true. Focus an available search field on open; false, hidden or disabled search focuses the list. No HTML autofocus is generated."
   },
   "SelectMenuOptions.SearchTerm": {
-    "zh": "可选查询信号；nil 使用内部查询。组件重置和原生撤销/重做同步其值，不合成用户回调。",
-    "en": "Optional query signal; nil uses local query. Resets and native undo/redo synchronize its value without synthetic user callbacks."
+    "zh": "挂载时借用查询信号。请修改信号值，替换指针不会重新绑定。nil 使用内部查询。",
+    "en": "Query signal borrowed at mount. Change its value in place. Replacing the pointer does not rebind it. Nil uses a local query."
   },
   "SelectMenuOptions.FilterFields": {
     "zh": "参与筛选的字段，默认仅 label（可选 label、description、value/id、group）。忽略大小写与音标，按完全匹配 → 前缀 → 包含排序。",
@@ -3368,8 +3344,8 @@
     "en": "Initializes expansion only as a new node ID enters the mounted instance; re-publishing an existing ID does not reopen it."
   },
   "NavigationItem.LabelOnly": {
-    "zh": "静态组标题，仅在展开的纵向导航显示，不参与导航和键盘焦点。",
-    "en": "Static group label shown only in expanded vertical navigation; excluded from navigation and keyboard focus."
+    "zh": "横向菜单和展开的纵向菜单中的静态标题，不参与导航或键盘聚焦。",
+    "en": "Static heading in horizontal and expanded vertical menus. Excluded from activation and keyboard focus."
   },
   "NavigationItem.Tooltip": {
     "zh": "单项提示开关，显式 false 可覆盖全局；横向提示由此启用。",
@@ -4304,8 +4280,8 @@
     "en": "Root only: native overall sizing, gaps, text and border styling. Cells, selection, dashes and caret use native rendering; no independent cell styles."
   },
   "PinInputOptions.Numeric": {
-    "zh": "仅接受 ASCII 数字；原生输入会先将全角拉丁字符和数字折叠成 ASCII。输入法组合由原生控件处理。",
-    "en": "Accepts ASCII digits only after native full-width Latin/digit folding. Native composition remains available."
+    "zh": "原生全角转换后仅允许 ASCII 数字。静态数字配置请求数字键盘，动态选项保留默认键盘。",
+    "en": "Allow ASCII digits after native full-width folding. Static numeric options request a number keyboard. Reactive options keep the default keyboard."
   },
   "InputTagsOptions.Slots": {
     "zh": "样式覆盖 Root、Editor、Leading、Trailing、Body、Item、Label、Close 和 Indicator。",
@@ -4578,5 +4554,37 @@
   "ChartOptions.PointSize": {
     "zh": "数据点直径（DIP），未设置为 7，非正值限制为 0；当前选中标记保持固定尺寸。",
     "en": "Point diameter in DIP; unset is 7 and nonpositive values clamp to 0. The focused-value marker keeps its fixed size."
+  },
+  "SelectMenuOptions.SelectedIcon": {
+    "zh": "覆盖默认 Check 选中图标；只在选中行显示，Indicator 配置其样式。",
+    "en": "Override the default Check shown on selected rows. Indicator styles the icon."
+  },
+  "SelectMenuOptions.IgnoreFilter": {
+    "zh": "直接显示应用提供的选项，保留查询词和搜索通知，适用于外部筛选。",
+    "en": "Show application-provided options without local filtering, retaining the query and notifications."
+  },
+  "SelectMenuOptions.OnSearchTermChange": {
+    "zh": "用户编辑查询时通知；外部赋值不通知。SelectMenu 的选择、关闭或清空重置也会在查询实际变化时通知。",
+    "en": "Notify on user query edits, not external assignments. SelectMenu also notifies when selection, dismissal or clear actually resets a query."
+  },
+  "SelectMenuOptions.OnHighlight": {
+    "zh": "用户方向键、前缀检索或悬停使高亮 ID 发生变化时通知；初始化、外部选中值与配置重建不通知。",
+    "en": "Notify when navigation, typeahead or hover changes the highlighted ID. Initialization, external selection and configuration rebuilds are silent."
+  },
+  "InputMenuElement.Input": {
+    "zh": "已挂载的原生文本编辑器，可用于聚焦或选择文字。",
+    "en": "Mounted native text editor for focus and text selection."
+  },
+  "TableElement.Table": {
+    "zh": "原生表格。通过 Rows 滚动，或在挂载时配置表头和单元格菜单。",
+    "en": "Native table. Scroll through Rows or configure header and cell menus at mount."
+  },
+  "UploadFile.MIME": {
+    "zh": "供 Accept 规则匹配的 MIME 类型，可为空。",
+    "en": "MIME type for Accept rules. May be empty."
+  },
+  "ChartSeries.Values": {
+    "zh": "按数据点顺序排列的系列数值。",
+    "en": "Series values in data point order."
   }
 }

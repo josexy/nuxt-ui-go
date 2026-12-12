@@ -25,6 +25,16 @@ function configure(id: string, value: JSONValue | undefined) {
   if (value === undefined) delete options.value[id]
   else options.value[id] = value
 }
+// The catalog stores Go expressions. The editor uses strings and milliseconds.
+function fieldValue(go: string): JSONValue {
+  if (go === 'nil') return null
+  if (go.startsWith('"')) return JSON.parse(go) as string
+  if (go.startsWith('lucide.'))
+    return go.slice(7, -2).replace(/[A-Z]/g, (s, i) => `${i ? '-' : ''}${s.toLowerCase()}`)
+  if (go === 'time.Duration(0)') return 0
+  const ms = /^(\d+)\s*\*\s*time\.Millisecond$/.exec(go)
+  return ms ? Number(ms[1]) : go
+}
 function quickValue(control: Control) {
   for (const binding of props.demo.bindings || []) {
     const field = binding.fields?.find(f => f.control === control.key)
@@ -39,17 +49,7 @@ function quickValue(control: Control) {
       continue
     const raw = patch[field.name] ?? null
     if (control.kind === 'select') {
-      const choice = control.choices?.find(
-        c =>
-          c.go === raw ||
-          (raw === null && c.go === 'nil') ||
-          (typeof raw === 'string' &&
-            c.go ===
-              `lucide.${raw
-                .split('-')
-                .map(p => p.charAt(0).toUpperCase() + p.slice(1))
-                .join('')}()`)
-      )
+      const choice = control.choices?.find(c => fieldValue(c.go) === raw)
       return choice?.value || '__custom__'
     }
     return raw as string | number | boolean | null
@@ -100,11 +100,8 @@ function defaults(binding: Binding): JSONValue {
     if (!control) continue
     let value: JSONValue = values.value[control.key] ?? null
     if (control.kind === 'select') {
-      const go = control.choices?.find(c => c.value === value)?.go || ''
-      if (go.startsWith('nui.')) value = go
-      else if (go.startsWith('lucide.'))
-        value = go.slice(7, -2).replace(/[A-Z]/g, (s, i) => `${i ? '-' : ''}${s.toLowerCase()}`)
-      else if (go === 'nil') value = null
+      const choice = control.choices?.find(c => c.value === value)
+      if (choice) value = fieldValue(choice.go)
     }
     result[field.name] = value
   }

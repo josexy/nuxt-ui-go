@@ -170,6 +170,11 @@ func numberValue[V NumberValue](v V) Optional[float64] {
 // timer belong to this mounted instance; application writes replace the draft
 // silently. The returned editor provides focus, selection and text operations.
 func InputNumber[V NumberValue, P InputNumberProps](t Theme, value *ui.Signal[V], props P) *ui.TextInputElement {
+	e, _ := inputNumber(t, value, props)
+	return e
+}
+
+func inputNumber[V NumberValue, P InputNumberProps](t Theme, value *ui.Signal[V], props P) (*ui.TextInputElement, func() formEdit) {
 	if value == nil {
 		panic("nui: InputNumber requires a value signal")
 	}
@@ -254,7 +259,8 @@ func InputNumber[V NumberValue, P InputNumberProps](t Theme, value *ui.Signal[V]
 		v := configure(t.Get(), ComponentInputNumber, ComponentTheme{Size: MD}, ComponentTheme{Size: t.sizeIn(o.Size)})
 		return buttonMetrics(t.Get(), v.Size)
 	}
-	field := textField{t: t, value: draft, opts: input, id: ComponentInputNumber, e: e.Element,
+	pointerStep := ui.NewSignal(Slot(""))
+	field := textField{t: t, value: draft, opts: input, id: ComponentInputNumber, e: e.Element, pointerStep: pointerStep,
 		placeholder: func(v func() string) { e.Placeholder(v) }, readOnly: func(v func() bool) { e.ReadOnly(v) },
 		maxLength: func(n int) { e.MaxLength(n) }, clear: func() { e.ReplaceText(0, math.MaxInt, "") },
 		padding: func() (start, end float32) {
@@ -369,13 +375,13 @@ func InputNumber[V NumberValue, P InputNumberProps](t Theme, value *ui.Signal[V]
 	})
 	e.Children(func() {
 		for _, increase := range []bool{false, true} {
-			numberButton(t, e, get, opts, metrics, increase, adjust, c)
+			numberButton(t, e, get, opts, metrics, increase, adjust, c, pointerStep)
 		}
 	})
-	return e
+	return e, field.edit
 }
 
-func numberButton(t Theme, editor *ui.TextInputElement, value func() Optional[float64], opts func() InputNumberOptions, metrics func() controlMetrics, increase bool, adjust func(float64), c *ui.Context) {
+func numberButton(t Theme, editor *ui.TextInputElement, value func() Optional[float64], opts func() InputNumberOptions, metrics func() controlMetrics, increase bool, adjust func(float64), c *ui.Context, pointerStep *ui.Signal[Slot]) {
 	delta, slot, key := -1.0, DecrementSlot, "decreaseNamed"
 	if increase {
 		delta, slot, key = 1, IncrementSlot, "increaseNamed"
@@ -455,9 +461,25 @@ func numberButton(t Theme, editor *ui.TextInputElement, value func() Optional[fl
 		b.Slots = mergeSlots(Slots{Root: s.Of(position, numberSlot)}, b.Slots)
 		return b
 	}
-	button := Button(t, "", buttonOpts).KeepFocus().Hidden(func() bool { return !shown() })
+	button := makeButton(t, "", buttonOpts, func() bool { return pointerStep.Get() == slot }).KeepFocus().Hidden(func() bool { return !shown() })
+	// KeepFocus preserves an editor draft during a press. With FocusOnChange
+	// off we explicitly focus the step button, including on a held Space.
+	// Distinguish a pointer press before the shared OnPress callback runs.
+	button.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 && !valueOr(ui.Untrack(opts).FocusOnChange, true) {
+				pointerStep.Set(slot)
+			}
+		case ui.InputKeyDown:
+			pointerStep.Set("")
+		}
+	})
 	button.OnFocus(func(focused bool) {
 		if !focused {
+			if pointerStep.Peek() == slot {
+				pointerStep.Set("")
+			}
 			b := ui.Untrack(buttonOpts)
 			if !ui.Untrack(shown) || b.Disabled || b.Loading {
 				editor.Focus()

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,113 @@ import (
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
+
+// Compare the same selection and value with the pointer away. Only the
+// keyboard interaction should add a focus ring.
+func TestPointerAndKeyboardFocusRings(t *testing.T) {
+	for _, tc := range []struct {
+		name, target, focus string
+		key                 ui.Key
+	}{
+		{"tree", "Alpha", "Alpha", ui.KeyHome},
+		{"tree multiple", "Alpha", "Alpha", ui.KeyHome},
+		{"tree arrow", "Parent", "Parent", ui.KeyHome},
+		{"rating", "Rating 1", "Rating", ui.KeyHome},
+		{"thumb", "Range minimum", "Range minimum", ui.KeyHome},
+		{"track", "Range", "Range minimum", ui.KeyHome},
+		{"overlap", "Range", "Range maximum", ui.KeyEnd},
+		{"step button", "Increase Amount", "Increase Amount", ui.KeySpace},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value := ui.NewSignal(1.0)
+			low, high := ui.NewSignal(50.0), ui.NewSignal(50.0)
+			open := ui.NewSet[string]()
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				ui.Column().Style(s.Padding(16), s.Align(s.Start)).Children(func() {
+					nodes := []nui.TreeNode{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+					switch tc.name {
+					case "tree":
+						nui.Tree(th, ui.NewSignal(""), open, nodes, nui.TreeOptions{Label: "Files", Height: 120}).Style(s.Width(280))
+					case "tree multiple":
+						nui.TreeMultiple(th, ui.NewSet[string](), open, nodes, nui.TreeOptions{Label: "Files", Height: 120}).Style(s.Width(280))
+					case "tree arrow":
+						nui.Tree(th, ui.NewSignal(""), open, []nui.TreeNode{{ID: "p", Label: "Parent", Children: nodes}}, nui.TreeOptions{Label: "Files", Height: 120}).Style(s.Width(280))
+					case "rating":
+						nui.InputRating(th, ui.NewSignal(0), nui.InputRatingOptions{Label: "Rating"})
+					case "thumb", "track":
+						nui.RangeSlider(th, ui.NewSignal(0.0), ui.NewSignal(100.0), nui.RangeSliderOptions{Label: "Range"}).Style(s.Width(280))
+					case "overlap":
+						nui.RangeSlider(th, low, high, nui.RangeSliderOptions{Label: "Range"}).Style(s.Width(280))
+					case "step button":
+						nui.InputNumber(th, value, nui.InputNumberOptions{Label: "Amount", FocusOnChange: nui.Set(false)}).Style(s.Width(280))
+					}
+				})
+			}, 340, 176)
+			away := ui.Point{X: 330, Y: 166}
+			render := func() []byte {
+				tt.MoveTo(away)
+				tt.Advance(250 * time.Millisecond)
+				return tt.Image().Pix
+			}
+			press := func() {
+				switch tc.name {
+				case "tree arrow":
+					r := bounds(t, tt, tc.target)
+					tt.ClickAt(ui.Point{X: r.X + r.W - 18, Y: r.Y + r.H/2})
+				case "track":
+					r := bounds(t, tt, tc.target)
+					tt.ClickAt(ui.Point{X: r.X + r.W/4, Y: r.Y + r.H/2})
+				case "overlap":
+					low.Set(50)
+					high.Set(50)
+					tt.Frame()
+					r := bounds(t, tt, tc.target)
+					tt.Press(r.Center(), 0)
+					to := ui.Point{X: r.X + 3*r.W/4, Y: r.Y + r.H/2}
+					tt.MoveTo(to)
+					tt.Release(to)
+					if low.Peek() != 50 || high.Peek() <= 50 {
+						t.Fatal("overlapping thumbs did not separate")
+					}
+				default:
+					click(t, tt, tc.target)
+				}
+				if !tt.Focused(tc.focus) && !lit(tt, tc.focus) {
+					t.Fatalf("click did not focus %q", tc.focus)
+				}
+			}
+			press()
+			if tc.name == "tree arrow" && !open.PeekHas("p") {
+				t.Fatal("arrow did not expand the branch")
+			}
+			mouse := render()
+			tt.ClickAt(away)
+			if !bytes.Equal(mouse, render()) {
+				t.Error("pointer left a focus ring")
+			}
+			press()
+			tt.Key(0, tc.key)
+			if tc.name == "step button" && value.Peek() != 4 {
+				t.Fatalf("expected two clicks and one keyboard step, got %v", value.Peek())
+			}
+			keys := render()
+			tt.ClickAt(away)
+			if bytes.Equal(keys, render()) {
+				t.Error("keyboard navigation after a click did not reveal focus")
+			}
+			mods := ui.Modifiers(0)
+			if tc.name == "step button" || tc.name == "overlap" {
+				mods = ui.Shift // Enter from the last tab stop.
+			}
+			tt.Key(mods, ui.KeyTab)
+			if !bytes.Equal(keys, render()) {
+				t.Error("Tab did not restore the same keyboard indicator")
+			}
+			clean(t, tt)
+		})
+	}
+}
 
 func TestCheckboxAndSwitchShareSignalsAndNotifyOnce(t *testing.T) {
 	for _, kind := range []string{"checkbox", "switch"} {
@@ -278,6 +386,22 @@ func TestRadioGroupDynamicItemsAndSharedSignal(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestChoiceTableSelectionKeepsAdjacentGeometry(t *testing.T) {
+	for _, horizontal := range []bool{false, true} {
+		values := ui.NewSet[string]()
+		tt := tester(t, func() {
+			nui.CheckboxGroup(nui.App(nui.AppConfig{DisableAnimations: true}), values, []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}, {Value: "c", Label: "Gamma"}}, nui.ChoiceGroupOptions{Variant: nui.ChoiceTable, Horizontal: horizontal})
+		}, 480, 230)
+		b, c := bounds(t, tt, "Beta"), bounds(t, tt, "Gamma")
+		values.Add("a")
+		tt.Frame()
+		if after := bounds(t, tt, "Beta"); after != b || bounds(t, tt, "Gamma") != c {
+			t.Errorf("horizontal=%v: adjacent selection shifted %v to %v", horizontal, b, after)
+		}
+		clean(t, tt)
+	}
+}
+
 func TestChoiceVariantsAndPartOverrides(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, variant := range []nui.ChoiceVariant{nui.ChoiceList, nui.ChoiceCard, nui.ChoiceTable} {
@@ -302,6 +426,46 @@ func TestChoiceVariantsAndPartOverrides(t *testing.T) {
 				clean(t, tt)
 			})
 		}
+	}
+}
+
+func TestChoiceGroupErrorAnnouncesOnceAndDescribesItems(t *testing.T) {
+	for _, radio := range []bool{false, true} {
+		t.Run(fmt.Sprint(radio), func(t *testing.T) {
+			err := ui.NewSignal("")
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{})
+				items := []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}
+				opts := func() nui.ChoiceGroupOptions {
+					return nui.ChoiceGroupOptions{Label: "Choices", ErrorMessage: err.Get()}
+				}
+				if radio {
+					nui.RadioGroup(th, ui.NewSignal("a"), items, opts)
+				} else {
+					nui.CheckboxGroup(th, ui.NewSet[string](), items, opts)
+				}
+			}, 350, 220)
+			tt.UseScreenReader()
+			tt.Announcements()
+			err.Set("Choose another value")
+			tt.Frame()
+			if notices := tt.Announcements(); len(notices) != 1 {
+				t.Fatalf("group error announced %d times: %v", len(notices), notices)
+			}
+			for _, label := range []string{"Alpha", "Beta"} {
+				a, ok := tt.AccessNamed(label)
+				if !ok || !a.Invalid || !strings.Contains(a.Description, "Choose another value") {
+					t.Fatalf("item lost error semantics: %+v", a)
+				}
+			}
+			err.Set("")
+			tt.Frame()
+			a, _ := tt.AccessNamed("Alpha")
+			if a.Invalid || strings.Contains(a.Description, "Choose another value") {
+				t.Fatal("item retained a cleared error")
+			}
+			clean(t, tt)
+		})
 	}
 }
 

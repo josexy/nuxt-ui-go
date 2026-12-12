@@ -7,7 +7,7 @@ import (
 )
 
 // The generated palettes match the pinned reference shades, value for value.
-func TestPalettesMatchPilot(t *testing.T) {
+func TestPalettesMatchPinnedShades(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		got, want Palette

@@ -12,7 +12,11 @@ export default defineNuxtConfig({
   },
   ui: { fonts: false },
   content: { experimental: { sqliteConnector: 'native' } },
-  icon: { clientBundle: { scan: true }, serverBundle: { collections: ['lucide'] } },
+  icon: {
+    // The navigation icon comes from a TypeScript composable outside the template scan.
+    clientBundle: { scan: true, icons: ['lucide:layout-grid'] },
+    serverBundle: { collections: ['lucide'] }
+  },
   i18n: {
     defaultLocale: 'zh',
     strategy: 'prefix_except_default',

@@ -86,6 +86,54 @@ func TestColorPickerSignalsAndNativeEditing(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestColorPickerRegistersOneFormControl(t *testing.T) {
+	value, errorText := ui.NewSignal(s.Hex("#112233")), ui.NewSignal("")
+	form := nui.NewFormState()
+	submits := 0
+	tt := tester(t, func() {
+		nui.Form(nui.App(nui.AppConfig{}), form, nui.FormOptions{OnSubmit: func(nui.FormValues) { submits++ }}, func(th nui.Theme) {
+			nui.FormField(th, func() nui.FormFieldOptions {
+				return nui.FormFieldOptions{Name: "color", Label: "Accent", Value: fmt.Sprintf("%02x%02x%02x", value.Get().R, value.Get().G, value.Get().B), Error: errorText.Get()}
+			}, func(th nui.Theme) { nui.ColorPicker(th, value, nui.ColorPickerOptions{}) })
+		})
+	}, 400, 650)
+	tt.UseScreenReader()
+	tt.Announcements()
+	errorText.Set("Use a lighter color")
+	tt.Frame()
+	if notices := tt.Announcements(); len(notices) != 1 {
+		t.Fatalf("color error announced %d times: %v", len(notices), notices)
+	}
+	found := false
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleGroup && node.Name == "Accent" && node.Value == "#112233FF" && node.Invalid {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("color group has no field error")
+	}
+	click(t, tt, "Accent")
+	if !tt.Focused("Saturation and brightness") {
+		t.Error("caption did not focus the native saturation control")
+	}
+	click(t, tt, "Accent R")
+	tt.Key(0, ui.KeyUp)
+	if !form.Field("color").Peek().Dirty || ui.Untrack(form.Values)["color"] != "122233" {
+		t.Fatal("color form value/draft did not update as one field")
+	}
+	errorText.Set("")
+	value.Set(s.Hex("#112233"))
+	form.Reset()
+	tt.Frame()
+	form.Submit()
+	tt.Frame()
+	if form.Field("color").Peek().Dirty || submits != 1 {
+		t.Fatal("color reset or submission failed")
+	}
+	clean(t, tt)
+}
+
 func TestColorPickerThrottleCancellationAndRemount(t *testing.T) {
 	value := ui.NewSignal(s.RGB(10, 20, 30))
 	delay := ui.NewSignal(100 * time.Millisecond)
@@ -185,6 +233,12 @@ func TestColorPickerFormDraftAndThemeIsolation(t *testing.T) {
 	tt.Type("-")
 	if !form.Field("color").Peek().Dirty || value.Peek() != s.Hex("#11223344") {
 		t.Fatal("invalid number draft mutated color or missing dirty")
+	}
+	form.Submit()
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("Stored color R") {
+		t.Errorf("invalid draft lost channel focus")
 	}
 	size.Set(nui.XL)
 	tt.SetDark(true)

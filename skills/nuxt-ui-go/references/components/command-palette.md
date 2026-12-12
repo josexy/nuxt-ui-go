@@ -19,7 +19,7 @@ Searchable command launcher with groups, nested sub-commands, and async search.
 - Results fit their measured content up to 280 DIP by default, with scrolling for longer lists. Filtering to a few results or an empty state shrinks the region. The Panel slot can change the limit or request a fixed height.
 - Local matching reuses the choice-search worker and searches label, description, suffix and keywords by default. Limit defaults to 200 and caps at 1000; grouped results are virtualized. SearchExecution chooses immediate/background work; SearchDelay delays only local query edits.
 - Options.Results takes an application-owned CommandResults signal. Query/Parent must match the current inputs; pending, failed or mismatched results cannot execute. Query waits retain settled rows; source or level changes clear the old view.
-- The application cancels requests, rejects obsolete generations even for the same query, and cleans up on unmount. CommandPaletteState, CommandIndex/NewCommandIndex, CommandMatch and QueryState/QueryTicket are removed.
+- The empty message stays hidden while a query is pending. The app cancels requests, rejects stale generations and cleans up on unmount.
 - Native undo/redo updates the query signal without OnSearchTermChange; use Watch to follow every change. IME editing keys stay with composition; explicit shortcut chords follow native dispatch.
 - Selection closes by default. Loading only shows an editor spinner, separate from external pending state. Switching RTL remounts the instance while keeping application signals.
 
@@ -209,9 +209,7 @@ results.Set(nui.CommandResults{Query: requestedQuery, Parent: requestedParent,
 
 The library rejects activation while Pending, Error is non-empty, or Query/Parent differs from the current inputs. The application filters these results, cancels obsolete work and rejects old generations **including requests for the same query**. It also cancels on close and unmount.
 
-Query changes retain the last settled rows or empty view while waiting, with activation blocked. Local source replacement and level changes clear the old view. Results, errors and empty content fit their measured height up to 280 DIP; longer results scroll. The Panel slot can override this limit or request a fixed height. Loading only adds an editor spinner and does not block ready results. The searching status is visually hidden; errors are visible. Both announce once on appearance/change while exposed. Actual screen-reader output remains platform-dependent.
-
-CommandPaletteState, CommandIndex/NewCommandIndex, CommandMatch, QueryState/QueryTicket, Search callbacks, Refresh and Close methods are removed. State uses signals; local filtering reuses the choice-search worker; remote policy belongs to the application.
+While a query is pending, previous rows remain visible but inactive. An empty message appears only after the search settles. Local source replacement and level changes clear the old view. Results, errors and empty content fit their measured height up to 280 DIP; longer results scroll. The Panel slot can override this limit or request a fixed height. Loading only adds an editor spinner and does not block ready results. The searching status is visually hidden; errors are visible. Both announce once on appearance/change while exposed. Actual screen-reader output remains platform-dependent.
 
 Root styles the dialog panel; Editor, BackSlot and Panel style the editor, return button and result region. List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator and EmptySlot style the command list. Per-action Slots override corresponding row parts. Modal.Slots configures the other dialog parts. Use SearchInputOptions for input adornments; there is no separate list loading view.
 
@@ -226,12 +224,6 @@ Root styles the dialog panel; Editor, BackSlot and Panel style the editor, retur
 #### Select and InputMenu › Option row appearance (excerpt)
 
 Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
-
-### Migrating to the run-once API
-
-#### Tree hierarchy and application-owned loading › CommandPalette
-
-Use `CommandPalette(theme, open, query, actions, options)` with app-owned signals and immutable actions. Remove CommandPaletteState, CommandIndex/NewCommandIndex, CommandMatch, QueryState/QueryTicket, Search callbacks and Refresh/Close calls. Local fuzzy matching uses the shared choice-search worker; SearchExecution controls its execution policy. Remote results use `Options.Results *ui.Signal[CommandResults]` and OnParentChange. Applications own filtering, cancellation, generation checks and cleanup; mismatched/pending/error results are inert. Native undo/redo changes the query signal without OnSearchTermChange.
 
 ### Compatibility and known limitations
 

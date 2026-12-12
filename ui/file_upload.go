@@ -70,6 +70,7 @@ type uploadView struct {
 	pickerMounted, closed bool
 	actions               map[string]ui.Element
 	active                string
+	pickerPointer         *ui.Signal[bool]
 	chooseText            func() string
 }
 
@@ -205,11 +206,7 @@ func (b *uploadView) load(job func(context.Context) ([]UploadFile, error)) {
 			if len(all) == before {
 				return
 			}
-			snapshot := slices.Clone(all)
-			locale := ui.Untrack(b.c.Locale)
-			for i := range snapshot {
-				snapshot[i].localizeError(locale)
-			}
+			snapshot := b.snapshot(all)
 			rejected := []UploadFile{}
 			for _, f := range snapshot[before:] {
 				if f.Status == UploadRejected {
@@ -234,9 +231,11 @@ type uploadShape struct {
 func (b *uploadView) body(shape uploadShape) {
 	t, opts := b.t, b.opts
 	hover, over := ui.NewSignal(false), ui.NewSignal(false)
+	pointer := ui.NewSignal(false)
+	b.pickerPointer = pointer
 	var zone ui.Element
 	if shape.area && !shape.inside {
-		zone = ui.ButtonBase()
+		zone = actionBase()
 	} else {
 		zone = ui.Column().Role(ui.RoleGroup)
 	}
@@ -249,6 +248,16 @@ func (b *uploadView) body(shape uploadShape) {
 	}
 	bindPicker := func(target ui.Element, label func() string) {
 		target.Label(label).Description(func() string { return opts().Description }).OnClick(b.choose)
+		// Removing a preview moves focus here. Preserve the source of
+		// that action until a key arrives or the picker loses focus.
+		resetOnKeyOrBlur(target, func() {
+			if pointer.Peek() {
+				pointer.Set(false)
+				if shape.area {
+					target.FocusRing(true)
+				}
+			}
+		})
 		bindField(t, target, label)
 		b.picker, b.pickerMounted = target, true
 		ui.OnCleanup(func() {
@@ -278,7 +287,7 @@ func (b *uploadView) body(shape uploadShape) {
 		if !o.Disabled && (over.Get() || shape.area && hover.Get()) {
 			background = tk.Elevated
 		}
-		if o.Highlight || shape.area && zone.FocusWithin() {
+		if o.Highlight || shape.area && zone.FocusWithin() && b.picker.FocusVisible() && !pointer.Get() {
 			color = fieldColor(tk, o.Color)
 		}
 		if inheritedFieldError(t, "") != "" {
@@ -322,7 +331,7 @@ func (b *uploadView) body(shape uploadShape) {
 				})
 			}
 			if !shape.area {
-				button := Button(t, b.chooseLabel, func() ButtonOptions {
+				button := makeButton(t, b.chooseLabel, func() ButtonOptions {
 					o := opts()
 					icon := o.Icon
 					if icon == nil {
@@ -331,14 +340,14 @@ func (b *uploadView) body(shape uploadShape) {
 					if !valueOr(o.ShowIcon, true) {
 						icon = nil
 					}
-					return ButtonOptions{Variant: Outline, Color: o.Color, Size: o.Size, Leading: icon, Disabled: b.state.Pending()}
-				})
-				button.Style(partStyle(t, ComponentFileUpload, Trigger, b.slots, func() (look, s.Attr) { return look{}, s.Attr{} }))
+					return ButtonOptions{Variant: Outline, Color: o.Color, Size: o.Size, Leading: icon, Disabled: b.state.Pending(),
+						Slots: Slots{Root: slotOverride(t, ComponentFileUpload, Trigger, o.Slots)}}
+				}, pointer.Get)
 				bindPicker(button, b.chooseLabel)
 			}
 		}
 		if shape.area && shape.inside {
-			picker := ui.ButtonBase().Style(partStyle(t, ComponentFileUpload, Trigger, b.slots, func() (look, s.Attr) {
+			picker := actionBase().Style(partStyle(t, ComponentFileUpload, Trigger, b.slots, func() (look, s.Attr) {
 				return look{}, s.Of(s.Direction(s.Vertical), s.MinWidth(0), s.AlignSelf(s.Stretch), s.Align(s.Center), s.Gap(t.Get().spacing(8)))
 			}))
 			bindPicker(picker, name)
@@ -357,8 +366,12 @@ func (b *uploadView) chooseLabel() string {
 	}
 	return b.chooseText()
 }
-func (b *uploadView) focusPicker() {
+func (b *uploadView) focusPicker(pointer bool) {
 	if !b.closed && b.pickerMounted {
 		b.picker.Focus()
+		if pointer && b.picker.Focused() {
+			b.pickerPointer.Set(true)
+			b.picker.FocusRing(false)
+		}
 	}
 }

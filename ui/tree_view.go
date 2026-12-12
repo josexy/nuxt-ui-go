@@ -103,7 +103,13 @@ func makeTree(t Theme, sel listboxSelection, open *ui.Set[string], items any, op
 			return ""
 		})
 		native.Style(partStyle(t, ComponentTree, List, slots, func() (look, s.Attr) { return look{}, s.Of(s.Grow(1), s.MinHeight(0), s.MinWidth(0)) }))
-		tr.holder.Focusable().FocusRing(false).Multiselectable(sel.multiple()).OnKey(tr.key)
+		tr.holder.Focusable().FocusRing(false).Multiselectable(sel.multiple()).OnKey(func(k ui.KeyEvent) bool {
+			handled := tr.key(k)
+			if handled {
+				showKeyboardFocus(tr.holder)
+			}
+			return handled
+		})
 		bindField(t, tr.holder, func() string { return opts().Label })
 	})
 	// Defaults apply only as a new ID enters this instance. A later child

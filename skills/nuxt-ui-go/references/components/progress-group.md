@@ -91,14 +91,6 @@ Every AvatarGroup and ProgressGroup item needs a unique, non-empty ID. `nui.Avat
 
 **ProgressGroup** shows several segments on one track. `nui.ProgressGroup(theme, segments, props)` takes the segments as a slice, or a function, signal or memo giving one, and keeps each segment and its legend row by its ID as values change and segments move. Each value is clamped to 0–Max, and segments are shortened proportionally if their total exceeds Max. A legend appears once any item has a Label, Icon, or Build; Build replaces that item's whole legend row and runs once each time the row is made, and HideLegend removes the legend. Each item's Slots style its Segment, Item, Leading, Label and Trailing over the group's. There is no per-segment role or click event.
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| ProgressGroup | `ProgressGroup(theme, segments, props)`: `segments` a `[]ProgressSegment` or a function, signal or memo giving one. A segment's `UI` gives way to `Slots`, and `Build` is a `func()` run once each time its legend row is made |
-
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.

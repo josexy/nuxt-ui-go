@@ -61,6 +61,7 @@ func (b *chartView) interact() {
 			return false
 		}
 		if e.Key == ui.KeyEnter || e.Key == ui.KeySpace {
+			showKeyboardFocus(b.area)
 			activate()
 			return true
 		}
@@ -111,6 +112,7 @@ func (b *chartView) interact() {
 		default:
 			return false
 		}
+		showKeyboardFocus(b.area)
 		keys = true
 		choose(index, true)
 		return true

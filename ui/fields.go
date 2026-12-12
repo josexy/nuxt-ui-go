@@ -24,9 +24,10 @@ type FormFieldProps interface {
 }
 
 type fieldControl struct {
-	element ui.Element
-	name    func() string
-	edit    func() formEdit
+	element     ui.Element
+	name        func() string
+	edit        func() formEdit
+	focusTarget func() ui.Element
 }
 
 type fieldScope struct {
@@ -318,7 +319,9 @@ func ScrollArea[P ScrollAreaProps](t Theme, props P, content func()) ui.Element 
 		}
 		return native
 	})
-	root := ui.Themed(theme).Style(partStyle(t, ComponentScrollArea, Root, slots, func() (look, s.Attr) { return look{}, s.Of(s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)) }))
+	root := ui.Themed(theme).Style(partStyle(t, ComponentScrollArea, Root, slots, func() (look, s.Attr) {
+		return look{base: part{Background: Set(s.Transparent)}}, s.Of(s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
+	}))
 	state := ui.Untrack(opts).State
 	root.Children(func() {
 		scroll := ui.ScrollView().Style(partStyle(t, ComponentScrollArea, Body, slots, func() (look, s.Attr) {

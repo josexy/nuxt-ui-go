@@ -257,6 +257,54 @@ func TestPopoverHoverDelaysEscapeAndUnmount(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestPopoverExpandedTracksActualOpenState(t *testing.T) {
+	open, disabled := ui.NewSignal(false), ui.NewSignal(false)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Details", nui.ButtonOptions{})
+		nui.Popover(th, anchor, open, func() nui.PopoverOptions {
+			return nui.PopoverOptions{Disabled: disabled.Get()}
+		}, func() { ui.Text("Content") })
+	}, 350, 220)
+	for _, want := range []bool{true, false, true, false} {
+		open.Set(want)
+		tt.Frame()
+		anchor, _ := tt.AccessNamed("Details")
+		if anchor.Expanded != want {
+			t.Fatalf("expanded=%v after open=%v", anchor.Expanded, want)
+		}
+	}
+	disabled.Set(true)
+	open.Set(true)
+	tt.Frame()
+	anchor, _ := tt.AccessNamed("Details")
+	if anchor.Expanded || open.Peek() {
+		t.Fatal("disabled popup reported expanded")
+	}
+	clean(t, tt)
+}
+
+func TestPopoverExternalCloseCancelsPendingHoverOpen(t *testing.T) {
+	open := ui.NewSignal(false)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Hover", nui.ButtonOptions{})
+		nui.Popover(th, anchor, open, nui.PopoverOptions{Mode: nui.PopoverHover, OpenDelay: time.Second}, func() { ui.Text("Content") })
+	}, 350, 220)
+	if err := tt.Hover("Hover"); err != nil {
+		t.Fatal(err)
+	}
+	open.Set(true)
+	tt.Frame()
+	open.Set(false)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	if open.Peek() {
+		t.Fatal("obsolete hover timer reopened externally closed popup")
+	}
+	clean(t, tt)
+}
+
 func TestPopoverNestedIMEAndScopedTheme(t *testing.T) {
 	first, second, off := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	draft := ui.NewSignal("draft")

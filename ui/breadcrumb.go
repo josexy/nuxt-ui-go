@@ -35,7 +35,7 @@ type breadcrumbKey struct {
 
 func Breadcrumb[I ui.ListValue[BreadcrumbItem], P BreadcrumbProps](t Theme, items I, props P) ui.Element {
 	opts := options[BreadcrumbOptions](props)
-	c := ui.Current()
+	c := *ui.Current()
 	label := message("breadcrumbLabel")
 	current := message("currentPage")
 	data := navigationData[BreadcrumbItem](items, func(it BreadcrumbItem) string { return it.ID }, "Breadcrumb")
@@ -54,7 +54,7 @@ func Breadcrumb[I ui.ListValue[BreadcrumbItem], P BreadcrumbProps](t Theme, item
 		return out
 	}, slices.Equal)
 	slots := func() Slots { return opts().Slots }
-	root := ui.Row().Role(ui.RoleGroup).Label(func() string { return cmp.Or(opts().Label, label()) }).Style(navigationStyle(t, ComponentBreadcrumb, Root, slots, func() (look, s.Attr) {
+	root := ui.Row().Role(ui.RoleNavigation).Label(func() string { return cmp.Or(opts().Label, label()) }).Style(navigationStyle(t, ComponentBreadcrumb, Root, slots, func() (look, s.Attr) {
 		tk := t.Get()
 		return look{base: part{Gap: Set(tk.spacing(6)), Font: Set(tk.Font), FontSize: Set(tk.text(14)), LineHeight: Set(float32(20.0 / 14))}}, s.Of(s.MinWidth(0), s.Align(s.Center), s.NoWrap(true))
 	}, List))
@@ -98,7 +98,7 @@ func Breadcrumb[I ui.ListValue[BreadcrumbItem], P BreadcrumbProps](t Theme, item
 				ui.DynamicOn(func() bool { return item().OnSelect != nil }, func(link bool) {
 					var e ui.Element
 					if link {
-						e = ui.ButtonBase().Role(ui.RoleLink).Label(func() string { return item().Label }).FocusRing(true).OnClick(func() {
+						e = linkBase().Label(func() string { return item().Label }).FocusRing(true).OnClick(func() {
 							if fn := ui.Untrack(item).OnSelect; fn != nil {
 								fn()
 							}

@@ -35,35 +35,27 @@ func colorBox(im *image.RGBA, want s.Color, tol int) ui.Rect {
 	return ui.Rect{X: float32(minX), Y: float32(minY), W: float32(maxX - minX + 1), H: float32(maxY - minY + 1)}
 }
 
-func TestBadgeIconOnlyUsesAutomaticSquarePadding(t *testing.T) {
-	for _, size := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL} {
+func TestBadgeIconPadding(t *testing.T) {
+	for _, size := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL, nui.SizeDefault} {
 		tt := tester(t, func() {
 			th := nui.App(nui.DefaultApp())
-			ui.Row().Children(func() {
+			ui.Row().Style(s.Padding(20)).Children(func() {
 				nui.Badge(th, "", nui.BadgeOptions{Size: size, Leading: lucide.Check()}).Role(ui.RoleGroup).Label("Badge")
+				ui.Text("After badge")
+				if size == nui.SizeDefault {
+					nui.Badge(th, "", nui.BadgeOptions{Leading: lucide.Check(), Slots: nui.Slots{nui.Root: s.PaddingX(20)}}).Role(ui.RoleGroup).Label("Padded")
+				}
 			})
-		}, 200, 100)
-		if r := bounds(t, tt, "Badge"); r.W != r.H {
-			t.Fatalf("size %v icon-only badge=%+v", size, r)
+		}, 320, 100)
+		r := bounds(t, tt, "Badge")
+		if r.W != r.H {
+			t.Errorf("size %v icon-only badge=%+v", size, r)
+		}
+		if size == nui.SizeDefault && (bounds(t, tt, "After badge").X-20 != 24 || bounds(t, tt, "Padded").W != 56) {
+			t.Error("default icon padding or explicit slot width changed")
 		}
 		clean(t, tt)
 	}
-}
-
-// Automatic square padding: 4 + a 16 DIP icon + 4, and no gap for the
-// missing label.
-func TestBadgeIconOnlyWidth(t *testing.T) {
-	tt := tester(t, func() {
-		th := nui.App(nui.DefaultApp())
-		ui.Row().Style(s.Padding(20)).Children(func() {
-			nui.Badge(th, "", nui.BadgeOptions{Leading: lucide.Check()})
-			ui.Text("After badge")
-		})
-	}, 300, 100)
-	if got := bounds(t, tt, "After badge").X - 20; got != 24 {
-		t.Fatalf("icon-only badge is %v DIP wide, want 24", got)
-	}
-	clean(t, tt)
 }
 
 func TestBadgeAvatarDimensionsAndPriority(t *testing.T) {
@@ -147,20 +139,6 @@ func TestHeldAvatarsFollowOptions(t *testing.T) {
 		if got := pixel(tt, p); got == before[i] || !near(got, rgba(over(nui.Light().Error.Alpha(.10), nui.Light().Background)), 12) {
 			t.Errorf("avatar %d did not follow its colour: %v -> %v", i, before[i], got)
 		}
-	}
-	clean(t, tt)
-}
-
-func TestBadgeSquareKeepsInstancePadding(t *testing.T) {
-	tt := tester(t, func() {
-		th := nui.App(nui.DefaultApp())
-		ui.Row().Children(func() {
-			nui.Badge(th, "", nui.BadgeOptions{Leading: lucide.Check(), Slots: nui.Slots{nui.Root: s.PaddingX(20)}}).
-				Role(ui.RoleGroup).Label("Badge")
-		})
-	}, 200, 100)
-	if r := bounds(t, tt, "Badge"); r.W != 56 {
-		t.Fatalf("automatic square padding overrode the slot's: %+v", r)
 	}
 	clean(t, tt)
 }

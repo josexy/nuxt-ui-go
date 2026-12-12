@@ -42,6 +42,7 @@ type tabsIndicatorKey [1]byte
 type tabElements struct {
 	trigger, body ui.Element
 	bodyMounted   bool
+	pointer       func() bool
 }
 
 // Tabs binds a stable selected ID to immutable items. Content builders run once
@@ -52,6 +53,7 @@ func Tabs[I ui.ListValue[TabItem], P TabsProps](t Theme, value *ui.Signal[string
 	}
 	opts := options[TabsOptions](props)
 	c := ui.Current()
+	direction := *c
 	data := navigationData[TabItem](items, func(it TabItem) string { return it.ID }, "Tabs")
 	keys := navigationKeys(data)
 	enabled := ui.NewMemoFunc(func() []string {
@@ -96,15 +98,15 @@ func Tabs[I ui.ListValue[TabItem], P TabsProps](t Theme, value *ui.Signal[string
 	elements := map[string]*tabElements{}
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-	restore := func(id string) {
+	restore := func(id string, pointer bool) {
 		if el := elements[id]; el != nil {
-			el.trigger.Focus()
+			el.trigger.FocusRing(!pointer).Focus()
 			return
 		}
 		c.Post(func() {
 			if alive {
 				if el := elements[id]; el != nil {
-					el.trigger.Focus()
+					el.trigger.FocusRing(!pointer).Focus()
 				}
 			}
 		})
@@ -133,7 +135,11 @@ func Tabs[I ui.ListValue[TabItem], P TabsProps](t Theme, value *ui.Signal[string
 					if !slices.Contains(ids, target) {
 						target = ids[0]
 					}
-					restore(target)
+					pointer := el.trigger.Focused() && !el.trigger.FocusVisible()
+					if el.bodyMounted && el.body.FocusWithin() {
+						pointer = el.pointer()
+					}
+					restore(target, pointer)
 				}
 				break
 			}
@@ -176,7 +182,7 @@ func Tabs[I ui.ListValue[TabItem], P TabsProps](t Theme, value *ui.Signal[string
 				item := func() TabItem { return data.Get().byID[id] }
 				partSlots := func() Slots { return mergeSlots(opts().Slots, item().Slots) }
 				active := func() bool { return value.Get() == id && !item().Disabled }
-				e := ui.ButtonBase().Role(ui.RoleTab).Label(func() string { return item().Label }).Checked(active).Disabled(func() bool { return item().Disabled }).FocusRing(true).OnClick(func() { choose(id) })
+				e := actionBase().Role(ui.RoleTab).Label(func() string { return item().Label }).Checked(active).Disabled(func() bool { return item().Disabled }).FocusRing(true).OnClick(func() { choose(id) })
 				ref := &tabElements{trigger: e}
 				elements[id] = ref
 				ui.OnCleanup(func() { delete(elements, id) })
@@ -191,7 +197,7 @@ func Tabs[I ui.ListValue[TabItem], P TabsProps](t Theme, value *ui.Signal[string
 						return false
 					}
 					back, next := ui.KeyLeft, ui.KeyRight
-					if ui.Untrack(c.Direction) == ui.RightToLeft {
+					if ui.Untrack(direction.Direction) == ui.RightToLeft {
 						back, next = next, back
 					}
 					if o.Vertical {
@@ -218,6 +224,7 @@ func Tabs[I ui.ListValue[TabItem], P TabsProps](t Theme, value *ui.Signal[string
 					elements[to].trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
 					return true
 				})
+				restoreNativeRing(e)
 				e.Style(partStyle(t, ComponentTabs, Trigger, partSlots, func() (look, s.Attr) {
 					tk, o, v := t.Get(), opts(), config()
 					m := buttonMetrics(tk, v.Size)
@@ -306,6 +313,7 @@ func Tabs[I ui.ListValue[TabItem], P TabsProps](t Theme, value *ui.Signal[string
 				body := ui.Column().Role(ui.RoleTabPanel).Label(tabPanelName(func() string { return item().Label })).Focusable().FocusRing(true)
 				ref := elements[id]
 				ref.body = body
+				ref.pointer = panelPointer(body)
 				ref.bodyMounted = true
 				ref.trigger.Controls(body)
 				ui.OnCleanup(func() { ref.bodyMounted = false })

@@ -2,6 +2,7 @@ package nui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,11 +81,39 @@ func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P
 		return n
 	}, nil)
 	root := ui.Themed(native).Role(ui.RoleGroup).Label(label).Value(func() string { return colorHex(value.Get()) }).Disabled(func() bool { return opts().Disabled })
+	errorText := func() string { return inheritedFieldError(t, "") }
+	root.Error(errorText)
+	var channelEdits [4]func() formEdit
+	var editors [4]ui.Element
+	if control := bindField(t, root, label); control != nil {
+		control.focusTarget = func() ui.Element {
+			for i, read := range channelEdits {
+				if ui.Untrack(read).error != "" {
+					return editors[i]
+				}
+			}
+			return editors[0]
+		}
+		control.edit = func() formEdit {
+			v := formEdit{draft: colorHex(value.Get())}
+			for _, read := range channelEdits {
+				if read != nil {
+					channel := read()
+					v.draft += strconv.Quote(channel.draft)
+					if v.error == "" {
+						v.error, v.key = channel.error, channel.key
+					}
+				}
+			}
+			return v
+		}
+	}
+	channelsTheme := t.withScope(func(sc *scope) { sc.field = nil; sc.group = nil })
 	slots := func() Slots { return opts().Slots }
 	root.Style(partStyle(t, ComponentColorPicker, Root, slots, func() (look, s.Attr) {
 		tk := t.Get()
 		width := tk.spacing(tk.text([5]float32{152, 160, 168, 176, 184}[sizeIndex(size())]))
-		return look{base: part{Gap: Set(tk.spacing(10))}, extraStates: []func(...s.Attr) s.Attr{s.Disabled}}, s.Of(s.MinWidth(0), s.Width(width), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start), s.Disabled(s.Opacity(.5)))
+		return look{base: part{Background: Set(s.Transparent), Gap: Set(tk.spacing(10))}, extraStates: []func(...s.Attr) s.Attr{s.Disabled}}, s.Of(s.MinWidth(0), s.Width(width), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start), s.Disabled(s.Opacity(.5)))
 	}))
 
 	seen, notified := value.Peek(), value.Peek()
@@ -187,7 +216,14 @@ func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P
 				value.Set(next)
 				notify()
 			})
-			panel.Style(partStyle(t, ComponentColorPicker, Panel, slots, func() (look, s.Attr) { return look{}, s.Width(s.Fill) }))
+			keyboard := childKeyboardFocus(panel, panel, ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeySpace, ui.KeyEnter)
+			panel.Style(partStyle(t, ComponentColorPicker, Panel, slots, func() (look, s.Attr) {
+				p := part{}
+				if keyboard() {
+					p.ring = Set(t.Get().focusColor(Primary))
+				}
+				return look{base: p}, s.Width(s.Fill)
+			}))
 		})
 		body := ui.Column().Style(partStyle(t, ComponentColorPicker, Body, slots, func() (look, s.Attr) { return look{base: part{Gap: Set(t.Get().spacing(6))}}, s.MinWidth(0) }))
 		body.Children(func() {
@@ -200,7 +236,7 @@ func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P
 						tk := t.Get()
 						return look{base: part{Foreground: Set(tk.Text), FontSize: Set(buttonMetrics(tk, size()).Font)}}, s.Of(s.Width(tk.text(18)), s.NoShrink(true))
 					}))
-					InputNumber(t, channels[i], func() InputNumberOptions {
+					editor, edit := inputNumber(channelsTheme, channels[i], func() InputNumberOptions {
 						return InputNumberOptions{Label: strings.TrimSpace(label() + " " + unit), Size: size(), Min: Set(0.0), Max: Set(255.0), Step: 1, OnValueChange: func(v Optional[float64]) {
 							if v.Set {
 								before := value.Peek()
@@ -210,7 +246,9 @@ func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P
 								}
 							}
 						}}
-					}).Style(s.Grow(1), s.MinWidth(0))
+					})
+					channelEdits[i], editors[i] = edit, editor.Element
+					editor.Invalid(func() bool { return errorText() != "" }).Description(errorText).Style(s.Grow(1), s.MinWidth(0))
 					// Native number undo/redo updates its value without OnValueChange.
 					// Keep the color consistent while preserving that callback silence.
 					ui.Watch(channels[i].Get, func(n, _ float64) {

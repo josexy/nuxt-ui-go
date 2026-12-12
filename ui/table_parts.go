@@ -79,6 +79,7 @@ func (tb *table[T, K]) table(props any, native []ui.TableColumn, slots func() Sl
 		tb.cell(item, columns[col], slots)
 	})
 	mt.SelectMany(tb.selected).Select(tb.cursor).Sort(tb.sort).Columns(tb.layout)
+	gridKeyboardFocus(mt.Rows.Element)
 	if tb.by != nil {
 		mt.SortBy(tb.by)
 	}
@@ -169,15 +170,30 @@ func (tb *table[T, K]) divider(slots func() Slots, headerHeight func() float32) 
 // or the empty text.
 func (tb *table[T, K]) empty(slots func() Slots, headerHeight func() float32) {
 	t, opts := tb.t, tb.opts
-	loading := func() bool { o := opts(); return o.Loading && o.BuildLoading != nil }
+	type emptyPanel uint8
+	const (
+		messagePanel emptyPanel = iota
+		customPanel
+		loadingPanel
+	)
+	panel := func() emptyPanel {
+		o := opts()
+		if o.Loading && o.BuildLoading != nil {
+			return loadingPanel
+		}
+		if o.BuildEmpty != nil {
+			return customPanel
+		}
+		return messagePanel
+	}
 	noData := emptyMessage("noData", "noRecords")
 	place := func() s.Attr {
 		return s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(headerHeight()), s.Bottom(0), s.MinWidth(0),
 			s.Align(s.Center), s.Justify(s.Center))
 	}
-	ui.DynamicOn(loading, func(isLoading bool) {
+	ui.DynamicOn(panel, func(kind emptyPanel) {
 		slot := EmptySlot
-		if isLoading {
+		if kind == loadingPanel {
 			slot = LoadingSlot
 		}
 		box := ui.Column().PassThrough(true).Style(partStyle(t, ComponentTable, slot, slots, func() (look, s.Attr) {
@@ -186,10 +202,10 @@ func (tb *table[T, K]) empty(slots func() Slots, headerHeight func() float32) {
 		}))
 		box.Children(func() {
 			o := ui.Untrack(opts)
-			switch {
-			case isLoading:
+			switch kind {
+			case loadingPanel:
 				o.BuildLoading()
-			case o.BuildEmpty != nil:
+			case customPanel:
 				o.BuildEmpty()
 			default:
 				statusText(func() string {

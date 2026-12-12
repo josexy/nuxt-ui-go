@@ -75,16 +75,6 @@ Both panes keep a theme-scaled minimum of 40 DIP; when space runs out the layout
 | --- | --- | --- |
 | Splitter | Size signal | Root, Leading, Trailing (the panes), SeparatorSlot (drag area), Indicator (line) |
 
-### Migrating to the run-once API
-
-#### Drawer, Carousel and Marquee › Sidebar and Splitter
-
-Pass `*ui.Signal[bool]` to Sidebar and `*ui.Signal[float32]` to Splitter; drop Context/Key arguments. Options can be values or getters. Replace UI/Style callbacks with Slots. SidebarState is created with `NewSidebarState()` and contains Width/Open signals only; keep one per instance/window and retain the same State binding while mounted. Clear remembered width with `state.Width.Set(nui.Optional[float32]{})`.
-
-Sidebar builders take Theme and SidebarScope; Collapsed/Open/Mobile are tracked getters, and the content builder receives a compact getter. Read them inside bindings or Show. Use a live Element pointer for ReturnFocus, owned by the mounted view. Resize and collapse controls use native capture, focus and keys; size/style/side changes preserve editors. Breakpoint/mode switches and zero-width collapse can remount content, so durable drafts belong in application signals. Sidebar's drawer handle is decorative.
-
-Splitter still supports drag resizing, Home/End, configured arrow increments, RTL, percentage sizes and per-pane slots. These gestures were not removed with Drawer/Carousel gestures. Both pane builders run once; use bindings for changing content. OnChange only reports an effective user resize, while app assignments and constraint normalization remain silent. Divider Disabled leaves pane controls editable; parent Disabled blocks the whole subtree.
-
 ### Compatibility and known limitations
 
 #### Feature scope › Layout and navigation (excerpt)

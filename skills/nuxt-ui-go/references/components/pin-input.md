@@ -16,7 +16,7 @@ PinInput binds a string signal and uses MyGo’s native code editor and renderer
 
 ## Things to know
 
-- PinState, Variant, Placeholder, ReadOnly and separate Item/Label/SeparatorSlot styles are removed. Only Root is styled; native rendering owns cells, dash separators, selection and caret.
+- Style Root for the whole editor. MyGo draws its cells and separators. OnComplete runs when the code fills or a full code is pasted. Replacing a single occupied cell in a full code does not repeat it.
 - Disabled prevents edits. Use ordinary Input with ReadOnly for selectable, copyable read-only text. Element.ReadOnly on the native code widget is accessibility metadata, not an editing lock.
 - A full-length paste replaces the entire code; cells stay left to right. Applications should publish values fitting Length and Numeric; app writes are not truncated.
 - Masking prevents copying and hides the value from assistive technology. Undo/redo restores values without OnChange or OnComplete. Composition and system autofill follow native platform support; SMS autofill is not promised on every desktop or browser.
@@ -64,13 +64,13 @@ From the library documentation. Links point to other component references in thi
 
 #### Numbers, tags, PINs, and ratings › PinInput
 
-`PinInput(theme, code, props)` binds a `*ui.Signal[string]` to the native OneTimeCodeInput and returns its mounted element. PinState, Variant, Placeholder, ReadOnly and separate Item/Label/SeparatorSlot styles are removed. Root is the supported style part. Native cells, dash separators, selection, composition and caret replace the old renderer.
+`PinInput(theme, code, props)` binds a `*ui.Signal[string]` to the native OneTimeCodeInput. Style `Root` to size the editor. MyGo draws the cells, separators, selection and caret.
 
 Length is 1–32, defaulting to five. Numeric accepts ASCII digits after native full-width Latin/digit folding; otherwise printable Unicode is accepted. SeparatorEvery and Separator split the native cells into groups. Cells stay left to right, including in an RTL window. Native editing overwrites occupied cells, and pasting a complete code replaces the whole value. Mask hides characters from copying and assistive technology.
 
-Size, color, mask, grouping and Root styles update the mounted editor. Application assignments are silent and remain application-owned: publish values fitting Length and Numeric. OnChange runs once per effective native edit; OnComplete also runs when that edit leaves Length characters. Native undo/redo restores values without these callbacks. Native input methods and system autofill are used where the platform supports them; no SMS capability is promised across all targets.
+OnChange runs once per effective native edit. OnComplete runs when the last cell fills or a full code replaces another code. Replacing one cell in a full code does not complete it again. App assignments and native undo/redo are silent. Publish values that fit Length and Numeric. Static numeric options request a number keyboard. A getter allows live changes to Numeric and uses the default keyboard. System autofill depends on the platform.
 
-Use Disabled to prevent editing. For selectable, copyable read-only text, use ordinary Input with ReadOnly. The native code widget's inherited Element.ReadOnly method declares accessibility metadata only; it does not block edits. `TestPinNativeReadOnlyMetadataDoesNotBlockEdits` names the documentation to revisit when this changes.
+Use Disabled to prevent editing. For selectable, copyable read-only text, use ordinary Input with ReadOnly. The native code widget's inherited Element.ReadOnly method declares accessibility metadata only; it does not block edits.
 
 #### Style part index (excerpt)
 
@@ -82,20 +82,6 @@ Use Disabled to prevent editing. For selectable, copyable read-only text, use or
 
 InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the IME cancel issue.
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| PinInput | String signal and native code editor; remove PinState, ReadOnly, Variant, Placeholder and independent cell styles; Root styling remains |
-
-#### Components › Tags, PIN, rating and mixed checkboxes (excerpt)
-
-InputTags, PinInput, InputRating and CheckboxTri take a theme, value signal and value/getter options, without Context, TagsState or PinState. InputTags uses an immutable string-slice signal; InputRating uses int; CheckboxTri uses CheckState (a native alias). Use Slots instead of UI/Style. App writes and presentation changes are silent. InputTags owns its draft and returns InputTagsElement with a native Input for text operations.
-
-PinInput is the native OneTimeCodeInput. Remove Variant, Placeholder and ReadOnly; remove Item/Label/SeparatorSlot overrides and use Root styling. Native cell geometry, dash separators, full-width digit folding, selection and caret feedback are intentional differences. Use Disabled to stop editing, or ordinary Input with ReadOnly for selectable/copyable read-only text. Native code inputs currently expose only a metadata ReadOnly method, which does not prevent edits. Native undo/redo restores values without OnChange/OnComplete. The component does not truncate app assignments when Length or Numeric changes.
-
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)
@@ -105,10 +91,6 @@ The pinned MyGo version has a known issue: **if you select text, start an IME co
 Affected: Input, Textarea, InputMenu, InputTags, PinInput, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
 
 InputNumber and PinInput retain native text composition. InputDate/InputDateRange select from a calendar and have no text editor. InputTime uses native numeric keys/touch input and ignores text composition.
-
-#### Native PIN input (excerpt)
-
-PinInput uses the native code editor and renderer, with Root as its style part. Variant, Placeholder, ReadOnly and separate cell/label/separator styles are removed. Group separators are native dashes; full-length pastes replace the whole code and full-width Latin/digit input is folded to ASCII. Native selection, caret, composition and platform autofill remain authoritative. Application assignments are silent; undo/redo does not notify OnChange or OnComplete.
 
 ### Internationalization
 

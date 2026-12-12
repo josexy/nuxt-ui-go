@@ -201,8 +201,10 @@ func (m *formMount) publish(f *fieldScope, next formFieldInput) {
 			if m.closed || f.closed || f.formName != name {
 				return
 			}
-			if other := m.byName[name]; other != nil && other != f && !other.closed {
-				panic("nui: duplicate form field: " + name)
+			for _, other := range m.fields {
+				if other != f && !other.closed && other.formName == name {
+					panic("nui: duplicate form field: " + name)
+				}
 			}
 		})
 	}
@@ -277,8 +279,12 @@ func (m *formMount) focusInvalid() {
 			}
 		}
 		if target != nil {
-			target.element.Focus()
-			target.element.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			element := target.element
+			if target.focusTarget != nil {
+				element = target.focusTarget()
+			}
+			element.Focus()
+			element.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			return
 		}
 	}

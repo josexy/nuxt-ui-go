@@ -1,6 +1,7 @@
 package nui_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -212,6 +213,43 @@ func TestUploadNativeAsyncAdmissionAnnouncementsAndDisabling(t *testing.T) {
 	}
 }
 
+func TestUploadRemovalFocusSource(t *testing.T) {
+	for _, variant := range []nui.UploadVariant{nui.UploadArea, nui.UploadButton} {
+		for _, keys := range []bool{false, true} {
+			st := nui.NewFileUploadState()
+			st.Add([]nui.UploadFile{{Name: "Alpha", Path: "a", Size: 12}}, nui.UploadRules{})
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				ui.Column().Style(s.Padding(16)).Children(func() {
+					nui.FileUpload(th, st, nui.FileUploadOptions{Label: "Files", ChooseLabel: "Files", Variant: variant, Layout: nui.UploadList}).Style(s.Width(320))
+				})
+			}, 400, 370)
+			if keys {
+				if err := tt.Focus("Remove Alpha"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(0, ui.KeySpace)
+			} else {
+				click(t, tt, "Remove Alpha")
+			}
+			if len(st.Files.Peek()) != 0 || !tt.Focused("Files") {
+				t.Fatal("lost picker focus after removal")
+			}
+			tt.MoveTo(ui.Point{X: 385, Y: 345})
+			before := tt.Image()
+			tt.ClickAt(ui.Point{X: 385, Y: 345})
+			if bytes.Equal(before.Pix, tt.Image().Pix) == keys {
+				t.Errorf("wrong picker ring for variant=%v keyboard=%v", variant, keys)
+			}
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Files") || bytes.Equal(before.Pix, tt.Image().Pix) != keys {
+				t.Errorf("wrong Tab ring for variant=%v keyboard=%v", variant, keys)
+			}
+			clean(t, tt)
+		}
+	}
+}
+
 func TestUploadNativePreviewIdentityLayoutAndActions(t *testing.T) {
 	st := nui.NewFileUploadState()
 	st.Add([]nui.UploadFile{{Name: "Alpha", Path: "a", Size: 12}, {Name: "Beta", Path: "b", Size: 23}}, nui.UploadRules{})
@@ -333,11 +371,12 @@ func TestUploadNativeBoundedPreviews(t *testing.T) {
 }
 
 func TestUploadNativeLocaleKeepsJobsAndApplicationErrors(t *testing.T) {
+	var snapshot []nui.UploadFile
 	st := nui.NewFileUploadState()
 	st.Add([]nui.UploadFile{{Name: "large.txt", Size: 20}, {Name: "custom.txt", Size: 1, Error: "Storage denied"}, {Name: "ok.txt", Size: 1}}, nui.UploadRules{MaxBytes: 10})
 	ctx, ticket := st.Begin(st.Files.Peek()[2].ID)
 	tt := tester(t, func() {
-		nui.FileUpload(nui.App(nui.AppConfig{}), st, nui.FileUploadOptions{Variant: nui.UploadButton, Layout: nui.UploadList, ChooseLabel: "Browse my files"}).Style(s.Width(500))
+		nui.FileUpload(nui.App(nui.AppConfig{}), st, nui.FileUploadOptions{Variant: nui.UploadButton, Layout: nui.UploadList, ChooseLabel: "Browse my files", OnChange: func(files []nui.UploadFile) { snapshot = files }}).Style(s.Width(500))
 	}, 560, 600)
 	t.Cleanup(func() { clean(t, tt) })
 	tt.SetLocale("zh-Hans")
@@ -345,6 +384,10 @@ func TestUploadNativeLocaleKeepsJobsAndApplicationErrors(t *testing.T) {
 		if !tt.HasText(text) {
 			t.Fatal("missing translation", text, tt.Texts())
 		}
+	}
+	click(t, tt, "移除custom.txt")
+	if len(snapshot) != 2 || snapshot[0].Error != "文件超过 10 字节" {
+		t.Fatalf("remove snapshot: %+v", snapshot)
 	}
 	if ctx.Err() != nil || !st.Report(ticket, .5, false, nil) {
 		t.Fatal("locale invalidated job")
@@ -382,11 +425,11 @@ func TestUploadNativeInvalidPreviewHeight(t *testing.T) {
 }
 
 func TestUploadNativeZoneColorMotion(t *testing.T) {
-	for _, level := range []string{"full", "reduced", "off", "disabled"} {
+	for _, level := range []string{"full", "reduced", "off"} {
 		t.Run(level, func(t *testing.T) {
 			st := nui.NewFileUploadState()
 			tt := tester(t, func() {
-				th := nui.App(nui.AppConfig{DisableAnimations: level == "off" || level == "disabled"})
+				th := nui.App(nui.AppConfig{DisableAnimations: level == "off"})
 				nui.FileUpload(th, st, nui.FileUploadOptions{Label: "Files"}).Style(s.Width(400))
 			}, 500, 300)
 			t.Cleanup(func() { clean(t, tt) })

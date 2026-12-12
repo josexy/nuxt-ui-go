@@ -102,7 +102,7 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 		}
 		return opts().Placeholder
 	}
-	styleSelectTrigger(t, root, label, shown, opts, props, ComponentSelect, nil)
+	pointer := styleSelectTrigger(t, root, label, shown, opts, props, ComponentSelect, nil)
 	root.OnChange(func() {
 		if fn := ui.Untrack(opts).OnChange; fn != nil {
 			fn()
@@ -156,7 +156,9 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 		if !on {
 			return
 		}
-		root.Focus()
+		if !root.Focused() {
+			root.Focus()
+		}
 		if !root.Focused() {
 			open.Set(false)
 			return
@@ -169,7 +171,7 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 		}
 	})
 	root.OnClick(func() { open.Set(!open.Peek()) })
-	root.OnKey(func(k ui.KeyEvent) bool {
+	handleKey := func(k ui.KeyEvent) bool {
 		if k.Key == ui.KeyTab && open.Peek() {
 			open.Set(false)
 			return false
@@ -214,6 +216,9 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 			return false
 		}
 		if k.Mods == 0 {
+			if !open.Peek() && single != nil {
+				rows.active.Set(preferred())
+			}
 			if key, ok := rows.typeahead(k.Key); ok {
 				if open.Peek() {
 					rows.highlight(key)
@@ -224,6 +229,14 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 			}
 		}
 		return false
+	}
+	root.OnKey(func(k ui.KeyEvent) bool {
+		if !handleKey(k) {
+			return false
+		}
+		pointer.Set(false)
+		showKeyboardFocus(root)
+		return true
 	})
 	Popover(t, root, open, func() PopoverOptions {
 		o := opts()
@@ -237,7 +250,13 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 		p.Slots = mergeSlots(p.Slots, Slots{Panel: panel()})
 		return p
 	}, func() {
-		rows.make().Style(s.MaxHeight(func() float32 {
+		// The option list keeps focus on the trigger, including when
+		// a mouse click follows keyboard navigation.
+		rows.make().ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
+				pointer.Set(true)
+			}
+		}).Style(s.MaxHeight(func() float32 {
 			p := opts().Popup
 			return max(0, valueOr(p.MaxHeight, float32(240))-t.Get().spacing(8))
 		}))
@@ -247,7 +266,7 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 
 // styleSelectTrigger reuses the text-field recipe and stable adornments, while
 // its native ButtonBase retains activation and focus semantics.
-func styleSelectTrigger(t Theme, root ui.Element, label *ui.Signal[string], shown func() string, opts func() SelectOptions, props any, id Component, showTrailing func() bool) {
+func styleSelectTrigger(t Theme, root ui.Element, label *ui.Signal[string], shown func() string, opts func() SelectOptions, props any, id Component, showTrailing func() bool) *ui.Signal[bool] {
 	input := func() InputOptions {
 		o := opts()
 		trailing := o.Trailing
@@ -264,6 +283,20 @@ func styleSelectTrigger(t Theme, root ui.Element, label *ui.Signal[string], show
 	}
 	_, static := props.(SelectOptions)
 	field := textField{t: t, value: label, opts: input, static: static, id: id, e: root, placeholder: func(func() string) {}, readOnly: func(func() bool) {}, maxLength: func(int) {}}
+	pointer := ui.NewSignal(false)
+	field.focusVisible = func() bool { return root.FocusVisible() && !pointer.Get() }
+	ui.Watch(root.Focused, func(on, _ bool) {
+		if !on {
+			pointer.Set(false)
+		}
+	})
+	root.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace || k.Key == ui.KeyEscape) {
+			pointer.Set(false)
+			showKeyboardFocus(root)
+		}
+		return false
+	})
 	field.make(props)
 	root.Value(shown).Children(func() {
 		ui.Text(shown).Style(partStyle(t, id, Label, func() Slots { return opts().Slots }, func() (look, s.Attr) {
@@ -274,4 +307,5 @@ func styleSelectTrigger(t Theme, root ui.Element, label *ui.Signal[string], show
 			return look{base: part{Foreground: Set(foreground)}}, s.Of(s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 		}))
 	})
+	return pointer
 }

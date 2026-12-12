@@ -128,7 +128,7 @@ Full uses a basic fade/scale transition; Reduced fades without spatial motion; O
 
 Hiding the window is not a timeout pause: native expiry can call OnClose while it is hidden. Keep the callback valid until the owning window closes; do not rely on it waiting for the next visible frame. The headless hidden-window regression checks that expiry closes once; desktop scheduling remains platform-dependent.
 
-Removed: countdown/progress and ToastProgressOptions, custom Limit, multiple Actions/ToastActionOptions, Avatar/Icon, Orientation, per-toast Close/CloseOptions/CloseIcon and decoration. Use a regular application panel for richer content. The library keeps no parallel metadata registry, queue or timer.
+For multiple actions, progress or custom content, use a regular application panel.
 
 #### Part index (excerpt)
 
@@ -161,14 +161,6 @@ Each window owns its models; changing pages preserves drafts and selections whil
 #### App and theme › Create the config once, give it to App (excerpt)
 
 `App` sets the window's native theme from the configuration and the desktop's preferences, so MyGo's own widgets and `s.Palette` take the same colors. You still create windows with `mygo.NewWindow`, and notifications need a separate `ToastViewport`.
-
-### Migrating to the run-once API
-
-#### Components › Toast
-
-Install `ToastViewport(theme, optionsOrGetter)` once per window; it has no Context argument or returned handle. `Toast(c, theme, options)` and `CloseToast(c, id)` remain action services using the Context captured while mounting. ID/title/description/color/timeout, one Action/OnAction and OnClose remain. Native same-ID replacement may rebuild content.
-
-Removed: Progress/ProgressOptions and ToastProgressOptions, Limit, Actions/ToastActionOptions, Avatar/Icon, Orientation, Close/CloseOptions/CloseIcon and per-toast UI/Style/Decoration. Put common Slots on ToastViewport. Native queuing, newest-three display, pause, expiry and callbacks are used directly; there is no countdown or replacement queue. Put richer interactive content in application UI.
 
 ### Internationalization
 

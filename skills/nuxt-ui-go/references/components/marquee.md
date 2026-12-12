@@ -82,22 +82,13 @@ Content runs once per copy mount. Use presentation-only elements, with no contro
 
 Both components stop automatic activity outside the viewport or in a hidden/inactive window. Applications must set Active=false for content they cover by other means. No timer goroutine or per-frame component rebuild is needed, and cleanup cancels owned timers/animations.
 
-Native ancestor Disabled blocks input but does not cancel independent animation values or timers. To stop both, share the same application flag with `CarouselOptions.Disabled` or `MarqueeOptions.Disabled`, or bind its inverse to Active. nui form-scope disabling is observed directly. `TestNativeAnimationDoesNotObserveAncestorDisabled` guards this native boundary; revisit this guide, compatibility/migration notes and bilingual references if upstream changes it.
+An ancestor's Disabled flag blocks input while independent animation values and timers continue. To stop both, share that flag with `CarouselOptions.Disabled` or `MarqueeOptions.Disabled`, or bind its inverse to Active. Both components observe nui form-scope disabling directly.
 
 #### State and part index (excerpt)
 
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
 | Marquee | Optional phase and Paused signals | Root, Body |
-
-### Migrating to the run-once API
-
-#### Drawer, Carousel and Marquee
-
-- Replace DrawerState with an opening signal: `Drawer(theme, open, options, content)`. Use Extent in DIP for the sheet height (unset is half the available height). SnapPoints, OnSnap, drag thresholds and drag resizing/dismissal are removed. The handle is decorative. Native dialog lifetime, dismissal and focus restoration apply; Header/Footer remain outside the scrolling Body.
-- Replace CarouselState.Index with `*ui.Signal[int]` passed to `Carousel(theme, index, items, options)`. Optional `CarouselOptions.Paused` borrows a signal at mount. Publish immutable keyed items; Build takes Theme and runs only when the current page mounts. Keep cross-page drafts in application signals. WatchDrag and release continuation are removed; arrows, keys, dots, orientation, RTL, Wrap and optional autoplay remain.
-- Replace MarqueeState with an optional phase signal passed to `Marquee(theme, offset, options, content)` and optional `MarqueeOptions.Paused`. Content mounts once per copy, not once per frame. ContentKey remounts copies and resets phase. The phase accepts normalized assignments and receives snapshots on pause/configuration changes; native paint-time values carry travel between them.
-- Share a container's disabling flag with Carousel/Marquee Disabled, or bind its inverse to Active, when automatic activity must stop too. Native ancestor Disabled only blocks input; independent animations/timers keep running. Full permits travel/autoplay; Reduced/Off stop both and reset Marquee to the start. No upstream patch is required.
 
 ### Compatibility and known limitations
 
@@ -106,10 +97,6 @@ Native ancestor Disabled blocks input but does not cancel independent animation 
 | Area | Current limitation |
 | --- | --- |
 | Marquee | Presentation copies are hidden from accessibility; the named root supports keyboard pause. Target OS screen-reader behavior still needs platform verification |
-
-#### Native date and time boundaries › Native activity and ancestor disabling (excerpt)
-
-Native ancestor Disabled blocks input but does not stop independent animation values or timers. Carousel and Marquee expose explicit Disabled and Active inputs; share the ancestor's application flag when input and activity must stop together. The native behavior is guarded by TestNativeAnimationDoesNotObserveAncestorDisabled, which names this document and the advanced/migration guides and bilingual references to revisit if it changes. Both components stop automatic activity outside the viewport or in inactive/hidden windows, and Reduced/Off stop travel/autoplay.
 
 ## Complete example
 

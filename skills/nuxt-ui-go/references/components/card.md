@@ -65,19 +65,7 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | Card | Defaults to Outline. Title, description, Header, body, and Footer | Root, Header, Body, Footer, Label, Description |
 
-`nui.Card(theme, props, body)` takes `CardOptions` or a function returning them. The body runs once, as the card is made; a nil body creates no body region. The header shows while `Title`, `Description` or `Header` is set and the footer while `Footer` is, and `Header` and `Footer` run once each time their part is made. The body is never made anew, so removing the header keeps focus and selection in a body editor. One-device-pixel dividers appear only between regions that show, and not on a Solid card. The horizontal padding, and the body's vertical padding, are 16 DIP, or 24 DIP from a 640 DIP window.
-
-### Migrating to the run-once API
-
-#### Content callbacks (excerpt)
-
-Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Card | `Card(theme, props, body)`. `body` runs once, as the card is made; `Header` and `Footer` once each time their part is made. `UI` and `Style` give way to `Slots` |
+Card keeps the body mounted when its header or footer changes. A nil body omits that region. The header appears for Title, Description or Header. Footer supplies the bottom region. Dividers separate visible regions except on Solid cards. Horizontal padding and body vertical padding increase from 16 to 24 DIP at a window width of 640 DIP.
 
 ## Complete example
 

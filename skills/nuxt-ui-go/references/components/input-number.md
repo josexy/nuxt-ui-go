@@ -83,7 +83,7 @@ InputNumber shares Input's editing options. InputDate and InputTime retain field
 
 #### Numbers, tags, PINs, and ratings › InputNumber
 
-InputNumber takes a `*ui.Signal[nui.Optional[float64]]` for an optional number, or a `*ui.Signal[float64]` that can also bind to Slider. Each mounted instance owns its unfinished draft; there is no NumberState. It returns the native `*ui.TextInputElement` for focus and selection.
+InputNumber takes a `*ui.Signal[nui.Optional[float64]]` for an optional number, or a `*ui.Signal[float64]` that can also bind to Slider. Each mounted instance owns its unfinished draft. It returns the native `*ui.TextInputElement` for focus and selection.
 
 ```go
 // Keep quantity in the app model; make controls inside the view.
@@ -104,7 +104,7 @@ Valid typing updates the model. Enter snaps valid text or restores an invalid dr
 
 OnValueChange reports each effective user numeric change once. OnChange reports native text edits, including invalid drafts; stepping does not report a text edit. Application assignments are silent. Native undo/redo restores the draft and any valid numeric value without either callback.
 
-Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
+Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. With `FocusOnChange: nui.Set(false)`, clicking a step button leaves focus there without a ring. Tab or Space shows keyboard focus. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
 
 #### ColorPicker (excerpt)
 
@@ -125,18 +125,6 @@ InputNumber uses `Slots` for every listed part. Columns can override Item and La
 | Component | Defaults |
 | --- | --- |
 | InputNumber | Step=1; StepSnapping, FocusOnChange, Increment, Decrement, and wheel changes on |
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| InputNumber | Optional or required float64 signal, per-instance native draft; remove NumberState. Native undo/redo restores valid values silently |
-
-#### Components › Numeric input (excerpt)
-
-Replace `InputNumber(c, theme, &value, &numberState, options)` with `InputNumber(theme, valueSignal, props)`. NumberState and its handles are removed. Use a signal of Optional[float64] for empty values, or float64 to share the same signal directly with Slider. Options accept a value or getter and styling uses Slots. The returned native editor provides Focus and text selection. Its draft lasts only while mounted; app writes stay silent. Native undo/redo updates valid values without OnChange/OnValueChange, as documented in the native text limitation.
 
 ### Compatibility and known limitations
 

@@ -18,7 +18,7 @@ Calendar binds a time.Time signal; RangeCalendar binds ui.DateRange. The single 
 
 - Native regional formats determine the first weekday and localized names. Root is the only style part; Size changes inherited text sizing, while native cells retain fixed geometry.
 - RangeCalendar shows one to three months; Months applies only to the range example, which scrolls horizontally in a narrow window. The two native calendars have separate value signals.
-- ReadOnly, date restrictions, week-number settings, month/year picker views, custom cells and old CalendarState/SelectDate models are removed. Validate business rules in the application or Form; use Disabled to block editing.
+- Validate date limits in the app or Form. Use Disabled to block selection.
 - Native dates preserve time of day and location. Single values always have a date, including Go’s zero time; initialize the intended date. An empty ui.DateRange is supported.
 
 ## API
@@ -103,13 +103,15 @@ Initialize single-date/time signals to the intended value. They always have a va
 
 ##### Calendar and RangeCalendar
 
+Tab indicates the focused control. After a click, arrow keys show focus on the date grid. Activating a month button with Enter or Space after clicking it outlines the calendar panel.
+
 Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year; Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. Its first choice previews a range; its second publishes the completed value and calls OnChange once.
 
 Color scopes the native accent palette; Size adjusts inherited text sizing while native cells keep their geometry. Root is the sole style slot. Native calendar roles, cell geometry, cursor and feedback remain native; this is not a claim of verified screen-reader output on every platform.
 
 ##### Date and time scope
 
-Removed APIs include Date/ClockTime/DateSelection and their parsing/selection helpers, CalendarState and date/time input states, optional single values, ReadOnly, custom date segments, seconds editing, TwelveHour/Granularity, custom steps/snapping, date/time predicates, min/max and range limits, fixed endpoints, week numbers, month/year picker views, custom builders and independent cell/segment/leading/trailing styles. Use time.Time methods and time.Parse, native regional formats, and application validation instead. Calendar inputs no longer embed InputOptions; text-specific options, adornment overrides and Clearable are not accepted.
+Use `time.Parse` and `time.Time` methods to import dates. Initialize single values explicitly and validate business limits in the app or Form.
 
 Native Calendar and TimeInput treat Element.ReadOnly as accessibility metadata, not an editing lock. Use Disabled to prevent editing. For selectable, copyable read-only text, format the value and use ordinary Input with ReadOnly.
 
@@ -141,24 +143,6 @@ In the enclosing Form's Validate callback, compare the parsed date (or a fixed-w
 | --- | --- |
 | Calendar / RangeCalendar | Primary, MD; native cell geometry and regional week starts. RangeCalendar Months=1 (maximum 3) |
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Calendar / InputDate / InputTime | time.Time or ui.DateRange signals; native calendars, date popups and regional time segments replace custom date/time states, segments and constraints; use Form for business validation |
-
-#### Native Calendar, InputDate and InputTime
-
-Use `ui.NewSignal(time.Time)` for Calendar, InputDate and InputTime and `ui.NewSignal(ui.DateRange{})` for RangeCalendar and InputDateRange. Remove CalendarState/DateInputState/DateRangeInputState/TimeInputState and the old Date/ClockTime/DateSelection helpers. Native single date/time fields always hold a value; initialize the intended time. Use `time.Parse`, time.Time methods and application-owned time zones. Replace Calendar's Range option with RangeCalendar.
-
-InputDate and InputDateRange now open native calendars instead of editing date segments. InputTime edits hours/minutes and the regional AM/PM period, retaining the value's other fields. Options are direct fields, no longer embedded InputOptions. Root is the only style slot. Color, Size, field Variant/Highlight/errors, Disabled and effective user callbacks remain; application writes are silent.
-
-Remove ReadOnly, optional single values, date text/paste and draft callbacks, seconds editing, TwelveHour/Granularity, custom steps/snapping, min/max and unavailable-date/time predicates, range-length/fixed-end constraints, week numbers, custom month/year views/builders and individual cell/segment/adornment styles. Native regional formats own week starts and the hour cycle. Native cells keep their geometry. RangeCalendar Months supports one to three; popup fields use one month. Use Form/application validation for booking rules rather than disabled date cells.
-
-Native Calendar/TimeInput ReadOnly metadata does not prevent editing; use Disabled, or format the value in a regular read-only Input for selectable text. The native time editor has numeric key/touch input, without text composition, clipboard editing, clearing or undo. Regional layout changes follow native segment lifetime.
-
 ### Compatibility and known limitations
 
 #### Feature scope › Data and files (excerpt)
@@ -167,9 +151,9 @@ Native Calendar/TimeInput ReadOnly metadata does not prevent editing; use Disabl
 | --- | --- | --- |
 | Calendar | Native single-date and range calendars; native keys and regional week starts; 1–3 months for ranges | Native cells/feedback/roles; no month/year picker views, week numbers, custom cells, ReadOnly or date/range restrictions |
 
-#### Native date and time boundaries (excerpt)
+#### Accessibility and motion › Native date and time boundaries (excerpt)
 
-Calendar, RangeCalendar, InputDate, InputDateRange and InputTime use native date/range/time interaction with Root styling. Native Calendar and TimeInput do not enforce Element.ReadOnly; their current read-only metadata behavior is guarded by TestNativeDateTimeReadOnlyMetadataBoundary. nui removes that option and uses Disabled for interaction blocking. InputTime uses numeric keys and touch input, ignores text composition and does not offer clipboard editing or undo. Regional format changes can rebuild native time segments; ordinary appearance changes keep them mounted.
+Native Calendar and TimeInput expose `Element.ReadOnly` as metadata only. Use Disabled to block edits. InputTime accepts numeric keys and touch input. It has no text composition, clipboard editing or undo. Regional formats can rebuild time segments. Appearance changes preserve them.
 
 ### Internationalization
 

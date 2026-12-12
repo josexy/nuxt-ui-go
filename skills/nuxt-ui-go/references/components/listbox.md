@@ -270,7 +270,7 @@ ui.Errored(func(err error, retry func()) {
 })
 ```
 
-NewAsync cancels the preceding request when the query changes and cancels on unmount; an obsolete result cannot publish. Loading hides first-load content; on a later query, Listbox's Loading state makes the old results unavailable for activation. Error text and Retry belong to the app. There is no public QueryState or query-ticket scheduler in the retained API; debouncing and paging are application policy.
+NewAsync cancels the preceding request when the query changes and cancels on unmount; an obsolete result cannot publish. Loading hides first-load content; on a later query, Listbox's Loading state makes the old results unavailable for activation. Error text and Retry belong to the app. The app controls debouncing and paging.
 
 #### Style part index (excerpt)
 
@@ -307,14 +307,6 @@ Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row 
 #### Popover and ScrollArea › ScrollArea: give content a scrolling region (excerpt)
 
 ScrollArea builds its content once and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Listbox, ListboxMultiple | `Listbox(theme, value, items, props)` with `value` a `*ui.Signal[string]`, and `ListboxMultiple(theme, selected, items, props)` with `selected` a `*ui.Set[string]`, in place of `Multiple`; `items` a `[]ListboxItem` or a function, signal or memo returning one, and `props` the options or a function returning them. `ListboxState` is gone, with `SetItems`, `Close` and `Searching`: set the items from a handler, and the query, the highlight, the scroll position and the search live in the listbox, which cancels its search as it goes. `SearchTerm` is a `*ui.Signal[string]` the app lends for the query. `Build` takes the item alone, `func(ListboxItem)`. `UI` and `Style`, the listbox's and an item's, give way to `Slots` |
 
 ### Compatibility and known limitations
 

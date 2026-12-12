@@ -411,6 +411,23 @@ func TestRecordedCallbackOfAControl(t *testing.T) {
 // The toggle pages take every variant a toggle draws and reject None, tell
 // why PreventDeselect does not apply to the multiple group, and reject a
 // toggle without a name.
+func TestChoiceEditorsDescribeAliasFields(t *testing.T) {
+	for _, tc := range []struct{ id, field string }{{"checkbox", "Loading"}, {"switch", "Indicator"}, {"checkbox-group", "Max"}, {"radio-group", "Max"}} {
+		demo, _ := Find(tc.id)
+		found := false
+		for _, b := range demo.Bindings() {
+			for _, f := range b.Fields {
+				if f.Name == tc.field && f.Description.ZH != "" && f.Description.EN != "" && (tc.id == "checkbox-group" || f.Hint != nil) {
+					found = true
+				}
+			}
+		}
+		if !found {
+			t.Errorf("missing %s.%s guidance", tc.id, tc.field)
+		}
+	}
+}
+
 func TestToggleConfigurationContracts(t *testing.T) {
 	for _, id := range []string{"toggle", "toggle-group"} {
 		demo, _ := Find(id)
@@ -482,5 +499,26 @@ func TestListReadByAFunctionBinds(t *testing.T) {
 		if !strings.Contains(fragment, tc.want) {
 			t.Errorf("%s: no %q in\n%s", tc.binding, tc.want, fragment)
 		}
+	}
+}
+
+func TestCatalogRejectsMissingOrStaleDescriptors(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		demos      []Demo
+		registered []string
+	}{
+		{"missing", []Demo{{ID: "button"}, {ID: "input"}}, []string{"button"}},
+		{"stale", []Demo{{ID: "button"}}, []string{"button", "removed"}},
+		{"duplicate", []Demo{{ID: "button"}, {ID: "button"}}, []string{"button", "button"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if validateCatalog(tc.demos, tc.registered) == nil {
+				t.Fatal("incomplete catalog was accepted")
+			}
+		})
+	}
+	if err := validateCatalog([]Demo{{ID: "button"}}, []string{"button"}); err != nil {
+		t.Fatal(err)
 	}
 }

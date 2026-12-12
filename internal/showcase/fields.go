@@ -298,7 +298,7 @@ func fieldSchemas(t reflect.Type) []ValueField {
 		}
 		if name == "InputMenuOptions" {
 			switch field.Name {
-			case "Multiple", "SelectedIcon", "ResetSearchTermOnSelect", "ResetModelValueOnClear":
+			case "SelectedIcon", "ResetSearchTermOnSelect", "ResetModelValueOnClear":
 				editor.When = &FieldCondition{Field: "Mode", Value: "nui.InputMenuCombobox", Label: Text{ZH: "仅组合框模式", EN: "Combobox only"}}
 			case "DeleteIcon", "OnValuesChange":
 				editor.Hint = &Text{ZH: "仅多选组合框生效", EN: "Multi-select combobox only"}
@@ -335,19 +335,19 @@ func componentFields(t reflect.Type, component string) []ValueField {
 			case "Disabled":
 				fields[i].Description = Text{ZH: "禁用并关闭右键菜单，保留目标元素自身的点击、输入和焦点。", EN: "Disables and closes the context menu while keeping the target's click, input, and focus."}
 			case "Placement", "Offset":
-				fields[i].Hint = &Text{ZH: "原生扩展；根菜单默认 RightStart、2 DIP", EN: "Native extension; root defaults to RightStart and 2 DIP"}
+				fields[i].Hint = &Text{ZH: "根菜单默认从请求位置向下展开，偏移 2 DIP，起始边随书写方向变化", EN: "Opens below the request point by default, offset 2 DIP and aligned to the writing direction"}
 			}
 		}
 	}
 	owner := ""
 	switch {
-	case (component == "Checkbox" || component == "CheckboxTri") && (name == "CheckboxOptions" || name == "CheckboxTriOptions"):
+	case (component == "Checkbox" || component == "CheckboxTri") && (name == "ToggleOptions" || name == "CheckboxTriOptions"):
 		owner = "CheckboxOptions"
-	case component == "Switch" && name == "SwitchOptions":
+	case component == "Switch" && name == "ToggleOptions":
 		owner = "SwitchOptions"
-	case component == "CheckboxGroup" && name == "CheckboxGroupOptions":
+	case component == "CheckboxGroup" && name == "ChoiceGroupOptions":
 		owner = "CheckboxGroupOptions"
-	case component == "RadioGroup" && name == "RadioGroupOptions":
+	case component == "RadioGroup" && name == "ChoiceGroupOptions":
 		owner = "RadioGroupOptions"
 	}
 	if owner == "" {
@@ -386,7 +386,7 @@ func enumNames(t reflect.Type, owner, field string) []string {
 			allowed = []string{"nui.VariantDefault", "nui.Soft", "nui.LinkVariant"}
 		case "InputOptions", "TextareaOptions", "SelectOptions", "InputMenuOptions", "InputNumberOptions", "InputTagsOptions", "PinInputOptions", "SelectMenuOptions", "InputDateOptions", "InputTimeOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Outline", "nui.Soft", "nui.Subtle", "nui.Ghost", "nui.None"}
-		case "BadgeOptions", "AlertOptions", "CardOptions", "KbdOptions", "CalendarOptions":
+		case "BadgeOptions", "AlertOptions", "CardOptions", "KbdOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle"}
 		case "EmptyOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle", "nui.None"}
@@ -606,6 +606,17 @@ func (d Demo) literalDefaults(expr ast.Expr, typ reflect.Type) any {
 		}
 		return nil
 	}
+	if typ.Kind() == reflect.Func {
+		switch v := expr.(type) {
+		case *ast.Ident:
+			if v.Name == "nil" {
+				return nil
+			}
+			return map[string]any{"mode": "example"}
+		case *ast.FuncLit, *ast.SelectorExpr:
+			return map[string]any{"mode": "example"}
+		}
+	}
 	if lit, ok := expr.(*ast.BasicLit); ok {
 		if lit.Kind == token.STRING {
 			str, _ := strconv.Unquote(lit.Value)
@@ -690,9 +701,6 @@ func (d Demo) literalDefaults(expr ast.Expr, typ reflect.Type) any {
 			}
 			return out
 		}
-	}
-	if _, ok := expr.(*ast.FuncLit); ok {
-		return map[string]any{"mode": "example"}
 	}
 	return nil
 }

@@ -155,16 +155,16 @@ func ToastViewport[P ToastViewportProps](t Theme, props P) {
 				}
 				if p.Action != "" {
 					action := p.ActionButton().FocusRing(false)
-					buttonView(t, action, labelOf(p.Action), func() ButtonOptions { return ButtonOptions{Color: color(), Size: XS, Variant: Solid} }, ComponentButton, ComponentTheme{Color: Primary, Size: XS, Variant: Solid})
-					action.Style(partStyle(t, ComponentToast, Actions, slots, func() (look, s.Attr) { return look{}, s.Of(s.AlignSelf(s.Start), s.MarginTop(t.Get().spacing(6))) }))
+					buttonView(t, action, labelOf(p.Action), func() ButtonOptions {
+						return ButtonOptions{Color: color(), Size: XS, Variant: Solid, Slots: Slots{Root: s.Of(s.AlignSelf(s.Start), s.MarginTop(t.Get().spacing(6)), slotOverride(t, ComponentToast, Actions, slots()))}}
+					}, ComponentButton, ComponentTheme{Color: Primary, Size: XS, Variant: Solid})
 				}
 			})
 			name := namedMessage("dismissNamed", func() string { return p.Title })
 			close := p.CloseButton().Label(name).FocusRing(false)
 			buttonView(t, close, labelOf(""), func() ButtonOptions {
-				return ButtonOptions{Color: Neutral, Size: MD, Variant: LinkVariant, Leading: lucide.X(), Slots: Slots{Root: s.Padding(0)}}
+				return ButtonOptions{Color: Neutral, Size: MD, Variant: LinkVariant, Leading: lucide.X(), Slots: Slots{Root: s.Of(s.Padding(0), s.NoShrink(true), slotOverride(t, ComponentToast, Close, slots()))}}
 			}, ComponentButton, ComponentTheme{Color: Neutral, Size: MD, Variant: LinkVariant})
-			close.Style(partStyle(t, ComponentToast, Close, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
 		})
 	})
 }

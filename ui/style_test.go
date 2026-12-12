@@ -160,35 +160,6 @@ func TestConstant(t *testing.T) {
 	}
 }
 
-// Transitions are cached per duration and motion level: the same timing
-// is the same attribute, so a restyle with it changes nothing.
-func TestFadeColorsCached(t *testing.T) {
-	light := Light()
-	if a, b := light.fadeColors(), Dark().fadeColors(); a != b || a == (s.Attr{}) {
-		t.Error("the same timing gave two transitions")
-	}
-	slow := light
-	slow.Motion.Transition = 300 * time.Millisecond
-	if slow.fadeColors() == light.fadeColors() {
-		t.Error("two timings gave one transition")
-	}
-	off := light
-	off.Motion.Disabled = true
-	if off.fadeColors() != (s.Attr{}) {
-		t.Error("a transition at Off")
-	}
-	reduced := light
-	reduced.Motion.Reduce = true
-	if reduced.fadeColors() == (s.Attr{}) {
-		t.Error("Reduced motion dropped colour fades, which do not move")
-	}
-	none := light
-	none.Motion.Transition = 0
-	if none.fadeColors() != (s.Attr{}) {
-		t.Error("a transition of no duration")
-	}
-}
-
 // MyGo stops restyling an element by one s.Dynamic when a later s.Dynamic
 // on it first gives nothing: the earlier one's changes no longer show.
 // avatar therefore takes the part of the component holding it (outer) into

@@ -249,3 +249,26 @@ func TestThemedSubtreeAndIndependentWindows(t *testing.T) {
 	clean(t, first)
 	clean(t, second)
 }
+
+func TestFixedComponentThemeAndReactiveDerive(t *testing.T) {
+	disabled := ui.NewSignal(false)
+	tt := tester(t, func() {
+		th := nui.Fixed(nui.Light()).WithComponent(nui.ComponentSkeleton, nui.ComponentTheme{})
+		nui.Skeleton(th, nui.SkeletonOptions{Animate: nui.Set(false)})
+		nui.Skeleton(th.Derive(func(tk nui.Tokens) nui.Tokens {
+			tk.Motion.Disabled = disabled.Get()
+			return tk
+		}), nui.SkeletonOptions{}).Label("Reactive skeleton")
+	}, 300, 160)
+	disabled.Set(true)
+	tt.Advance(time.Second)
+	if tt.Animating() {
+		t.Fatal("derived theme did not stop its animation")
+	}
+	disabled.Set(false)
+	tt.Advance(time.Second)
+	if !tt.Animating() {
+		t.Fatal("derived theme stopped following its external signal")
+	}
+	clean(t, tt)
+}

@@ -17,7 +17,7 @@ Search and select one or more options inside a popup list.
 ## Things to know
 
 - The default vertical popup fits options, groups and search/status content up to Popup.MaxHeight (240 DIP by default). A positive Height still requests a fixed height. Type a query to see the list shrink.
-- Application writes to selection, query and Open are silent. User opening, accepted dismissal, selection and query edits report their respective events.
+- Open and SearchTerm borrow signals at mount. Update their values in place. Replacing a pointer does not rebind the control. App writes are silent.
 - Local filtering reuses cancellable search work and blocks obsolete rows while pending. ExternalFilter bypasses local matching; the app owns remote cancellation, errors and stale results.
 - Missing options retain selection and last-known labels. Popup content mounts while open, and placement options apply on the next opening.
 
@@ -36,7 +36,7 @@ func SelectMenuMultiple[I ui.ListValue[ListboxItem], P SelectMenuProps](t Theme,
 
 ```go
 // SelectMenuOptions styles a trigger and a searchable Listbox in its popup.
-// Open is borrowed at mount; SearchTerm follows the supplied query signal.
+// Open and SearchTerm are borrowed at mount. Update their values in place.
 type SelectMenuOptions struct {
 	ListboxOptions
 	Color                                          Color
@@ -128,9 +128,9 @@ From the library documentation. Links point to other component references in thi
 
 ##### SelectMenu: searchable popup
 
-`SelectMenu(theme, value, items, props)` binds a `*ui.Signal[string]`, with empty meaning none. `SelectMenuMultiple` binds a `*ui.Set[string]`. Supply immutable ListboxItem data through a slice, getter, signal or memo. There is no SelectMenuState or submission setter. Items retain the Listbox contract: unique nonempty IDs, groups, structural rows, custom Build and item-level OnSelect cancellation.
+`SelectMenu(theme, value, items, props)` binds a `*ui.Signal[string]`, with empty meaning none. `SelectMenuMultiple` binds a `*ui.Set[string]`. Supply immutable ListboxItem data through a slice, getter, signal or memo. Items retain the Listbox contract: unique nonempty IDs, groups, structural rows, custom Build and item-level OnSelect cancellation.
 
-Open optionally borrows a signal at mount; SearchTerm binds an app query signal. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
+Open and SearchTerm borrow their signal pointers at mount. Change the signal values in place. Replacing a pointer in the options does not rebind the control. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
 
 The default vertical popup fits the measured rows, group headings and search/status content up to `Popup.MaxHeight` (240 DIP by default), then scrolls. Filtering to fewer results shrinks it without replacing the editor. A positive inherited `Height` still requests a fixed listbox height, capped by the popup; horizontal orientation keeps its fixed viewport.
 
@@ -173,13 +173,13 @@ ui.Errored(func(err error, retry func()) {
 })
 ```
 
-NewAsync cancels the preceding request when the query changes and cancels on unmount; an obsolete result cannot publish. Loading hides first-load content; on a later query, Listbox's Loading state makes the old results unavailable for activation. Error text and Retry belong to the app. There is no public QueryState or query-ticket scheduler in the retained API; debouncing and paging are application policy.
+NewAsync cancels the preceding request when the query changes and cancels on unmount; an obsolete result cannot publish. Loading hides first-load content; on a later query, Listbox's Loading state makes the old results unavailable for activation. Error text and Retry belong to the app. The app controls debouncing and paging.
 
 #### Style part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| SelectMenu | Root, Trigger, Leading, Label, Trailing, Close, Editor, List, Header (group heading), SeparatorSlot, Item, ItemLeadingSlot, Body, ItemLabelSlot, Description, ItemTrailingSlot, Indicator, EmptySlot. The panel uses Popup.UI |
+| SelectMenu | Root, Trigger, Leading, Label, Trailing, Close, Editor, Panel, List, Header (group heading), SeparatorSlot, Item, ItemLeadingSlot, Body, ItemLabelSlot, Description, ItemTrailingSlot, Indicator, LoadingSlot, LoadingIconSlot, EmptySlot. Use `Popup.Slots` for the popover |
 
 #### Examples (excerpt)
 
@@ -214,18 +214,6 @@ Listbox, InputMenu and SelectMenu share local search over immutable item snapsho
 #### Select and InputMenu › Option row appearance (excerpt)
 
 Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
-
-### Migrating to the run-once API
-
-#### Components › Select, InputMenu and SelectMenu
-
-Use `Select(theme, valueSignal, items, props)` and `SelectMultiple(theme, orderedSliceSignal, items, props)`. SelectState and SetOptions are removed; publish immutable option snapshots directly. Typed zero keys remain valid; use Optional[T] to represent absence explicitly.
-
-Use InputMenu / InputMenuMultiple with a selected string / ordered slice signal. SearchState and the Multiple option are removed. SearchTerm and Open are optional signals borrowed at mount. The return value is InputMenuElement: its embedded Element is the compound layout, and Input is the native editor. SearchSelect now takes `(theme, selectedSignal, items, label)`. Autocomplete permits free text but does not change the selected-state type.
-
-Use SelectMenu / SelectMenuMultiple with a string signal / native set and reactive ListboxItem data. SelectMenuState, SetItems and Handles are removed. Open borrows a signal; OnOpenChange reports user changes only. Both Loading and a pending local search block choosing obsolete results. Item cancellation, groups and virtualized rows remain supported.
-
-Use Slots in place of UI/Style. Popups follow the [native lifetime/placement boundary](popover.md). Keep durable selections/queries in the app; app assignments and option changes are silent. Native query undo/redo updates bound values without change callbacks.
 
 ### Compatibility and known limitations
 

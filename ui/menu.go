@@ -17,7 +17,8 @@ const (
 )
 
 // MenuItem is an immutable menu descriptor. IDs are unique across the tree.
-// Publish a new slice when descriptors change. Build makes passive row content.
+// Publish a new slice when descriptors change. Build creates passive content
+// once per row mount. Bind changing values inside it or change the ID to replace it.
 type MenuItem struct {
 	ID, Label, Description, Shortcut string
 	Kind                             MenuItemKind
@@ -76,7 +77,8 @@ type MenuContentOptions struct {
 // DropdownMenu adds a rich action popup to anchor. It owns the anchor's click
 // handler; do not toggle open there as well. A nil open signal is instance-local.
 func DropdownMenu[I ui.ListValue[MenuItem], P MenuProps](t Theme, anchor ui.Element, open *ui.Signal[bool], items I, props P) {
-	menu(t, anchor, open, items, options[MenuOptions](props), false)
+	trigger := menu(t, anchor, open, items, options[MenuOptions](props), false)
+	anchor.Role(ui.RoleMenuButton).Expanded(trigger.open).OnClick(trigger.click).OnKey(trigger.key)
 }
 
 // ContextMenu adds a native secondary-click/keyboard trigger with virtualized
@@ -99,7 +101,33 @@ func shortcutKeys(text string) []string {
 	return keys
 }
 
-func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, opts func() MenuOptions, contextMenu bool) {
+type menuTrigger struct {
+	open    *ui.Signal[bool]
+	onClick func()
+	root    *menuLevel
+	onKey   func(ui.KeyEvent) bool
+}
+
+func (m *menuTrigger) click() {
+	if m.onClick != nil {
+		m.onClick()
+	}
+}
+
+// NavigationMenu can cancel a choice. Once it accepts the choice, close
+// through the active level just like a regular menu command.
+func (m *menuTrigger) dismiss() {
+	if level := m.root; level != nil {
+		for level.submenu != nil {
+			level = level.submenu
+		}
+		level.closeAll()
+	}
+}
+
+func (m *menuTrigger) key(k ui.KeyEvent) bool { return m.onKey != nil && m.onKey(k) }
+
+func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, opts func() MenuOptions, contextMenu bool) *menuTrigger {
 	if open == nil {
 		open = ui.NewSignal(false)
 	}
@@ -107,7 +135,8 @@ func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, opts fun
 	data := listOf[MenuItem](items)
 	source := ui.NewMemo(func() *menuSource { return newMenuSource(data()) })
 	native := ui.NewSignal(false)
-	var root *menuLevel
+	trigger := &menuTrigger{open: native}
+	ui.OnCleanup(func() { trigger.onClick, trigger.onKey = nil, nil })
 	ownedFocus := false
 	// Native sibling popup layers do not form a menu-base parent chain.
 	// Remember ownership before teardown clears focus, and return only a
@@ -118,7 +147,7 @@ func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, opts fun
 		}
 	})
 	prepareClose := func() {
-		if root != nil && ui.Untrack(root.ownsFocus) {
+		if root := trigger.root; root != nil && !root.panel.FocusWithin() && ui.Untrack(root.ownsFocus) {
 			root.panel.Focus()
 		}
 	}
@@ -148,13 +177,13 @@ func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, opts fun
 	if contextMenu {
 		id = ComponentContextMenu
 	} else {
-		anchor.Role(ui.RoleMenuButton).Expanded(native).OnClick(func() {
+		trigger.onClick = func() {
 			if !ui.Untrack(opts).Disabled {
 				last = false
 				native.Set(!native.Peek())
 			}
-		})
-		anchor.OnKey(func(k ui.KeyEvent) bool {
+		}
+		trigger.onKey = func(k ui.KeyEvent) bool {
 			if k.Mods != 0 || ui.Untrack(opts).Disabled {
 				return false
 			}
@@ -164,16 +193,16 @@ func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, opts fun
 			last = k.Key == ui.KeyUp
 			native.Set(true)
 			return true
-		})
+		}
 	}
 	ui.Themed(func() *ui.Theme { return t.Get().Native() }).IgnoreInput(true).Style(s.Position(s.Absolute), s.Width(0), s.Height(0), s.Background(s.Transparent)).Children(func() {
 		build := func(panel ui.Element) {
 			closeAll := func() { prepareClose(); native.Set(false) }
 			l := newMenuLevel(t, id, panel, func() *menuLevelSource { return source.Get().levels[""] }, opts, closeAll, closeAll)
-			root = l
+			trigger.root = l
 			ui.OnCleanup(func() {
-				if root == l {
-					root = nil
+				if trigger.root == l {
+					trigger.root = nil
 				}
 			})
 			l.make(last)
@@ -200,19 +229,23 @@ func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, opts fun
 			})
 			ui.Show(requested, func() {
 				o := ui.Untrack(opts)
-				if !o.Placement.Set {
-					o.Placement = Set(RightStart)
-				}
 				if !o.Offset.Set {
 					o.Offset = Set(float32(2))
 				}
-				m.Popup(build, menuPlacement(t.Peek(), o, false))
+				// The native menu owns the request point and its lifetime. Keep
+				// editable content in a native sibling popup: otherwise the
+				// menu base's typeahead consumes keys left by its text editor.
+				m.Popup(func(point ui.Element) {
+					point.Role(ui.RoleNone).IgnoreInput(true).Style(s.Width(0), s.Height(0))
+					ui.PopoverBase(point, requested, build, menuPlacement(t.Peek(), o, false))
+				})
 			})
 			ui.Show(func() bool { return native.Get() && !requested.Get() }, func() { ui.PopoverBase(anchor, native, build, menuPlacement(t.Peek(), ui.Untrack(opts), false)) })
 		} else {
 			ui.Show(native, func() { ui.PopoverBase(anchor, native, build, menuPlacement(t.Peek(), ui.Untrack(opts), false)) })
 		}
 	})
+	return trigger
 }
 
 func menuPlacement(t Tokens, o MenuOptions, child bool) ui.Placement {
@@ -245,6 +278,9 @@ type menuLevel struct {
 	prefix               string
 	typed                time.Time
 	submenu              *menuLevel
+	parent               *menuLevel
+	direction            func() ui.Direction
+	childFocus           bool
 }
 
 func (l *menuLevel) ownsFocus() bool {
@@ -270,7 +306,8 @@ func newMenuLevel(t Theme, id Component, panel ui.Element, source func() *menuLe
 			term.Set(value)
 		}
 	})
-	l := &menuLevel{t: t, id: id, panel: panel, source: source, opts: opts, query: query, active: ui.NewSignal(""), child: ui.NewSignal(""), close: close, closeAll: closeAll, c: ui.Current()}
+	direction := *ui.Current()
+	l := &menuLevel{t: t, id: id, panel: panel, source: source, opts: opts, query: query, active: ui.NewSignal(""), child: ui.NewSignal(""), close: close, closeAll: closeAll, c: ui.Current(), direction: direction.Direction}
 	l.lit = ui.NewSelector(l.active)
 	search := newChoiceSearch(func() choiceSearchKey {
 		text := query.Get()
@@ -314,7 +351,12 @@ func (l *menuLevel) activate() {
 	}
 	it := v.items[at]
 	if len(it.Children) > 0 {
+		already := l.child.Peek() == it.ID
+		l.childFocus = true
 		l.child.Set(it.ID)
+		if already && l.submenu != nil {
+			l.submenu.focus()
+		}
 		return
 	}
 	if valueOr(it.Close, true) {
@@ -328,9 +370,14 @@ func (l *menuLevel) activate() {
 	}
 }
 func (l *menuLevel) key(k ui.KeyEvent) bool {
+	if l.field.Focused() && k.Key != ui.KeyTab {
+		return false
+	}
 	if k.Mods != 0 && (k.Key != ui.KeyTab || k.Mods != ui.Shift) {
 		return false
 	}
+	showKeyboardFocus(l.panel)
+	showKeyboardFocus(l.field)
 	switch k.Key {
 	case ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd:
 		l.move(k.Key)
@@ -346,7 +393,7 @@ func (l *menuLevel) key(k ui.KeyEvent) bool {
 		return true
 	}
 	forward, back := ui.KeyRight, ui.KeyLeft
-	if ui.Untrack(l.c.Direction) == ui.RightToLeft {
+	if ui.Untrack(l.direction) == ui.RightToLeft {
 		forward, back = back, forward
 	}
 	if k.Key == forward {
@@ -356,7 +403,7 @@ func (l *menuLevel) key(k ui.KeyEvent) bool {
 			return true
 		}
 	}
-	if k.Key == back {
+	if k.Key == back && l.parent != nil {
 		l.close()
 		return true
 	}

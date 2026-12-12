@@ -116,8 +116,22 @@ func TestInputMenuSearchSelectionAndSilentUpdates(t *testing.T) {
 		t.Fatal("empty data cleared selected model")
 	}
 	click(t, tt, "Clear Language")
-	if query.Peek() != "" || value.Peek() != "" || edits != 2 || selections != 2 {
+	if query.Peek() != "" || value.Peek() != "" || edits != 2 || selections != 2 || open.Peek() {
 		t.Fatalf("clear callbacks/state: query %q selected %q edits %d selections %d", query.Peek(), value.Peek(), edits, selections)
+	}
+	tt.Command("undo")
+	if query.Peek() != "Go" || edits != 2 || selections != 2 {
+		t.Fatalf("undo clear: query=%q edits=%d selections=%d", query.Peek(), edits, selections)
+	}
+	tt.Command("redo")
+	if query.Peek() != "" || edits != 2 || selections != 2 {
+		t.Fatal("redo clear notified or failed to restore the empty draft")
+	}
+	open.Set(false)
+	tt.Frame()
+	tt.Type("next")
+	if !open.Peek() || query.Peek() != "next" || edits != 3 {
+		t.Fatal("input after clear did not reopen suggestions")
 	}
 	clean(t, tt)
 }
@@ -254,6 +268,29 @@ func TestInputMenuFocusedTagRemovedByApplication(t *testing.T) {
 	tt.Frame()
 	if !tt.Focused("Tags") && !tt.Focused("Remove Alpha") {
 		t.Fatal("removing focused tag lost focus")
+	}
+	clean(t, tt)
+}
+
+func TestInputMenuTagsTabExitsInBothDirections(t *testing.T) {
+	selected := ui.NewSignalFunc([]string{"a", "b"}, slices.Equal)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Button(th, "Before", nui.ButtonOptions{})
+		nui.InputMenuMultiple(th, selected, []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}, nui.InputMenuOptions{Label: "Tags"}).Style(s.Width(300))
+		nui.Button(th, "After", nui.ButtonOptions{})
+	}, 440, 300)
+	click(t, tt, "Tags")
+	for _, want := range []string{"Remove Beta", "Remove Alpha", "Before"} {
+		tt.Key(ui.Shift, ui.KeyTab)
+		if !tt.Focused(want) {
+			t.Fatalf("backward Tab did not reach %s", want)
+		}
+	}
+	click(t, tt, "Tags")
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatal("forward Tab did not exit the input")
 	}
 	clean(t, tt)
 }

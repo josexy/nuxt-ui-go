@@ -8,6 +8,15 @@ import (
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
+// A pointer press already focused the tree. Calling Focus again would
+// mark that focus as keyboard-visible. Activation without a press still
+// needs to move focus to the tree.
+func (tr *tree) focusRow() {
+	if !tr.holder.Focused() {
+		tr.holder.Focus()
+	}
+}
+
 func (tr *tree) row(id string, r ui.TreeRow, size func() Size, allSlots func() Slots) {
 	t, opts := tr.t, tr.opts
 	node := func() TreeNode { return tr.data.Get().nodes[id].node }
@@ -28,7 +37,7 @@ func (tr *tree) row(id string, r ui.TreeRow, size func() Size, allSlots func() S
 		if !tr.enabled(id) {
 			return
 		}
-		tr.holder.Focus()
+		tr.focusRow()
 		tr.active.Set(id)
 		data := tr.data.Peek()
 		tr.choose(id, mods)
@@ -98,9 +107,7 @@ func (tr *tree) row(id string, r ui.TreeRow, size func() Size, allSlots func() S
 					}
 					a = s.Of(a, s.Rotate(angle), ui.Animate(nil))
 					if d := tk.Motion.Transition; tk.moves() && d > 0 {
-						a = s.Of(a, ui.Animate(cachedTransition(transitionKey{d, transitionPose}, func() *ui.Transition {
-							return &ui.Transition{Pose: true, Animation: ui.Animation{Duration: d, Ease: ui.EaseOut}}
-						})))
+						a = s.Of(a, ui.Animate(cachedTransition(transitionKey{d, transitionPose})))
 					}
 				}
 				return look{}, a
@@ -140,23 +147,29 @@ func (tr *tree) row(id string, r ui.TreeRow, size func() Size, allSlots func() S
 			})
 		})
 		build(Trailing, func() func(Theme, func() TreeItemState) { return opts().BuildTrailing }, func() {
-			ui.DynamicOn(func() *ui.SVG {
-				n := node()
-				if n.TrailingIcon != nil {
-					return n.TrailingIcon
+			type trailing struct {
+				icon   *ui.SVG
+				branch bool
+			}
+			ui.DynamicOn(func() trailing {
+				icon := node().TrailingIcon
+				branch := tr.data.Get().nodes[id].children != nil
+				if branch && icon == nil {
+					icon = cmp.Or(opts().TrailingIcon, lucide.ChevronDown())
 				}
-				if tr.data.Get().nodes[id].children != nil {
-					return cmp.Or(opts().TrailingIcon, lucide.ChevronDown())
-				}
-				return nil
-			}, func(icon *ui.SVG) {
-				if icon == nil {
+				return trailing{icon, branch}
+			}, func(v trailing) {
+				if v.icon == nil {
 					return
 				}
-				arrow := ui.Icon(icon).Style(iconStyle(Trailing, true))
+				arrow := ui.Icon(v.icon).Style(iconStyle(Trailing, v.branch))
+				if !v.branch {
+					arrow.IgnoreInput(true)
+					return
+				}
 				arrow.OnClick(func() {
 					if tr.enabled(id) {
-						tr.holder.Focus()
+						tr.focusRow()
 						tr.active.Set(id)
 						tr.toggle(id)
 					}

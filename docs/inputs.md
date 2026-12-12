@@ -15,9 +15,7 @@ For a runnable example that combines these components, run `go run ./examples/se
 
 ## State, themes, and events
 
-### Storing values and control state
-
-Keep input values, selected IDs and controlled open state in signals or sets in the app model, separately for each window. A component runs once when mounted and keeps its own focus, draft, query and scroll state. Elements belong to that mounted component; capture them in its handlers, rather than storing them in an app model. Use stable business IDs for changing lists and `ui.Show` or `ui.DynamicOn` for changing structure.
+Keep one set of signals per window and use stable business IDs for lists. See the [component guide](README.md) for state and callback conventions.
 
 ### Sizes, variants, and disabled state
 
@@ -38,7 +36,7 @@ Size comes from the instance, then the enclosing FormField or FieldGroup, then t
 
 ### Focus and callbacks
 
-Fields show an accent border and focus ring while focused. Read-only fields can still be focused, selected, and copied. An open Select panel inherits its trigger's disabled state.
+Editable fields show their focus border and ring for both pointer and keyboard input. Buttons, sliders and popup triggers keep focus after a click without an outer ring. Tab or a keyboard action on the focused control shows the ring. Read-only fields can still be focused, selected, and copied. An open Select panel inherits its trigger's disabled state.
 
 `OnClick`, `OnChange` and `OnSubmit` run from user actions. Input writes the bound signal and calls OnChange once for each effective user edit, except [native undo and redo](compatibility.md#undo-and-redo-notifications), which restore the value without OnChange. Application assignments are silent. Put business logic in handlers, while property functions, memos and styles only read state and describe the UI.
 
@@ -168,12 +166,12 @@ ChoiceTable on a single Checkbox and Variant/Indicator on Switch are native exte
 
 Checkbox and Switch toggle on click or Space. Each group is one Tab stop: Left/Right (horizontal) or Up/Down (vertical) move between items, Home and End go to the ends, and disabled items are skipped. In CheckboxGroup the arrows only move focus and Space toggles; in RadioGroup moving also selects. Loop defaults to false for checkbox groups and true for radio groups. At CheckboxGroup's Max, unchecked items stay focusable but refuse to be checked.
 
-OnChange runs once per effective user toggle; application signal/set assignments and presentation changes remain silent. At Full motion the Switch thumb slides while the track fades using the theme transition; under reduced motion only the track fades. Off settles immediately. Exact legacy timing is not preserved.
+OnChange runs once per effective user toggle; application signal/set assignments and presentation changes remain silent. At Full motion the Switch thumb slides while the track fades using the theme transition; under reduced motion only the track fades. Off settles immediately.
 
 | Component | Parts |
 | --- | --- |
 | Checkbox | Root, Indicator, Leading, Label, Description |
-| Switch | Root, Indicator, Thumb, Label, Description |
+| Switch | Root, Indicator, Thumb, Leading, Label, Description |
 | CheckboxGroup | Root and Item style the group and rows; other slots style each Checkbox |
 | RadioGroup | Root, Item, Indicator, Leading (the icon in hidden mode), Label, Description |
 
@@ -190,7 +188,7 @@ The accessible name is Label, then the FormField label, then a localized "Slider
 | Home/End | The bounds |
 | OnChange / OnCommit | Live changes / the end of a key press or drag that changed the value |
 
-Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, the native tooltip shows the value beside the slider on hover or keyboard focus, using native placement and timing. `Slots[Indicator]` styles the filled track and `Slots[Thumb]` styles the thumb. Set the thumb border explicitly to match a custom track color. `Slots[Root]` padding also adjusts the pointer track area. The same signal can drive several sliders; only the one edited notifies its callbacks. For vertical sliders and their accessibility limits, see [Sliders, tabs, and accordions](options.md#sliders-tabs-and-accordions).
+Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, the native tooltip shows the value beside the slider on hover or keyboard focus, using native placement and timing. `Slots[Indicator]` styles the filled track and `Slots[Thumb]` styles the thumb. Set the thumb border explicitly to match a custom track color. `Slots[Root]` padding also adjusts the pointer track area. The same signal can drive several sliders; only the one edited notifies its callbacks. For vertical sliders and their accessibility limits, see [accessibility and motion](compatibility.md#accessibility-and-motion).
 
 ## Select and InputMenu
 
@@ -208,7 +206,7 @@ Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip:
 
 ### Reactive items and selection
 
-Pass immutable items as a slice, getter, signal or memo. Publish a replacement slice when labels, callbacks or disabled flags change; do not mutate a published slice. Duplicate keys, non-reflexive values and empty IDs where forbidden are programming errors. There are no SelectState, SearchState, SelectMenuState, SetOptions or SetItems submission containers for these controls.
+Pass immutable items as a slice, getter, signal or memo. Publish a replacement slice when labels, callbacks or disabled flags change; do not mutate a published slice. Duplicate keys, non-reflexive values and empty IDs where forbidden are programming errors.
 
 ```go
 // Application setup; retain these signals in the app model.
@@ -276,11 +274,13 @@ The popup fits its measured suggestions, including descriptions and custom rows,
 | Remove a tag | OnValuesChange once; focus returns to the editor |
 | App updates query or selection | No user callback |
 
-Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End reveal/focus tags. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
+Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End move between tags. Shift+Tab from the first tag leaves the field. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
 
 OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See [reset policies](options.md#inputmenu-values-and-search). `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
 
 ### Option row appearance
+
+Select and InputMenu expose `Root`, `Editor`, `Leading`, `Trailing`, `Panel`, `List`, `Item`, `ItemLeadingSlot`, `ItemLabelSlot`, `Description`, `Indicator`, `LoadingSlot` and `EmptySlot`. Select also exposes `Label` for the trigger text.
 
 Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
 
@@ -335,7 +335,7 @@ The same anchor moving/resizing, panel width/height changes and theme/style chan
 
 Native positioning flips or shifts at the window edge; top/bottom start and end follow writing direction. The panel has 16 DIP padding; override `Slots[Panel]` for custom spacing. Use ScrollArea for content beyond the native available height. Hover mode owns the anchor's native OnHover slot; use one hover behavior per anchor and a close delay to cross the gap. Click mode leaves custom hover handlers intact.
 
-Full uses a basic native fade/scale transition, Reduced only fades and Off starts no transition. Departing visuals are inert and absent from accessibility. An exit already underway when motion turns Off may finish naturally; it cannot hold a live editor or intercept input. Reopening creates at most one interactive panel. Exact old timings and interrupted trajectories are not retained. See [native boundaries](compatibility.md#popover-native-boundaries).
+Full uses a basic native fade/scale transition, Reduced only fades and Off starts no transition. Departing visuals are inert and absent from accessibility. An exit already underway when motion turns Off may finish naturally; it cannot hold a live editor or intercept input. Reopening creates at most one interactive panel. See [native boundaries](compatibility.md#popover-native-boundaries).
 
 ### ScrollArea: give content a scrolling region
 

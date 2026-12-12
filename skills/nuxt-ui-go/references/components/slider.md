@@ -20,6 +20,7 @@ Bind `Slider` to a `*ui.Signal[float64]`. The second slider in this example shar
 - The native tooltip shows the value beside the slider when hovered or keyboard-focused. It follows native timing and placement.
 - Use `Slots[Indicator]` for the filled track and `Slots[Thumb]` for the thumb. Set Thumb.BorderColor explicitly to match a custom indicator color. Root padding defines the active track area.
 - Range endpoints stop instead of swapping when they meet. Application writes are silent; keep the application’s low/high values ordered and within its desired gap.
+- When both thumbs coincide, drag toward smaller values to move the lower endpoint or toward larger values to move the upper endpoint.
 
 ## API
 
@@ -104,7 +105,7 @@ The accessible name is Label, then the FormField label, then a localized "Slider
 | Home/End | The bounds |
 | OnChange / OnCommit | Live changes / the end of a key press or drag that changed the value |
 
-Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, the native tooltip shows the value beside the slider on hover or keyboard focus, using native placement and timing. `Slots[Indicator]` styles the filled track and `Slots[Thumb]` styles the thumb. Set the thumb border explicitly to match a custom track color. `Slots[Root]` padding also adjusts the pointer track area. The same signal can drive several sliders; only the one edited notifies its callbacks. For vertical sliders and their accessibility limits, see Sliders, tabs, and accordions.
+Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, the native tooltip shows the value beside the slider on hover or keyboard focus, using native placement and timing. `Slots[Indicator]` styles the filled track and `Slots[Thumb]` styles the thumb. Set the thumb border explicitly to match a custom track color. `Slots[Root]` padding also adjusts the pointer track area. The same signal can drive several sliders; only the one edited notifies its callbacks.
 
 ### Options and defaults
 
@@ -130,13 +131,13 @@ For example, `Orientation: nui.Set(nui.Horizontal)` on a FormField puts its labe
 
 #### Limitations (excerpt)
 
-Slider and RangeSlider expose their value, range, and step to assistive technology, but do not report a vertical orientation. InputRating uses a single-focus slider role.
+Slider and RangeSlider expose their value, limits, step and orientation to assistive technology. InputRating has one focusable slider with the configured orientation.
 
 ### Forms, dates, and data components
 
 #### Numbers, tags, PINs, and ratings › InputNumber (excerpt)
 
-InputNumber takes a `*ui.Signal[nui.Optional[float64]]` for an optional number, or a `*ui.Signal[float64]` that can also bind to Slider. Each mounted instance owns its unfinished draft; there is no NumberState. It returns the native `*ui.TextInputElement` for focus and selection.
+InputNumber takes a `*ui.Signal[nui.Optional[float64]]` for an optional number, or a `*ui.Signal[float64]` that can also bind to Slider. Each mounted instance owns its unfinished draft. It returns the native `*ui.TextInputElement` for focus and selection.
 
 ```go
 // Keep quantity in the app model; make controls inside the view.
@@ -151,7 +152,7 @@ nui.Slider(theme, quantity, nui.SliderOptions{Label: "Quantity slider", Max: nui
 
 #### Numbers, tags, PINs, and ratings › RangeSlider
 
-`RangeSlider(theme, low, high, props)` binds two `*ui.Signal[float64]` values, 0–100 with Step 1 by default. Each endpoint has its own focus and localized accessible name. Inside a FormField, the label focuses the first thumb. It shares Slider's keys and styles; `Orientation` selects the axis and `Inverted` reverses it.
+`RangeSlider(theme, low, high, props)` binds two `*ui.Signal[float64]` values, 0–100 with Step 1 by default. Each endpoint has its own focus and localized accessible name. Clicking the track or dragging a thumb focuses the affected endpoint. Tab and keyboard adjustments show its focus ring. Inside a FormField, the label focuses the first thumb. It shares Slider's keys and styles; `Orientation` selects the axis and `Inverted` reverses it.
 
 User edits snap to the step and stop at the other endpoint, leaving `Step × MinStepsBetweenThumbs` between them. Thumbs keep their identities when they meet. Application assignments remain silent and are not normalized; keep low ≤ high and the desired minimum gap in your model. Rendering clamps positions to the displayed range.
 
@@ -161,19 +162,7 @@ User edits snap to the step and stop at the other endpoint, leaving `Step × Min
 
 | Component | Parts |
 | --- | --- |
-| RangeSlider | Root; Indicator.Background and Thumb.Background |
-
-### Migrating to the run-once API
-
-#### Components › Choice controls and sliders (excerpt)
-
-Slider takes `*ui.Signal[float64]`. Presentation changes preserve its focus and current value. It renders an out-of-range assignment at the nearest endpoint without rewriting app state; clamp application values yourself if needed. User edits clamp and snap. The value tooltip follows native placement/timing beside the slider. With Slots, Indicator styles the track and Thumb styles its own fill/border; set both colors explicitly when they should match. Full Switch motion uses the theme transition, Reduced snaps its thumb while fading the track, and Off settles without interpolation.
-
-RangeSlider now takes two `*ui.Signal[float64]` values and bound `RangeSliderOptions`. It keeps each endpoint’s identity and stops at the configured gap instead of swapping thumbs. App writes are silent and stay app-owned. `ReadOnly` keeps both thumbs focusable while blocking edits. Indicator and Thumb are native styled elements; customize them with `Slots`, and use the returned element for root styles.
-
-#### Components › Numeric input (excerpt)
-
-Replace `InputNumber(c, theme, &value, &numberState, options)` with `InputNumber(theme, valueSignal, props)`. NumberState and its handles are removed. Use a signal of Optional[float64] for empty values, or float64 to share the same signal directly with Slider. Options accept a value or getter and styling uses Slots. The returned native editor provides Focus and text selection. Its draft lasts only while mounted; app writes stay silent. Native undo/redo updates valid values without OnChange/OnValueChange, as documented in the native text limitation.
+| RangeSlider | Root, Indicator, Thumb. Set the fill with `s.Background` on Indicator or Thumb |
 
 ### Compatibility and known limitations
 

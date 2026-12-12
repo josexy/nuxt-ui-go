@@ -28,6 +28,7 @@ Choose runs on a worker and must honor cancellation without touching signals. Th
 - Position applies only to UploadArea/UploadList. The library stats paths and does not read file bytes, load thumbnails or upload data.
 - Native dialogs require native verification; cancellation discards their eventual result without forcibly closing the OS dialog.
 - Direct application Add/Remove/Cancel/Report and Files.Set are silent; OnReject precedes one effective selection OnChange. Completed, removed and superseded upload tickets cannot publish again.
+- After removal, OnChange localizes built-in errors in the snapshot and preserves application messages.
 
 ## API
 
@@ -234,7 +235,7 @@ FileUpload provides file selection, rule checks, a file list, and progress displ
 | Icon / FileIcon / FileImage / FileDelete | The entry icon, file icons, preview accessories, and delete buttons |
 | Preview / PreviewHeight | Show the file list (default true); its scrolling height, 320 DIP by default (0 hides it) |
 
-Files that break a rule or cannot be read are listed as Rejected with the reason and do not count toward MaxFiles. FileUpload inherits Disabled, Size, label, and error from its FormField. OnChange fires once with a copy of the list when the user's selection or removal changes it, and OnReject reports new rejections first. After a removal, focus returns to the picker.
+Files that break a rule or cannot be read are listed as Rejected with the reason and do not count toward MaxFiles. FileUpload inherits Disabled, Size, label, and error from its FormField. OnChange fires once with a copy of the list when the user's selection or removal changes it, and OnReject reports new rejections first. Removing a file returns focus to the picker. Keyboard removal shows its focus ring. Clicking Remove leaves the ring off.
 
 `Dialog.Multiple` only lets one dialog return several files; it does not limit the queue. The file list builds only visible rows. Grid cards have a theme/text-scaled minimum height and enlarge to fit measured visible content. Typography, spacing and custom delete-button slots remain supported. Names/status occupy one line and errors at most two; full errors remain accessible and focusable with a native tooltip. Layout changes restore the focused file action by ID.
 
@@ -245,21 +246,21 @@ By default, choosing calls `mygo.Dialog.Open` in the background and checks each 
 ##### Start, cancel, and retry uploads
 
 ```go
-// After creating the window, set the parent window and register cleanup.
+// uploads is the *nui.FileUploadState passed to FileUpload.
 options.Dialog = mygo.OpenDialogOptions{Parent: window, Multiple: true}
-window.OnClosed(state.Files.Dispose) // also safe after automatic component cleanup
+window.OnClosed(uploads.Dispose) // also safe after automatic component cleanup
 
 // Start the task in your app's upload action; your app implements upload.
-ctx, ticket := state.Files.Begin(fileID)
+ctx, ticket := uploads.Begin(fileID)
 go func() {
     err := upload(ctx, path)
     window.Update(func() {
-        state.Files.Report(ticket, 1, true, err)
+        uploads.Report(ticket, 1, true, err)
     })
 }()
 ```
 
-Begin starts a task, and Report publishes progress, completion, or an error from `Window.Update`; background code must not touch Files. The statuses are Ready, Uploading, Complete, Failed, Canceled, and Rejected. Call Begin again to retry.
+Begin starts a task, and Report publishes progress, completion, or an error from `Window.Update`; background code must not touch Files. The statuses are `UploadReady`, `UploadRunning`, `UploadDone`, `UploadFailed`, `UploadCanceled` and `UploadRejected`. Call Begin again to retry.
 
 Cancel(id) cancels the task's context and Remove(id) also removes the file; older tickets can no longer report, including tickets that already completed. Close any streams, temporary files, and connections you opened.
 
@@ -281,16 +282,6 @@ FileUpload automatically calls Dispose on unmount, canceling inspection and app 
 | --- | --- |
 | Carousel / FileUpload | Arrows=false / Layout=UploadGrid; Dropzone, Interactive, FileDelete, and Preview true; PreviewHeight 320 DIP |
 
-### Migrating to the run-once API
-
-#### Drawer, Carousel and Marquee › FileUpload
-
-Create `state := nui.NewFileUploadState()` outside the view. Replace mutable Files/Error fields with `state.Files.Get()/Peek()/Set(...)` and `state.Error.Get()/Peek()/Set(...)`; Files snapshots are immutable with unique non-empty IDs. Use `FileUpload(theme, state, options)` with a value or getter, and Slots instead of UI/Style callbacks. UI elements and the captured Context stay in the mounted component; state holds metadata signals and cancellation data only.
-
-Add, Begin, Report, Cancel, Remove and Dispose remain available. UploadTicket is specific to application transfers, not the removed QueryState/QueryTicket scheduler. Completed, removed, canceled and superseded tickets reject publication. Report belongs in a captured Context.Post or Window.Update; workers must not mutate signals directly. Selecting and inspecting use Context.Post with generation rejection, and component unmount calls Dispose automatically. Plain ancestor Disabled only blocks input; share the flag with FileUpload.Disabled to cancel inspection, or use FormField.Disabled. Disabling does not cancel app uploads by itself.
-
-List/grid preview height remains 320 DIP by default, zero hides it, and visible construction is bounded. Native grid cards grow for measured content rather than falling back to a legacy list-style engine. Files retain their IDs across metadata changes; actions keep focus across layout changes, and removal/cancel returns focus to the picker. InspectUploadFiles and PickUploadFiles remain cancellation-aware metadata helpers; no content reading, automatic thumbnails or network transfer is added.
-
 ### Compatibility and known limitations
 
 #### Feature scope › Data and files (excerpt)
@@ -302,11 +293,11 @@ List/grid preview height remains 320 DIP by default, zero hides it, and visible 
 
 `ui.RoleStatus` is a polite, atomic live region. The library's progress, error, empty, and loading messages keep stable identities, so each is read once when its text changes and stays silent when it first appears, clears, or rebuilds unchanged. CommandPalette and FileUpload also announce their messages once when they appear while exposed, Alert and Banner read a changed title or description once, and Chart announces keyboard selection but not pointer hover. These rules are checked headlessly; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
 
-#### Native date and time boundaries › FileUpload inspection and native disabling
+#### Accessibility and motion › FileUpload inspection and native disabling
 
-FileUpload retains library-owned metadata inspection and native file selection. FileUpload.Disabled or its nui FormField Disabled cancels pending selection/inspection and rejects late results. Ordinary ancestor Disabled blocks input but does not cancel independent work; share the application flag with FileUpload.Disabled when needed. TestUploadNativeAncestorDisabledOnlyBlocksInteraction guards this boundary and names these documents if it changes. Unmount cancels inspection and app upload contexts; disabling alone does not cancel app uploads. Native file dialogs cannot be forcibly closed through context cancellation, so their eventual results are discarded.
+FileUpload retains library-owned metadata inspection and native file selection. FileUpload.Disabled or its nui FormField Disabled cancels pending selection/inspection and rejects late results. Ordinary ancestor Disabled blocks input but does not cancel independent work; share the application flag with FileUpload.Disabled when needed. Unmount cancels inspection and app upload contexts; disabling alone does not cancel app uploads. Native file dialogs cannot be forcibly closed through context cancellation, so their eventual results are discarded.
 
-FileUpload previews are bounded native lists/grids. File metadata changes preserve action identity, and list/grid switches restore action focus by ID. Native grid height can grow to fit measured content. Complete errors stay accessible even when the visible text is limited to two lines. Browser previews use simulated metadata and provide no native OS dialog evidence.
+FileUpload previews are bounded native lists/grids. File metadata changes preserve action identity, and list/grid switches restore action focus by ID. Grid cells follow measured content and text scale. Complete errors stay accessible even when the visible text is limited to two lines. Browser previews use simulated metadata and provide no native OS dialog evidence.
 
 ## Complete example
 

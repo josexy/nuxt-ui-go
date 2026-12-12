@@ -36,6 +36,43 @@ func TestFormFieldWithoutHeadingHasNoGap(t *testing.T) {
 	}
 }
 
+func TestNativeThemeWrappersKeepParentBackground(t *testing.T) {
+	for _, kind := range []string{"pin", "calendar", "range-calendar", "time", "scroll", "color"} {
+		t.Run(kind, func(t *testing.T) {
+			point := ui.Point{X: 410, Y: 2}
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				ui.Column().Style(s.Background(magenta), s.Width(420), s.Height(620)).Children(func() {
+					switch kind {
+					case "pin":
+						nui.PinInput(th, ui.NewSignal(""), nui.PinInputOptions{})
+					case "calendar":
+						nui.Calendar(th, ui.NewSignal(civil(15)), nui.CalendarOptions{})
+					case "range-calendar":
+						nui.RangeCalendar(th, ui.NewSignal(ui.DateRange{}), nui.RangeCalendarOptions{Months: 1})
+					case "time":
+						nui.InputTime(th, ui.NewSignal(civil(15)), nui.InputTimeOptions{Variant: nui.None})
+					case "scroll":
+						point.X = 2
+						nui.ScrollArea(th, nui.ScrollAreaOptions{}, func() { ui.Text("Content") }).Style(s.Width(260), s.Height(60), s.Padding(4))
+					case "color":
+						point.X = 2
+						nui.ColorPicker(th, ui.NewSignal(s.RGB(10, 20, 30)), nui.ColorPickerOptions{}).Style(s.Padding(4))
+					}
+				})
+			}, 440, 650)
+			for _, dark := range []bool{false, true} {
+				tt.SetDark(dark)
+				tt.Frame()
+				if got := pixel(tt, point); got != rgba(magenta) {
+					t.Fatalf("dark=%v theme wrapper painted over parent: %v", dark, got)
+				}
+			}
+			clean(t, tt)
+		})
+	}
+}
+
 func TestFormFieldChangesPreserveEditingAndFirstControl(t *testing.T) {
 	first, second := ui.NewSignal("Original first"), ui.NewSignal("Original second")
 	showLabel, horizontal, hideFirst, disabled := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
@@ -244,7 +281,11 @@ func TestFieldGroupCornersFollowDirection(t *testing.T) {
 		tt := tester(t, func() {
 			th = nui.App(nui.AppConfig{DisableAnimations: true})
 			ui.Column().Style(s.Padding(20)).Children(func() {
-				nui.FieldGroup(th, nui.FieldGroupOptions{}, []nui.FieldGroupItem{
+				nui.Button(th, "Plain", nui.ButtonOptions{Size: nui.LG})
+				nui.FieldGroup(th, nui.FieldGroupOptions{Size: nui.LG}, []nui.FieldGroupItem{
+					{ID: "own", Build: func(inner nui.Theme) ui.Element { return nui.Button(inner, "Own", nui.ButtonOptions{Size: nui.XS}) }},
+				})
+				nui.FieldGroup(th, nui.FieldGroupOptions{Size: nui.LG}, []nui.FieldGroupItem{
 					{ID: "a", Build: func(inner nui.Theme) ui.Element {
 						return nui.Button(inner, "First", nui.ButtonOptions{}).Style(s.Width(80))
 					}},
@@ -253,7 +294,11 @@ func TestFieldGroupCornersFollowDirection(t *testing.T) {
 					}},
 				})
 			})
-		}, 300, 100, ui.TesterOptions{Dark: dark})
+		}, 300, 200, ui.TesterOptions{Dark: dark})
+		want := bounds(t, tt, "Plain").H
+		if bounds(t, tt, "First").H != want || bounds(t, tt, "Own").H >= want {
+			t.Fatal("button lost inherited or explicit size")
+		}
 		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 			tt.SetDirection(dir)
 			tt.Frame()
@@ -440,4 +485,34 @@ func TestScrollAreaDirectionKeepsEditorIdentity(t *testing.T) {
 		t.Fatal("scroll direction change lost the selection")
 	}
 	clean(t, tt)
+}
+
+// This is the mounted-element example in docs/inputs.md. Keep its focus
+// behavior and docs/compatibility.md aligned if the native contract changes.
+func TestElementFocusPreventScrollAndOrdinaryReveal(t *testing.T) {
+	for _, prevent := range []bool{true, false} {
+		t.Run(fmt.Sprint(prevent), func(t *testing.T) {
+			var target ui.Element
+			scroll := ui.NewScrollState()
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{})
+				nui.ScrollArea(th, nui.ScrollAreaOptions{State: scroll}, func() {
+					ui.Box().Style(s.Height(40)).Focusable().Label("Cell").Ref(&target)
+					ui.Box().Style(s.Height(900))
+				}).Style(s.Height(200), s.Width(300))
+			}, 400, 300)
+			scroll.ScrollTo(0, 300)
+			tt.Frame()
+			target.Focus(ui.FocusOptions{PreventScroll: prevent})
+			tt.Frame()
+			want := float32(0)
+			if prevent {
+				want = 300
+			}
+			if !tt.Focused("Cell") || ui.Untrack(scroll.Y) != want {
+				t.Fatalf("focus=%v offset=%v want %v; update docs/inputs.md and docs/compatibility.md", tt.Focused("Cell"), ui.Untrack(scroll.Y), want)
+			}
+			clean(t, tt)
+		})
+	}
 }

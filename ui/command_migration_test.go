@@ -19,6 +19,40 @@ func commandActions() []nui.CommandAction {
 		{ID: "theme", Label: "Appearance", Group: "Settings", Children: []nui.CommandAction{{ID: "light", Label: "Light workspace"}, {ID: "dark", Label: "Dark workspace"}}},
 	}
 }
+
+func TestCommandUpdatesShortcutsAndPendingEmptyState(t *testing.T) {
+	open, query := ui.NewSignal(true), ui.NewSignal("")
+	results := ui.NewSignalFunc(nui.CommandResults{Pending: true}, nil)
+	tt := tester(t, func() {
+		nui.CommandPalette(nui.App(nui.AppConfig{DisableAnimations: true}), open, query, []nui.CommandAction{}, nui.CommandPaletteOptions{Title: "Commands", Results: results, EmptyText: "Nothing found"})
+	}, 800, 700)
+	if tt.HasText("Nothing found") {
+		t.Fatal("pending results flashed an empty state")
+	}
+	results.Set(nui.CommandResults{})
+	tt.Frame()
+	if !tt.HasText("Nothing found") {
+		t.Fatal("completed empty results did not show empty state")
+	}
+	query.Set("new")
+	tt.Frame()
+	if tt.HasText("Nothing found") {
+		t.Fatal("old empty state remained during a new request")
+	}
+	results.Set(nui.CommandResults{Query: "new", Items: []nui.CommandAction{{ID: "one", Label: "Action"}}})
+	tt.Frame()
+	results.Set(nui.CommandResults{Query: "new", Items: []nui.CommandAction{{ID: "one", Label: "Action", Kbds: []string{"F8"}}}})
+	tt.Frame()
+	if !tt.HasText("F8") || !tt.Focused("Search Commands") {
+		t.Fatal("shortcut appearance did not update in place")
+	}
+	results.Set(nui.CommandResults{Query: "new", Items: []nui.CommandAction{{ID: "one", Label: "Action", Shortcut: "F9"}}})
+	tt.Frame()
+	if !tt.HasText("F9") || tt.HasText("F8") {
+		t.Fatal("shortcut replacement retained stale keys")
+	}
+	clean(t, tt)
+}
 func TestCommandLocalSelectionAndNestedNavigation(t *testing.T) {
 	open, query := ui.NewSignal(false), ui.NewSignal("")
 	calls, edits := 0, 0

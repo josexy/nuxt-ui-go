@@ -12,11 +12,9 @@ Dialogs and notifications support the task at hand; tabs, pagination, and steppe
 
 ## Shared conventions
 
-### Open state and stable IDs
+Keep opening, selection and drafts in application signals. Mount each controlled overlay once alongside its anchor. An opening owns its local elements and focus targets. Closing can discard that state immediately.
 
-Keep durable opening, selection and editor data in application signals or sets. Components run once and keep their mounted elements. Do not wrap a controlled overlay call in a plain `if open`: pass its signal and let native lifetime handling create and dispose content. Closing can unmount local state immediately; reopening may start fresh while app signals persist.
-
-Use unique business IDs in collections. Elements and ReturnFocus targets belong to the mounted component lifetime, not persistent app models.
+At Full motion, overlays use native transitions. Reduced removes spatial movement and Off starts no new transition. Departing visuals are inert and hidden from assistive technology. Timing varies by platform.
 
 ### Styles and callbacks
 
@@ -39,7 +37,7 @@ nui.Modal(theme, app.Open, nui.ModalOptions{
 })
 ```
 
-ModalWithOptions is folded into Modal. Options may be a value or getter. The content and Header/Footer builders receive a Theme and run once per opening or region mount. Dialog content starts a fresh field/group scope while retaining the supplied theme, including native widgets.
+The content and Header/Footer builders receive a Theme and run once per opening or region mount. Dialog content starts a fresh field/group scope while retaining the supplied theme, including native widgets.
 
 | Option | Behavior |
 | --- | --- |
@@ -50,7 +48,7 @@ ModalWithOptions is folded into Modal. Options may be a value or getter. The con
 | OnClosePrevent | Once for a refused native dismissal attempt |
 | ReturnFocus | Optional `*ui.Element`; native restoration otherwise. Keep the target mounted |
 
-To remove user closing actions, set both Dismissible and CloseButton false. A footer Save action can still close by writing the app signal. When opening from a temporary menu item, point ReturnFocus to a durable mounted trigger. Native dismissal restores its saved target, then a configured valid target is focused after teardown. Reopening cancels an obsolete return request.
+To remove user closing actions, set both Dismissible and CloseButton false. A footer Save action can still close by writing the app signal. When opening from a temporary menu item, point ReturnFocus to a durable mounted trigger. Native dismissal restores its saved target. If ReturnFocus points elsewhere, the dialog focuses that target after teardown. Returning to the original trigger preserves the input method, so clicking Close leaves its ring off and Escape shows it. Reopening cancels an obsolete return request.
 
 Tab stays within the native dialog. Nested popups/dialogs handle their own Escape first; IME composition receives its editing keys before overlay dismissal. To focus a new field initially, call its Focus method while constructing the content.
 
@@ -66,8 +64,6 @@ Tab stays within the native dialog. Nested popups/dialogs handle their own Escap
 | Transition | Default true; false starts no component enter/exit transition |
 
 Body content scrolls within the available panel, keeping header/footer fixed. Options and theme updates preserve a mounted editor, including selection while resizing or removing a header. Header/Footer callback bodies are construction hooks; change their presence or key the intended subregion to replace content. Keep durable drafts in application signals.
-
-Full uses native fade/scale for Modal. Reduced removes spatial movement; Off starts no component transition. Departing visuals are inert and expose no accessible content. They settle independently of live content lifetime. Exact timings, trajectories and intermediate click-through ordering are not compatibility guarantees.
 
 ### Slideover: open from an edge
 
@@ -93,11 +89,13 @@ Backdrop Background overrides affect its paint; Overlay false removes only the p
 | Kbds | Displays formatted shortcut labels; does not install shortcuts |
 | Slots | Panel, Label and Trailing appearance |
 
-Open, Placement, Offset and DelayDuration are removed. There is no tooltip opening scheduler or programmatic open state. A disabled anchor may still show a native explanation; set TooltipOptions.Disabled when that help should be hidden. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening, placement or interactive content, use [Popover](inputs.md#popover-show-content-next-to-a-control).
+Keep one Tooltip mounted per anchor and bind its text and Disabled option. A disabled anchor may still show a native explanation; set TooltipOptions.Disabled when that help should be hidden. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening, placement or interactive content, use [Popover](inputs.md#popover-show-content-next-to-a-control).
 
-Full uses basic native transitions, Reduced omits movement and Off starts no component animation. Native hover delay remains independent of animation preference. Exact legacy timer windows and trajectories are not promised.
+Native hover delay is independent of animation preference.
 
 ## DropdownMenu and ContextMenu
+
+Clicking a closing action returns focus to the trigger without a ring. Keyboard dismissal shows the ring. A filtered menu keeps the caret in its search field when you click a non-closing action.
 
 ### Choose the native or rich path
 
@@ -113,7 +111,7 @@ anchor.Menu(func(m *ui.Menu) {
 })
 ```
 
-Use nui menus for filtered, virtualized action lists and component part styles. Pass immutable descriptors with IDs unique across the whole tree. Publish a replacement slice when labels, callbacks, checks or children change. There is no MenuState or SetItems submission container.
+Use nui menus for filtered, virtualized action lists and component part styles. Pass immutable descriptors with IDs unique across the whole tree. Publish a replacement slice when labels, callbacks, checks or children change.
 
 ```go
 // Application model, made outside the view:
@@ -138,7 +136,9 @@ nui.DropdownMenu(theme, anchor, open, items, nui.MenuOptions{Label: "Document ac
 
 ContextMenu pointer requests keep their original window point while open. Keyboard requests use MyGo’s point near the current target’s top; opening only through the application signal instead anchors to that target. Placement is chosen when opening, and native collision handling keeps content reachable.
 
-Each mounted trigger owns its navigation and search. A nil open signal creates instance state. Application writes to open are silent; OnOpenChange reports user opening and dismissal. Bind MenuOptions.Disabled and the dropdown anchor's disabled/loading state to the same application flag. ContextMenu.Disabled blocks its popup without disabling the target's ordinary clicks. DropdownMenu owns the anchor's OnClick; put opening notifications in OnOpenChange.
+Mount DropdownMenu once with its anchor. It owns the anchor's OnClick and registers keyboard handlers. Control visibility through the open signal. Passing nil creates instance state. Application writes are silent. Use OnOpenChange for user opening and dismissal.
+
+Bind MenuOptions.Disabled and the dropdown anchor's disabled/loading state to the same flag. ContextMenu.Disabled blocks the popup without disabling the target's ordinary clicks.
 
 ### Items, style and size
 
@@ -156,7 +156,7 @@ Each mounted trigger owns its navigation and search. A nil open signal creates i
 | Slots / Build | Per-item styling and passive custom content, built once per mounted row; no interactive controls inside Build |
 | OnSelect | Leaf action, once; parents only open their submenu |
 
-Rows use the [option style](inputs.md#option-row-appearance). The native virtual list uses a width measured from a bounded prefix of descriptors and the highlighted offscreen target, with a 128 DIP minimum; custom content should set Width or its Panel slot. Height fits measured rows, including custom Build content and headings, up to MaxHeight (320 DIP by default) and the available window space. Filtering or resizing custom content updates the height in place; longer lists scroll. This applies to DropdownMenu, ContextMenu and their submenus, including menus used by horizontal NavigationMenu. Each level builds only visible rows. Theme, Width, size and ordinary style updates keep mounted content; data publication can replace changed rows.
+Rows use the [option style](inputs.md#option-row-appearance). The native virtual list uses a width measured from a bounded prefix of descriptors and the highlighted offscreen target, with a 128 DIP minimum; custom content should set Width or its Panel slot. Height fits measured rows, including custom Build content and headings, up to MaxHeight (320 DIP by default) and the available window space. Filtering or resizing custom content updates the height in place; longer lists scroll. This applies to DropdownMenu, ContextMenu and their submenus, including menus used by horizontal NavigationMenu. Each level builds only visible rows. Mounted rows keep their content across theme, width, size and data updates while the ID, kind and presence of children stay the same. Bind changing values in Build or change the ID to replace custom content.
 
 Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native pointer/keyboard coordinates with a 2 DIP default offset; an application-only opening anchors beside the target. Subsequent native context requests can reposition an already open context menu. Changing from an application opening to a native context request may create fresh content. Submenus open outward in the writing direction. Placement and Offset apply on the next opening; same-anchor movement and bound width/height follow native layout.
 
@@ -167,13 +167,13 @@ Filter=true mounts a search input. SearchTerm lends its signal to that editor; l
 | Input | Behavior |
 | --- | --- |
 | Up/Down, Home/End, typeahead | Move highlight by business ID and scroll to offscreen targets; Loop wraps at an end |
-| Right/Left | Open a submenu / return, reversed in RTL |
-| Enter/Space | Activate the highlighted item; Enter submits the search result |
+| Right/Left | Open a submenu or return to its parent, reversed in RTL. Back at the root keeps the menu open |
+| Enter/Space | Activate the highlighted item. In the filter, Enter submits and Space inserts text |
 | Escape | Clear a nonempty filter first, otherwise close one level |
 | Tab / Shift+Tab | Close the menu and return to its trigger |
 | Hover | Highlight an available item and open its submenu; no library delay or diagonal-aim scheduler |
 
-The filter retains editing focus while moving its active descendant. Native IME handling consumes composition keys before menu actions. Submenus and root menus use native popup lifetime and focus restoration. Departing visuals accept no input or accessibility focus; close/reopen can create new local state. Keep durable queries in application signals. Full uses a native fade/scale, Reduced a fade, and Off no component transition. Exact legacy deadlines and exit trajectories are not promised.
+The filter keeps focus while arrows change the active item. Typing and IME composition stay with the editor. Hovering a submenu keeps the filter focused. Keyboard activation moves focus into the submenu. Keep a durable query in SearchTerm.
 
 ## Toast
 
@@ -210,7 +210,7 @@ Full uses a basic fade/scale transition; Reduced fades without spatial motion; O
 
 Hiding the window is not a timeout pause: native expiry can call OnClose while it is hidden. Keep the callback valid until the owning window closes; do not rely on it waiting for the next visible frame. The headless hidden-window regression checks that expiry closes once; desktop scheduling remains platform-dependent.
 
-Removed: countdown/progress and ToastProgressOptions, custom Limit, multiple Actions/ToastActionOptions, Avatar/Icon, Orientation, per-toast Close/CloseOptions/CloseIcon and decoration. Use a regular application panel for richer content. The library keeps no parallel metadata registry, queue or timer.
+For multiple actions, progress or custom content, use a regular application panel.
 
 ## Tabs, Collapsible, and Accordion
 
@@ -238,13 +238,13 @@ Disabled on Collapsible, Accordion, or an AccordionItem affects only the headers
 
 By default only open content is built. Closing may release its local controls immediately; any native exit visuals are inert. Reopening builds fresh local state, so put durable drafts in application signals. `KeepMounted: true` keeps all bodies mounted but hidden: no layout, input or accessible focus, while their signal subscriptions remain alive. The content builder runs once per mounting. Changing KeepMounted while a body is open preserves its editor. `Content: nui.Set(false)` builds no tab panels at all. Never start I/O or submit anything from content callbacks.
 
-Collapsible and Accordion use a basic native reveal at Full. Reduced and Off show or hide immediately; already departing native visuals may finish naturally. Exact height trajectories and durations are not part of the contract.
+Collapsible and Accordion use a basic native reveal at Full. Reduced and Off show or hide immediately; already departing native visuals may finish naturally.
 
 ### Appearance
 
 In the pill style, the active tab uses its semantic color with inverted text (Neutral uses InvertedBackground). Underline, Nuxt UI's link style, draws a baseline with an indicator line at the bottom, or on the start side when vertical. Horizontal lists fill the width.
 
-`Indicator` styles the active pill or line, a separate surface under the trigger's content; style the trigger itself through `Trigger`. `Trailing` styles the badge. At Full motion the indicator uses native matched movement and resizing; Reduced/Off place it immediately. Exact trajectories and intermediate label colors are not guaranteed. There are no leading or trailing list slots; put extra actions in a toolbar outside Tabs.
+`Indicator` styles the active pill or line, a separate surface under the trigger's content; style the trigger itself through `Trigger`. `Trailing` styles the badge. At Full motion the indicator uses native matched movement and resizing; Reduced/Off place it immediately. There are no leading or trailing list slots; put extra actions in a toolbar outside Tabs.
 
 Accordion and Collapsible triggers have no hover background. TrailingIcon defaults to ChevronDown, and an AccordionItem's own icon takes precedence. Empty content creates no body. Nuxt UI's Collapsible takes an app-supplied trigger; Go's Label, Icon, and default header are native extensions.
 
@@ -301,7 +301,7 @@ An icon shows only when you pass Icon. The default retry button (LG Primary Soli
 | Tooltip | Panel, Label, Trailing (the shortcut keys) |
 | Modal / Slideover | Backdrop, Panel, Header, Label, Description, Close, Body, Footer |
 | Toast | ToastViewport Slots: Root, Panel, Body, Label, Description, Actions, Close |
-| DropdownMenu / ContextMenu | Panel, Header (group label), Item, Body, Leading, Label, Description, Trailing (row end), Indicator, SeparatorSlot, Editor (filter), EmptySlot |
+| DropdownMenu / ContextMenu | Panel, List, LoadingSlot, Header (group label), Item, Body, Leading, Label, Description, Trailing (row end), Indicator, SeparatorSlot, Editor (filter), EmptySlot |
 | Tabs | Root, List, Trigger, Leading, Label, Trailing, Indicator, Body |
 | Collapsible | Root, Trigger, Leading, Label, Trailing, Body |
 | Accordion | Root, Item, Header, Trigger, Leading, Label, Trailing, Body |

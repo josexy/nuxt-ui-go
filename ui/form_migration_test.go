@@ -308,6 +308,36 @@ func TestFormReplacingAFieldKeepsOnlyItsNewControl(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestFormRejectsDuplicateFields(t *testing.T) {
+	for _, mode := range []string{"initial", "later", "rename"} {
+		t.Run(mode, func(t *testing.T) {
+			shown, rename := ui.NewSignal(mode != "later"), ui.NewSignal(mode == "rename")
+			defer func() {
+				if got := recover(); got != "nui: duplicate form field: same" {
+					t.Errorf("expected duplicate field rejection, got %v", got)
+				}
+			}()
+			tt := tester(t, func() {
+				nui.Form(nui.App(nui.AppConfig{}), nui.NewFormState(), nui.FormOptions{}, func(th nui.Theme) {
+					control := func(th nui.Theme) { nui.Input(th, ui.NewSignal(""), nui.InputOptions{}) }
+					nui.FormField(th, nui.FormFieldOptions{Name: "same"}, control)
+					ui.Show(shown, func() {
+						nui.FormField(th, func() nui.FormFieldOptions {
+							if rename.Get() {
+								return nui.FormFieldOptions{Name: "other"}
+							}
+							return nui.FormFieldOptions{Name: "same"}
+						}, control)
+					})
+				})
+			}, 400, 240)
+			shown.Set(true)
+			rename.Set(false)
+			tt.Frame()
+		})
+	}
+}
+
 func TestFormInvalidFocusFollowsReorderedFieldsAndDirection(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		form := nui.NewFormState()
@@ -340,5 +370,16 @@ func TestFormInvalidFocusFollowsReorderedFieldsAndDirection(t *testing.T) {
 			t.Fatal("validation followed old mount order", direction)
 		}
 		clean(t, tt)
+	}
+}
+
+func TestTicketsBelongToTheirState(t *testing.T) {
+	a, b := nui.NewFormState(), nui.NewFormState()
+	ta, tb := a.BeginAsync(), b.BeginAsync()
+	if b.CompleteAsync(ta, nil) || a.CompleteAsync(tb, nil) {
+		t.Fatal("foreign form ticket accepted")
+	}
+	if !a.CompleteAsync(ta, nil) || !b.CompleteAsync(tb, nil) {
+		t.Fatal("foreign ticket attempt consumed an owned request")
 	}
 }

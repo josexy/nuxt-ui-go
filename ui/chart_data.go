@@ -297,7 +297,9 @@ type chartPrepared struct {
 }
 
 // Prepare prewarms the default line chart cache. Other options are prepared by Chart.
-func (s *ChartState) Prepare(width int) { s.prepareChart(chartConfig{width: width, padding: .25}) }
+func (s *ChartState) Prepare(width int) {
+	ui.Untrack(func() *chartPrepared { return s.prepareChart(chartConfig{width: width, padding: .25}) })
+}
 
 func (s *ChartState) SampleCount() int {
 	if s.prepared == nil {

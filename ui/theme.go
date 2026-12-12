@@ -301,7 +301,9 @@ func (t Theme) Derive(fn func(Tokens) Tokens) Theme {
 // defaults (Tokens.WithComponent), following t.
 func (t Theme) WithComponent(component Component, patch ComponentTheme) Theme {
 	patch.Slots = cloneSlots(patch.Slots)
-	return t.Derive(func(tk Tokens) Tokens { return tk.WithComponent(component, patch) })
+	derived := t.Derive(func(tk Tokens) Tokens { return tk.WithComponent(component, patch) })
+	derived.fixed = t.fixed
+	return derived
 }
 
 // Style is a style attribute that follows the tokens, for an app's own

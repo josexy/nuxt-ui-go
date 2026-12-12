@@ -364,7 +364,13 @@ func makeInputMenu(t Theme, single *ui.Signal[string], many *ui.Signal[[]string]
 	return &InputMenuElement{Element: m.root, Input: m.input}
 }
 
-func (m *inputMenu) setQuery(value string) { m.quiet = &value; m.query.Set(value) }
+func (m *inputMenu) setQuery(value string) {
+	if value == m.query.Peek() {
+		return
+	}
+	m.quiet = &value
+	m.query.Set(value)
+}
 func (m *inputMenu) restoreQuery() {
 	if m.many != nil {
 		m.setQuery("")
@@ -383,6 +389,8 @@ func (m *inputMenu) preferred() Optional[string] {
 }
 func (m *inputMenu) clear() {
 	if m.query.Peek() != "" {
+		empty := ""
+		m.quiet = &empty
 		m.input.ReplaceText(0, math.MaxInt, "")
 	}
 	o := ui.Untrack(m.opts)

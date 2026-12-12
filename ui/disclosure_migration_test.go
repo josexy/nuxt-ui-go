@@ -20,8 +20,11 @@ func TestCollapsibleNativeBindingFocusAndKeptEditor(t *testing.T) {
 		th := nui.App(nui.AppConfig{DisableAnimations: true})
 		nui.Collapsible(th, open, func() nui.CollapsibleOptions {
 			return nui.CollapsibleOptions{Label: label.Get(), KeepMounted: keep.Get(), Disabled: disabled.Get(), OnChange: func(bool) { changes++ }}
-		}, func(th nui.Theme) { builds++; nui.Input(th, draft, nui.InputOptions{Label: "Draft"}) }).Style(s.Width(350))
+		}, func(th nui.Theme) { builds++; nui.Input(th, draft, nui.InputOptions{Label: "Draft"}) }).Style(s.Width(350), s.Height(320))
 	}, 500, 400)
+	if r := bounds(t, tt, "Details"); r.H > 80 {
+		t.Fatalf("closed trigger stretched across panel: %+v", r)
+	}
 	click(t, tt, "Details")
 	click(t, tt, "Draft")
 	tt.Key(ui.Ctrl, ui.KeyA)

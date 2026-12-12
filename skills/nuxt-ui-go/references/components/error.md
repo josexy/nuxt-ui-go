@@ -73,12 +73,6 @@ An icon shows only when you pass Icon. The default retry button (LG Primary Soli
 | --- | --- |
 | ErrorView | Root, Leading, StatusSlot, Label, Description, Actions |
 
-### Migrating to the run-once API
-
-#### Components › Banner and ErrorView
-
-Call `Banner(theme, openSignalOrNil, optionsOrGetter)` and `ErrorView(theme, optionsOrGetter)` without Context. Banner visibility uses `*ui.Signal[bool]`; nil uses local initially-open state. Closing notifies once only for user dismissal. Actions takes `func(Theme)` and runs once per mounting; UI/Style become Slots. Presentation edits preserve actions, while close, action replacement and Banner selectability changes release their old contents. ErrorView retries remain application-owned and Clear=false only hides the default retry button.
-
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.

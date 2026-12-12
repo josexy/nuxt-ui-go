@@ -16,7 +16,7 @@ Read only the files relevant to the task; you do not need to scan the whole repo
 | [docs/](docs/README.md) | Component APIs, options, internationalization, and compatibility |
 | [website/](website/README.md) | Bilingual component website, option editors, and live WASM previews |
 | [internal/showcase/](internal/showcase/) | Website examples, API descriptions, configuration, and Go preview tests |
-| [examples/](examples/) | Runnable minimal app, Gallery, settings app, and data browser |
+| [examples/](examples/) | Runnable apps, including Gallery, Settings, data browsing, command search and manual table sorting |
 | [internal/](internal/) | Example implementations, generators, and native test tools; not public API |
 | [ui/locales/](ui/locales/) | Embedded English and Simplified Chinese component messages |
 | [icons/lucide/](icons/lucide/README.md), [third_party/](third_party/) | Icon assets, generator inputs, and third-party licenses |

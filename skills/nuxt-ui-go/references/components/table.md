@@ -302,14 +302,6 @@ It publishes through the mounting context's `Post`, rejects obsolete results, an
 
 ScrollArea builds its content once and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
 
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Table | `Table(theme, items, key, columns, props)` replaces `TableState`, `KeyedTableState`, `SetRows` and `SetBorrowedRows`. Pass items as a slice, function, signal or memo; keys are always validated. Bind Selected, Active, Sort, SortBy, Columns and Cells to sets or signals in the options. RowHeight, NearEnd and EndReached move to the options. Scroll through `.Table.Rows` on the returned `TableElement`. Cell takes the item; BuildCell and TableCell are removed. UI and Style give way to Slots. Selected keys remain in the set when rows leave; remove them in the app when needed. A root-anchored popup can show inactive selection colors without changing selected keys or the active record; see Table popup selection |
-
 ### Compatibility and known limitations
 
 #### Table popup selection

@@ -57,7 +57,7 @@ func FooterColumns[I ui.ListValue[FooterColumn], P FooterColumnsProps](t Theme, 
 					ui.For(ids.Get, func(id string) string { return id }, func(id string) {
 						item := func() NavigationItem { return items.Get().byID[id] }
 						own := func() Slots { return mergeSlots(slots(), item().Slots) }
-						link := ui.ButtonBase().Role(ui.RoleLink).Label(func() string { return item().Label }).Disabled(func() bool { return item().Disabled }).FocusRing(true)
+						link := linkBase().Label(func() string { return item().Label }).Disabled(func() bool { return item().Disabled }).FocusRing(true)
 						link.Style(partStyle(t, ComponentFooterColumns, Item, own, func() (look, s.Attr) {
 							tk := t.Get()
 							fg, weight := tk.Muted, 400

@@ -451,6 +451,37 @@ func TestGalleryNativeTableSelectionAndEmptyRecovery(t *testing.T) {
 	cleanNative(t, tt)
 }
 
+func TestGalleryNativeDecimalAndDirectory(t *testing.T) {
+	a, tt := startNative(t, 1080)
+	nativeClick(t, tt, "Open component directory")
+	if a.Sidebar.Open.Peek() {
+		t.Error("desktop trigger opened the mobile drawer")
+	}
+	a.Navigate("slider")
+	tt.Frame()
+	p := a.pages["slider"]
+	p.controls.Set(true)
+	tt.Frame()
+	if err := tt.Focus("Parameter Step"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("0.5")
+	tt.Key(0, ui.KeyEnter)
+	check := func(want float64) {
+		t.Helper()
+		if got := p.config.Settings().Values["step"]; got != want {
+			t.Errorf("preview step %v, want %v", got, want)
+		}
+	}
+	check(.5)
+	tt.Command("undo")
+	check(5)
+	tt.Command("redo")
+	check(.5)
+	cleanNative(t, tt)
+}
+
 func TestGalleryNativeParameterValidationAndTextHistory(t *testing.T) {
 	a, tt := startNative(t, 1080)
 	a.Navigate("input")

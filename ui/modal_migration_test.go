@@ -418,3 +418,58 @@ func TestTooltipNativeDisabledAnchorAndUnmount(t *testing.T) {
 	}
 	clean(t, tt)
 }
+
+func TestTooltipReplacementOnSurvivingAnchor(t *testing.T) {
+	text := ui.NewSignal("Original")
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Target", nui.ButtonOptions{})
+		ui.DynamicOn(text.Get, func(value string) { nui.Tooltip(th, anchor, value, nui.TooltipOptions{}) })
+	}, 360, 240)
+	text.Set("Replacement")
+	tt.Frame()
+	if err := tt.Hover("Target"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("Replacement") || tt.HasText("Original") {
+		t.Fatal("old cleanup removed replacement tooltip", tt.Texts())
+	}
+	clean(t, tt)
+}
+
+func TestTooltipUnmountLeavesSurvivingAnchorWithoutHelp(t *testing.T) {
+	shown := ui.NewSignal(true)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Help target", nui.ButtonOptions{})
+		ui.Show(shown, func() { nui.Tooltip(th, anchor, "Temporary help", nui.TooltipOptions{}) })
+	}, 360, 240)
+	point := bounds(t, tt, "Help target")
+	hover := func() {
+		tt.MoveTo(ui.Point{X: 350, Y: 230})
+		tt.MoveTo(ui.Point{X: point.X + point.W/2, Y: point.Y + point.H/2})
+		tt.Advance(time.Second)
+	}
+	hover()
+	if !tt.HasText("Temporary help") {
+		t.Fatal("tooltip did not show")
+	}
+	shown.Set(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.HasText("Temporary help") {
+		t.Fatal("shown tooltip outlived its owner")
+	}
+	hover()
+	if tt.HasText("Temporary help") {
+		t.Fatal("anchor retained native fallback tooltip")
+	}
+	shown.Set(true)
+	tt.Frame()
+	hover()
+	if !tt.HasText("Temporary help") {
+		t.Fatal("remounted tooltip did not show")
+	}
+	clean(t, tt)
+}

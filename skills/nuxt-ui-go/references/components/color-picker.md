@@ -16,10 +16,11 @@ ColorPicker binds a concrete s.Color signal. The native panel provides saturatio
 
 ## Things to know
 
-- ColorPickerState is removed. Use ui.NewSignal(s.Color); colors should be concrete sRGB values, not palette tokens. An unset zero color is shown as transparent without changing the model. Wide-gamut application values remain unchanged and silent; the panel displays their sRGB representation, and user edits produce sRGB.
+- Use ui.NewSignal(s.Color); colors should be concrete sRGB values, not palette tokens. An unset zero color is shown as transparent without changing the model. Wide-gamut application values remain unchanged and silent; the panel displays their sRGB representation, and user edits produce sRGB.
 - Size changes the width from 152–184 DIP and text size; the native saturation area retains its 160-DIP height. Root, Panel, Body, Item and Label are supported; native inner cells/tracks/HEX/swatches have no independent styling API.
 - Pending notifications are cancelled on app overwrite, explicit/nui-scope disabling or unmount. Channel undo/redo restores the color silently; native HEX history follows the picker’s own change notifications and may notify. Invalid HEX keeps the last valid color and normalizes on blur.
 - Native saturation/HEX/swatches and nui numeric controls follow locale. Native Hue and Opacity labels currently remain English. The native text composition-cancel limitation also affects HEX.
+- FormField treats the color as one control and includes invalid channel drafts in validation.
 
 ## API
 
@@ -66,13 +67,15 @@ From the library documentation. Links point to other component references in thi
 
 ColorPicker binds a `*ui.Signal[s.Color]`; local channel drafts and notification timers belong to each mounted instance. The native saturation/value area, hue/opacity sliders, HEX field and swatches share the value with nui's R/G/B/A number fields (0–255). Use concrete colors such as `s.Hex("#22c55e")`, not palette tokens. An unset zero color is displayed as transparent without changing the model. Native controls use a separate sRGB display signal so application assignments, including wide-gamut colors, keep their exact value and remain silent.
 
+Tab outlines each native color control. After a click, keyboard adjustments to the color area, sliders or swatches outline the native panel. The HEX and channel fields retain their editing feedback.
+
 Size defaults to MD. XS–XL widths are 152, 160, 168, 176 and 184 DIP, and text follows the field size. The native saturation area keeps a 160-DIP height. Theme, size and supported part changes retain editing state and do not change sibling native themes.
 
 The value updates immediately. OnChange defaults to a 50 ms leading/trailing throttle; `Throttle: nui.Set(time.Duration(0))` reports every effective change. Application writes are silent and cancel a pending notification. Explicit/nui-scope disabling and unmount also cancel it. A callback may rewrite the color; its new value takes precedence over queued channel changes.
 
 HEX accepts 3, 4, 6 or 8 digits; invalid text retains the last valid color and normalizes on blur. Native HEX undo/redo can notify through the picker's own change path. RGBA number undo/redo keeps the color synchronized without notifications, following InputNumber's native-history boundary. A channel edit produces sRGB and discards stale wide-gamut metadata.
 
-A FormField tracks the channel drafts as one field and focuses the first channel input for validation. The native panel stays LTR inside an RTL form so its pointer, keys, gradients and thumbs agree. Saturation/brightness, HEX, swatches and nui numeric controls follow locale; native Hue and Opacity labels currently remain English.
+A FormField tracks the channel drafts together. Validation focuses the first invalid channel, or the red channel for a field-level error. Clicking the caption focuses the native saturation control. The native panel stays LTR inside an RTL form so its pointer, keys, gradients and thumbs agree. Saturation/brightness, HEX, swatches and nui numeric controls follow locale; native Hue and Opacity labels currently remain English.
 
 Styles are Root, Panel, Body (RGBA fields), Item (channel row) and Label. Native internal axes, tracks, HEX and swatches are not independently styleable. There is no HSL/CMYK/Lab, wide-gamut editing or screen color picking. The app owns color serialization.
 
@@ -93,20 +96,6 @@ InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX
 | Component | Defaults |
 | --- | --- |
 | ColorPicker | MD; Throttle 50 ms when unset, while the bound color updates immediately |
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| ColorPicker | Concrete color signal, native panel plus RGBA fields, retained throttle/parts; remove ColorPickerState |
-
-#### ColorPicker signals
-
-Replace ColorPickerState and `*ui.Color` with `*ui.Signal[s.Color]`; call `nui.ColorPicker(theme, color, options)`. Options may be a getter. Size, Throttle, callbacks and Root/Panel/Body/Item/Label styles remain. The native SV area now keeps its own fixed height while Size controls width/text. Use Slots instead of UI/Style.
-
-The native panel and nui RGBA inputs share the signal. App assignments stay silent, and stale trailing notifications are cancelled on overwrite, disabling or unmount. RGBA undo/redo synchronizes silently; HEX history follows native ColorPicker notifications. See ColorPicker guidance for native formatting, locale and color-space boundaries.
 
 ### Compatibility and known limitations
 

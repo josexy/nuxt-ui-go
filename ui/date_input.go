@@ -82,9 +82,13 @@ func nativeDateField(t Theme, e ui.Element, id Component, opts func() InputOptio
 		}
 	}
 	f := textField{t: t, e: e, id: id}
+	focus := e.FocusWithin
+	if id == ComponentInputDate {
+		focus = e.FocusVisible
+	}
 	e.Style(partStyle(t, id, Root, func() Slots { return opts().Slots }, func() (look, s.Attr) {
 		tk := t.Get()
-		l := f.look(tk, opts(), e.FocusWithin(), false, c.Direction() == ui.RightToLeft)
+		l := f.look(tk, opts(), focus(), false, c.Direction() == ui.RightToLeft)
 		l.root.extraStates = append(l.root.extraStates, s.Disabled)
 		extra := s.Attr{}
 		if id == ComponentInputDate {
@@ -106,7 +110,7 @@ func InputDate[P InputDateProps](t Theme, value *ui.Signal[time.Time], props P) 
 		return i18n.FormatDate(c.Region().Get().FormatLocale(c.Locale()), value.Get(), i18n.DateOptions{Skeleton: "yMd"})
 	}
 	inner := t.withScope(func(sc *scope) { sc.field = nil })
-	return datePopup(t, opts, text, func() string { return value.Get().Format(time.RFC3339Nano) }, func(close func()) {
+	return datePopup(t, opts, text, func() string { return value.Get().Format(time.RFC3339Nano) }, func(close func()) ui.Element {
 		cal := Calendar(inner, value, func() CalendarOptions {
 			return CalendarOptions{Color: configure(t.Get(), ComponentInputDate, ComponentTheme{Color: Primary}, ComponentTheme{Color: opts().Color}).Color, OnChange: func(v time.Time) {
 				if fn := ui.Untrack(opts).OnValueChange; fn != nil {
@@ -115,7 +119,7 @@ func InputDate[P InputDateProps](t Theme, value *ui.Signal[time.Time], props P) 
 			}}
 		})
 		cal.OnChoose(func(time.Time) { close() })
-		cal.Focus()
+		return cal.Element
 	})
 }
 
@@ -152,7 +156,7 @@ func InputDateRange[P InputDateProps](t Theme, value *ui.Signal[ui.DateRange], p
 			return ""
 		}
 		return r.Start.Format(time.RFC3339Nano) + "/" + r.End.Format(time.RFC3339Nano)
-	}, func(close func()) {
+	}, func(close func()) ui.Element {
 		cal := RangeCalendar(inner, value, func() RangeCalendarOptions {
 			return RangeCalendarOptions{Color: configure(t.Get(), ComponentInputDate, ComponentTheme{Color: Primary}, ComponentTheme{Color: opts().Color}).Color, OnChange: func(v ui.DateRange) {
 				if fn := ui.Untrack(opts).OnRangeChange; fn != nil {
@@ -161,30 +165,52 @@ func InputDateRange[P InputDateProps](t Theme, value *ui.Signal[ui.DateRange], p
 			}}
 		})
 		cal.OnChoose(func(ui.DateRange) { close() })
-		cal.Focus()
+		return cal.Element
 	})
 }
 
-func datePopup(t Theme, opts func() InputDateOptions, text, draft func() string, content func(func())) ui.Element {
+func datePopup(t Theme, opts func() InputDateOptions, text, draft func() string, content func(func()) ui.Element) ui.Element {
 	open := ui.NewSignal(false)
-	e := ui.ButtonBase().Role(ui.RolePopUpButton).Value(text)
+	e := ui.ButtonBase().Role(ui.RolePopUpButton).FocusRing(false).Value(func() string {
+		if draft() == "" {
+			return ""
+		}
+		return text()
+	})
 	nativeDateField(t, e, ComponentInputDate, func() InputOptions { return dateFieldOptions(opts()) }, draft)
 	e.Children(func() {
-		ui.Text(text).Style(s.SingleLine(true))
+		ui.Text(text).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
+			if draft() == "" {
+				return s.TextColor(t.Get().Dimmed)
+			}
+			return s.Attr{}
+		}))
 		ui.Icon(lucide.Calendar()).Role(ui.RoleNone).Style(t.Style(func(tk Tokens) s.Attr {
 			return s.Of(s.Width(tk.text(16)), s.Height(tk.text(16)), s.TextColor(tk.Dimmed), s.NoShrink(true))
 		}))
 	})
-	e.OnClick(func() { open.Set(!open.Peek()) })
+	focusOnKeys(e, ui.KeyEnter, ui.KeySpace).OnClick(func() { open.Set(!open.Peek()) })
 	e.OnKey(func(k ui.KeyEvent) bool {
 		if k.Mods == 0 && k.Key == ui.KeyDown {
+			showKeyboardFocus(e)
 			open.Set(true)
 			return true
 		}
 		return false
 	})
 	// Sharing the field flag also closes a popup when Form loading disables it.
-	Popover(t, e, open, func() PopoverOptions { return PopoverOptions{Disabled: opts().Disabled || t.disabledIn()} }, func() { content(func() { open.Set(false) }) })
+	Popover(t, e, open, func() PopoverOptions { return PopoverOptions{Disabled: opts().Disabled || t.disabledIn()} }, func() {
+		keyboard := ui.Untrack(e.FocusVisible)
+		cal := content(func() { open.Set(false) })
+		focusOnKeys(cal, ui.KeyEscape)
+		if !keyboard {
+			// The popup takes real focus even on click. Restore the native
+			// outline on the first key or the next visit via Tab.
+			restoreNativeRing(cal)
+			cal.FocusRing(false)
+		}
+		cal.Focus()
+	})
 	return e
 }
 
@@ -203,7 +229,7 @@ func InputTime[P InputTimeProps](t Theme, value *ui.Signal[time.Time], props P) 
 		return configure(t.Get(), ComponentInputTime, ComponentTheme{Color: Primary}, ComponentTheme{Color: opts().Color}).Color
 	}
 	var e ui.Element
-	ui.Themed(dateTheme(t, color)).Children(func() {
+	ui.Themed(dateTheme(t, color)).Style(s.Background(s.Transparent)).Children(func() {
 		e = ui.TimeInput(value)
 		nativeDateField(t, e, ComponentInputTime, opts, func() string { return value.Get().Format(time.RFC3339Nano) })
 		e.OnChange(func() {

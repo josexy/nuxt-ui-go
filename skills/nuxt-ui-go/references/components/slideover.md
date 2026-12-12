@@ -87,7 +87,7 @@ nui.Modal(theme, app.Open, nui.ModalOptions{
 })
 ```
 
-ModalWithOptions is folded into Modal. Options may be a value or getter. The content and Header/Footer builders receive a Theme and run once per opening or region mount. Dialog content starts a fresh field/group scope while retaining the supplied theme, including native widgets.
+The content and Header/Footer builders receive a Theme and run once per opening or region mount. Dialog content starts a fresh field/group scope while retaining the supplied theme, including native widgets.
 
 | Option | Behavior |
 | --- | --- |
@@ -98,7 +98,7 @@ ModalWithOptions is folded into Modal. Options may be a value or getter. The con
 | OnClosePrevent | Once for a refused native dismissal attempt |
 | ReturnFocus | Optional `*ui.Element`; native restoration otherwise. Keep the target mounted |
 
-To remove user closing actions, set both Dismissible and CloseButton false. A footer Save action can still close by writing the app signal. When opening from a temporary menu item, point ReturnFocus to a durable mounted trigger. Native dismissal restores its saved target, then a configured valid target is focused after teardown. Reopening cancels an obsolete return request.
+To remove user closing actions, set both Dismissible and CloseButton false. A footer Save action can still close by writing the app signal. When opening from a temporary menu item, point ReturnFocus to a durable mounted trigger. Native dismissal restores its saved target. If ReturnFocus points elsewhere, the dialog focuses that target after teardown. Returning to the original trigger preserves the input method, so clicking Close leaves its ring off and Escape shows it. Reopening cancels an obsolete return request.
 
 Tab stays within the native dialog. Nested popups/dialogs handle their own Escape first; IME composition receives its editing keys before overlay dismissal. To focus a new field initially, call its Focus method while constructing the content.
 
@@ -114,8 +114,6 @@ Tab stays within the native dialog. Nested popups/dialogs handle their own Escap
 | Transition | Default true; false starts no component enter/exit transition |
 
 Body content scrolls within the available panel, keeping header/footer fixed. Options and theme updates preserve a mounted editor, including selection while resizing or removing a header. Header/Footer callback bodies are construction hooks; change their presence or key the intended subregion to replace content. Keep durable drafts in application signals.
-
-Full uses native fade/scale for Modal. Reduced removes spatial movement; Off starts no component transition. Departing visuals are inert and expose no accessible content. They settle independently of live content lifetime. Exact timings, trajectories and intermediate click-through ordering are not compatibility guarantees.
 
 ##### Slideover: open from an edge
 
@@ -149,22 +147,6 @@ Backdrop Background overrides affect its paint; Overlay false removes only the p
 #### Splitter, HeaderLayout, FooterLayout, and FooterColumns › HeaderLayout and FooterLayout (excerpt)
 
 HeaderLayout accepts Options or a getter with Title, Description, Leading and Actions. Builders take `func(Theme)` and run once while their region is mounted; use bindings inside for changing content. Adding a leading region or changing title/styles preserves the Actions controls and drafts. A non-empty title is a level-1 heading. It has no home link, sticky positioning, breakpoint menu, or routing; compose a menu button in Actions with Slideover or Sidebar.
-
-### Migrating to the run-once API
-
-#### Content callbacks (excerpt)
-
-Content callbacks run once each time their region is mounted. Card, Container and ScrollArea use `func()`; Modal, Slideover, Form and FormField use `func(Theme)`. Consult the component signature for other builders. Use `ui.Show`, `ui.For` and bindings inside them for what changes, and `ui.OnCleanup` for work to cancel when the content goes. Use the supplied Theme for scoped controls, or capture the app Theme for a callback without an argument.
-
-#### Components › Modal, Slideover and Tooltip
-
-ModalWithOptions is removed; call `Modal(theme, openSignal, props, func(inner Theme) { ... })`. Slideover uses the same signal/callback shape. Header/Footer take `func(Theme)` without Context. ReturnFocus is `*ui.Element`, usually a local variable filled by Ref. Both overlays return no transient panel. Use Slots to style them and keep app drafts in signals; reopening may create fresh local content.
-
-Tooltip now calls `Tooltip(theme, anchor, text, props)` and returns nothing. Remove Open, Placement, Offset and DelayDuration from TooltipOptions. Native TooltipBase owns timing, placement and dismissal. Keep Disabled, MaxWidth, Kbds and Slots; a disabled anchor can still show native help unless TooltipOptions.Disabled suppresses it. Use Popover when you need application-controlled opening or placement. See [overlay guidance](tooltip.md).
-
-#### Tree hierarchy and application-owned loading › Navigation and header/footer layouts (excerpt)
-
-HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mounted region. Use signals inside their bindings so title, styles and optional sibling regions preserve action editors. FooterColumns accepts snapshots/signals/getters and Options values/getters; columns and links retain their IDs. Replace UI/Style with Slots throughout. The header demo composes Slideover directly; Sidebar retains its separate layout example. See [advanced layouts](header.md).
 
 ## Complete example
 

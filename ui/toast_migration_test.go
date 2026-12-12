@@ -242,3 +242,31 @@ func TestToastLocaleScopeAndDefaultTimeout(t *testing.T) {
 	}
 	clean(t, tt)
 }
+
+func TestToastNativeHiddenWindowExpiresOnce(t *testing.T) {
+	closed := 0
+	tt := tester(t, func() {
+		th, c := nui.App(nui.AppConfig{DisableAnimations: true}), ui.Current()
+		nui.ToastViewport(th, nui.ToastViewportOptions{})
+		nui.Button(th, "Notify", nui.ButtonOptions{}).OnClick(func() {
+			nui.Toast(c, th, nui.ToastOptions{Title: "Saved", Timeout: time.Second, OnClose: func() { closed++ }})
+		})
+	}, 500, 350)
+	click(t, tt, "Notify")
+	tt.MoveTo(ui.Point{})
+	tt.SetWindowHidden(true)
+	tt.Advance(3 * time.Second)
+	// Native scheduling chooses when a hidden window delivers the callback.
+	// The wrapper promises effective expiry once, not a separate hidden timer.
+	t.Logf("native callbacks while hidden: %d", closed)
+	tt.SetWindowHidden(false)
+	tt.Frame()
+	if closed != 1 || tt.HasText("Saved") {
+		t.Fatal("expired toast remained or did not close once", closed)
+	}
+	tt.Advance(3 * time.Second)
+	if closed != 1 {
+		t.Fatal("expired toast closed twice")
+	}
+	clean(t, tt)
+}

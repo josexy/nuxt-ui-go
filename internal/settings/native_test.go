@@ -196,6 +196,12 @@ func TestSettingsNativeWizardValidationCancelAndHiddenFields(t *testing.T) {
 	if a.Wizard.Step.Peek() != "schedule" {
 		t.Fatal("hidden field blocked step")
 	}
+	if a.Wizard.Start.Peek().IsZero() || a.Wizard.End.Peek().Before(a.Wizard.Start.Peek()) {
+		t.Error("invalid initial calendar dates")
+	}
+	a.Wizard.Start.Set(time.Time{})
+	a.Wizard.End.Set(time.Time{})
+	tt.Frame()
 	click("Create project")
 	if a.Wizard.Pending.Peek() {
 		t.Fatal("empty schedule")

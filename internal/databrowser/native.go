@@ -156,7 +156,7 @@ func (a *State) Panel(t nui.Theme) ui.Element {
 				return nui.ButtonOptions{Disabled: strings.TrimSpace(a.EditName.Get()) == ""}
 			}).OnClick(func() {
 				a.save()
-				nui.Toast(c, t, nui.ToastOptions{Title: "Task updated", Description: a.EditName.Peek(), Color: nui.Success})
+				nui.Toast(c, t, nui.ToastOptions{Title: "Task updated", Description: strings.TrimSpace(a.EditName.Peek()), Color: nui.Success})
 			})
 		}}, func(t nui.Theme) { nui.Input(t, a.EditName, nui.InputOptions{Label: "Task name"}) })
 	})

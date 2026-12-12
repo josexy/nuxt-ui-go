@@ -300,7 +300,11 @@ func toggleGroup[T comparable](t Theme, items, props any, opts func() ToggleGrou
 				}
 				g := ui.Untrack(group.Get)
 				at, ok := g.at[key]
-				return ok && (k.Key == back && at == g.first || k.Key == next && at == g.last)
+				boundary := ok && (k.Key == back && at == g.first || k.Key == next && at == g.last)
+				if boundary {
+					showKeyboardFocus(b)
+				}
+				return boundary
 			})
 			l := label{get: func() string { return it().Label }}
 			l.text = func() ui.Element { return ui.Text(l.get) }

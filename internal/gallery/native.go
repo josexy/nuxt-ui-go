@@ -140,6 +140,7 @@ func (a *State) themeConfig() nui.AppConfig {
 func (a *State) View() {
 	t := nui.App(a.themeConfig)
 	c := ui.Current()
+	size := c.Size()
 	var directoryTrigger ui.Element
 	ui.OnCleanup(a.Dispose)
 	ui.Watch(func() string { return a.Mode.Get() + "/" + a.Primary.Get() + "/" + a.Neutral.Get() }, func(string, string) {
@@ -177,7 +178,12 @@ func (a *State) View() {
 			toolbar.Role(role)
 		})
 		toolbar.Children(func() {
-			nui.Button(t, "", nui.ButtonOptions{AccessibleLabel: "Open component directory", Leading: lucide.Menu(), Variant: nui.Ghost, Square: true}).Ref(&directoryTrigger).OnClick(func() { a.Sidebar.Open.Set(!a.Sidebar.Open.Peek()); a.SidebarCollapsed.Set(false) })
+			nui.Button(t, "", nui.ButtonOptions{AccessibleLabel: "Open component directory", Leading: lucide.Menu(), Variant: nui.Ghost, Square: true}).Ref(&directoryTrigger).OnClick(func() {
+				if size.Peek().Width < directoryBreakpoint {
+					a.Sidebar.Open.Set(!a.Sidebar.Open.Peek())
+				}
+				a.SidebarCollapsed.Set(false)
+			})
 			ui.Text("NuxtUI Go Gallery").Style(s.FontSize(18), s.FontWeight(600), s.Grow(1))
 			nui.Button(t, "Search commands", nui.ButtonOptions{Variant: nui.Ghost, Leading: lucide.Search()}).OnClick(func() { a.CommandsOpen.Set(true) })
 			a.themeControls(t)
@@ -233,6 +239,8 @@ func (a *State) View() {
 	})
 }
 
+const directoryBreakpoint float32 = 880
+
 func (a *State) directory(t nui.Theme, trigger *ui.Element) {
 	size := ui.Current().Size()
 	active := ui.NewSignal(a.ActiveID.Peek())
@@ -248,7 +256,7 @@ func (a *State) directory(t nui.Theme, trigger *ui.Element) {
 		return out
 	}
 	nui.Sidebar(t, a.SidebarCollapsed, func() nui.SidebarOptions {
-		return nui.SidebarOptions{Title: "Components", State: a.Sidebar, Resizable: true, MinWidth: nui.Set(float32(200)), MaxWidth: nui.Set(float32(360)), Breakpoint: nui.Set(float32(880)), Toggle: nui.Set(size.Get().Width >= 880), ReturnFocus: trigger, NavigationKey: a.ActiveID.Get(), ToggleLabel: "Toggle gallery sidebar", ResizeLabel: "Resize gallery sidebar", HeaderContent: func(t nui.Theme, scope nui.SidebarScope) {
+		return nui.SidebarOptions{Title: "Components", State: a.Sidebar, Resizable: true, MinWidth: nui.Set(float32(200)), MaxWidth: nui.Set(float32(360)), Breakpoint: nui.Set(directoryBreakpoint), Toggle: nui.Set(size.Get().Width >= directoryBreakpoint), ReturnFocus: trigger, NavigationKey: a.ActiveID.Get(), ToggleLabel: "Toggle gallery sidebar", ResizeLabel: "Resize gallery sidebar", HeaderContent: func(t nui.Theme, scope nui.SidebarScope) {
 			ui.Show(func() bool { return !scope.Collapsed() || scope.Mobile() }, func() {
 				nui.Input(t, a.DirectorySearch, nui.InputOptions{Label: "Search components", Placeholder: "Search components…", Leading: lucide.Search(), Clearable: true})
 			})
@@ -321,11 +329,12 @@ func (a *State) parameterControls(t nui.Theme, p *page) {
 			case "number", "integer":
 				v := ui.NewSignal(ui.Untrack(func() float64 { return p.config.Number(control.Key) }))
 				ui.Watch(func() float64 { return p.config.Number(control.Key) }, func(value, _ float64) { v.Set(value) })
-				nui.InputNumber(t, v, nui.InputNumberOptions{Label: label, Min: nui.Set(control.Min), Max: nui.Set(control.Max), Step: 1, OnValueChange: func(value nui.Optional[float64]) {
-					if value.Set {
-						set(value.Value)
+				ui.Watch(v.Get, func(value, _ float64) {
+					if value != ui.Untrack(func() float64 { return p.config.Number(control.Key) }) {
+						set(value)
 					}
-				}})
+				})
+				nui.InputNumber(t, v, nui.InputNumberOptions{Label: label, Min: nui.Set(control.Min), Max: nui.Set(control.Max), Step: 1, StepSnapping: nui.Set(control.Kind == "integer")})
 			case "select", "optionalBoolean":
 				read := func() string {
 					if control.Kind == "select" {

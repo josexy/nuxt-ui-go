@@ -19,8 +19,8 @@ Keep a bool signal in the app model and pass it to Checkbox. Build it inside For
 - Keep selection state outside the view function; parent-child checkbox sync is handled by your app.
 - `Loading` is retained from the options shared with `Switch` and does not apply to `Checkbox`.
 - `ChoiceTable` is a Go-native extension; submission validation belongs to `FormState`.
-- Bind a `*ui.Signal[bool]`. Appearance changes keep the mounted control.
-- CheckboxTri binds a CheckState signal (Unchecked, Checked, Indeterminate). Application state assignments are silent; parent-child relationships are application-owned.
+- Bind a `*ui.Signal[bool]`. Application assignments are silent; each effective user toggle reports once. Appearance changes keep the mounted control.
+- CheckboxTri binds a CheckState signal (Unchecked, Checked, Indeterminate). Native mixed activation selects it; later actions toggle. Application state assignments are silent; parent-child relationships are application-owned.
 
 ## API
 
@@ -138,12 +138,12 @@ ChoiceTable on a single Checkbox and Variant/Indicator on Switch are native exte
 
 Checkbox and Switch toggle on click or Space. Each group is one Tab stop: Left/Right (horizontal) or Up/Down (vertical) move between items, Home and End go to the ends, and disabled items are skipped. In CheckboxGroup the arrows only move focus and Space toggles; in RadioGroup moving also selects. Loop defaults to false for checkbox groups and true for radio groups. At CheckboxGroup's Max, unchecked items stay focusable but refuse to be checked.
 
-OnChange runs once per effective user toggle; application signal/set assignments and presentation changes remain silent. At Full motion the Switch thumb slides while the track fades using the theme transition; under reduced motion only the track fades. Off settles immediately. Exact legacy timing is not preserved.
+OnChange runs once per effective user toggle; application signal/set assignments and presentation changes remain silent. At Full motion the Switch thumb slides while the track fades using the theme transition; under reduced motion only the track fades. Off settles immediately.
 
 | Component | Parts |
 | --- | --- |
 | Checkbox | Root, Indicator, Leading, Label, Description |
-| Switch | Root, Indicator, Thumb, Label, Description |
+| Switch | Root, Indicator, Thumb, Leading, Label, Description |
 | CheckboxGroup | Root and Item style the group and rows; other slots style each Checkbox |
 | RadioGroup | Root, Item, Indicator, Leading (the icon in hidden mode), Label, Description |
 
@@ -152,22 +152,6 @@ OnChange runs once per effective user toggle; application signal/set assignments
 #### Numbers, tags, PINs, and ratings › CheckboxTri
 
 `CheckboxTri(theme, state, props)` binds a `*ui.Signal[nui.CheckState]`. CheckState aliases the native type: Unchecked, Checked and Indeterminate. Native activation sets a mixed state to Checked, then toggles Checked/Unchecked. IndeterminateIcon defaults to a minus sign. OnChange reports the checked bool and OnStateChange the complete state once per user activation; app writes are silent. Options and parts follow Checkbox, including card/table appearance. Applications compute parent-child relationships.
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| InputTags / InputRating / CheckboxTri | Immutable string-slice / integer / CheckState signals, with native editing or accessibility and Slots |
-
-#### Components › Choice controls and sliders (excerpt)
-
-Checkbox and Switch take `*ui.Signal[bool]`; RadioGroup takes `*ui.Signal[T]`; CheckboxGroup takes `*ui.Set[T]`. Pass immutable option slices, signals or getters. The option's Value keeps each mounted row stable. Program assignments never invoke a component callback.
-
-#### Components › Tags, PIN, rating and mixed checkboxes (excerpt)
-
-InputTags, PinInput, InputRating and CheckboxTri take a theme, value signal and value/getter options, without Context, TagsState or PinState. InputTags uses an immutable string-slice signal; InputRating uses int; CheckboxTri uses CheckState (a native alias). Use Slots instead of UI/Style. App writes and presentation changes are silent. InputTags owns its draft and returns InputTagsElement with a native Input for text operations.
 
 ## Complete example
 

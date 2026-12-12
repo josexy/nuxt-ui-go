@@ -1,6 +1,7 @@
 package nui_test
 
 import (
+	"bytes"
 	"image/color"
 	"slices"
 	"testing"
@@ -67,6 +68,29 @@ func TestBreadcrumbColorAndThemeRestyleTheLink(t *testing.T) {
 		if countWhere(tt.Image(), bounds(t, tt, "Current"), func(c color.RGBA) bool { return shows(c, want) }) < 4 {
 			t.Fatal("shared Item/Trigger binding froze the link color")
 		}
+	}
+	clean(t, tt)
+}
+
+func TestPaginationSlotsOverrideButtonStates(t *testing.T) {
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true}).WithComponent(nui.ComponentPagination, nui.ComponentTheme{Slots: nui.Slots{nui.Item: s.Background(nui.Light().Warning)}})
+		nui.Pagination(th, ui.NewSignal(1), nui.PaginationOptions{Total: 40, Slots: nui.Slots{nui.Next: s.Background(magenta)}})
+	}, 500, 100)
+	for _, tc := range []struct {
+		name  string
+		color s.Color
+	}{{"Page 1", nui.Light().Warning}, {"Next page", magenta}} {
+		p := edge(t, tt, tc.name)
+		tt.MoveTo(p)
+		if got := pixel(tt, p); !shows(got, tc.color) {
+			t.Errorf("%s lost hover override: %v", tc.name, got)
+		}
+		tt.Press(p, 0)
+		if got := pixel(tt, p); !shows(got, tc.color) {
+			t.Errorf("%s lost pressed override: %v", tc.name, got)
+		}
+		tt.Release(p)
 	}
 	clean(t, tt)
 }
@@ -173,6 +197,99 @@ func TestStepperKeysRulesContentIdentityAndFocus(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestPanelActionReturnsFocus(t *testing.T) {
+	for _, kind := range []string{"tabs", "stepper", "collapsible", "accordion", "carousel"} {
+		t.Run(kind, func(t *testing.T) {
+			for _, keyboard := range []bool{false, true} {
+				target := "Second"
+				calls := 0
+				tt := tester(t, func() {
+					th := nui.App(nui.AppConfig{DisableAnimations: true})
+					ui.Column().Style(s.Padding(18), s.Width(400)).Children(func() {
+						id := ui.NewSignal("one")
+						open := ui.NewSignal(true)
+						expanded := ui.NewSignalFunc([]string{"one"}, slices.Equal)
+						index := ui.NewSignal(0)
+						action := func(t nui.Theme) {
+							nui.Button(t, "Continue", nui.ButtonOptions{}).OnClick(func() {
+								calls++
+								switch kind {
+								case "tabs", "stepper":
+									id.Set("two")
+								case "collapsible":
+									open.Set(false)
+								case "accordion":
+									expanded.Set(nil)
+								case "carousel":
+									index.Set(1)
+								}
+							})
+						}
+						switch kind {
+						case "tabs":
+							nui.Tabs(th, id, []nui.TabItem{{ID: "one", Label: "First", Content: action}, {ID: "two", Label: target}}, nui.TabsOptions{})
+						case "stepper":
+							nui.Stepper(th, id, []nui.StepItem{{ID: "one", Title: "First", Content: action}, {ID: "two", Title: target}}, nui.StepperOptions{})
+						case "collapsible":
+							target = "Details"
+							nui.Collapsible(th, open, nui.CollapsibleOptions{Label: target}, action)
+						case "accordion":
+							target = "Details"
+							nui.Accordion(th, expanded, []nui.AccordionItem{{ID: "one", Label: target, Content: action}}, nui.AccordionOptions{})
+						case "carousel":
+							target = "Guide slides"
+							nui.Carousel(th, index, []nui.CarouselItem{{ID: "one", Build: action}, {ID: "two", Label: "Second"}}, nui.CarouselOptions{Label: "Guide"})
+						}
+					})
+				}, 500, 320)
+				if keyboard {
+					if err := tt.Focus("Continue"); err != nil {
+						t.Fatal(err)
+					}
+					tt.Key(0, ui.KeySpace)
+				} else {
+					click(t, tt, "Continue")
+				}
+				if calls != 1 || !tt.Focused(target) {
+					t.Fatalf("keyboard=%v calls=%d, expected focus on %q", keyboard, calls, target)
+				}
+				away := ui.Point{X: 470, Y: 280}
+				tt.MoveTo(away)
+				got := tt.Image()
+				tt.ClickAt(away)
+				if bytes.Equal(got.Pix, tt.Image().Pix) == keyboard {
+					t.Errorf("incorrect focus indicator after keyboard=%v", keyboard)
+				}
+				if err := tt.Focus(target); err != nil {
+					t.Fatal(err)
+				}
+				if bytes.Equal(got.Pix, tt.Image().Pix) != keyboard {
+					t.Errorf("keyboard focus did not recover after blur, keyboard=%v", keyboard)
+				}
+				clean(t, tt)
+			}
+		})
+	}
+}
+
+func TestStepperPanelAutofocusAfterSelection(t *testing.T) {
+	step := ui.NewSignal("one")
+	tt := tester(t, func() {
+		nui.Stepper(nui.App(nui.AppConfig{DisableAnimations: true}), step, []nui.StepItem{
+			{ID: "one", Title: "First", Content: func(nui.Theme) { ui.Button("Continue") }},
+			{ID: "two", Title: "Second", Content: func(nui.Theme) { ui.TextInput(ui.NewSignal("")).Label("Draft").AutoFocus() }},
+		}, nui.StepperOptions{})
+	}, 420, 260)
+	click(t, tt, "Continue")
+	step.Set("two")
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("Draft") {
+		t.Fatal("stepper took focus back from the new panel")
+	}
+	clean(t, tt)
+}
+
 func TestTimelineSelectionPresentationAndStableContent(t *testing.T) {
 	horizontal, reverse := ui.NewSignal(false), ui.NewSignal(false)
 	current := ui.NewSignal("design")
@@ -209,6 +326,44 @@ func TestTimelineSelectionPresentationAndStableContent(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if selected != "plan" || calls != 1 || current.Peek() != "design" {
 		t.Fatal("timeline activation changed progress or fired twice")
+	}
+	clean(t, tt)
+}
+
+func TestTimelineNestedControlsKeepTheirActivation(t *testing.T) {
+	selections, clicks := 0, 0
+	checked, draft := ui.NewSignal(false), ui.NewSignal("")
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Timeline(th, []nui.TimelineItem{{ID: "row", Title: "Stage", Content: func(th nui.Theme) {
+			nui.Button(th, "Action", nui.ButtonOptions{}).OnClick(func() { clicks++ })
+			nui.Checkbox(th, checked, nui.CheckboxOptions{Label: "Confirm"})
+			nui.Input(th, draft, nui.InputOptions{Label: "Notes"})
+		}}}, nui.TimelineOptions{OnSelect: func(string) { selections++ }})
+	}, 400, 260)
+	for _, label := range []string{"Action", "Confirm", "Notes"} {
+		if err := tt.Focus(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeySpace)
+		if selections != 0 {
+			t.Fatalf("Space in %s selected the timeline row", label)
+		}
+	}
+	if clicks != 1 || !checked.Peek() {
+		t.Fatal("nested button or checkbox did not activate")
+	}
+	if err := tt.Focus("Stage"); err != nil {
+		t.Fatal(err)
+	}
+	tt.KeyPress(0, ui.KeySpace)
+	tt.KeyRepeat(0, ui.KeySpace)
+	if selections != 0 {
+		t.Fatal("row selected before Space release")
+	}
+	tt.KeyRelease(0, ui.KeySpace)
+	if selections != 1 {
+		t.Fatal("row did not select once on Space release")
 	}
 	clean(t, tt)
 }

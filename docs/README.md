@@ -69,7 +69,7 @@ options := nui.PopoverOptions{
 | --- | --- |
 | Part (slot) | A region of a component that can be styled on its own, such as the outer `Root`, the `Label` text, or a popup `Panel`. Available parts vary by component |
 | Controlled state | A value the app owns and can change directly, such as `open *ui.Signal[bool]`, the current page, or a selected ID |
-| Builder | A function called during a build to supply content such as a body, a table cell, or other custom UI |
+| Builder | A function called when a region or row mounts to supply content such as a body, a table cell, or other custom UI |
 | DIP | Device-independent pixel, a logical size unit the system maps to screen pixels. You normally do not multiply by the display scale yourself |
 | LTR / RTL | Left-to-right and right-to-left writing direction. Components that support direction adjust their layout or key handling |
 
@@ -97,7 +97,7 @@ The 75 components and layouts are grouped by page. For a full signature, run `go
 
 [Advanced interaction, charts, and layout](advanced.md): CommandPalette, NavigationMenu, Drawer, FileUpload, Chart, Carousel, Marquee, Splitter, Sidebar, HeaderLayout, FooterLayout, FooterColumns.
 
-`Error` is a semantic color, so the error component is `ErrorView`; `Header` and `Footer` are part names, so the layouts are `HeaderLayout` and `FooterLayout`. Variants such as `CheckboxTri`, `RangeSlider`, `ToggleGroupMultiple`, `SelectMultiple`, and `InputDateRange` are covered next to their base components.
+`Error` is a semantic color, so the error component is `ErrorView`; `Header` and `Footer` are part names, so the layouts are `HeaderLayout` and `FooterLayout`. Variants such as `CheckboxTri`, `RangeSlider`, `ToggleGroupMultiple`, `SelectMultiple`, `InputMenuMultiple`, `ListboxMultiple`, `SelectMenuMultiple`, `TreeMultiple`, `RangeCalendar` and `InputDateRange` are covered next to their base components.
 
 ## Other references
 

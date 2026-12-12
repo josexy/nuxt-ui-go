@@ -9,7 +9,7 @@ import (
 )
 
 // SelectMenuOptions styles a trigger and a searchable Listbox in its popup.
-// Open is borrowed at mount; SearchTerm follows the supplied query signal.
+// Open and SearchTerm are borrowed at mount. Update their values in place.
 type SelectMenuOptions struct {
 	ListboxOptions
 	Color                                          Color
@@ -143,7 +143,7 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 			o := opts()
 			return SelectOptions{Label: o.Label, Disabled: o.Disabled, Invalid: o.Invalid, ErrorMessage: o.ErrorMessage, Color: o.Color, Variant: o.Variant, Size: o.Size, Leading: o.Leading, Trailing: o.Trailing, Avatar: o.Avatar, Loading: o.Loading, LoadingTrailing: o.LoadingTrailing, LoadingIcon: o.LoadingIcon, Highlight: o.Highlight, Decoration: o.Decoration}
 		}
-		styleSelectTrigger(t, anchor, label, shown, trigger, props, ComponentSelectMenu, func() bool { return valueOr(opts().ShowTrailing, true) && !clearShown() })
+		pointer := styleSelectTrigger(t, anchor, label, shown, trigger, props, ComponentSelectMenu, func() bool { return valueOr(opts().ShowTrailing, true) && !clearShown() })
 		anchor.Style(s.Width(s.Fill), partStyle(t, ComponentSelectMenu, Trigger, func() Slots { return opts().Slots }, func() (look, s.Attr) {
 			if clearShown() {
 				return look{}, s.PaddingEnd(buttonMetrics(t.Get(), t.sizeIn(opts().Size)).Icon + t.Get().spacing(20))
@@ -156,13 +156,15 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 			}
 		}).OnKey(func(k ui.KeyEvent) bool {
 			if k.Mods == 0 && (k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !ui.Untrack(opts).Loading {
+				showKeyboardFocus(anchor)
 				setOpen(true)
 				return true
 			}
 			return false
 		})
 		ui.Show(clearShown, func() {
-			clear := Button(t, "", func() ButtonOptions {
+			var clear ui.Element
+			clear = Button(t, "", func() ButtonOptions {
 				o := opts()
 				b := ButtonOptions{Variant: LinkVariant, Color: Neutral, Size: o.Size, Square: true}
 				if o.ClearOptions != nil {
@@ -185,6 +187,7 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 					o.OnChange()
 				}
 				resetQuery()
+				pointer.Set(clear.Focused() && !clear.FocusVisible())
 				anchor.Focus()
 				if o.OnClear != nil {
 					o.OnClear()
@@ -199,7 +202,9 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 	})
 	ui.Watch(open.Get, func(on, was bool) {
 		if on {
-			anchor.Focus()
+			if !anchor.Focused() {
+				anchor.Focus()
+			}
 			if !anchor.Focused() {
 				open.Set(false)
 			}

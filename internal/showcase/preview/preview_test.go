@@ -44,6 +44,182 @@ func host(example Example, cfg showcase.Config, extra func()) func() {
 	}
 }
 
+// Reapplying keyboard focus to an already focused control must not add
+// a missing outline. A mouse click alone must leave the outline off.
+func TestKeyboardAfterPointer(t *testing.T) {
+	for _, tc := range []struct {
+		id, target string
+		key        ui.Key
+	}{
+		{"button", "Save changes", ui.KeySpace},
+		{"link", "View documentation", ui.KeyEnter},
+		{"toggle", "Favorite", ui.KeySpace},
+		{"toggle-group", "Center", ui.KeySpace},
+		{"checkbox", "All items", ui.KeySpace},
+		{"radio-group", "Rust", ui.KeySpace},
+		{"slider", "Volume", ui.KeyRight},
+		{"listbox", "Languages", ui.KeyDown},
+		{"accordion", "Usage", ui.KeySpace},
+		{"collapsible", "Advanced settings", ui.KeySpace},
+		{"tabs", "Settings", ui.KeySpace},
+		{"timeline", "Built", ui.KeySpace},
+		{"stepper", "Team", ui.KeySpace},
+		{"pagination", "Next page", ui.KeySpace},
+		{"breadcrumb", "Desktop", ui.KeyEnter},
+		{"pin-input", "Verification code", ui.KeyLeft},
+		{"calendar", "Date", ui.KeyRight},
+		{"table", "NuxtUI Go", ui.KeyHome},
+		{"chart", "Visits", ui.KeySpace},
+		{"chart", "Weekly activity", ui.KeyRight},
+		{"carousel", "Go to slide 2", ui.KeySpace},
+		{"carousel", "Slides slides", ui.KeyRight},
+		{"marquee", "Technologies", ui.KeySpace},
+		{"splitter", "Panel divider", ui.KeyRight},
+		{"sidebar", "Resize sidebar", ui.KeyLeft},
+		{"sidebar", "Toggle sidebar", ui.KeySpace},
+		{"footer-columns", "Components", ui.KeyEnter},
+	} {
+		t.Run(tc.id+"/"+tc.target, func(t *testing.T) {
+			tt := start(t, tc.id, nil).tt
+			render := func() []byte {
+				tt.MoveTo(ui.Point{X: 4, Y: 4})
+				tt.Advance(time.Second)
+				return tt.Image().Pix
+			}
+			press := func() {
+				if tc.id == "listbox" {
+					click(t, tt, "Go")
+				} else if tc.id == "carousel" && tc.target == "Slides slides" {
+					// The center of the current slide contains its Remove button.
+					r, ok := tt.Find(tc.target)
+					if !ok {
+						t.Fatal("missing carousel viewport")
+					}
+					tt.ClickAt(ui.Point{X: r.Center().X, Y: r.Y + 10})
+				} else {
+					click(t, tt, tc.target)
+				}
+				if !tt.Focused(tc.target) {
+					t.Fatalf("missing focus on %s", tc.target)
+				}
+			}
+			press()
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+			tt.Key(0, tc.key)
+			keys := render()
+			if !tt.Focused(tc.target) {
+				t.Fatalf("key moved focus away from %s", tc.target)
+			}
+			if err := tt.Focus(tc.target); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(keys, render()) {
+				t.Error("key after click left focus invisible")
+			}
+			// Compare pointer and keyboard with the same value and no hover.
+			press()
+			mouse := render()
+			if err := tt.Focus(tc.target); err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Equal(mouse, render()) {
+				t.Error("pointer and keyboard indicators are indistinguishable")
+			}
+			clean(t, tt)
+		})
+	}
+}
+
+func TestNativePanelKeyboardIndicator(t *testing.T) {
+	for _, tc := range []struct {
+		id, panel, control string
+		key                ui.Key
+	}{
+		{"calendar", "Date", "Next month", ui.KeySpace},
+		{"color-picker", "Saturation and brightness", "Hue", ui.KeyRight},
+		{"color-picker", "Saturation and brightness", "Red", ui.KeySpace},
+	} {
+		t.Run(tc.control, func(t *testing.T) {
+			tt := start(t, tc.id, nil).tt
+			r, ok := tt.Find(tc.panel)
+			if !ok {
+				t.Fatal("missing panel")
+			}
+			// Sample just outside the top edge, away from the changing contents.
+			edge := func() color.RGBA {
+				tt.MoveTo(ui.Point{X: 4, Y: 4})
+				tt.Advance(time.Second)
+				return pixelAt(tt, r.Center().X, r.Y-2)
+			}
+			plain := edge()
+			click(t, tt, tc.control)
+			if edge() != plain {
+				t.Error("pointer outlined the panel")
+			}
+			tt.Key(0, tc.key)
+			if !tt.Focused(tc.control) || edge() == plain {
+				t.Error("keyboard lost focus or its indicator")
+			}
+			tt.Key(0, ui.KeyTab)
+			if edge() != plain {
+				t.Error("panel outline persisted after Tab")
+			}
+			clean(t, tt)
+		})
+	}
+}
+
+func TestOverlayDismissalRestoresKeyboardIndicator(t *testing.T) {
+	for _, tc := range []struct{ id, open, close string }{
+		{"modal", "Open dialog", "Close Edit project"},
+		{"slideover", "Open panel", "Done"},
+		{"drawer", "Open drawer", "Done"},
+		{"dropdown-menu", "Actions", "Edit"},
+		{"context-menu", "Right click here", "Edit"},
+		{"navigation-menu", "Settings", "Members"},
+		{"popover", "Open details", "Close"},
+		{"header", "Open composed header menu", "Close Header navigation"},
+		{"command-palette", "Open commands", "Close Command palette"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			tt := start(t, tc.id, nil).tt
+			for _, keyboard := range []bool{false, true} {
+				if tc.id == "context-menu" {
+					click(t, tt, tc.open)
+					if err := tt.RightClick(tc.open); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					click(t, tt, tc.open)
+				}
+				tt.Advance(time.Second)
+				if _, ok := tt.Find(tc.close); !ok {
+					t.Fatalf("no %s", tc.close)
+				}
+				if keyboard {
+					tt.Key(0, ui.KeyEscape)
+				} else {
+					click(t, tt, tc.close)
+				}
+				tt.MoveTo(ui.Point{X: 4, Y: 4})
+				tt.Advance(time.Second)
+				if !tt.Focused(tc.open) {
+					t.Fatalf("keyboard=%v: focus did not return to %s", keyboard, tc.open)
+				}
+				got := tt.Image()
+				if err := tt.Focus(tc.open); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(time.Second)
+				if bytes.Equal(got.Pix, tt.Image().Pix) != keyboard {
+					t.Errorf("wrong return indicator after keyboard=%v", keyboard)
+				}
+			}
+			clean(t, tt)
+		})
+	}
+}
+
 func start(t *testing.T, id string, extra func()) *running {
 	t.Helper()
 	demo, ok := showcase.Find(id)

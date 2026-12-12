@@ -244,24 +244,17 @@ func newGenerator(root, skillDir string) (*generator, error) {
 		}
 	}
 	docDir := filepath.Join(root, "docs")
-	docEntries, err := os.ReadDir(docDir)
-	if err != nil {
-		return nil, err
-	}
-	for _, e := range docEntries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") || e.Name() == "README.md" {
-			continue
-		}
-		// Investigation reports and benchmark notes are maintenance material;
-		// the standalone reference documents current use.
-		if e.Name() == "dip-line-rendering.md" || e.Name() == "performance.md" {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(docDir, e.Name()))
+	// Only current usage guides belong in the standalone references.
+	// New audit reports and migration histories must not enter them implicitly.
+	for _, name := range []string{
+		"advanced.md", "compatibility.md", "forms-data.md", "foundations.md",
+		"i18n.md", "inputs.md", "options.md", "overlays-navigation.md",
+	} {
+		data, err := os.ReadFile(filepath.Join(docDir, name))
 		if err != nil {
 			return nil, err
 		}
-		g.docs = append(g.docs, parseMarkdown(e.Name(), string(data)))
+		g.docs = append(g.docs, parseMarkdown(name, string(data)))
 	}
 	return g, nil
 }
@@ -1065,7 +1058,7 @@ var (
 	// nuxt-ui-go repository.
 	repoOnly = regexp.MustCompile(`(?i)\bgallery\b|\bwebsite\b|\bsettings example\b|\bdata browser example\b|\brun the examples\b|\bexamples/|\bthe examples\b|\binternal/`)
 	// previewOnly also matches sentences about the website's interactive preview.
-	previewOnly = regexp.MustCompile(repoOnly.String() + `|(?i)\bpreview\b|\bthe example(?:'s|’s)?\b|\btoggle\b|\bresetting\b`)
+	previewOnly = regexp.MustCompile(repoOnly.String() + `|(?i)\bpreview\b|\bthe example(?:'s|’s)?\b|\bresetting\b`)
 )
 
 // filterProse removes sentences matching drop from paragraphs and list

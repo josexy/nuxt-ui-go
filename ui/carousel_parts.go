@@ -100,7 +100,7 @@ func carouselControls(t Theme, opts func() CarouselOptions, slots func() Slots, 
 			})).Children(func() {
 				ui.For(keys.Get, func(id string) string { return id }, func(id string) {
 					selected := func() bool { return page.Get() == data.Get().positions[id] }
-					ui.ButtonBase().Label(formatMessage("goToSlide", func() map[string]any { return map[string]any{"number": data.Get().positions[id] + 1} })).AccessSelected(selected).FocusRing(true).OnClick(func() { change(data.Peek().positions[id], true) }).Style(partStyle(t, ComponentCarousel, Indicator, slots, func() (look, s.Attr) {
+					actionBase().Label(formatMessage("goToSlide", func() map[string]any { return map[string]any{"number": data.Get().positions[id] + 1} })).AccessSelected(selected).FocusRing(true).OnClick(func() { change(data.Peek().positions[id], true) }).Style(partStyle(t, ComponentCarousel, Indicator, slots, func() (look, s.Attr) {
 						tk := t.Get()
 						bg := tk.Accented
 						if selected() {

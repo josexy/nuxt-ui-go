@@ -210,10 +210,15 @@ func TestTableManualSortingAndUnsortableColumns(t *testing.T) {
 // With no rows, the empty content shows under the header; loading,
 // BuildLoading replaces it.
 func TestTableEmptyAndLoadingContent(t *testing.T) {
+	custom := ui.NewSignal(false)
 	loading := ui.NewSignal(false)
 	tt := tester(t, func() {
 		nui.Table(nui.App(nui.AppConfig{}), []string(nil), func(v string) string { return v }, []nui.TableColumn[string]{stringColumn("name", "Name")}, func() nui.TableOptions {
-			return nui.TableOptions{Label: "Empty", Loading: loading.Get(), BuildLoading: func() { ui.Text("Fetching rows") }}
+			o := nui.TableOptions{Label: "Empty", Loading: loading.Get(), BuildLoading: func() { ui.Text("Fetching rows") }}
+			if custom.Get() {
+				o.BuildEmpty = func() { ui.Text("Nothing here") }
+			}
+			return o
 		}).Style(s.Width(400))
 	}, 500, 400)
 	header, empty := columnHeader(t, tt, "Name"), bounds(t, tt, "No data")
@@ -223,9 +228,14 @@ func TestTableEmptyAndLoadingContent(t *testing.T) {
 	if info, ok := tt.AccessByRole(ui.RoleStatus, "No data"); !ok || info.Name != "No data" {
 		t.Fatalf("the empty text is not a status: %+v", info)
 	}
+	custom.Set(true)
+	tt.Frame()
+	if !tt.HasText("Nothing here") || tt.HasText("No data") {
+		t.Fatal("empty builder not mounted")
+	}
 	loading.Set(true)
 	tt.Frame()
-	if !tt.HasText("Fetching rows") || tt.HasText("No data") {
+	if tt.HasText("Nothing here") || !tt.HasText("Fetching rows") || tt.HasText("No data") {
 		t.Fatal("BuildLoading did not replace the empty content")
 	}
 	clean(t, tt)

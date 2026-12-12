@@ -115,6 +115,7 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 	root := ui.Row().Role(ui.RoleGroup).Disabled(func() bool { return opts().Disabled })
 	var editor *ui.TextInputElement
 	c := ui.Current()
+	direction := *c
 	messageCheck := message("checkValue")
 	closed := false
 	ui.OnCleanup(func() { closed = true })
@@ -196,7 +197,7 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 	inputOpts := func() InputOptions { return opts().InputOptions }
 	field := textField{t: t, id: ComponentInputTags, opts: inputOpts}
 	lk := ui.NewMemoFunc(func() fieldLook {
-		return field.look(t.Get(), inputOpts(), root.FocusWithin(), false, c.Direction() == ui.RightToLeft)
+		return field.look(t.Get(), inputOpts(), root.FocusWithin(), false, direction.Direction() == ui.RightToLeft)
 	}, nil)
 	slots := func() Slots { return opts().Slots }
 	root.Style(partStyle(t, ComponentInputTags, Root, slots, func() (look, s.Attr) {
@@ -285,10 +286,13 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 			editor = ui.TextInputBase(query).Placeholder(func() string { return opts().Placeholder }).ReadOnly(func() bool { return opts().ReadOnly }).Password(func() bool { return opts().Password })
 			editor.Label(func() string { return opts().Label }).FocusRing(false).Error(func() string {
 				o := opts()
-				if o.Invalid && o.ErrorMessage == "" {
+				if err := inheritedFieldError(t, o.ErrorMessage); err != "" {
+					return err
+				}
+				if o.Invalid {
 					return messageCheck()
 				}
-				return inheritedFieldError(t, o.ErrorMessage)
+				return ""
 			})
 			editor.Style(partStyle(t, ComponentInputTags, Editor, slots, func() (look, s.Attr) {
 				l := lk.Get()
@@ -308,14 +312,23 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 			}
 		})
 		ui.Show(func() bool { return clearable(inputOpts()) && query.Get() != "" }, func() {
-			ui.ButtonBase().Label(namedMessage("clearNamed", func() string { return opts().Label })).TabStop(false).KeepFocus().Style(s.Padding(0), s.Background(s.Transparent)).OnClick(func() {
+			name := namedMessage("clearNamed", func() string { return opts().Label })
+			ui.ButtonBase().Label(func() string {
+				if label := opts().ClearLabel; label != "" {
+					return label
+				}
+				return name()
+			}).TabStop(false).KeepFocus().Style(s.Padding(0), s.Background(s.Transparent)).OnClick(func() {
 				editor.ReplaceText(0, len([]rune(query.Peek())), "")
 				editor.Focus()
 				if fn := ui.Untrack(opts).OnClear; fn != nil {
 					fn()
 				}
 			}).Children(func() {
-				ui.Icon(lucide.X()).Style(t.Style(func(tk Tokens) s.Attr { return s.Of(s.Width(16), s.Height(16), s.TextColor(tk.Muted)) }))
+				ui.Icon(lucide.X()).Style(s.Dynamic(func() s.Attr {
+					tk, d := t.Get(), lk.Get().m.Icon
+					return s.Of(s.Width(d), s.Height(d), s.TextColor(tk.Muted))
+				}))
 			})
 		})
 		adornment(false)
@@ -396,7 +409,7 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 				return true
 			}
 		case ui.KeyLeft, ui.KeyRight:
-			back := (k.Key == ui.KeyLeft) != (ui.Untrack(c.Direction) == ui.RightToLeft)
+			back := (k.Key == ui.KeyLeft) != (ui.Untrack(direction.Direction) == ui.RightToLeft)
 			if at < 0 {
 				if !back {
 					return false

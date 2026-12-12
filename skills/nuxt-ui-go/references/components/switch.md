@@ -19,7 +19,7 @@ Toggle a setting on or off with a switch.
 - Keep switch state outside the view function. `Variant` and `Indicator` are Go-native extensions.
 - Under reduced motion the thumb snaps immediately while the loader keeps spinning; turning animations off stops everything.
 - `FormField` provides the required marker, while form validators enforce submission rules.
-- Bind a `*ui.Signal[bool]`. Appearance changes keep the mounted control.
+- Bind a `*ui.Signal[bool]`. Application assignments are silent; each effective user toggle reports once. Appearance changes keep the mounted control.
 
 ## API
 
@@ -113,22 +113,14 @@ ChoiceTable on a single Checkbox and Variant/Indicator on Switch are native exte
 
 Checkbox and Switch toggle on click or Space. Each group is one Tab stop: Left/Right (horizontal) or Up/Down (vertical) move between items, Home and End go to the ends, and disabled items are skipped. In CheckboxGroup the arrows only move focus and Space toggles; in RadioGroup moving also selects. Loop defaults to false for checkbox groups and true for radio groups. At CheckboxGroup's Max, unchecked items stay focusable but refuse to be checked.
 
-OnChange runs once per effective user toggle; application signal/set assignments and presentation changes remain silent. At Full motion the Switch thumb slides while the track fades using the theme transition; under reduced motion only the track fades. Off settles immediately. Exact legacy timing is not preserved.
+OnChange runs once per effective user toggle; application signal/set assignments and presentation changes remain silent. At Full motion the Switch thumb slides while the track fades using the theme transition; under reduced motion only the track fades. Off settles immediately.
 
 | Component | Parts |
 | --- | --- |
 | Checkbox | Root, Indicator, Leading, Label, Description |
-| Switch | Root, Indicator, Thumb, Label, Description |
+| Switch | Root, Indicator, Thumb, Leading, Label, Description |
 | CheckboxGroup | Root and Item style the group and rows; other slots style each Checkbox |
 | RadioGroup | Root, Item, Indicator, Leading (the icon in hidden mode), Label, Description |
-
-### Migrating to the run-once API
-
-#### Components › Choice controls and sliders (excerpt)
-
-Checkbox and Switch take `*ui.Signal[bool]`; RadioGroup takes `*ui.Signal[T]`; CheckboxGroup takes `*ui.Set[T]`. Pass immutable option slices, signals or getters. The option's Value keeps each mounted row stable. Program assignments never invoke a component callback.
-
-Slider takes `*ui.Signal[float64]`. Presentation changes preserve its focus and current value. It renders an out-of-range assignment at the nearest endpoint without rewriting app state; clamp application values yourself if needed. User edits clamp and snap. The value tooltip follows native placement/timing beside the slider. With Slots, Indicator styles the track and Thumb styles its own fill/border; set both colors explicitly when they should match. Full Switch motion uses the theme transition, Reduced snaps its thumb while fading the track, and Off settles without interpolation.
 
 ## Complete example
 

@@ -74,7 +74,7 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | Empty | An empty state with an avatar or icon, title, description, builders, and Loading. `None` gives the "naked" look | Root, Header, Leading, Label, Description, Body, Actions, Footer |
 
-`nui.Empty(theme, props)` takes `EmptyOptions` or a function returning them. Empty's Header replaces the whole default header, Leading only the icon area, and Body the default Actions. Each of these, Actions and Footer runs once each time its part is made; the header, the body and the footer come and go separately, each keeping the others' focus. The leading avatar shows `Avatar.Image`, then `Avatar.Icon`, then the Loading spinner, then `Icon`, then the avatar's text; `s.TextColor` in the `Leading` slot colors the icon and the spinner. Loading changes only the leading icon; it does not disable Actions. The padding is 16, 24 or 32 DIP as the window widens. The default title is a level-2 heading.
+Empty's Header replaces the whole header, Leading replaces the icon area and Body replaces Actions. The default leading content uses Avatar.Image, Avatar.Icon, a loading spinner, Icon or avatar text, in that order. Set `s.TextColor` on Leading to color icons and spinners. Loading keeps actions enabled. Padding follows window width at 16, 24 or 32 DIP. The default title is a level-2 heading.
 
 ### Forms, dates, and data components
 
@@ -85,14 +85,6 @@ Value or getter options follow changes in place, preserving draft, caret and foc
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
 Empty and loading messages, here and in the other choice controls, are polite status regions: not read when they first appear, but read once when their text changes.
-
-### Migrating to the run-once API
-
-#### Components (excerpt)
-
-| Component | Changes |
-| --- | --- |
-| Empty | `Empty(theme, props)`. `Header`, `Leading`, `Body`, `Actions` and `Footer` run once each time their part is made. The icon and spinner color is `s.TextColor` in the `Leading` slot, in place of `UI[Leading].Foreground` |
 
 ### Overlays, menus, and navigation
 

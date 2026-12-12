@@ -83,12 +83,6 @@ Activating a link calls its OnSelect, which can PreventDefault the root OnNaviga
 | --- | --- |
 | HeaderLayout / FooterColumns | Empty Title / 160 DIP minimum column width, 32 DIP gap |
 
-### Migrating to the run-once API
-
-#### Tree hierarchy and application-owned loading › Navigation and header/footer layouts (excerpt)
-
-HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mounted region. Use signals inside their bindings so title, styles and optional sibling regions preserve action editors. FooterColumns accepts snapshots/signals/getters and Options values/getters; columns and links retain their IDs. Replace UI/Style with Slots throughout. The header demo composes Slideover directly; Sidebar retains its separate layout example. See [advanced layouts](header.md).
-
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.

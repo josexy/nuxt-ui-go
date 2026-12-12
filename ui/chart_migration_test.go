@@ -286,6 +286,7 @@ func TestChartNativeLargeDataAndEmptyStatus(t *testing.T) {
 	}
 	empty := ui.NewSignal("No values")
 	tt := tester(t, func() {
+		state.Prepare(300)
 		nui.Chart(nui.App(nui.AppConfig{DisableAnimations: true}), state, func() nui.ChartOptions {
 			return nui.ChartOptions{Label: "Samples", EmptyText: empty.Get(), Height: 220}
 		}).Style(s.Width(500))

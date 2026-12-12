@@ -618,12 +618,16 @@ func partStyle(t Theme, id Component, slot Slot, slots func() Slots, look func()
 func partAttrs(t Theme, id Component, slot Slot, slots func() Slots, look func() (look, s.Attr)) func() s.Attr {
 	return func() s.Attr {
 		l, extra := look()
-		over := slots()[slot]
-		if global, ok := t.Get().components[id].Slots[slot]; ok {
-			over = s.Of(global, over)
-		}
-		return s.Of(extra, l.attr(over))
+		return s.Of(extra, l.attr(slotOverride(t, id, slot, slots())))
 	}
+}
+
+// Forward raw overrides to a nested control so its state layers see constants.
+func slotOverride(t Theme, id Component, slot Slot, slots Slots) s.Attr {
+	if global, ok := t.Get().components[id].Slots[slot]; ok {
+		return s.Of(global, slots[slot])
+	}
+	return slots[slot]
 }
 
 func appearance(t Tokens, color Color, variant Variant, st state) part {
@@ -729,8 +733,8 @@ type transitionKey struct {
 const (
 	transitionColors uint8 = iota // background, border, text and shadow colours
 	transitionPose                // scale and other transforms
-	transitionOverlayFade
-	transitionOverlayPose
+	transitionOpacity
+	transitionOpacityPose
 	transitionDisclosure
 )
 
@@ -739,11 +743,26 @@ const (
 // is no change.
 var transitions sync.Map // map[transitionKey]*ui.Transition
 
-func cachedTransition(k transitionKey, make func() *ui.Transition) *ui.Transition {
+func cachedTransition(k transitionKey) *ui.Transition {
 	if tr, ok := transitions.Load(k); ok {
 		return tr.(*ui.Transition)
 	}
-	tr, _ := transitions.LoadOrStore(k, make())
+	v := &ui.Transition{Animation: ui.Animation{Duration: k.d, Ease: ui.EaseOut}}
+	switch k.kind {
+	case transitionColors:
+		v.Colors, v.Shadow = true, true
+	case transitionPose:
+		v.Pose = true
+	case transitionOpacity:
+		v.Opacity = true
+	case transitionOpacityPose:
+		v.Opacity, v.Pose = true, true
+	case transitionDisclosure:
+		// Collapse uses MyGo's default properties.
+	default:
+		panic("nui: unknown transition")
+	}
+	tr, _ := transitions.LoadOrStore(k, v)
 	return tr.(*ui.Transition)
 }
 
@@ -755,7 +774,5 @@ func (t Tokens) fadeColors() s.Attr {
 	if d <= 0 || !t.fades() {
 		return s.Attr{}
 	}
-	return ui.Animate(cachedTransition(transitionKey{d, transitionColors}, func() *ui.Transition {
-		return &ui.Transition{Colors: true, Shadow: true, Animation: ui.Animation{Duration: d, Ease: ui.EaseOut}}
-	}))
+	return ui.Animate(cachedTransition(transitionKey{d, transitionColors}))
 }

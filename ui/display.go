@@ -514,7 +514,7 @@ func User[P UserProps](t Theme, props P) ui.Element {
 	interactive := first.OnActivate != nil
 	var e ui.Element
 	if interactive {
-		e = ui.ButtonBase().FocusRing(false).Label(func() string { return opts().Name }).OnClick(func() {
+		e = actionBase().FocusRing(false).Label(func() string { return opts().Name }).OnClick(func() {
 			if fn := ui.Untrack(opts).OnActivate; fn != nil {
 				fn()
 			}
@@ -571,9 +571,7 @@ func User[P UserProps](t Theme, props P) ui.Element {
 		}
 		// At Reduced and Off the avatar scales at once.
 		if d := tk.Motion.Transition; d > 0 && tk.moves() {
-			a = append(a, ui.Animate(cachedTransition(transitionKey{d, transitionPose}, func() *ui.Transition {
-				return &ui.Transition{Pose: true, Animation: ui.Animation{Duration: d, Ease: ui.EaseOut}}
-			})))
+			a = append(a, ui.Animate(cachedTransition(transitionKey{d, transitionPose})))
 		}
 		return s.Of(a...)
 	}

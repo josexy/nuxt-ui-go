@@ -482,7 +482,7 @@ func (b *chartView) legend() {
 				}
 				var row ui.Element
 				if interactive {
-					row = ui.ButtonBase().Role(ui.RoleCheckBox).Checked(func() bool { return item().visible }).Label(func() string { return item().label }).FocusRing(true).OnClick(func() {
+					row = actionBase().Role(ui.RoleCheckBox).Checked(func() bool { return item().visible }).Label(func() string { return item().label }).FocusRing(true).OnClick(func() {
 						it := ui.Untrack(item)
 						visible := !it.visible
 						o := ui.Untrack(b.opts)

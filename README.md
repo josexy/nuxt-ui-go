@@ -103,6 +103,7 @@ Run these commands from the **repository root**. First set `CGO_ENABLED` to `0`:
 
 | Task | Document |
 | --- | --- |
+| Upgrade an existing app to the run-once API | [Migration guide](docs/migration.md) |
 | Find a component and learn the basic state and callback patterns | [Component guide](docs/README.md) |
 | Change colors, font sizes, spacing, or a component's style | [Themes and basic components](docs/foundations.md) |
 | Look up defaults, or configure multi-select, orientation, loading states, or overlays | [Options and defaults](docs/options.md) |

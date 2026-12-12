@@ -123,7 +123,7 @@ func TestTagsCompositionLimitsAndUnmount(t *testing.T) {
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{})
 		ui.Show(mounted, func() {
-			field = nui.InputTags(th, values, nui.InputTagsOptions{Label: "Tags", MaxLength: 4, AddOnTab: true, AddOnBlur: true, OnTagsChange: func([]string) { changes++ }})
+			field = nui.InputTags(th, values, nui.InputTagsOptions{Label: "Tags", Clearable: true, ClearLabel: "Discard draft", MaxLength: 4, AddOnTab: true, AddOnBlur: true, OnTagsChange: func([]string) { changes++ }})
 			field.Style(s.Width(300))
 		})
 	}, 360, 130)
@@ -144,6 +144,11 @@ func TestTagsCompositionLimitsAndUnmount(t *testing.T) {
 	if numberDraft(tt, "Tags") != "abcd" {
 		t.Fatal("draft limit")
 	}
+	click(t, tt, "Discard draft")
+	if numberDraft(tt, "Tags") != "" || !field.Input.Focused() {
+		t.Fatal("clear lost focus or draft")
+	}
+	tt.Type("abcd")
 	mounted.Set(false)
 	tt.Frame()
 	mounted.Set(true)
@@ -194,6 +199,9 @@ func TestPinInputNativeEditingAndReactiveOptions(t *testing.T) {
 	groups.Set(2)
 	tt.SetDark(true)
 	tt.Frame()
+	if got := field.Bounds(); got.W != 252 || got.H != 40 {
+		t.Errorf("five XL cells with two separators: %+v", got)
+	}
 	if field != before || !field.Focused() || value.Peek() != "12" {
 		t.Fatal("native code remounted")
 	}
@@ -290,6 +298,35 @@ func TestPinInputCompositionAndFieldError(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestPinCompleteUsesNativeWholeCodeBoundary(t *testing.T) {
+	value := ui.NewSignal("")
+	completed := 0
+	tt := tester(t, func() {
+		nui.PinInput(nui.App(nui.AppConfig{}), value, nui.PinInputOptions{Label: "Code", Length: 4, Numeric: true, OnComplete: func(string) { completed++ }})
+	}, 320, 100)
+	click(t, tt, "Code")
+	if got := tt.TextInputState().Traits.Keyboard; got != ui.KeyboardNumber {
+		t.Fatalf("numeric PIN keyboard: %v", got)
+	}
+	tt.Type("1234")
+	tt.Key(0, ui.KeyHome)
+	tt.Type("9")
+	if value.Peek() != "9234" || completed != 1 {
+		t.Fatalf("single-cell replacement reported completion: %q, %d", value.Peek(), completed)
+	}
+	tt.SetClipboard("5678")
+	tt.Command("paste")
+	if value.Peek() != "5678" || completed != 2 {
+		t.Fatal("whole-code paste did not report completion once")
+	}
+	value.Set("1111")
+	tt.Frame()
+	if completed != 2 {
+		t.Fatal("application value reported completion")
+	}
+	clean(t, tt)
+}
+
 func TestRatingSignalsKeyboardAndDisabling(t *testing.T) {
 	value := ui.NewSignal(2)
 	vert, readOnly, disabled := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
@@ -357,6 +394,18 @@ func TestRatingSignalsKeyboardAndDisabling(t *testing.T) {
 	tt.Key(0, ui.KeyEnd)
 	if value.Peek() != 2 || changes != 5 {
 		t.Fatal("disabled rating changed")
+	}
+	disabled.Set(false)
+	tt.Frame()
+	field.Focus()
+	for _, tc := range []struct {
+		key  ui.Key
+		want int
+	}{{ui.KeyPageUp, 3}, {ui.KeyPageDown, 1}} {
+		tt.Key(0, tc.key)
+		if value.Peek() != tc.want {
+			t.Errorf("rating page key %v: got %d, want %d", tc.key, value.Peek(), tc.want)
+		}
 	}
 	clean(t, tt)
 }
