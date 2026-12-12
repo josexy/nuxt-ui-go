@@ -1,111 +1,110 @@
 # motion/state-transitions Specification
 
 ## Purpose
-Defines how components animate a change in their own state (a toggle, a selection, an expansion, a collapse, a page or a snap point), as Nuxt UI v4 does, and how each change appears when motion is reduced or off.
+Defines how switches, tabs, disclosure controls, navigation menus, sidebars and carousels respond to state changes at each motion level.
 
 ## Requirements
 
 ### Requirement: Switch thumb and track animate together
-At Full, toggling a Switch SHALL slide its thumb to the other end and fade its track colour, both over 200 ms, mirrored in right-to-left layouts. At Reduced, the thumb SHALL move at once and the track colour SHALL still fade. At Off, both SHALL change at once.
+At Full, Switch SHALL use a basic native transition toward its checked thumb and track appearance, respecting writing direction. Reduced SHALL move the thumb immediately while permitting a color fade; Off SHALL show the final state immediately. The animation SHALL not require the old duration or exact intermediate positions.
 
 #### Scenario: Toggle at Full
-- **GIVEN** an unchecked MD Switch at Full
+- **GIVEN** an unchecked Switch at Full
 - **WHEN** the user presses Space
-- **THEN** 100 ms later the thumb is between its two positions and the track colour between its two colours, and both have arrived by 200 ms
+- **THEN** its thumb and track transition toward the checked appearance and settle without further animation work
 
 #### Scenario: Right-to-left
-- **GIVEN** an unchecked Switch in a right-to-left window at Full
-- **WHEN** it is toggled on
-- **THEN** the thumb travels toward the left end
+- **GIVEN** an unchecked Switch in a right-to-left window
+- **WHEN** the user toggles it on
+- **THEN** its checked thumb position is mirrored relative to left-to-right layout
 
 #### Scenario: Toggle at Reduced
-- **GIVEN** a Tester with `ReduceMotion: true`
-- **WHEN** a Switch is toggled on
-- **THEN** the thumb is at its checked position in the next frame while the track colour is still fading
+- **GIVEN** a window requesting reduced motion
+- **WHEN** a Switch is toggled
+- **THEN** its thumb shows the new position immediately and its track may use a color fade
 
 ### Requirement: Tabs indicator slides between triggers
-At Full, when the active tab changes, the indicator SHALL move and resize from the previous trigger to the new one over 200 ms, for pill and underline variants, horizontal and vertical. The two triggers' label colours SHALL change in step, so a label is never drawn in its active colour off the indicator. At Reduced and Off, the indicator and labels SHALL change at once.
+Tabs SHALL show the correct indicator for the active tab in pill/underline and horizontal/vertical variants. Full SHALL permit a basic native movement/resize transition; Reduced and Off SHALL show the new placement immediately. Labels SHALL remain readable and reach the correct active colors. No particular path, duration or intermediate label-color interpolation SHALL be required.
 
 #### Scenario: Pill indicator slides
-- **GIVEN** pill Tabs with three items at Full, the first active
-- **WHEN** the user clicks the third trigger
-- **THEN** midway through, the indicator's bounds lie between the first and third triggers' bounds, and it is drawn behind the trigger labels
-- **AND** the third trigger's label colour is between its idle and active colours
+- **GIVEN** pill Tabs with three items at Full
+- **WHEN** the user selects the third tab
+- **THEN** the indicator transitions to the third trigger and settles behind its readable label
 
 #### Scenario: Underline indicator in a vertical list
 - **GIVEN** vertical underline Tabs at Full
-- **WHEN** the active tab moves down by two
-- **THEN** the indicator line travels down the edge and arrives under the new trigger at 200 ms
+- **WHEN** the active tab changes
+- **THEN** the indicator settles at the new trigger's edge without an old-frame timing requirement
 
 #### Scenario: Two Tabs in one window
-- **GIVEN** two Tabs instances in the same window at Full
-- **WHEN** the first instance changes its active tab
-- **THEN** only the first instance's indicator moves, and neither indicator flies across to the other instance
+- **GIVEN** two Tabs instances
+- **WHEN** the first changes its active tab
+- **THEN** only the first instance's indicator changes
 
 ### Requirement: Tabs indicator styling keeps applying
-The Indicator part, theme defaults and instance overrides SHALL still style the indicator surface for both variants. An app's Trigger background override SHALL still win over the default pill surface.
+The Indicator slot, theme-wide slot styles and instance Slots SHALL style the indicator for both variants under the current part-styling contract. A constant Trigger background override SHALL retain its documented precedence over the default pill surface.
 
 #### Scenario: Instance Indicator background
-- **GIVEN** pill Tabs whose `UI[Indicator].Background` is set to Info
+- **GIVEN** pill Tabs with an Info background in their Indicator slot
 - **WHEN** the active tab changes
-- **THEN** the sliding indicator is drawn in Info throughout and at rest
+- **THEN** the indicator keeps that supported override during transition and at rest
 
 ### Requirement: Chevrons rotate on expand
-At Full, the trailing chevron of an expandable Tree item and of a NavigationMenu item with children SHALL rotate 180 degrees over 200 ms when the item expands, and back when it collapses. A custom trailing icon SHALL rotate the same way. At Reduced and Off, the icon SHALL show its final rotation at once.
+Expandable Tree and NavigationMenu items SHALL show chevrons that reflect their expansion state. Full SHALL permit a basic native rotation toward the expanded/collapsed appearance. Reduced and Off SHALL show the target orientation immediately. Custom trailing indicators SHALL follow the documented styling contract without requiring the previous rotation angle or timing.
 
 #### Scenario: Tree chevron
 - **GIVEN** a collapsed Tree folder at Full
-- **WHEN** the user presses Right to expand it
-- **THEN** its chevron's rotation is between 0 and 180 degrees partway through, and is 180 degrees at 200 ms
+- **WHEN** the user expands it with Right
+- **THEN** its chevron settles in its expanded orientation and reflects a later collapse correctly
 
 #### Scenario: NavigationMenu keeps one icon
-- **GIVEN** a NavigationMenu item with children and no custom TrailingIcon
+- **GIVEN** an expandable NavigationMenu item with its default trailing icon
 - **WHEN** it opens
-- **THEN** the same downward chevron is rotated to point up, rather than being replaced with another icon
+- **THEN** the same icon changes its orientation to indicate expansion without rebuilding unrelated content
 
 ### Requirement: Vertical NavigationMenu children expand like Collapsible
-At Full, expanding or collapsing the children of a vertical NavigationMenu item SHALL animate their height over 200 ms, as Collapsible does. Children that are collapsing SHALL take no input. At Reduced and Off, the children SHALL show or hide at once.
+Vertical NavigationMenu children SHALL use the same supported reveal behavior as Collapsible. Full SHALL permit a basic native reveal transition. Reduced and Off SHALL show or hide children immediately. Collapsing content SHALL take no input, and focus inside it SHALL return to a valid parent before the hidden content becomes unreachable.
 
 #### Scenario: Collapse with focus inside
-- **GIVEN** an expanded vertical NavigationMenu item whose child link has focus, at Full
-- **WHEN** the user collapses the item
-- **THEN** focus moves to the parent item at once, and the children stop taking clicks while their height closes
+- **GIVEN** an expanded item with focus in a child link
+- **WHEN** the item collapses
+- **THEN** focus returns to the parent and departing child content takes no clicks
+- **AND** any supported transition settles without an old height-timing requirement
 
 ### Requirement: Sidebar collapse animates its width
-At Full, collapsing or expanding a Sidebar SHALL animate its width between the expanded and collapsed widths over 200 ms. Content beside it SHALL reflow with it. At Reduced and Off, or with `Transition: nui.Set(false)`, the width SHALL change at once. Resizing by dragging SHALL follow the pointer without animation.
+At Full, Sidebar SHALL provide a basic supported transition between expanded and collapsed widths while adjacent content remains correctly laid out. Reduced, Off or explicit transition disabling SHALL show the final width immediately. Supported drag resizing SHALL follow the pointer directly without easing lag.
 
 #### Scenario: Collapse at Full
-- **GIVEN** an expanded 256 DIP Sidebar beside a Main area at Full
-- **WHEN** the user activates the collapse toggle
-- **THEN** 100 ms later the Sidebar is between 64 and 256 DIPs wide and the Main area's start edge matches its end edge
+- **GIVEN** an expanded Sidebar beside Main
+- **WHEN** the collapse action runs
+- **THEN** the Sidebar and adjacent layout reach the configured collapsed geometry without overlap or clipped controls
 
 #### Scenario: Drag resize is immediate
-- **GIVEN** a resizable Sidebar at Full
-- **WHEN** the user drags its rail 40 DIPs outward
-- **THEN** the width follows the pointer in the same frame, with no lag
+- **GIVEN** a resizable Sidebar
+- **WHEN** the user drags its resize rail
+- **THEN** its width follows the pointer on the committed input update without a separate easing animation
 
 ### Requirement: Carousel slides between pages
-At Full, changing the Carousel's page by arrows, keys, dots, autoplay or a drag release SHALL slide the content to the new page over 200 ms in the direction of travel. The direction follows orientation and writing direction. A drag release SHALL continue from where the content was released. At Reduced and Off, the new page SHALL show at once.
+Carousel SHALL support page binding, arrows, keys, dots and optional autoplay with one callback per effective user page change. Full SHALL use a basic supported page transition; Reduced/Off SHALL show the new page immediately. Orientation and writing direction SHALL remain correct. Drag gestures and release continuation SHALL not be supported, and no fixed mounted-page pair SHALL be required.
 
 #### Scenario: Next arrow
-- **GIVEN** a horizontal Carousel at Full showing page 1
+- **GIVEN** a Carousel showing its first page
 - **WHEN** the user activates Next
-- **THEN** midway, page 1 is partly off the start side and page 2 partly in from the end side, and `OnChange(1)` is called once
+- **THEN** the second page becomes current, OnChange reports its index once, and any transition settles correctly
+
+#### Scenario: Keyboard page change
+- **GIVEN** an enabled Carousel with keyboard focus
+- **WHEN** the user invokes its supported next-page key
+- **THEN** it reaches the same page as the corresponding button and reports one effective change
 
 #### Scenario: Release after a short drag
-- **GIVEN** a Carousel at Full dragged 30% toward the next page
-- **WHEN** the pointer is released
-- **THEN** the content continues from 30% to the next page, without jumping back first
+- **GIVEN** a Carousel showing its first page
+- **WHEN** the pointer is dragged across part of the viewport and released
+- **THEN** the removed drag gesture does not change the bound page or emit a page-change callback
+- **AND** subsequent button or keyboard navigation still works normally
 
 #### Scenario: Jump by dots
-- **GIVEN** a Carousel at Full showing page 1 of 5
+- **GIVEN** a Carousel showing page 1 of 5
 - **WHEN** the user activates the dot for page 5
-- **THEN** page 5 slides in from the end side across one page width, and only pages 4 to 5 are built afterwards
-
-### Requirement: Drawer animates to its snap point
-At Full, when a Drawer's snap point changes by keyboard, by `DrawerState.Snap`, or after a drag release, its height SHALL animate to the new snap height over 200 ms, continuing from the released height. While the handle is dragged, the height SHALL follow the pointer without animation. At Reduced and Off, the height SHALL change at once.
-
-#### Scenario: Keyboard snap
-- **GIVEN** an open Drawer at its first snap point, at Full
-- **WHEN** the user focuses the handle and presses Up
-- **THEN** the panel height is between the two snap heights partway through and arrives at 200 ms, and `OnSnap(1)` is called once
+- **THEN** page 5 becomes current and settles at its documented placement
+- **AND** page construction remains bounded by the displayed transition rather than eagerly building an unbounded dataset

@@ -27,11 +27,11 @@ The Footer component SHALL be exposed as a content-information landmark.
 - **THEN** assistive technology reports a content-information landmark containing "All changes saved"
 
 ### Requirement: An app can opt a nested shell component out of its landmark role
-An app SHALL be able to replace the landmark role of a Main, Header or Footer instance through the element the component returns, in the same build. The component's layout, styling, focus and children SHALL stay the same. Library examples that show several of these components in one window SHALL opt the extra instances out, so the window keeps at most one main, one banner and one content-information landmark.
+An app SHALL be able to replace the landmark role of a Main, Header or Footer instance through the element the component returns, when the app makes it. The component's layout, styling, focus and children SHALL stay the same. Library examples that show several of these components in one window SHALL opt the extra instances out, so the window keeps at most one main, one banner and one content-information landmark.
 
 #### Scenario: Preview inside an app shell
 - **GIVEN** a window whose shell already has a Main, a Header and a Footer
-- **WHEN** a preview builds another Header and replaces its role with a plain group
+- **WHEN** a preview makes another Header and replaces its role with a plain group
 - **THEN** assistive technology reports exactly one banner landmark, and the preview's Header looks and lays out as before
 
 #### Scenario: Gallery layout pages
@@ -39,7 +39,7 @@ An app SHALL be able to replace the landmark role of a Main, Header or Footer in
 - **THEN** the window exposes at most one main, one banner and one content-information landmark
 
 ### Requirement: Tab content is a tab panel tied to its tab
-Each rendered Tabs content area SHALL be exposed as a tab panel named after its tab's label. Each tab trigger SHALL identify the panel it controls whenever that panel is built. Panels kept mounted but hidden SHALL stay hidden from assistive technology. Focus and keyboard behavior of the panel SHALL be unchanged.
+Each rendered Tabs content area SHALL be exposed as a tab panel named after its tab's label. Each tab trigger SHALL identify the panel it controls whenever that panel is mounted. Panels kept mounted but hidden SHALL stay hidden from assistive technology. Focus and keyboard behavior of the panel SHALL be unchanged.
 
 #### Scenario: Active tab panel
 - **GIVEN** Tabs with items "Account" and "Password" and "Account" selected

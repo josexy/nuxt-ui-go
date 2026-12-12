@@ -6,49 +6,46 @@
 ## Requirements
 
 ### Requirement: 参数信息按实际组件解释
-
-网站 SHALL 保留公开字段的完整参考，并按当前组件标明有效字段、不适用字段、条件生效字段和原生扩展。共享 Go 类型不得使一个组件继承另一个组件的错误说明或可用能力承诺。
+The website SHALL keep complete public API references and identify effective, inapplicable, conditional and native-extension fields for each component. Interactive editor coverage SHALL be explicit and distinct from reference coverage. Callbacks, reactive state, native objects or complex nested values can be reference/example-only, with a localized explanation. Removed fields SHALL not be advertised as accepted configuration.
 
 #### Scenario: 共享类型用于两个组件
-
-- **WHEN** 用户在 Checkbox 和 Switch 页面查看同名加载字段
-- **THEN** Checkbox 显示不适用说明，Switch 显示加载及禁止切换的有效行为说明
-- **AND** 两页的配置不会互相污染
+- **WHEN** two components share an option type whose field applies to only one
+- **THEN** each reference explains that component's actual behavior and configuration remains isolated
 
 #### Scenario: 相同枚举具有不同适用范围
-
-- **WHEN** 参数面板展示单个 Checkbox 与 CheckboxGroup 的样式选项
-- **THEN** 标明单个 Checkbox 的表格式样式为原生扩展，CheckboxGroup 的表格式样式为与上游对应的能力
-- **AND** 无效值不被描述为可用的上游标准选项
+- **WHEN** an editor offers a style enumeration with component-specific support
+- **THEN** unsupported values are not advertised as effective and native extensions are identified
 
 #### Scenario: 条件生效字段
+- **WHEN** a field requires a particular mode
+- **THEN** its applicability is explained and an interactive control is disabled until the condition is satisfied
 
-- **WHEN** 某字段只在特定模式下生效，用户切换该模式
-- **THEN** 参数说明明确显示适用条件，预览结果符合当前模式，不暗示未生效的配置已经应用
+#### Scenario: A callback is configured only in Go
+- **WHEN** a visitor reads a callback or native state field without a supported interactive editor
+- **THEN** the reference shows its type, purpose and an appropriate Go example or usage guidance
+- **AND** the page does not imply that a nonfunctional editor can configure it
 
 ### Requirement: 配置在预览和复制程序中等价
-
-The option editor, live preview, and complete copyable Go program SHALL use equivalent effective configuration and preserve unset, explicit false, explicit zero, and cleared values. Invalid input SHALL report a specific error, preserve the last valid preview, and prevent copying stale configuration. Persistent data submission and selection updates SHALL occur at initialization or an actual data change, not on every view build.
+Supported editor values, the live preview and copied program SHALL share equivalent effective configuration, preserving unset, false, zero and cleared values. Invalid or unsupported overrides SHALL explain the error, preserve the last valid preview and disable copying stale code. Reactive item publication SHALL occur at initialization or a real data change, not every unrelated update. Asynchronous examples SHALL own their cleanup.
 
 #### Scenario: 显式关闭默认行为
-- **WHEN** the user explicitly sets a default-enabled option to false
-- **THEN** the preview disables that behavior and the copied program expresses explicit false
-- **AND** resetting the option restores the default
+- **WHEN** a visitor explicitly disables an editable default-enabled option
+- **THEN** the preview and copied program express explicit false, and reset restores the example default
 
 #### Scenario: 替换部分选中图标
-- **WHEN** the user replaces a tri-state checkbox's mixed-state icon
-- **THEN** the preview shows the new icon and the copied program contains equivalent public configuration
-- **AND** that program compiles and runs independently
+- **WHEN** a visitor edits the supported mixed-state icon of a tri-state Checkbox
+- **THEN** preview and copied configuration show the same icon
+- **AND** the complete program compiles independently
 
 #### Scenario: Submitted option data is not reset during rendering
-- **WHEN** a choice example uses an explicit state API and the user types, scrolls, selects, or changes appearance
-- **THEN** the preview and copied program keep persistent component and selection state
-- **AND** the data setter runs only for initialization or a changed data configuration
+- **WHEN** a choice example's user types, scrolls, selects or changes appearance
+- **THEN** reactive data and selection remain persistent
+- **AND** only an actual data-setup change publishes replacement collection data
 
 #### Scenario: An asynchronous example is disposed
-- **WHEN** the user switches examples, resets a preview, or closes the native example
-- **THEN** pending search jobs are cancelled and obsolete results cannot update the replacement example
-- **AND** the copied program includes the equivalent lifecycle cleanup
+- **WHEN** a visitor resets an application-owned remote-search or Tree-loading example, switches away or closes the native example
+- **THEN** pending work is cancelled and obsolete results cannot update another instance
+- **AND** copied code includes equivalent application-owned cleanup without retired library query/lazy-load schedulers
 
 ### Requirement: 修复有对应的可操作展示
 
@@ -102,15 +99,19 @@ Verification records SHALL include input steps, expected state, observed results
 - **AND** native behavior and browser-preview behavior are reported separately
 
 ### Requirement: Native performance migrations are demonstrated explicitly
-
-Examples and bilingual references SHALL show the revised data and notification contracts, native alternatives, and actual limits. Performance claims SHALL distinguish option submission, selected-value snapshots, steady rendering, search, and animation. Website datasets SHALL keep their existing bounded editor limits; native/headless fixtures SHALL carry large stress datasets.
+Examples and bilingual references SHALL show current reactive data and notification contracts, supported native alternatives and actual limits. Performance claims SHALL distinguish data publication, selection snapshots, settled updates, search and animation. Website datasets SHALL stay bounded; native/headless fixtures SHALL carry stress evidence. Removed behavior SHALL have a migration explanation rather than a nonfunctional control.
 
 #### Scenario: Table notification migration
-- **WHEN** an example replaces the retired selection-only callback with the native combined change callback
-- **THEN** both languages explain that cursor and layout changes also trigger it
-- **AND** selection enumeration is shown only where the example actually needs the selected values
+- **WHEN** an example replaces a retired selection-only callback with combined OnChange
+- **THEN** both languages explain cursor and layout notifications
+- **AND** selection enumeration occurs only where the example needs the selected values
 
 #### Scenario: Large-data evidence and website samples
-- **WHEN** documenting a 100,000-row benchmark alongside an interactive website example
-- **THEN** the benchmark identifies its native/headless environment and workload
-- **AND** the website example demonstrates the same API with bounded data rather than claiming that its small Canvas sample validates desktop stress performance
+- **WHEN** a 100,000-row benchmark is documented beside a small interactive example
+- **THEN** its environment and workload are identified separately
+- **AND** the website sample demonstrates the API without claiming desktop stress validation
+
+#### Scenario: A removed gesture has an alternative
+- **WHEN** a Drawer or Carousel page is migrated
+- **THEN** both languages demonstrate its supported buttons, keys or controlled state and explain the removed gesture behavior
+- **AND** its copied program contains no retired snap or drag options

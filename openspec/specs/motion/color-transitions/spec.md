@@ -57,7 +57,7 @@ The colour transition duration SHALL be the theme's `Motion.Transition`. A zero 
 - **THEN** the hover colour shows in the next frame, while a Popover opened in the same window still scales in
 
 ### Requirement: Colour transitions are off at Off
-At Off, every surface listed above SHALL show its new colours in the frame that builds the state change.
+At Off, every surface listed above SHALL show its new colours in the first frame painted after the state change.
 
 #### Scenario: Hover at Off
 - **GIVEN** a window at Off
@@ -70,7 +70,7 @@ A hover or focus change that changes only text or icon colour SHALL show at once
 #### Scenario: Link hover
 - **GIVEN** a window at Full
 - **WHEN** the pointer moves onto a Link
-- **THEN** its text colour changes in the next frame, and no further view builds follow for that change
+- **THEN** its text colour changes in the next frame, and no further frames are requested for that change
 
 ### Requirement: Colour transitions keep identity and input
 Adding colour transitions SHALL NOT change any component's layout, focus order, hit testing, accessible names or callback counts.

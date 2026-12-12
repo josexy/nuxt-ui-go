@@ -1,7 +1,7 @@
 # motion/activity-indicators Specification
 
 ## Purpose
-Defines how indicators of ongoing activity behave at each motion level, as Nuxt UI v4's `animate-spin`, `animate-pulse` and indeterminate presets do: loading spinners, Skeleton, indeterminate Progress, the Table loading bar, Marquee, Carousel autoplay and the Toast countdown.
+Defines how spinners, Skeleton, Progress, Table loading indicators, Marquee and Carousel autoplay respond to Full, Reduced and Off motion settings.
 
 ## Requirements
 
@@ -61,17 +61,15 @@ At Full, a determinate Progress SHALL move its indicator to a new value over 200
 - **THEN** the next painted frame shows the indicator at 80
 
 ### Requirement: Travelling content stops unless Full
-Marquee travel and Carousel autoplay SHALL run only at Full. At Reduced and Off, a Marquee SHALL rest at its start and a Carousel SHALL not advance on its own. Neither SHALL schedule frames for motion. Manual Carousel navigation SHALL keep working at every level.
+Marquee travel and Carousel autoplay SHALL run only at Full. At Reduced and Off, Marquee SHALL rest at its start, Carousel SHALL stop autoplay and neither SHALL schedule motion frames. Manual navigation SHALL work at every level. `Disabled` or `Active` SHALL control automatic activity. Ancestor `Disabled` blocks input only. Applications SHALL bind the same flag to the activity option to stop independent animation and timers too.
+
+#### Scenario: Shared disabling signal
+- **GIVEN** an application uses a signal to disable a container around Carousel or Marquee
+- **WHEN** it binds that same signal to the component Disabled option (or its inverse to Active)
+- **THEN** automatic activity stops and no further motion or autoplay work is scheduled
+- **AND** the guide explains why ancestor Disabled alone does not provide that guarantee
 
 #### Scenario: Marquee at Off
 - **GIVEN** a window at Off and a Marquee
 - **WHEN** 2 s pass
-- **THEN** its content stays at offset 0 and the view is built at most twice
-
-### Requirement: Toast countdown at each level
-At Full, a toast's countdown bar SHALL empty smoothly. At Reduced and Off, it SHALL update in steps at least 250 ms apart. At every level the toast SHALL close when its time runs out.
-
-#### Scenario: Countdown at Off
-- **GIVEN** a window at Off and a toast with a 1 s duration
-- **WHEN** 1.1 s pass
-- **THEN** the bar was painted at no more than 5 distinct lengths, and the toast has closed
+- **THEN** its content stays at offset 0, and no binding runs and no frame is painted after the first

@@ -6,81 +6,78 @@ Defines how dialogs, sheets, popups and toasts appear and disappear, as Nuxt UI 
 ## Requirements
 
 ### Requirement: Dialogs and sheets enter and exit at Full
-At Full, these SHALL animate as they open and close, each over 200 ms:
-- **Modal**: enters with the panel from 95% scale and transparent while the backdrop fades in, and exits by fading panel and backdrop together;
-- **Slideover and Drawer**: slide in from their side and back out while the backdrop fades.
+Modal, Slideover and Drawer SHALL provide basic supported enter/exit transitions at Full. The final panel placement, backdrop and closed state SHALL be correct. Native fade or slide behavior SHALL be acceptable without matching legacy scale factors, trajectories or fixed durations. Transitions SHALL settle without continued animation work.
 
 #### Scenario: Modal exit
 - **GIVEN** an open Modal at Full
 - **WHEN** its close button is activated
-- **THEN** the panel and backdrop fade out over 200 ms, and the page behind is fully visible afterwards
+- **THEN** its native exit settles, no panel or backdrop remains, and the page is usable again
 
 #### Scenario: Slideover exit
 - **GIVEN** an open left Slideover at Full
-- **WHEN** the user clicks its backdrop
-- **THEN** the panel slides toward the left edge while the backdrop fades, and both are gone by 200 ms
+- **WHEN** the user dismisses it through its backdrop
+- **THEN** its supported native exit finishes with the panel and backdrop gone, without requiring a legacy intermediate position or deadline
 
 ### Requirement: Popups and toasts enter and exit at Full
-At Full, these SHALL animate as they open and close:
-- Popover, Tooltip, DropdownMenu, ContextMenu and the Select, SelectMenu and InputMenu popups: from 95% scale and transparent, around the side nearest the anchor, over 100 ms each way;
-- a Toast: 8 DIPs from its screen edge while fading, over 200 ms each way.
+Popover, Tooltip, menus, choice popups and Toast SHALL use basic supported native transitions at Full. Their content SHALL arrive at the documented placement and disappear after close. The contract SHALL not require a particular scale origin, displacement or duration, nor identical frames across platforms.
 
 #### Scenario: Popover exit
 - **GIVEN** an open Popover at Full
-- **WHEN** the user presses Escape
-- **THEN** 50 ms later the panel is still painted, partly transparent and smaller than at rest, and by 100 ms nothing of it is painted
+- **WHEN** the user presses Escape outside IME composition
+- **THEN** the popup closes and its native exit settles with no departing content left painted
 
 #### Scenario: Submenu exit with its parent
-- **GIVEN** a DropdownMenu with an open submenu, at Full
-- **WHEN** the user chooses an item in the submenu
-- **THEN** both menus leave with their exit, and neither stays painted after 100 ms
+- **GIVEN** a DropdownMenu with an open submenu
+- **WHEN** the user chooses an item that closes both
+- **THEN** both become inactive and their exits settle without an orphaned submenu
 
 ### Requirement: Overlays fade without moving at Reduced
-At Reduced, every overlay's entrance and exit SHALL keep its fade and duration and SHALL NOT scale, slide or move. This SHALL hold whether the reduction comes from the desktop preference or from the theme's `Motion.Reduce`.
+At Reduced, overlays SHALL omit spatial entrance and exit movement. A supported opacity fade SHALL be permitted. Where native behavior cannot provide a nonspatial transition, immediate appearance or disappearance SHALL also be permitted. This applies whether reduction comes from the theme or the window's effective motion preference.
 
 #### Scenario: Slideover at Reduced
-- **GIVEN** a theme with `Motion.Reduce = true` on a desktop that does not ask for reduced motion
-- **WHEN** a right Slideover opens
-- **THEN** the panel is at its final position in every frame while its opacity rises over 200 ms
+- **GIVEN** a theme requesting reduced motion
+- **WHEN** a Slideover opens
+- **THEN** its panel stays at its final placement in every painted frame, fading or appearing immediately
 
 #### Scenario: Toast at Reduced
-- **GIVEN** a Tester with `ReduceMotion: true`
+- **GIVEN** a window with an effective reduced-motion preference
 - **WHEN** a toast is added
-- **THEN** it fades in at its final place, without sliding
+- **THEN** it appears at its final placement without sliding
 
 ### Requirement: Overlays appear and disappear at once at Off
-At Off, and for Modal, Slideover and Drawer with `Transition: nui.Set(false)`, overlays SHALL be fully shown in the first frame they appear and fully gone in the first frame after they close.
+An overlay opened or closed while motion is Off SHALL have no component enter/exit animation. The same SHALL hold for supported per-component transition disabling. An already-running transition when motion changes SHALL settle under animation-control without restarting motion or losing live editor state merely because the preference changed.
 
 #### Scenario: Tooltip at Off
-- **GIVEN** a window at Off and a Tooltip shown over a button
-- **WHEN** the pointer leaves the button
-- **THEN** the next painted frame shows no tooltip
+- **GIVEN** a Tooltip shown at Off
+- **WHEN** the pointer leaves its trigger
+- **THEN** the first committed closed frame contains no tooltip and no new exit animation
 
 ### Requirement: A leaving overlay is inert
-While an overlay plays its exit, it SHALL take no pointer input, no focus and no keyboard input, and it SHALL NOT be exposed to assistive technology. Content behind a non-modal leaving popup SHALL receive the pointer at once. The window behind a leaving Modal, Slideover or Drawer SHALL accept input from the first frame of the exit.
+Departing visuals SHALL accept no pointer or keyboard input, receive no focus and expose no accessible content. Background interaction SHALL follow native popup/dialog dismissal boundaries; closing SHALL not leave a stuck modal barrier. Exact click-through ordering within the host event or intermediate exit frame SHALL not be a compatibility guarantee.
 
 #### Scenario: Click through a leaving popover
-- **GIVEN** an open Popover at Full over a button behind it
-- **WHEN** the user presses outside to close it and, 30 ms later, clicks the button under where the panel was
-- **THEN** the button behind receives the click
+- **GIVEN** a Popover over a button
+- **WHEN** it closes and the user activates the button after native dismissal has committed
+- **THEN** the button receives the action once and any departing popup visual cannot intercept it
 
 #### Scenario: Leaving modal not announced
-- **GIVEN** an open Modal and a screen-reader Tester
-- **WHEN** the Modal closes
-- **THEN** during its exit, `AccessAll()` contains no dialog role and no element of the Modal's content
+- **GIVEN** an open Modal
+- **WHEN** its native close commits
+- **THEN** neither a dialog role nor accessible modal content remains in the departing visual
 
 ### Requirement: Focus and callbacks do not wait for the exit
-When an overlay closes, focus SHALL return to its trigger or configured return target in the same frame. `OnClose`, `OnChange` and selection callbacks SHALL run once, at the same time they ran before this change, not after the exit ends.
+Close and selection callbacks SHALL run once for their user action, without waiting for decorative exit completion. Native dismissal SHALL restore a valid trigger or configured return target; a departing visual SHALL not own focus. Exact ordering within a host input frame SHALL not be promised. Programmatic state assignments SHALL remain silent user notifications.
 
 #### Scenario: Menu choice
-- **GIVEN** an open DropdownMenu at Full, opened from a button
+- **GIVEN** a DropdownMenu opened from an enabled button
 - **WHEN** the user chooses an item with Enter
-- **THEN** the item's `OnSelect` runs once in that frame, and the button has focus in that frame, while the menu is still leaving
+- **THEN** its action runs once, native dismissal returns focus to the valid button, and a remaining exit visual cannot receive input
 
 ### Requirement: Reopening during an exit
-An overlay opened again while its exit is still playing SHALL become interactive at once. It SHALL continue toward its open appearance from where the exit left it, and SHALL NOT show two copies.
+Reopening an overlay SHALL create at most one interactive panel and use the current application-owned values. Content from the previous opening SHALL be allowed to unmount at close; its local draft, scroll offset and animation position SHALL not be guaranteed across reopening. Inert outgoing visuals SHALL not invoke callbacks or steal focus from the new opening.
 
 #### Scenario: Toggle a popover twice quickly
-- **GIVEN** an open Popover at Full
-- **WHEN** it is closed and, 40 ms later, opened again
-- **THEN** exactly one panel is painted from then on, it takes input, and it reaches full opacity no later than 100 ms after reopening
+- **GIVEN** a Popover whose exit has not yet settled
+- **WHEN** the application opens it again
+- **THEN** one current interactive panel accepts input with current bound data
+- **AND** its local content may start fresh instead of continuing the previous exit pose

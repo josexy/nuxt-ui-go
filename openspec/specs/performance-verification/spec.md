@@ -6,65 +6,70 @@ Make performance and interaction claims reproducible by defining separate worklo
 ## Requirements
 
 ### Requirement: Steady benchmarks measure settled builds
-
-Steady-view benchmarks SHALL settle animations by advancing the test clock or disabling component motion before timing. They SHALL record builds per operation as well as time and allocation. Animation benchmarks SHALL advance time deliberately and remain separate. A Tester operation containing multiple builds SHALL not be labeled a single native frame or converted into GPU FPS.
+Steady retained-view benchmarks SHALL settle animations and report element construction, bindings, available paint counts, time and allocations for the measured operation. Animation workloads SHALL advance time separately. Tester operations SHALL not be mislabeled native frames or converted into GPU FPS. Legacy per-frame build counts SHALL not be required when the engine no longer exposes that model.
 
 #### Scenario: Popup benchmark initialization
-- **WHEN** a benchmark opens a Select or InputMenu before measuring unchanged rendering
-- **THEN** entry motion has finished and the benchmark confirms the expected settled build count
-- **AND** it does not repeatedly measure twenty builds at a frozen animation timestamp
+- **WHEN** a benchmark opens a Select or InputMenu before measuring settled updates
+- **THEN** entry motion has settled and the recorded work describes the retained engine's actual operations
+- **AND** frozen-clock transition work is not presented as a steady interaction cost
 
 #### Scenario: Motion is the workload
-- **WHEN** a benchmark measures hover or popup animation
-- **THEN** elapsed simulated time, actual build count, and available paint count are reported separately
-- **AND** the result is not compared to a motion-disabled baseline as if both measured identical work
+- **WHEN** a benchmark measures hover or popup motion
+- **THEN** simulated time, construction, binding and available paint counts are distinguished
+- **AND** it is not compared to a motion-disabled workload as if they were identical
 
 ### Requirement: Large-data evidence covers data and interaction costs
-
-The benchmark matrix SHALL include small, medium, and 100,000-item datasets; option submission, settled builds, query changes, and bulk selection; empty and large selections; collapsed, flat, and many-open-branch trees; narrow and wide tables; and open and closed menus. Allocation bytes and counts SHALL accompany time measurements, with environment and revision provenance.
+Supported scalability claims SHALL include representative small and large datasets and distinguish publication, search, selection snapshots and settled rendering. Table/Tree claims SHALL account for relevant columns, chosen keys and expanded branches. Evidence SHALL identify environment, revision, timings and allocations. Removed features SHALL not require stress modes or a legacy benchmark matrix merely to complete migration.
 
 #### Scenario: A fast steady frame hides expensive submission
-- **WHEN** an explicit-state implementation moves work out of rendering
-- **THEN** submission and first-search costs are reported alongside the improved steady builds
-- **AND** peak or retained-memory observations are recorded for data growth and shrink workloads
+- **WHEN** publishing a collection moves work out of subsequent rendering
+- **THEN** reports distinguish publication and first-search costs from settled work
+- **AND** a claim about growth or shrink memory includes the relevant retained or peak-memory evidence
 
 #### Scenario: Table and tree scaling
-- **WHEN** reporting Table or Tree scalability
-- **THEN** the report includes selected-count, expanded-branch-count, and column-count variation
-- **AND** row-builder bounds are distinguished from CPU work outside the row builders
+- **WHEN** documentation claims Table or Tree scalability
+- **THEN** evidence varies relevant selected counts, expanded branches or column counts
+- **AND** visible-row construction is distinguished from reconciliation outside row builders
 
 ### Requirement: Acceptance uses structural gates and controlled comparisons
-
-Each phase SHALL pass its observable regression scenarios and the structural scaling gates specified in the design. Before/after timing comparisons SHALL use the same workload, machine, toolchain, and motion settings with repeated samples. Numerical targets SHALL be labeled measured results or engineering acceptance budgets, never guaranteed cross-platform frame rates.
+Each phase SHALL pass the current supported regression contract and its structural work bounds. Before/after timing claims SHALL use comparable workloads and environments with repeated samples. Historical tests SHALL receive explicit retained, replaced, removed-feature or native-limitation dispositions. Numerical observations SHALL not become cross-platform frame-rate guarantees, and unsupported behavior SHALL not be marked passing.
 
 #### Scenario: No per-item steady allocation
-- **WHEN** an unchanged submitted-choice viewport grows from 100 to 100,000 source items
-- **THEN** identity validation, source scanning, and per-source-item steady allocations remain absent
-- **AND** any material timing regression is investigated before the phase is accepted
+- **WHEN** an unchanged choice viewport's source grows from 100 to 100,000 items
+- **THEN** unrelated later updates do not repeatedly validate identities, scan sources or allocate once per source item
+- **AND** a material regression in the supported path is investigated
 
 #### Scenario: A test environment lacks a required capability
-- **WHEN** a required desktop, browser, race, or platform check cannot run
-- **THEN** the evidence identifies the missing environment and the affected claim
-- **AND** that check is neither marked passed nor silently replaced by a weaker first-frame check
+- **WHEN** a required desktop, browser, race or platform check cannot run
+- **THEN** the record identifies the missing environment and the affected claim
+- **AND** the check is not marked passed or replaced silently by compilation or a first-frame check
+
+#### Scenario: Retire a drag continuation test
+- **WHEN** a historical Carousel test checks a removed drag-release trajectory
+- **THEN** its disposition cites the approved gesture removal and migration documentation
+- **AND** button/key page navigation and effective-change callbacks still have passing tests
+
+#### Scenario: A native limitation is reproduced
+- **WHEN** a historical Table test expects root-owned-popup selection emphasis
+- **THEN** the record maps it to the documented native limitation and a reproducer
+- **AND** selection identity, readable text, focus restoration and callback regressions still have passing tests
 
 ### Requirement: Paint-only claims require the appropriate event path
-
-Public Tester pointer helpers SHALL NOT alone prove zero builds during initial host pointer delivery. Zero-build hover remains deferred; future claims SHALL use a native event path or an instrumented upstream harness. Input builds and animation builds SHALL be measured separately. Restored color transitions may rebuild while running; zero tick-build claims apply only to supported native poses. Earlier immediate-color measurements SHALL NOT be evidence for the restored implementation.
+Paint-only and no-work claims SHALL name the measured event path and available native instrumentation. A settled Tester operation alone SHALL not prove zero work during host input delivery. Construction, binding and paint work SHALL be distinguished, and evidence from the previous engine or a different motion configuration SHALL not prove a current runtime claim.
 
 #### Scenario: A public Tester move settles
-- **WHEN** a test moves the pointer, checks the final color, and observes no pending later frames
-- **THEN** it reports the observed transition and no continued work after the transition settles
-- **AND** it does not infer the initial host-event build count from that result
+- **WHEN** a test moves the pointer, observes the final color and finds no later pending frames
+- **THEN** it reports that observable transition and settled work
+- **AND** it does not infer unmeasured host-event work or GPU performance
 
 ### Requirement: Implementation verification follows current repository rules
-
-Affected code SHALL pass relevant regressions, Go lint, verification, website checks/builds, and generated-reference checks. UI changes SHALL include affected browser interactions and native rendering/interaction checks. API and appearance migrations SHALL update bilingual sources and generated artifacts within the same phase. Historical audit-specific exceptions SHALL not silently exempt later implementation work.
+Affected code SHALL pass relevant regressions, Go lint/verification, website checks/builds and generated-reference checks. UI changes SHALL include affected browser and available native interactions, with unavailable checks recorded. Public API and appearance changes SHALL update bilingual sources and generated examples in the same phase. Scope reduction SHALL not itself count as implementation completion.
 
 #### Scenario: A public choice signature changes
-- **WHEN** a phase replaces an option-slice API with explicit state
-- **THEN** library tests, Gallery, standalone examples, website previews, copyable programs, and generated references agree on the new API before that phase is accepted
+- **WHEN** a phase replaces a legacy submission API with reactive items and selection
+- **THEN** library tests, affected examples, previews, copied programs and generated references agree on the supported API
 
 #### Scenario: A new worker publishes results
-- **WHEN** background filtering is introduced
-- **THEN** cancellation, stale-result, unmount, and window-close regressions pass
-- **AND** race checks run on a supported environment or remain explicitly unverified with the environmental reason
+- **WHEN** background work is introduced or retained during migration
+- **THEN** relevant cancellation, stale-result, unmount and window-close regressions pass
+- **AND** supported race checks run or are explicitly unverified with an environmental reason

@@ -1,49 +1,31 @@
 # accessibility/read-only-reporting Specification
 
 ## Purpose
-Ensures components that offer a read-only mode tell assistive technology that their value cannot be changed, so screen readers neither offer nor attempt to set or step it.
+Defines how assistive technology identifies read-only ratings, selected dates and the values and disabled state of native time controls.
 
 ## Requirements
 
-### Requirement: Calendar grids are interactive grids
-The day grid of Calendar (single, multiple and range selection) and its month and year grids SHALL be exposed to assistive technology as grids rather than static tables. Their cells SHALL be grid cells that keep their current names, selected state and disabled state, and the column headers SHALL keep their weekday names.
+### Requirement: Native calendar names and states remain available
+Native calendar dates SHALL retain localized date names, chosen state and keyboard focus information. Calendar role structure SHALL follow the native control rather than the removed custom grids. Removed month/year picker views SHALL NOT be advertised.
 
-#### Scenario: Day grid role
-- **WHEN** assistive technology inspects a Calendar showing a month
-- **THEN** it reports a grid named by the Calendar's label, rows of grid cells named by date, and weekday column headers
+#### Scenario: Chosen date in a native calendar
+- **WHEN** a user chooses a date and moves through the native calendar
+- **THEN** assistive technology can identify the date, its chosen state and the active date
 
-#### Scenario: Selected day
-- **GIVEN** a Calendar whose value is 2026-11-13
-- **WHEN** assistive technology inspects the 13 November cell
-- **THEN** the cell is reported as selected
-
-### Requirement: Read-only Calendar reports read-only
-When a Calendar is read-only, assistive technology SHALL report its grid and the grid's cells as read-only. Keyboard navigation between dates SHALL keep working, and the value SHALL NOT change.
-
-#### Scenario: Read-only Calendar
-- **GIVEN** a Calendar with ReadOnly set
-- **WHEN** assistive technology inspects the grid and a day cell
-- **THEN** both are reported as read-only, and arrow keys still move the focused date without changing the value
-
-#### Scenario: Editable Calendar
-- **GIVEN** a Calendar without ReadOnly
-- **WHEN** assistive technology inspects the grid
-- **THEN** the grid is not reported as read-only
-
-### Requirement: Read-only rating and date-time segments report read-only
-InputRating and the editable segments of InputDate and InputTime SHALL report read-only to assistive technology exactly when the component is read-only. Their value SHALL NOT be settable or steppable through assistive technology while they are read-only.
+### Requirement: Rating retains read-only reporting
+InputRating SHALL report read-only exactly when ReadOnly is enabled. Its value SHALL NOT be settable or steppable through assistive technology while read-only.
 
 #### Scenario: Read-only InputRating
-- **GIVEN** an InputRating with value 3 and ReadOnly set
-- **WHEN** assistive technology inspects the rating
-- **THEN** it reports a slider with value 3 that is read-only
+- **WHEN** assistive technology inspects an InputRating with value 3 and ReadOnly enabled
+- **THEN** it reports a read-only slider with value 3
 
-#### Scenario: Read-only InputDate segment
-- **GIVEN** an InputDate with ReadOnly set
-- **WHEN** assistive technology inspects its month segment
-- **THEN** the segment is reported as read-only
+### Requirement: Native time segments report editable and disabled states
+InputTime's native segments SHALL retain unit names, stepper values and disabled state. The public wrapper SHALL NOT advertise ReadOnly or date-segment editing. A FormField caption SHALL name the compound time control and its units.
 
 #### Scenario: Editable InputTime segment
-- **GIVEN** an InputTime without ReadOnly
-- **WHEN** assistive technology inspects its hour segment
-- **THEN** the segment is not reported as read-only
+- **WHEN** assistive technology inspects an enabled InputTime hour segment
+- **THEN** it reports a named editable stepper with the current hour
+
+#### Scenario: Disabled InputTime segment
+- **WHEN** the application disables an InputTime
+- **THEN** its segments report disabled and reject user editing

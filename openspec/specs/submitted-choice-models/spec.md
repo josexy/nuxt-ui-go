@@ -1,61 +1,58 @@
 # submitted-choice-models Specification
 
 ## Purpose
-Define explicit data and selection ownership for large choice controls so that unchanged collections do not require full scans on every view build and searches cannot publish stale choices.
+Defines how choice controls follow immutable item snapshots and selection changes, avoid rescanning unchanged data and discard stale search results.
 
 ## Requirements
 
 ### Requirement: Choice data is submitted explicitly
-
-Select, SelectMultiple, Listbox, SelectMenu, and InputMenu SHALL read persistent submitted data rather than accepting an option slice on every render call. Submission SHALL own a snapshot, validate identity before publication, and retain the previous snapshot if validation fails. Nil or empty submission SHALL clear the options without resetting unrelated editor or window state.
+Choice controls SHALL accept items as a fixed slice or reactive value with stable keys. Publication of a changed item snapshot SHALL replace legacy submission containers and validate identity before use. Callers SHALL not mutate a previously published snapshot without publishing a replacement. Unrelated theme/option changes SHALL not rescan data. Nil or empty items SHALL clear options without resetting unrelated editor state.
 
 #### Scenario: Unchanged data in a large list
-- **WHEN** an application submits 100,000 options once and rebuilds the same viewport without changing data or selection
-- **THEN** the component does not enumerate all options to detect changes, recreate their identity mapping, or copy their records
-- **AND** only the visible rows and bounded overscan are built
+- **WHEN** an application publishes 100,000 options once and changes unrelated state while the same viewport is mounted
+- **THEN** the component does not revalidate all identities, recreate the mapping or copy the records
+- **AND** row construction remains bounded by the visible viewport and overscan
 
 #### Scenario: Invalid replacement is rejected atomically
-- **WHEN** submission contains duplicate identities, a non-reflexive typed identity, or an empty ID in a control requiring nonempty string IDs
-- **THEN** submission reports the existing programming-error contract before replacing usable data
-- **AND** the previous visible dataset, selection, and focus remain intact
+- **WHEN** replacement data contains duplicate identities, non-reflexive typed keys or an empty ID where nonempty strings are required
+- **THEN** the programming error is reported before invalid data replaces the validated collection
+- **AND** rejection does not publish partial selection or focus reconciliation
 
 #### Scenario: Data changes are intentional
-- **WHEN** the caller changes an option label, disabled flag, callback, or per-item style after submission
-- **THEN** the committed option remains unchanged until resubmitted
-- **AND** resubmission updates matching behavior and rendering while preserving surviving stable identities
+- **WHEN** a caller changes a label, disabled flag, callback or per-item style
+- **THEN** it publishes a replacement item snapshot through the component's reactive input
+- **AND** surviving keys retain their identity and the new data drives matching and rendering
 
 ### Requirement: Multi-selection changes have an explicit revision
-
-Multi-select controls SHALL use persistent selection state with explicit mutation and snapshot operations instead of a freely mutable bound slice. Unchanged builds SHALL not enumerate all selected keys. External selection mutations SHALL be silent; effective user changes SHALL notify once. Reading an owned list of selected keys SHALL be an explicit operation whose O(S) cost is documented.
+Multi-select controls SHALL use persistent reactive selection with explicit mutation and snapshot reads. Unrelated updates SHALL not enumerate all selected keys. Application assignments SHALL be silent; effective user changes SHALL notify once. Reading an owned list of selected keys SHALL remain an explicit operation with documented data-dependent cost. Selection order SHALL be preserved where the component documents ordered values.
 
 #### Scenario: All options selected while a popup is closed
-- **WHEN** 100,000 values are selected and a closed SelectMenu or SelectMultiple repeatedly builds without a new selection revision
-- **THEN** it does not compare, join, clone, or enumerate those selected values on each build
-- **AND** its cached selected-label presentation remains current
+- **WHEN** 100,000 keys stay selected in a closed SelectMenu or SelectMultiple during unrelated updates
+- **THEN** the component does not repeatedly compare, join, clone or enumerate those keys
+- **AND** its selected-label presentation remains current
 
 #### Scenario: Repeated and external selection edits
-- **WHEN** an application submits duplicate selected values or reapplies the same ordered selection
-- **THEN** duplicates normalize to the first occurrence and an unchanged selection does not advance its revision
-- **AND** adding, removing, or replacing the selection externally emits no user-change callback
+- **WHEN** an application supplies duplicate selected values or reapplies the same effective selection
+- **THEN** duplicates normalize, preserving first occurrence for ordered values, and unchanged effective selection causes no user-change event
+- **AND** adding, removing or replacing selection from the application emits no user-change callback
 
 #### Scenario: Temporarily missing values
-- **WHEN** async results temporarily omit a selected value
-- **THEN** selection and the last known display label remain until explicitly cleared or changed
-- **AND** the control does not silently deselect an item because it is offscreen or filtered out
+- **WHEN** asynchronous results temporarily omit a selected value
+- **THEN** selection and the last known display label remain until explicitly changed
+- **AND** offscreen or filtered-out items are not silently deselected
 
 ### Requirement: InputMenu selected tags have a bounded viewport
-
-Multi-select InputMenu SHALL render selected tags through a bounded, scrollable native viewport with persistent state and stable selected identities. Its default maximum height SHALL be 96 text-scaled DIP, shrinking for smaller selections. The editable query SHALL remain visible outside the scrolling tag content. Unchanged builds SHALL construct only visible tags and bounded overscan without enumerating or copying all selected values.
+Multi-select InputMenu SHALL render selected tags in a bounded scrollable viewport with stable identities and persistent state. Its default maximum height SHALL be 96 text-scaled DIP, shrinking for fewer tags. The query editor SHALL stay outside that scrolling content. With unchanged selection, construction SHALL remain bounded by visible tags and overscan without copying all selected values on unrelated reactive updates.
 
 #### Scenario: Many selected tags
-- **WHEN** 100,000 values remain selected during unchanged open or closed builds
-- **THEN** tag construction remains bounded by the selected-tag viewport and overscan
-- **AND** scrolling exposes the current complete labels and removal actions without changing selection or the query draft
+- **WHEN** 100,000 selected values remain unchanged while other state updates
+- **THEN** tag construction is bounded by the selected-tag viewport and overscan
+- **AND** scrolling reveals current full labels and removal actions without changing selection or the query draft
 
 #### Scenario: Keyboard access and removal
-- **WHEN** keyboard navigation reaches an offscreen selected tag or removes a focused tag
-- **THEN** the logical target is scrolled into view before focus is fulfilled, and removal restores focus to a surviving tag or the query editor
-- **AND** clear, empty-query Backspace, read-only and inherited disabled behavior retain their documented notification semantics
+- **WHEN** keyboard navigation targets an offscreen tag or removes the focused tag
+- **THEN** the target is revealed before focus is fulfilled, and removal restores focus to a surviving tag or the editor
+- **AND** clear, empty-query Backspace, read-only and inherited disabled behavior keep their notification rules
 
 ### Requirement: Typed values and choice interaction remain stable
 
@@ -113,10 +110,9 @@ Search work SHALL be cancelled or superseded on query/configuration/data change,
 - **AND** retained submitted data and selection remain usable without retaining old element handles as build values
 
 ### Requirement: Complexity guarantees distinguish user work from steady builds
-
-Documentation SHALL distinguish candidate count N, selected count S, and built row count V. Unchanged revision checks SHALL be independent of N and S; rendering SHALL be bounded by V. Data submission, full search, bulk selection, and explicitly requested value snapshots SHALL retain their documented data-dependent costs rather than being described as universally O(1).
+Documentation SHALL distinguish source count, selected count and visible row count. An unchanged reactive collection SHALL not be rescanned for unrelated updates; row construction SHALL be viewport-bounded. Publishing data, searching, bulk selection and explicit selection snapshots SHALL retain their data-dependent costs. Removing legacy submission APIs SHALL not be described as making every operation constant-time.
 
 #### Scenario: Bulk operation is measured separately
-- **WHEN** a performance report includes Select All, data replacement, search, and steady rendering
+- **WHEN** a report measures Select All, item replacement, search and settled reactive updates
 - **THEN** each operation has its own timing and allocation result
-- **AND** a one-time O(N) update is not hidden in setup to claim that every interaction is constant-time
+- **AND** one-time data-dependent work is not hidden in setup to claim that all interaction is constant-time

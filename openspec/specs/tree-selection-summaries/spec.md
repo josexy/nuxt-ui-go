@@ -1,48 +1,35 @@
 # tree-selection-summaries Specification
 
 ## Purpose
-Avoid unnecessary whole-tree selection analysis while keeping custom row content, linked selection, and transitions between selection modes correct.
+Defines independent node selection and how Tree preserves identity, focus and expansion as the application updates its nodes.
 
 ## Requirements
 
-### Requirement: Custom content alone does not require descendant analysis
-
-Tree SHALL compute descendant-based mixed state only when multiple selection with propagation or bubbling requires it. Supplying Build, BuildLeading, or BuildTrailing alone SHALL not trigger full-tree selection traversal. In single-selection or unlinked mode, custom content SHALL observe Indeterminate=false.
-
-#### Scenario: Custom content on a collapsed large tree
-- **WHEN** a tree has 100,000 loaded collapsed descendants, custom content, and no selection linking
-- **THEN** changing one selection does not traverse those descendants to compute mixed state
-- **AND** the custom root row receives Indeterminate=false
-
-### Requirement: Disabling linked selection clears derived state
-
-Switching between single selection, unlinked multiple selection, propagation, and bubbling SHALL invalidate the relevant derived state. Leaving linked selection SHALL clear stale mixed-state information before custom content is built. A later return to linked mode SHALL recompute the appropriate summary from current nodes and selection.
-
-#### Scenario: Mixed parent becomes an unlinked row
-- **WHEN** one of two children is selected under bubbling and the caller switches to single or unlinked selection
-- **THEN** the parent's next custom row receives Indeterminate=false
-- **AND** the mode change emits no synthetic user selection callback
-
-#### Scenario: Restore linking after data changes
-- **WHEN** linking is disabled, data or selection changes, and propagation or bubbling is enabled again
-- **THEN** the first linked build derives mixed state from the new loaded data
-- **AND** no cached summary from the previous mode is reused incorrectly
-
 ### Requirement: Tree identity and interaction survive optimization
-
-The existing Tree architecture SHALL retain its stable-ID selection, separate active highlight, disabled-node rules, cancellation handlers, keyboard navigation, and lazy-load tickets. Virtual row construction SHALL remain bounded by visible rows. Costs of expanded-ID reconciliation and linked-selection reconciliation SHALL be documented rather than described as unconditionally O(1).
+Tree SHALL retain stable-ID selection, separate active highlight, disabled-node rules, supported selection cancellation and keyboard navigation. Expanded keys and children SHALL be application data; the component SHALL own no lazy-load tickets or scheduler. Virtual row construction SHALL remain bounded by visible rows. Data/expansion reconciliation costs SHALL be documented rather than claimed to be unconditionally constant.
 
 #### Scenario: Cancel selection while expanding
 - **WHEN** a node selection handler cancels selection or replaces the node set
-- **THEN** selection and expansion follow the established independent cancellation and identity rules
-- **AND** optimization does not expand a replacement node using a stale event
+- **THEN** selection and expansion follow their independent cancellation and stable-identity rules
+- **AND** a replacement node is not expanded through a stale event
 
 #### Scenario: Collapse during a load
-- **WHEN** a lazy load completes after its branch is collapsed, replaced, or disposed
-- **THEN** the stale completion is rejected
-- **AND** reopening can start a current request without accepting the previous ticket
+- **WHEN** an application loads children asynchronously and the branch is collapsed, replaced or disposed before completion
+- **THEN** the documented application pattern rejects obsolete completion for the replaced or disposed data
+- **AND** publishing valid child data does not reopen a collapsed branch or restore a removed node's selection
 
 #### Scenario: Many open branches and selected keys
-- **WHEN** performance is measured with many distinct expanded branches or many selected keys
-- **THEN** the report separates those reconciliation costs from the number of rows built
-- **AND** a benchmark with only one open parent is not presented as proof of constant cost for every tree shape
+- **WHEN** performance is measured with many expanded branches or selected keys
+- **THEN** the report distinguishes reconciliation work from constructed visible rows
+- **AND** a single-open-parent fixture is not evidence of constant work for every tree shape
+
+### Requirement: Tree selection is independent of descendants
+Single selection SHALL choose one node and multiple selection SHALL choose explicit node keys independently. Choosing a parent SHALL not choose descendants, and choosing a child SHALL not choose or mark its ancestors mixed. Expanding or publishing children SHALL not change chosen keys or emit synthetic user-selection notifications.
+
+#### Scenario: Parent and child selection
+- **WHEN** a user chooses a parent and then one of its children in multiple-selection mode
+- **THEN** only those explicitly chosen keys are selected and siblings remain unchanged
+
+#### Scenario: Publish children under a selected branch
+- **WHEN** an application publishes new children under a selected node
+- **THEN** the parent remains selected, new children are unselected and no user-selection callback is emitted

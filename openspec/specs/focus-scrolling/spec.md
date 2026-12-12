@@ -40,11 +40,11 @@ When Modal, Slideover, Drawer, Popover, DropdownMenu, ContextMenu or a collapsib
 - **THEN** focus returns to the trigger and the ScrollArea does not scroll
 
 ### Requirement: Focus a component keeps does not fight user scrolling
-A component that keeps focus on one of its controls across rebuilds (for example a field returning focus to its inner input, or a Listbox keeping focus on its list) SHALL NOT scroll any container on rebuilds after focus first arrives. Scrolling done by the user while focus stays put SHALL be preserved.
+A component that keeps focus on one of its controls while its options, its theme or its bound values change (for example a field returning focus to its inner input, or a Listbox keeping focus on its list) SHALL NOT scroll any container because of those changes after focus first arrives. Scrolling done by the user while focus stays put SHALL be preserved.
 
 #### Scenario: User scrolls away from a focused input
 - **GIVEN** a focused Input inside a vertical ScrollArea
-- **WHEN** the user scrolls the ScrollArea until the Input is out of view, and the view rebuilds
+- **WHEN** the user scrolls the ScrollArea until the Input is out of view, and the Input's options, the theme and the Input's bound value then change
 - **THEN** the ScrollArea stays where the user scrolled it, and the Input keeps focus
 
 #### Scenario: Pointer press does not scroll

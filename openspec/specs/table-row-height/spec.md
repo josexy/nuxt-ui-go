@@ -1,16 +1,15 @@
 # table-row-height Specification
 
 ## Purpose
-
-Lets an app make a Table denser or roomier by giving every body row one fixed height through the Table state, for logs, file lists and other long tables, without changing the header.
+Defines how the `RowHeight` option controls automatic or fixed body row sizing while preserving header height, selection and callbacks.
 
 ## Requirements
 
 ### Requirement: A fixed row height sizes every body row
-When `TableState.List.RowHeight` is above 0, every body row of the Table SHALL be exactly that many DIPs high, whatever its cells hold. The content of each cell SHALL be centered vertically within the row. When it is 0, rows SHALL be at least the theme's default row height and as tall as their tallest cell.
+When the Table's `RowHeight` option is above 0, every body row of the Table SHALL be exactly that many DIPs high, whatever its cells hold. The content of each cell SHALL be centered vertically within the row. When it is 0, rows SHALL be at least the theme's default row height and as tall as their tallest cell. A change of RowHeight SHALL resize the rows in place, keeping the rows in view, focus and selection.
 
 #### Scenario: Denser rows
-- **GIVEN** a Table of 50 rows, 300 DIPs high, with `TableState.List.RowHeight` set to 24
+- **GIVEN** a Table of 50 rows, 300 DIPs high, with `RowHeight` set to 24
 - **WHEN** the Table is shown
 - **THEN** each body row is 24 DIPs high, consecutive rows are 24 DIPs apart, and more rows are in view than with RowHeight 0
 
@@ -22,10 +21,15 @@ When `TableState.List.RowHeight` is above 0, every body row of the Table SHALL b
 #### Scenario: Default height
 - **GIVEN** the same Table with RowHeight 0
 - **WHEN** it is shown
-- **THEN** rows keep their default height, unchanged from the previous MyGo version
+- **THEN** rows keep the default height they had before this change
+
+#### Scenario: Density changed while running
+- **GIVEN** a Table whose options function returns RowHeight 0, with row "b" selected
+- **WHEN** it starts returning RowHeight 24
+- **THEN** every body row becomes 24 DIPs high and row "b" stays selected
 
 ### Requirement: The header keeps its height
-Setting `TableState.List.RowHeight` SHALL NOT change the height of the Table's header row or its divider.
+Setting the Table's `RowHeight` SHALL NOT change the height of the Table's header row or its divider.
 
 #### Scenario: Header with a fixed row height
 - **GIVEN** a Table with RowHeight set to 24
