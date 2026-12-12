@@ -3288,8 +3288,8 @@
     "en": "Compact vertical hints default to true as a native convention; per-item Optional values override it."
   },
   "NavigationOptions.Popover": {
-    "zh": "紧凑纵向弹层默认 true；单项 Optional 可覆盖。false 保留原生的行内展开方式。",
-    "en": "Compact vertical popovers default to true with per-item Optional overrides. False retains native inline expansion."
+    "zh": "紧凑纵向导航默认使用侧向弹层，面板内边距为 4 DIP。单项可覆盖此设置。关闭弹层后，子菜单在行内展开。",
+    "en": "Compact vertical menus open side panels with 4 DIP of padding by default. Each item can override this option. Set it to false to expand children inline."
   },
   "NavigationOptions.TooltipOptions": {
     "zh": "原生提示的外观配置；时机和位置交给 MyGo，不提供受控开关或逐实例定位。",

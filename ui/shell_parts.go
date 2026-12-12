@@ -207,7 +207,7 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 									enterPopup()
 								}
 							})
-							popover(n.t, b, row.popup, func() PopoverOptions {
+							popover(n.t, b, row.popup, menuPopupStyle, func() PopoverOptions {
 								it, o := item(), n.opts()
 								place := RightStart
 								if n.direction.Get() == ui.RightToLeft {

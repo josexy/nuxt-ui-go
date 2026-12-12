@@ -197,6 +197,34 @@ func TestShellModeChangesKeepTriggerKeyboardOwnership(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestShellCompactPopupPadding(t *testing.T) {
+	custom := ui.NewSignal(false)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.NavigationMenu(th, ui.NewSignal(""), nil, shellItems(), func() nui.NavigationOptions {
+			o := nui.NavigationOptions{Vertical: true, Compact: true}
+			if custom.Get() {
+				o.Slots = nui.Slots{nui.Panel: s.Padding(10)}
+			}
+			return o
+		}).Style(s.Width(52))
+	}, 420, 360)
+	click(t, tt, "Tools")
+	check := func(want float32) {
+		t.Helper()
+		panel := popupBounds(t, tt, ui.RolePopup, "Tools")
+		row := bounds(t, tt, "Export report")
+		if row.X-panel.X != want || panel.X+panel.W-(row.X+row.W) != want || panel.Y+panel.H-(row.Y+row.H) != want {
+			t.Fatalf("want %v DIP around menu rows, panel=%v row=%v", want, panel, row)
+		}
+	}
+	check(4)
+	custom.Set(true)
+	tt.Frame()
+	check(10)
+	clean(t, tt)
+}
+
 func TestShellCompactPopupPointerAndKeyboardRings(t *testing.T) {
 	active := ui.NewSignal("a")
 	calls := 0

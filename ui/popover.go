@@ -119,11 +119,11 @@ func overlayMotion(t Tokens, d time.Duration) s.Attr {
 // app's signals. Toggle open in the anchor's click handler. Native positioning
 // options take effect on the next opening; ordinary presentation binds in place.
 func Popover[P PopoverProps](t Theme, anchor ui.Element, open *ui.Signal[bool], props P, content func()) {
-	popover(t, anchor, open, options[PopoverOptions](props), content, nil, nil)
+	popover(t, anchor, open, popupStyle, options[PopoverOptions](props), content, nil, nil)
 }
 
 // dismissed reports only accepted native dismissal, never application writes.
-func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], read func() PopoverOptions, content func(), dismissed func(), allowHover func() bool) {
+func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], panelStyle func(Tokens) part, read func() PopoverOptions, content func(), dismissed func(), allowHover func() bool) {
 	if open == nil {
 		panic("nui: Popover requires an open signal")
 	}
@@ -253,7 +253,7 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], read func() Popo
 					if o.Width.Set {
 						a = s.Of(a, s.Width(o.Width.Value))
 					}
-					return look{base: popupStyle(tk)}, a
+					return look{base: panelStyle(tk)}, a
 				}))
 				hover := ui.NewSignal(false)
 				panel.OnHover(hover.Set)

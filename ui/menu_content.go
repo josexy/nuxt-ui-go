@@ -32,6 +32,12 @@ func submenuOptions(root MenuOptions, item MenuItem) MenuOptions {
 	return o
 }
 
+func menuPopupStyle(t Tokens) part {
+	p := popupStyle(t)
+	p.PaddingX, p.PaddingY, p.Gap = Set(t.spacing(4)), Set(t.spacing(4)), Set(float32(0))
+	return p
+}
+
 func (l *menuLevel) make(last bool) {
 	t, opts, id := l.t, l.opts, l.id
 	slots := func() Slots { return opts().Slots }
@@ -49,8 +55,7 @@ func (l *menuLevel) make(last bool) {
 	})
 	l.panel.Style(partStyle(t, id, Panel, slots, func() (look, s.Attr) {
 		tk := t.Get()
-		p := popupStyle(tk)
-		p.PaddingX, p.PaddingY, p.Gap = Set(tk.spacing(4)), Set(tk.spacing(4)), Set(float32(0))
+		p := menuPopupStyle(tk)
 		a := s.Of(s.Direction(s.Vertical), s.MinWidth(min(tk.spacing(128), max(0, window.Get().Width-24))), s.MaxWidth(max(0, window.Get().Width-24)), s.MaxHeight(limit()), s.Overflow(s.Clip), overlayMotion(tk, popupMotion))
 		width := opts().Width
 		if !width.Set {
