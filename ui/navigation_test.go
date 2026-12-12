@@ -672,3 +672,29 @@ func TestTabsMotionIndicatorAndInstanceIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestTabsAndPaginationCorrectAssignmentsAtCurrentBoundary(t *testing.T) {
+	id, page := ui.NewSignal("a"), ui.NewSignal(1)
+	calls := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Tabs(th, id, []nui.TabItem{{ID: "a", Label: "A", Content: func(nui.Theme) { ui.Text("First panel") }}, {ID: "b", Label: "B", Disabled: true}}, nui.TabsOptions{OnChange: func(string) { calls++ }})
+		nui.Pagination(th, page, nui.PaginationOptions{Total: 100, OnChange: func(int) { calls++ }})
+	}, 540, 350)
+	for _, invalid := range []string{"b", "unknown", ""} {
+		id.Set(invalid)
+		page.Set(0)
+		tt.Frame()
+		if id.Peek() != "a" || page.Peek() != 1 || !tt.HasText("First panel") || calls != 0 {
+			t.Fatalf("tab=%q page=%d calls=%d", id.Peek(), page.Peek(), calls)
+		}
+	}
+	page.Set(10)
+	tt.Frame()
+	page.Set(11)
+	tt.Frame()
+	if page.Peek() != 10 || calls != 0 {
+		t.Fatal("last page not clamped silently")
+	}
+	clean(t, tt)
+}

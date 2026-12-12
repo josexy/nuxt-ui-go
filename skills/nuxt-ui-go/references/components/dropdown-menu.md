@@ -23,7 +23,7 @@ Filter uses the shared local-search worker; a pending result cannot activate. Qu
 - The menu handles trigger clicks. Use `OnOpenChange` for open and close events. Share the trigger’s disabled signal with `Disabled`.
 - `Placement` and `Offset` apply on the next opening.
 - Menus resize with filtered results and scroll at `MaxHeight` or the available window height. The virtual list calls `Build` only for mounted rows. Keep it free of side effects.
-- Use arrows, `Home` and `End` to move the highlight. Letters and spaces edit a focused filter without triggering window shortcuts. Otherwise, type a prefix to navigate.
+- Use arrows, `Home` and `End` to move the highlight. Letters and spaces edit a focused filter without triggering window shortcuts. Outside the editor, typing a prefix moves the highlight, including text committed by an input method.
 - Hover opens a submenu immediately and preserves focus. Keyboard opening moves focus into it. `Escape` clears the query before closing a level. `Tab` closes the menu and restores trigger focus.
 - Reopening may reset the query and highlight. Bind `SearchTerm` to keep the query. Undo and redo update the signal without `OnSearchTermChange`.
 - Pass the inner theme from `Form`, `FormField` or `FieldGroup` so disabling it closes the menu silently.
@@ -235,7 +235,7 @@ Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native
 
 ##### Filtering and navigation
 
-Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
+Type a label prefix to move the highlight, including text committed by an input method. A focused editor receives the text first. Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
 
 `FilterFields` matches case-insensitive substrings in source order. It searches the label by default and also accepts description, ID and shortcut. Set `IgnoreFilter` for app-filtered data and `Content.Filter` for submenu search. The [search worker](select.md) cancels obsolete queries and stops on unmount. Pending results cannot activate.
 

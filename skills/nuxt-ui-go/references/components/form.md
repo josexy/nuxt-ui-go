@@ -20,6 +20,7 @@ Keep `nui.NewFormState()` and value signals in app state and register fields thr
 - Removing fields with Show excludes them while preserving their model data. LoadingAuto disables interaction without excluding the pending request’s values.
 - Deliver asynchronous results through a captured context’s Post or Window.Update. Unmount invalidates tickets automatically; cancel your actual I/O with OnCleanup.
 - Required only displays an asterisk. Nested Forms have independent state. Use BindFormControl for a custom control’s error-focus target.
+- `Submit` validates after field additions, removals and edits in the current event take effect. An edit invalidates an older ticket even if the same handler calls `CompleteAsync`.
 
 ## API
 
@@ -184,7 +185,7 @@ FormValues and FormErrors are `map[string]string`. Values and Errors return inde
 | Reset | Cancels work, clears validation/interaction state, and takes the next published values/drafts as the baseline; does not change app data |
 | Errors / SetErrors / ClearErrors | Read a copy of, replace or clear validation errors; invalid editor drafts still block submission |
 
-Validation runs on Submit or explicit Validate. A built-in input's invalid draft blocks submission even when the serialized value still holds an earlier valid value. Locale-only presentation changes do not count as edits. Restore bound application signals before calling Reset. Dirty clears after a synchronous OnSubmit returns without beginning async work, or after CompleteAsync succeeds. Nested Forms use separate state.
+Submit validates after the current event's field mounts, removals and edits have settled. Explicit Validate runs immediately. Edits invalidate an earlier async ticket even when the same handler calls CompleteAsync. Unmounting the form cancels its ticket and clears Submitting. A built-in input's invalid draft blocks submission even when the serialized value still holds an earlier valid value. Locale-only presentation changes do not count as edits. Restore bound application signals before calling Reset. Dirty clears after a synchronous OnSubmit returns without beginning async work, or after CompleteAsync succeeds. Nested Forms use separate state.
 
 Pass the same disabled application flag to FormOptions.Disabled when submissions requested from outside the native subtree must also be blocked. LoadingAuto defaults to true: pending work disables controls without removing their values or invalidating its own ticket. False allows edits that invalidate the ticket. Duplicate Submit calls are ignored while pending; put cancellation controls outside the Form.
 
@@ -238,6 +239,10 @@ In the enclosing Form's Validate callback, compare the parsed date (or a fixed-w
 `Required` shows an asterisk and adds a "required" description to the control. **It does not validate**; your app or Form does.
 
 The label area (Label, Hint, Description) sits above the control, or beside it with `Orientation: nui.Set(nui.Horizontal)`. Help or Error appears below the control, and Error takes precedence. When Error is empty, a Form error for a touched field is shown instead.
+
+#### Select and InputMenu › InputMenu: drafts versus selected values (excerpt)
+
+In a Form, InputMenu tracks the selected IDs. A search query, a renamed option or a reset on blur leaves the field clean and preserves any pending submission. When AllowCustom is enabled, edits to the free-text draft count as field edits.
 
 #### Popover and ScrollArea › Popover: show content next to a control (excerpt)
 

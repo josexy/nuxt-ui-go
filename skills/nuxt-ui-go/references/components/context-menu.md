@@ -235,7 +235,7 @@ Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native
 
 ##### Filtering and navigation
 
-Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
+Type a label prefix to move the highlight, including text committed by an input method. A focused editor receives the text first. Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
 
 `FilterFields` matches case-insensitive substrings in source order. It searches the label by default and also accepts description, ID and shortcut. Set `IgnoreFilter` for app-filtered data and `Content.Filter` for submenu search. The [search worker](select.md) cancels obsolete queries and stops on unmount. Pending results cannot activate.
 

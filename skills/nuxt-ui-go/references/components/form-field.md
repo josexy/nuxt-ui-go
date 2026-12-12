@@ -68,7 +68,7 @@ Size comes from the instance, then the enclosing FormField or FieldGroup, then t
 
 ##### FormField: labels, descriptions, and errors
 
-FormField associates its Label, Description, Help, Hint and Error with the first mounted control inside it that supports field binding. Clicking the label activates that control. When it unmounts, the label targets the next mounted control. The content callback runs once; changing orientation, copy, errors or theme leaves editing state intact. Use one FormField per input, and associate labels with custom MyGo controls yourself.
+FormField associates its Label, Description, Help, Hint and Error with the first mounted control inside it that supports field binding. Clicking the label activates that control. For example, it switches a Toggle or focuses a Listbox without a filter. When it unmounts, the label targets the next mounted control. The content callback runs once; changing orientation, copy, errors or theme leaves editing state intact. Use one FormField per input, and associate labels with custom MyGo controls yourself.
 
 `Required` shows an asterisk and adds a "required" description to the control. **It does not validate**; your app or Form does.
 

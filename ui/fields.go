@@ -28,6 +28,7 @@ type fieldControl struct {
 	name        func() string
 	edit        func() formEdit
 	focusTarget func() ui.Element
+	activate    func()
 }
 
 type fieldScope struct {
@@ -56,14 +57,30 @@ func (f *fieldScope) first() *fieldControl {
 // bindField associates the first mounted control with the field's caption.
 // Native LabelledBy supplies label focus/toggle behavior and disabled handling.
 func bindField(t Theme, e ui.Element, name func() string) *fieldControl {
+	return bindFieldAction(t, e, name, nil)
+}
+
+func (f *fieldScope) associate(control *fieldControl) {
+	control.element.LabelledBy(f.label)
+	if control.activate != nil {
+		f.label.OnClick(func() {
+			control.element.Focus()
+			if control.element.Focused() {
+				control.activate()
+			}
+		})
+	}
+}
+
+func bindFieldAction(t Theme, e ui.Element, name func() string, activate func()) *fieldControl {
 	f := t.inScope().field
 	if f == nil {
 		return nil
 	}
-	control := &fieldControl{element: e, name: name}
+	control := &fieldControl{element: e, name: name, activate: activate}
 	f.controls = append(f.controls, control)
 	if f.first() == control {
-		e.LabelledBy(f.label)
+		f.associate(control)
 	}
 	f.post(func() {
 		if !f.closed {
@@ -93,8 +110,12 @@ func bindField(t Theme, e ui.Element, name func() string) *fieldControl {
 			return
 		}
 		f.controls = slices.Delete(f.controls, i, i+1)
-		if i == 0 && f.first() != nil {
-			f.first().element.LabelledBy(f.label)
+		if i == 0 {
+			if first := f.first(); first != nil {
+				f.associate(first)
+			} else {
+				f.label.OnClick(nil)
+			}
 		}
 		f.post(func() {
 			if !f.closed {

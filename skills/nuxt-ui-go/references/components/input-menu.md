@@ -22,6 +22,7 @@ Type to filter suggestions inside an input and choose or submit a value.
 - Native undo/redo restores text and caret without OnChange; ordinary user edits notify once.
 - Autocomplete allows free-text submission; selection, query and multiple values remain separate. Closing and reopening may remount the list.
 - Clearing keeps suggestions closed until the next edit. Shift+Tab from the first tag leaves the field.
+- In a form, the default mode tracks selected IDs. With `AllowCustom`, free-text edits also count as changes.
 
 ## API
 
@@ -190,6 +191,8 @@ The popup fits its measured suggestions, including descriptions and custom rows,
 Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End move between tags. Shift+Tab from the first tag leaves the field. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
 
 In InputMenuMultiple and InputTags, hovering over an enabled tag removal button changes its icon from `Dimmed` to `Text` and fills the button with `Accented` at 75% opacity. Read-only fields disable these buttons.
+
+In a Form, InputMenu tracks the selected IDs. A search query, a renamed option or a reset on blur leaves the field clean and preserves any pending submission. When AllowCustom is enabled, edits to the free-text draft count as field edits.
 
 OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See reset policies. `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
 

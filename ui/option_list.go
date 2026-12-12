@@ -2,9 +2,54 @@ package nui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+// Some platforms send both the named key and its committed text. OnKey
+// already handles letters and digits, while InputText also carries IME
+// commits, pasted prefixes and characters without a named key.
+func observeChoiceText(target ui.Element, match func(string)) {
+	c := ui.Current()
+	var key rune
+	target.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputKeyDown:
+			key = 0
+			if ev.Mods == 0 {
+				key = keyRune(ev.Key)
+			}
+		case ui.InputText:
+			ch := key
+			key = 0
+			if ev.Mods&(ui.Ctrl|ui.Alt|ui.Super) != 0 || c.FocusTakesText() {
+				return
+			}
+			text := strings.ToLower(ev.Text)
+			if strings.TrimSpace(text) == "" || ch != 0 && text == string(ch) {
+				return
+			}
+			match(text)
+		default:
+			key = 0
+		}
+	})
+}
+
+type choicePrefix struct {
+	text string
+	last time.Time
+}
+
+func (p *choicePrefix) add(now time.Time, text string) string {
+	if now.Sub(p.last) > time.Second {
+		p.text = ""
+	}
+	p.last = now
+	p.text += text
+	return p.text
+}
 
 // typeaheadIndex returns the position of the enabled choice whose label
 // starts with prefix, searching from current: repeating one character

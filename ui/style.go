@@ -738,10 +738,17 @@ const (
 	transitionDisclosure
 )
 
-// transitions keeps one Transition per duration and kind: ui.Animate takes
-// a pointer, which a style compares, so that a restyle with the same timing
-// is no change.
+// Stable pointers keep restyles with the same timing from restarting
+// animations. Bound the recent durations per kind: a live duration editor
+// can supply arbitrarily many. Mounted styles retain their own pointers.
+const transitionDurations = 8
+
 var transitions sync.Map // map[transitionKey]*ui.Transition
+var transitionHistory struct {
+	sync.Mutex
+	keys [transitionDisclosure + 1][transitionDurations]transitionKey
+	next [transitionDisclosure + 1]int
+}
 
 func cachedTransition(k transitionKey) *ui.Transition {
 	if tr, ok := transitions.Load(k); ok {
@@ -762,8 +769,18 @@ func cachedTransition(k transitionKey) *ui.Transition {
 	default:
 		panic("nui: unknown transition")
 	}
-	tr, _ := transitions.LoadOrStore(k, v)
-	return tr.(*ui.Transition)
+	transitionHistory.Lock()
+	defer transitionHistory.Unlock()
+	if tr, ok := transitions.Load(k); ok {
+		return tr.(*ui.Transition)
+	}
+	i := transitionHistory.next[k.kind]
+	slot := &transitionHistory.keys[k.kind][i]
+	transitions.Delete(*slot)
+	*slot = k
+	transitionHistory.next[k.kind] = (i + 1) % transitionDurations
+	transitions.Store(k, v)
+	return v
 }
 
 // fadeColors is Nuxt's transition-colors for a surface with these tokens:

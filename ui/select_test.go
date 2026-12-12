@@ -185,7 +185,10 @@ func TestSelectClosedTypeaheadCyclesFromCurrentValue(t *testing.T) {
 	}
 	value.Set("b")
 	tt.Frame()
-	tt.Key(0, ui.KeyA)
+	// A backend can send both the physical key and its text before release.
+	tt.KeyPress(0, ui.KeyA)
+	tt.Type("a")
+	tt.KeyRelease(0, ui.KeyA)
 	if value.Peek() != "c" || changes != 4 {
 		t.Fatal("typeahead ignored external selection or notified twice")
 	}
@@ -802,5 +805,43 @@ func BenchmarkChoiceOperations(b *testing.B) {
 				reportViewWork(b, tt, before)
 			})
 		}
+	}
+}
+
+func TestSelectReconcilesOpenOptions(t *testing.T) {
+	for _, mode := range []string{"empty", "removed", "disabled", "reordered"} {
+		t.Run(mode, func(t *testing.T) {
+			alpha, beta := nui.Option[string]{Value: "a", Label: "Alpha"}, nui.Option[string]{Value: "b", Label: "Beta"}
+			start := []nui.Option[string]{alpha, beta}
+			if mode == "empty" {
+				start = nil
+			}
+			items := ui.NewSignalFunc(start, nil)
+			value, open := ui.NewSignal(""), ui.NewSignal(false)
+			calls := 0
+			tt := tester(t, func() {
+				nui.Select(nui.App(nui.AppConfig{DisableAnimations: true}), value, items, nui.SelectOptions{Label: "Choose", Open: open, OnChange: func() { calls++ }}).Style(s.Width(240))
+			}, 450, 310)
+			click(t, tt, "Choose")
+			next := []nui.Option[string]{beta}
+			if mode == "disabled" {
+				alpha.Disabled = true
+				next = []nui.Option[string]{alpha, beta}
+			}
+			if mode == "reordered" {
+				tt.Key(0, ui.KeyDown)
+				next = []nui.Option[string]{beta, alpha}
+			}
+			items.Set(next)
+			tt.Frame()
+			if !tt.HasText("Beta") || calls != 0 {
+				t.Fatal("options did not update silently")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if value.Peek() != "b" || open.Peek() || calls != 1 || !tt.Focused("Choose") {
+				t.Fatalf("selected=%q open=%v calls=%d", value.Peek(), open.Peek(), calls)
+			}
+			clean(t, tt)
+		})
 	}
 }

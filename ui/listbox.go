@@ -2,7 +2,6 @@ package nui
 
 import (
 	"reflect"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -241,12 +240,11 @@ type listbox struct {
 	// keeps the highlight where the user put it; typing says the user
 	// changed the query, which highlights the first match and tells
 	// OnHighlight.
-	own, typing bool
+	own    bool
+	typing Optional[string]
 	// anchor is where Shift with the arrows chooses a range from.
 	anchor string
-	// prefix is what was typed to go to an option, at typed.
-	prefix string
-	typed  time.Time
+	prefix choicePrefix
 	// reveal shows the row of an item.
 	reveal func(at int)
 	// holder is the list, which takes the keys, and field the search
@@ -258,7 +256,7 @@ type listbox struct {
 	embedded bool
 	// A popup can cap the default vertical layout without reserving its height.
 	maxHeight func() float32
-	c         *ui.Context
+	c         ui.Context
 }
 
 func listboxItems(items any) *ui.Memo[*listboxSource] {
@@ -272,7 +270,7 @@ func newListbox(t Theme, sel listboxSelection, source *ui.Memo[*listboxSource], 
 		panic("nui: invalid selection behavior")
 	}
 	query := ui.NewSignal("")
-	l := &listbox{t: t, opts: opts, sel: sel, query: query, highlight: ui.NewSignal(""), c: ui.Current()}
+	l := &listbox{t: t, opts: opts, sel: sel, query: query, highlight: ui.NewSignal(""), c: *ui.Current()}
 	// The query follows the signal SearchTerm lends, whichever it is now;
 	// the filter field writes the user's typing back to it.
 	if first.SearchTerm != nil || reflect.TypeOf(props).Kind() == reflect.Func {
@@ -403,6 +401,18 @@ func (l *listbox) chooseHighlighted() {
 	}
 }
 
+func (l *listbox) typeahead(text string) {
+	if !l.enabled() {
+		return
+	}
+	prefix := l.prefix.add(l.c.Now(), text)
+	v := l.view.Peek()
+	at := v.enabledAt(l.highlight.Peek())
+	l.move(typeaheadIndex(prefix, at, len(v.items), func(i int) (string, bool) {
+		return v.items[i].Label, v.enabledAt(v.items[i].ID) >= 0
+	}))
+}
+
 // key moves the highlight, chooses, or goes to an option by the letters
 // typed, as the arrows of the orientation, Home, End, Space and the
 // letters and digits do.
@@ -438,15 +448,7 @@ func (l *listbox) handleKey(k ui.KeyEvent, horizontal bool) bool {
 		return false
 	}
 	if r := keyRune(k.Key); r != 0 && k.Mods == 0 {
-		now := l.c.Now()
-		if now.Sub(l.typed) > time.Second {
-			l.prefix = ""
-		}
-		l.typed = now
-		l.prefix += string(r)
-		if i := typeaheadIndex(l.prefix, at, len(v.items), func(i int) (string, bool) { return v.items[i].Label, choosable(i) }); i >= 0 {
-			l.move(i)
-		}
+		l.typeahead(string(r))
 		return true
 	}
 	back, forth := ui.KeyUp, ui.KeyDown
@@ -527,12 +529,18 @@ func (l *listbox) follow() {
 		v := l.view.Get()
 		return highlightKey{view: v, preferred: l.sel.preferred(v), query: l.query.Get()}
 	}, func(k, prev highlightKey) {
-		own, typed := l.own, l.typing
-		l.own, l.typing = false, false
+		own := l.own
+		l.own = false
 		v := k.view
+		// A pending search has no rows. Keep the user's query and highlight
+		// until its results arrive, without announcing a transient empty ID.
+		if v.pending {
+			return
+		}
+		queried := l.typing.Set && l.typing.Value == k.query
+		l.typing = Optional[string]{}
 		at := v.enabledAt(l.highlight.Peek())
 		external := k.preferred != prev.preferred && !own
-		queried := typed && k.query != prev.query
 		if at < 0 || external || queried {
 			at = -1
 			if !queried {
@@ -551,7 +559,7 @@ func (l *listbox) follow() {
 				l.highlight.Set(id)
 			}
 		}
-		if (external || k.view != prev.view) && at >= 0 && l.reveal != nil {
+		if (external || queried || k.view != prev.view) && at >= 0 && l.reveal != nil {
 			l.reveal(at)
 		}
 	}, nil)
@@ -638,6 +646,13 @@ func (l *listbox) make() ui.Element {
 			holder.Role(ui.RoleList).Label(func() string { return opts().Label }).Focusable().FocusRing(false).
 				OnKey(func(k ui.KeyEvent) bool { return l.key(k, h) }).
 				OnShortcut(0, ui.KeyEnter, l.chooseHighlighted)
+			observeChoiceText(holder, func(text string) {
+				showKeyboardFocus(holder)
+				l.typeahead(text)
+			})
+			if !l.embedded {
+				bindField(t, holder, func() string { return opts().Label })
+			}
 			// A replacement viewport starts at zero. Reveal the current row
 			// once the native list knows its size, including after loading.
 			size := holder.Size()
@@ -684,7 +699,7 @@ func (l *listbox) filter(slots func() Slots, size func() Size) ui.Element {
 		}
 		changed, submitted := in.OnChange, in.OnSubmit
 		in.OnChange = func(v string) {
-			l.typing = true
+			l.typing = Set(v)
 			if changed != nil {
 				changed(v)
 			}
@@ -700,6 +715,14 @@ func (l *listbox) filter(slots func() Slots, size func() Size) ui.Element {
 			}
 		}
 		return in
+	})
+	in.OnFocus(func(on bool) {
+		if !on {
+			o := ui.Untrack(opts)
+			if !o.Disabled && o.Filter && o.FilterInput != nil && o.FilterInput.Disabled {
+				l.holder.Focus()
+			}
+		}
 	})
 	in.OnTextKey(func(k ui.TextKey) bool {
 		// Input methods withhold these keys while composing; the check

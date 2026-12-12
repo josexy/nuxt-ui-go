@@ -24,6 +24,7 @@ Searchable command launcher with groups, nested sub-commands, and async search.
 - Typing and IME composition take priority in the editor. Single-letter shortcuts work again on a button. Use an unclaimed `Ctrl` or `Command` shortcut while editing.
 - Undo and redo update the query without `OnSearchTermChange`. Use `ui.Watch` to observe all changes.
 - Selection closes the palette by default. `Loading` controls only the editor spinner. Switching RTL remounts the palette and preserves app signals.
+- After typing, Enter runs the first enabled match once results arrive. Updating a local parent under the same ID refreshes the title and placeholder in the open level.
 
 ## API
 
@@ -197,7 +198,7 @@ Use one palette per window. You can pass actions as a signal or getter and optio
 | Children / Back | Enter a nested level; a back button or Backspace on an empty query returns |
 | OnParentChange | Reports the parent ID, or empty at the root, including pruning a level removed by local data publication |
 
-Search and style changes preserve the draft and focus. Use the arrows, Home or End to highlight a result and Enter to run it. During composition the IME handles editing keys first. Hiding `SearchInput` moves focus to the list. Disabling the palette blocks editing, results and shortcuts. Closing keeps the current level until unmount. Search does not support pinyin, segmentation or accent folding.
+Search and style changes preserve the draft and focus. When results for a typed query arrive, the first enabled match is highlighted, including after a search delay or background search. Updating a local parent with the same ID refreshes its title and placeholder in the open level. Use the arrows, Home or End to highlight a result and Enter to run it. During composition the IME handles editing keys first. Hiding `SearchInput` moves focus to the list. Disabling the palette blocks editing, results and shortcuts. Closing keeps the current level until unmount. Search does not support pinyin, segmentation or accent folding.
 
 OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Native query undo/redo updates the signal without OnSearchTermChange; use Watch when every query change must be observed.
 

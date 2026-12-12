@@ -41,6 +41,12 @@ func (l *menuLevel) make(last bool) {
 	window := l.c.Size()
 	limit := func() float32 { return max(0, min(valueOr(opts().MaxHeight, float32(320)), window.Get().Height-24)) }
 	l.panel.Role(ui.RoleMenu).Label(func() string { return opts().Label }).Focusable().FocusRing(false).OnKey(l.key)
+	observeChoiceText(l.panel, func(text string) {
+		if !l.field.Focused() && !ui.Untrack(opts).Disabled {
+			showKeyboardFocus(l.panel)
+			l.typeahead(text)
+		}
+	})
 	l.panel.Style(partStyle(t, id, Panel, slots, func() (look, s.Attr) {
 		tk := t.Get()
 		p := popupStyle(tk)

@@ -178,6 +178,7 @@ type textField struct {
 	// Choice fields can clear a selection even while the query is empty,
 	// and give the trailing part a native action opening their options.
 	extraClear func() bool
+	freeText   func() bool
 	clearIcon  func() *ui.SVG
 	toggle     func()
 	// Popup buttons use keyboard visibility while editable fields show focus within.
@@ -420,7 +421,7 @@ func (f textField) make(props any) {
 			edit := formEdit{error: o.ErrorMessage}
 			// Selection labels may change with the locale or a new option
 			// snapshot. FormField.Value already tracks the selected ID.
-			if !f.isSelectTrigger() {
+			if !f.isSelectTrigger() && (f.freeText == nil || f.freeText()) {
 				edit.draft = f.value.Get()
 			}
 			if edit.error == "" && o.Invalid {

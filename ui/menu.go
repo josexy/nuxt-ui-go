@@ -2,7 +2,6 @@ package nui
 
 import (
 	"strings"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -77,8 +76,16 @@ type MenuContentOptions struct {
 // DropdownMenu adds a rich action popup to anchor. It owns the anchor's click
 // handler; do not toggle open there as well. A nil open signal is instance-local.
 func DropdownMenu[I ui.ListValue[MenuItem], P MenuProps](t Theme, anchor ui.Element, open *ui.Signal[bool], items I, props P) {
-	trigger := menu(t, anchor, open, items, options[MenuOptions](props), false)
-	anchor.Role(ui.RoleMenuButton).Expanded(trigger.open).OnClick(trigger.click).OnKey(trigger.key)
+	opts := options[MenuOptions](props)
+	trigger := menu(t, anchor, open, items, opts, false)
+	anchor.Role(ui.RoleMenuButton).Expanded(trigger.open).OnClick(trigger.click)
+	// OnKey chains live as long as the anchor. The menu can be mounted
+	// independently, so scope the arrow shortcuts to this focused trigger.
+	ui.Show(func() bool { return anchor.Focused() && !trigger.open.Get() && !opts().Disabled && !t.popupDisabled() }, func() {
+		for _, key := range []ui.Key{ui.KeyDown, ui.KeyUp} {
+			ui.Shortcut(0, key, func() { trigger.key(ui.KeyEvent{Key: key}) })
+		}
+	})
 }
 
 // ContextMenu adds a native secondary-click/keyboard trigger with virtualized
@@ -282,8 +289,7 @@ type menuLevel struct {
 	reveal               func(int)
 	close, closeAll      func()
 	c                    *ui.Context
-	prefix               string
-	typed                time.Time
+	prefix               choicePrefix
 	submenu              *menuLevel
 	parent               *menuLevel
 	direction            func() ui.Direction
@@ -418,20 +424,19 @@ func (l *menuLevel) key(k ui.KeyEvent) bool {
 	if ch == 0 {
 		return false
 	}
-	now := l.c.Now()
-	if now.Sub(l.typed) > time.Second {
-		l.prefix = ""
-	}
-	l.typed = now
-	l.prefix += strings.ToLower(string(ch))
+	l.typeahead(string(ch))
+	return true
+}
+
+func (l *menuLevel) typeahead(text string) {
+	prefix := l.prefix.add(l.c.Now(), text)
 	v := l.view.Peek()
 	at := -1
 	if i, ok := v.index[l.active.Peek()]; ok {
 		at = i
 	}
-	found := typeaheadIndex(l.prefix, at, len(v.items), func(i int) (string, bool) { it := v.items[i]; return it.Label, menuEnabled(it) })
+	found := typeaheadIndex(prefix, at, len(v.items), func(i int) (string, bool) { it := v.items[i]; return it.Label, menuEnabled(it) })
 	if found >= 0 {
 		l.highlight(v.items[found].ID)
 	}
-	return true
 }

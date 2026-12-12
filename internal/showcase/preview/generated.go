@@ -2075,6 +2075,7 @@ func (app *input_ratingExample) Deactivate() { app.Dispose() }
 type listboxExample struct {
 	Live                                               showcase.Runtime
 	Value                                              *ui.Signal[string]
+	LastHighlight                                      *ui.Signal[string]
 	Many                                               *ui.Set[string]
 	Items                                              *ui.Signal[[]nui.ListboxItem]
 	Changes, Selections, Queries, Attempts, Highlights *ui.Signal[int]
@@ -2106,7 +2107,7 @@ func (app *listboxExample) View(theme nui.Theme, cfg showcase.Config) {
 		return next
 	}, nil)
 	options := func() nui.ListboxOptions {
-		return showcase.Options(cfg, "ListboxOptions", nui.ListboxOptions{SearchExecution: showcase.Select(cfg, "searchExecution", map[string]nui.SearchExecution{"auto": nui.SearchAuto, "immediate": nui.SearchImmediate, "background": nui.SearchBackground}), Label: "Languages", Disabled: cfg.Bool("disabled"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Highlight: cfg.Bool("highlight"), Loading: cfg.Bool("loading"), Filter: cfg.Bool("filter"), FilterInput: &nui.InputOptions{Label: "Filter languages", Placeholder: "Search languages or cafe"}, SelectedIcon: lucide.Check(), Height: 320, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnHighlight: func(string) { app.Highlights.Set(app.Highlights.Peek() + 1) }}, &app.Live)
+		return showcase.Options(cfg, "ListboxOptions", nui.ListboxOptions{SearchExecution: showcase.Select(cfg, "searchExecution", map[string]nui.SearchExecution{"auto": nui.SearchAuto, "immediate": nui.SearchImmediate, "background": nui.SearchBackground}), Label: "Languages", Disabled: cfg.Bool("disabled"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Highlight: cfg.Bool("highlight"), Loading: cfg.Bool("loading"), Filter: cfg.Bool("filter"), FilterInput: &nui.InputOptions{Label: "Filter languages", Disabled: cfg.Bool("filterDisabled"), Placeholder: "Search languages or cafe"}, SelectedIcon: lucide.Check(), Height: 320, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnHighlight: func(id string) { app.LastHighlight.Set(id); app.Highlights.Set(app.Highlights.Peek() + 1) }}, &app.Live)
 	}
 	ui.DynamicOn(func() bool { return cfg.Bool("multiple") }, func(multiple bool) {
 		if multiple {
@@ -2130,7 +2131,7 @@ func (app *listboxExample) View(theme nui.Theme, cfg showcase.Config) {
 		}
 		return fmt.Sprintf("Selected: %v · Changes: %d · Activations: %d", selected, app.Changes.Get(), app.Selections.Get())
 	})
-	ui.Textf("Queries: %d · Highlights: %d · Attempts: %d", app.Queries, app.Highlights, app.Attempts)
+	ui.Textf("Queries: %d · Highlights: %d · Attempts: %d · Last ID: %s", app.Queries, app.Highlights, app.Attempts, app.LastHighlight)
 }
 func (app *listboxExample) SetReport(fn func(string, []string)) { app.Live.SetReport(fn) }
 func (app *listboxExample) SetWindow(window *mygo.Window)       { app.Live.Window = window }
@@ -3713,6 +3714,7 @@ func New(id string) (Example, error) {
 	case "listbox":
 		app := &listboxExample{}
 		app.Value = ui.NewSignal("")
+		app.LastHighlight = ui.NewSignal("—")
 		app.Many = ui.NewSet[string]()
 		app.Changes, app.Selections, app.Queries, app.Attempts, app.Highlights = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 		app.Items = ui.NewSignalFunc([]nui.ListboxItem{

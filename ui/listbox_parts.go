@@ -138,16 +138,16 @@ func (l *listbox) option(it ListboxItem, slots func() Slots, size func() Size, w
 				}, nil)
 			})
 		}
-		build := ui.Untrack(opts).Build
-		if action {
-			build = nil
-		}
-		if build != nil || it.Label != "" || it.Description != "" {
+		ui.DynamicOn(func() bool { return !action && opts().Build != nil }, func(custom bool) {
+			if !custom && it.Label == "" && it.Description == "" {
+				ui.Box().Style(s.Grow(1))
+				return
+			}
 			ui.Column().Style(partStyle(t, ComponentListbox, Body, slots, func() (look, s.Attr) {
 				return look{}, s.Of(s.Grow(1), s.MinWidth(0))
 			})).Children(func() {
-				if build != nil {
-					build(it)
+				if custom {
+					ui.Untrack(opts).Build(it)
 					return
 				}
 				if it.Label != "" {
@@ -166,18 +166,17 @@ func (l *listbox) option(it ListboxItem, slots func() Slots, size func() Size, w
 					}))
 				}
 			})
-		} else {
-			ui.Box().Style(s.Grow(1))
-		}
+		})
 		ui.Row().Style(partStyle(t, ComponentListbox, Trailing, slots, func() (look, s.Attr) {
 			return look{base: part{Gap: Set(t.Get().spacing(6))}}, s.Of(s.Align(s.Center), s.NoShrink(true))
 		})).Children(func() {
 			ui.Show(func() bool { return l.sel.has(id) }, func() {
-				check := ui.Untrack(opts).SelectedIcon
-				if check == nil {
-					check = lucide.Check()
-				}
-				ui.Icon(check).Style(partStyle(t, ComponentListbox, Indicator, slots, func() (look, s.Attr) { return look{}, icon() }))
+				ui.DynamicOn(func() *ui.SVG { return opts().SelectedIcon }, func(check *ui.SVG) {
+					if check == nil {
+						check = lucide.Check()
+					}
+					ui.Icon(check).Style(partStyle(t, ComponentListbox, Indicator, slots, func() (look, s.Attr) { return look{}, icon() }))
+				})
 			})
 		})
 	})

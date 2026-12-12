@@ -252,6 +252,9 @@ func makeInputMenu(t Theme, single *ui.Signal[string], many *ui.Signal[[]string]
 				open.Set(!open.Peek())
 			}
 		}}
+		// A combobox query is presentation. Only free text can be submitted
+		// independently of the selected IDs.
+		field.freeText = func() bool { return opts().AllowCustom }
 		field.make(props)
 	})
 	visibleSource := ui.NewMemo(func() *optionSource[string] { return m.view.Get().source })

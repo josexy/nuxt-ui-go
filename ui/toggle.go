@@ -89,6 +89,12 @@ func Toggle[P ToggleProps](t Theme, value *ui.Signal[bool], props P) ui.Element 
 		e.Label(func() string { o := opts(); return cmp.Or(o.AccessibleLabel, o.Label) })
 		l.text = func() ui.Element { return ui.Text(l.get) }
 	}
+	// Native LabelledBy focuses toggle buttons but only clicks checkboxes,
+	// switches and radios. Route caption activation through the same change.
+	bindFieldAction(t, e, func() string { o := opts(); return cmp.Or(o.AccessibleLabel, o.Label) }, func() {
+		value.Set(!value.Peek())
+		e.SetChanged()
+	})
 	e.OnChange(func() {
 		if fn := ui.Untrack(opts).OnChange; fn != nil {
 			fn(value.Peek())
@@ -268,7 +274,7 @@ func toggleGroup[T comparable](t Theme, items, props any, opts func() ToggleGrou
 			fn()
 		}
 	})
-	c := ui.Current()
+	c := *ui.Current()
 	// The items' toggles are toggles of their own, not parts of a FieldGroup
 	// the group is in; they take its size.
 	itemTheme := t.withScope(func(sc *scope) { sc.group = nil })

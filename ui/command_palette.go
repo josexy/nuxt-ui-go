@@ -200,15 +200,22 @@ func CommandPalette[I ui.ListValue[CommandAction], P CommandPaletteProps](t Them
 			return
 		}
 		path := p.path.Peek()
-		keep := 0
+		next := make([]commandLevel, 0, len(path))
+		parent := ""
 		for _, level := range path {
-			if a, ok := src.byID[level.id]; !ok || len(a.Children) == 0 {
+			srcLevel := src.levels[parent]
+			if srcLevel == nil || !slices.ContainsFunc(srcLevel.items, func(a CommandAction) bool { return a.ID == level.id }) {
 				break
 			}
-			keep++
+			a := src.byID[level.id]
+			if len(a.Children) == 0 {
+				break
+			}
+			next = append(next, commandLevel{a.ID, a.Label, a.Placeholder})
+			parent = a.ID
 		}
-		if keep < len(path) {
-			p.path.Set(slices.Clone(path[:keep]))
+		p.path.Set(next)
+		if len(next) < len(path) {
 			p.parentChanged()
 		}
 	})

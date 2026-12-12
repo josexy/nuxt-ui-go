@@ -295,6 +295,7 @@ func (s *choiceSearch) publish(r choiceSearchResult) {
 // matches the ticket.
 func (s *choiceSearch) stop() {
 	s.ticket++
+	s.index = nil
 	if s.delayed != nil {
 		s.delayed()
 		s.delayed = nil

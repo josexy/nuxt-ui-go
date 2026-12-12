@@ -800,3 +800,105 @@ func BenchmarkChoiceSearchOperations(b *testing.B) {
 		}
 	}
 }
+
+func TestChoiceSearchReleasesIdleIndex(t *testing.T) {
+	for _, mode := range []SearchExecution{SearchImmediate, SearchBackground} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			h := newSearchHarness(t, numberedChoices(4096), mode)
+			h.set("Item")
+			h.await(t)
+			if h.search.index == nil {
+				t.Fatal("no search index built")
+			}
+			h.set("")
+			h.data.Set(listboxSearchData())
+			h.tt.Frame()
+			if h.search.index != nil || h.state().result != nil {
+				t.Fatal("empty list retained the previous search")
+			}
+			clean(t, h.tt)
+		})
+	}
+}
+
+func TestListboxTypedQueryHighlightsFirstResult(t *testing.T) {
+	for _, popup := range []bool{false, true} {
+		for _, mode := range []SearchExecution{SearchAuto, SearchImmediate, SearchBackground} {
+			t.Run(fmt.Sprintf("popup=%t/mode=%d", popup, mode), func(t *testing.T) {
+				items := []ListboxItem{{ID: "old", Label: "An apple"}, {ID: "exact", Label: "Apple"}}
+				if mode == SearchAuto {
+					items = append(items, numberedListbox(2047)...)
+				}
+				var held *heldChoiceSearch
+				if mode != SearchImmediate {
+					held = useHeldWorker(t)
+				}
+				value := ui.NewSignal("old")
+				var highlights []string
+				tt := tester(t, func() {
+					th := App(AppConfig{DisableAnimations: true})
+					opts := ListboxOptions{Label: "Fruits", Filter: true, SearchExecution: mode, OnHighlight: func(id string) { highlights = append(highlights, id) }}
+					if popup {
+						SelectMenu(th, value, items, SelectMenuOptions{ListboxOptions: opts}).Style(s.Width(320))
+					} else {
+						Listbox(th, value, items, opts).Style(s.Width(320))
+					}
+				}, 480, 420)
+				if popup {
+					click(t, tt, "Fruits")
+				} else {
+					click(t, tt, "Search Fruits")
+				}
+				tt.Type("apple")
+				if held != nil {
+					held.next(t)
+					tt.Key(0, ui.KeyEnter)
+					if value.Peek() != "old" || len(highlights) > 0 {
+						t.Fatal("pending search acted on an old row or announced empty highlight")
+					}
+					held.release()
+				}
+				awaitText(t, tt, "Apple")
+				tt.Key(0, ui.KeyEnter)
+				if value.Peek() != "exact" || !slices.Equal(highlights, []string{"exact"}) {
+					t.Fatalf("selected=%q highlights=%q", value.Peek(), highlights)
+				}
+				clean(t, tt)
+			})
+		}
+	}
+}
+
+func TestChoiceTypeaheadCommittedText(t *testing.T) {
+	for _, kind := range []string{"Select", "Listbox", "Tree", "DropdownMenu"} {
+		t.Run(kind, func(t *testing.T) {
+			v := ui.NewSignal("a")
+			tt := tester(t, func() {
+				th := App(AppConfig{DisableAnimations: true})
+				switch kind {
+				case "Select":
+					Select(th, v, []Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "北京"}}, SelectOptions{Label: "Cities"})
+				case "Listbox":
+					Listbox(th, v, []ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "北京"}}, ListboxOptions{Label: "Cities", SelectionBehavior: SelectionReplace})
+				case "Tree":
+					Tree(th, v, ui.NewSet[string](), []TreeNode{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "北京"}}, TreeOptions{Label: "Cities", SelectionBehavior: SelectionReplace})
+				case "DropdownMenu":
+					btn := Button(th, "Cities", ButtonOptions{})
+					DropdownMenu(th, btn, ui.NewSignal(false), []MenuItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "北京", OnSelect: func() { v.Set("b") }}}, MenuOptions{Label: "Actions"})
+				}
+			}, 520, 340)
+			tt.Key(0, ui.KeyTab)
+			if kind == "DropdownMenu" {
+				tt.Key(0, ui.KeyDown)
+			}
+			tt.Type("北")
+			if kind != "Select" {
+				tt.Key(0, ui.KeyEnter)
+			}
+			if v.Peek() != "b" {
+				t.Fatalf("committed prefix left %q selected", v.Peek())
+			}
+			clean(t, tt)
+		})
+	}
+}

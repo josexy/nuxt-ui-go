@@ -383,3 +383,133 @@ func TestTicketsBelongToTheirState(t *testing.T) {
 		t.Fatal("foreign ticket attempt consumed an owned request")
 	}
 }
+
+func TestFormSubmitWithChangingMembership(t *testing.T) {
+	for _, initiallyShown := range []bool{false, true} {
+		for _, submitFirst := range []bool{false, true} {
+			t.Run(fmt.Sprintf("shown=%v/submitFirst=%v", initiallyShown, submitFirst), func(t *testing.T) {
+				form, shown := nui.NewFormState(), ui.NewSignal(initiallyShown)
+				var ticket nui.FormTicket
+				calls := 0
+				tt := tester(t, func() {
+					nui.Form(nui.Fixed(nui.Light()), form, nui.FormOptions{OnSubmit: func(nui.FormValues) {
+						calls++
+						ticket = form.BeginAsync()
+					}}, func(th nui.Theme) {
+						nui.FormField(th, nui.FormFieldOptions{Name: "fixed", Value: "kept"}, nil)
+						ui.Show(shown, func() { nui.FormField(th, nui.FormFieldOptions{Name: "extra", Value: "conditional"}, nil) })
+						nui.Button(th, "Save", nui.ButtonOptions{}).OnClick(func() {
+							if submitFirst {
+								form.Submit()
+							}
+							shown.Set(!initiallyShown)
+							if !submitFirst {
+								form.Submit()
+							}
+						})
+					})
+				}, 480, 300)
+				click(t, tt, "Save")
+				tt.Frame()
+				_, included := ticket.Values["extra"]
+				if calls != 1 || ticket.Values["fixed"] != "kept" || included == initiallyShown || !form.CompleteAsync(ticket, nil) {
+					t.Fatalf("calls=%d ticket=%v pending=%v", calls, ticket.Values, form.Submitting.Peek())
+				}
+				clean(t, tt)
+			})
+		}
+	}
+}
+
+func TestFormAsyncCompletionChecksSameHandlerEdits(t *testing.T) {
+	form, value := nui.NewFormState(), ui.NewSignal("before")
+	var ticket nui.FormTicket
+	var accepted bool
+	tt := ui.NewTester(func() {
+		nui.Form(nui.Fixed(nui.Light()), form, nui.FormOptions{LoadingAuto: nui.Set(false)}, func(th nui.Theme) {
+			nui.FormField(th, func() nui.FormFieldOptions { return nui.FormFieldOptions{Name: "x", Value: value.Get()} }, nil)
+			nui.Button(th, "Change", nui.ButtonOptions{}).OnClick(func() {
+				value.Set("after")
+				accepted = form.CompleteAsync(ticket, nil)
+			})
+		})
+	}, 480, 300)
+	t.Cleanup(tt.Close)
+	ticket = form.BeginAsync()
+	click(t, tt, "Change")
+	if accepted || !form.Field("x").Peek().Dirty || form.Submitting.Peek() {
+		t.Fatal("accepted completion for earlier values")
+	}
+	ticket = form.BeginAsync()
+	tt.Frame()
+	clean(t, tt)
+	tt.Close()
+	if form.Submitting.Peek() || form.Field("x").Peek().Visible || form.CompleteAsync(ticket, nil) {
+		t.Fatal("window closure left the form active")
+	}
+}
+
+func TestFormInvalidFocusUsesLocalDirection(t *testing.T) {
+	form := nui.NewFormState()
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Column().Direction(ui.RightToLeft).Children(func() {
+			nui.Form(th, form, nui.FormOptions{Validate: func(nui.FormValues) nui.FormErrors { return nui.FormErrors{"first": "required", "second": "required"} }}, func(th nui.Theme) {
+				ui.Row().Style(s.Width(430)).Children(func() {
+					for _, name := range []string{"first", "second"} {
+						nui.FormField(th, nui.FormFieldOptions{Name: name, Label: name}, func(th nui.Theme) {
+							nui.Input(th, ui.NewSignal(""), nui.InputOptions{Label: "Edit " + name}).Style(s.Width(200))
+						})
+					}
+				})
+			})
+		})
+	}, 540, 300)
+	form.Submit()
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("Edit first") {
+		t.Fatal("invalid field focus ignored the RTL container")
+	}
+	clean(t, tt)
+}
+
+func TestFormToggleAndListboxCaptionAndValidation(t *testing.T) {
+	for _, kind := range []string{"toggle", "listbox"} {
+		t.Run(kind, func(t *testing.T) {
+			form, on, disabled := nui.NewFormState(), ui.NewSignal(false), ui.NewSignal(false)
+			changes := 0
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				nui.Form(th, form, nui.FormOptions{Validate: func(nui.FormValues) nui.FormErrors { return nui.FormErrors{"choice": "Required"} }}, func(th nui.Theme) {
+					nui.FormField(th, nui.FormFieldOptions{Name: "choice", Label: "Caption"}, func(th nui.Theme) {
+						if kind == "toggle" {
+							nui.Toggle(th, on, func() nui.ToggleButtonOptions {
+								return nui.ToggleButtonOptions{Label: "Control", Disabled: disabled.Get(), OnChange: func(bool) { changes++ }}
+							})
+						} else {
+							nui.Listbox(th, ui.NewSignal(""), []nui.ListboxItem{{ID: "a", Label: "Alpha"}}, func() nui.ListboxOptions { return nui.ListboxOptions{Label: "Control", Disabled: disabled.Get()} })
+						}
+					})
+					nui.Button(th, "Save", nui.ButtonOptions{}).OnClick(form.Submit)
+				})
+			}, 480, 420)
+			click(t, tt, "Caption")
+			if !tt.Focused("Control") || kind == "toggle" && (!on.Peek() || changes != 1) {
+				t.Fatal("caption did not activate the control once")
+			}
+			click(t, tt, "Save")
+			tt.Frame()
+			if !tt.Focused("Control") {
+				t.Fatal("invalid control did not receive focus")
+			}
+			disabled.Set(true)
+			tt.Frame()
+			click(t, tt, "Caption")
+			if tt.Focused("Control") || kind == "toggle" && (!on.Peek() || changes != 1) {
+				t.Fatal("disabled control accepted caption activation")
+			}
+			clean(t, tt)
+		})
+	}
+}

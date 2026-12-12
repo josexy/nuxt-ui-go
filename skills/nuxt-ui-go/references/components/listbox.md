@@ -19,6 +19,7 @@ Bind a single ID to `*ui.Signal[string]` or multiple IDs to `*ui.Set[string]`. G
 - Built-in filtering matches `Label` by default (ignoring case and accents) and ranks exact, prefix, then substring matches.
 - Call `PreventDefault` inside an item's `OnSelect` to cancel selection.
 - Hiding the filter keeps an existing query active; set `IgnoreFilter: true` to bypass local filtering.
+- When results arrive for a typed query, the first enabled match is highlighted. Hiding or disabling a focused filter moves focus to the enabled list.
 
 ## API
 
@@ -220,9 +221,9 @@ Give each option, heading and separator a unique nonempty ID. Blank or duplicate
 
 The default SelectionToggle takes the chosen item out when it is activated again. SelectionReplace makes it the only one chosen, and in ListboxMultiple Shift with the arrows chooses a range. OnChange takes no arguments and runs once for each change of the user's; OnSelect runs for each activation, even of an item already chosen; OnHighlight reports highlight moves by the keys, the pointer or the query. The app's own writes to the signal or the set are silent.
 
-Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](select.md).
+Leading content is Icon, then Avatar, then Chip. SelectedIcon replaces the check mark even on an already selected row. Setting or clearing Build switches between custom content and the label and description. Bind changing content inside the builder. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](select.md).
 
-`Filter: true` shows a search field configured with FilterInput. The query and the highlight belong to each listbox; SearchTerm lends it a `*ui.Signal[string]` of the app's for the query: the listbox shows the signal's value, writes the user's typing to it, and follows another signal lent in its place. OnSearchTermChange reports typing, not the app's writes. FilterFields defaults to label and also accepts description, value/id, and group. Filtering ignores case and diacritics and ranks exact, then prefix, then substring matches within each group, without full locale collation. IgnoreFilter leaves filtering to the app, and `Loading` replaces the rows with a spinner while the filter stays editable. See also [Search in large lists](select.md).
+`Filter: true` shows a search field configured with FilterInput. If the focused search field is hidden or disabled, the enabled list takes focus. A typed query highlights the first enabled match when results arrive, including in SelectMenu. The query and the highlight belong to each listbox; SearchTerm lends it a `*ui.Signal[string]` of the app's for the query: the listbox shows the signal's value, writes the user's typing to it, and follows another signal lent in its place. OnSearchTermChange reports typing, not the app's writes. FilterFields defaults to label and also accepts description, value/id, and group. Filtering ignores case and diacritics and ranks exact, then prefix, then substring matches within each group, without full locale collation. IgnoreFilter leaves filtering to the app, and `Loading` replaces the rows with a spinner while the filter stays editable. See also [Search in large lists](select.md).
 
 | Orientation or key | Behavior |
 | --- | --- |
@@ -230,7 +231,7 @@ Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check
 | Horizontal | Fixed-width items (ItemWidth, 160 DIP), only those in view made; ←→ move, swapped right to left |
 | Home/End, Enter/Space | First or last item; activate |
 | Ctrl/⌘+A | ListboxMultiple: chooses every enabled item |
-| Typing | Finds items by prefix |
+| Typing | Finds items by prefix, including text committed by an input method |
 | Enter in the filter field | Activates the highlighted item; ↑↓ move the highlight |
 
 Height includes the filter field and defaults to 224 DIP (vertical) or 64 DIP (horizontal). Loop defaults to false and HighlightOnHover to true. The list keeps the focus and tells assistive technology which row is highlighted; a chosen row is read as checked.
@@ -288,6 +289,10 @@ Listbox filters with Filter and FilterInput, SelectMenu with SearchInput and Fil
 
 ### Inputs, selection, and fields
 
+#### FormField and FieldGroup › FormField: labels, descriptions, and errors (excerpt)
+
+FormField associates its Label, Description, Help, Hint and Error with the first mounted control inside it that supports field binding. Clicking the label activates that control. For example, it switches a Toggle or focuses a Listbox without a filter. When it unmounts, the label targets the next mounted control. The content callback runs once; changing orientation, copy, errors or theme leaves editing state intact. Use one FormField per input, and associate labels with custom MyGo controls yourself.
+
 #### Select and InputMenu › Search in large lists (excerpt)
 
 Listbox, InputMenu and SelectMenu share local search over immutable item snapshots:
@@ -333,6 +338,7 @@ import (
 
 type model struct {
 	Value                                              *ui.Signal[string]
+	LastHighlight                                      *ui.Signal[string]
 	Many                                               *ui.Set[string]
 	Items                                              *ui.Signal[[]nui.ListboxItem]
 	Changes, Selections, Queries, Attempts, Highlights *ui.Signal[int]
@@ -362,7 +368,7 @@ func (app *model) view(theme nui.Theme) {
 		}
 		return next
 	}, nil)
-	options := nui.ListboxOptions{SearchExecution: nui.SearchAuto, Label: "Languages", Filter: true, FilterInput: &nui.InputOptions{Label: "Filter languages", Placeholder: "Search languages or cafe"}, SelectedIcon: lucide.Check(), Height: 320, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnHighlight: func(string) { app.Highlights.Set(app.Highlights.Peek() + 1) }}
+	options := nui.ListboxOptions{SearchExecution: nui.SearchAuto, Label: "Languages", Filter: true, FilterInput: &nui.InputOptions{Label: "Filter languages", Placeholder: "Search languages or cafe"}, SelectedIcon: lucide.Check(), Height: 320, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnHighlight: func(id string) { app.LastHighlight.Set(id); app.Highlights.Set(app.Highlights.Peek() + 1) }}
 	ui.DynamicOn(func() bool { return false }, func(multiple bool) {
 		if multiple {
 			nui.ListboxMultiple(theme, app.Many, items, options)
@@ -382,12 +388,13 @@ func (app *model) view(theme nui.Theme) {
 		}
 		return fmt.Sprintf("Selected: %v · Changes: %d · Activations: %d", selected, app.Changes.Get(), app.Selections.Get())
 	})
-	ui.Textf("Queries: %d · Highlights: %d · Attempts: %d", app.Queries, app.Highlights, app.Attempts)
+	ui.Textf("Queries: %d · Highlights: %d · Attempts: %d · Last ID: %s", app.Queries, app.Highlights, app.Attempts, app.LastHighlight)
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal("")
+	app.LastHighlight = ui.NewSignal("—")
 	app.Many = ui.NewSet[string]()
 	app.Changes, app.Selections, app.Queries, app.Attempts, app.Highlights = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	app.Items = ui.NewSignalFunc([]nui.ListboxItem{

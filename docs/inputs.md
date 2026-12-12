@@ -117,7 +117,7 @@ The parts are Root and Editor, which both style the field (Root its frame, Edito
 
 ### FormField: labels, descriptions, and errors
 
-FormField associates its Label, Description, Help, Hint and Error with the first mounted control inside it that supports field binding. Clicking the label activates that control. When it unmounts, the label targets the next mounted control. The content callback runs once; changing orientation, copy, errors or theme leaves editing state intact. Use one FormField per input, and associate labels with custom MyGo controls yourself.
+FormField associates its Label, Description, Help, Hint and Error with the first mounted control inside it that supports field binding. Clicking the label activates that control. For example, it switches a Toggle or focuses a Listbox without a filter. When it unmounts, the label targets the next mounted control. The content callback runs once; changing orientation, copy, errors or theme leaves editing state intact. Use one FormField per input, and associate labels with custom MyGo controls yourself.
 
 `Required` shows an asterisk and adds a "required" description to the control. **It does not validate**; your app or Form does.
 
@@ -258,7 +258,7 @@ nui.Select(theme, region, []nui.Option[nui.Optional[string]]{
 
 An unknown value without a cached label shows Placeholder. Leading, Trailing (default ChevronDown), Avatar, SelectedIcon, Loading and Highlight style the trigger and rows. Loading displays a waiting status and blocks choosing. `Open *ui.Signal[bool]` is borrowed at mount; nil keeps opening local. Native dismissal returns focus where appropriate. `Popup.Dismissible: Set(false)` refuses native dismissal, while app closing and explicit disabling still work.
 
-Arrows, Home/End and typed prefixes move the highlight. Enter or Space chooses, and Escape dismisses. Typing a prefix on a closed single Select changes its selection. The popup matches the trigger width and fits its rows up to `Popup.MaxHeight` (240 DIP by default) or the available space. Placement and Offset take effect on each opening. See [popup disabling](compatibility.md#popover-native-boundaries).
+Arrows, Home/End and typed prefixes move the highlight. Enter or Space chooses, and Escape dismisses. Typing a prefix on a closed single Select changes its selection. Prefix matching accepts committed text, including Chinese characters. Attach diagnostic `ObserveInput` handlers to a parent because MyGo keeps one observer per element and Select uses its own for text input. When open options change, a valid highlight stays in place. Otherwise the list highlights an enabled selection or the first enabled option. The popup matches the trigger width and fits its rows up to `Popup.MaxHeight` (240 DIP by default) or the available space. Placement and Offset take effect on each opening. See [popup disabling](compatibility.md#popover-native-boundaries).
 
 ### SelectMultiple: several values
 
@@ -284,6 +284,8 @@ The popup fits its measured suggestions, including descriptions and custom rows,
 Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End move between tags. Shift+Tab from the first tag leaves the field. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
 
 In InputMenuMultiple and InputTags, hovering over an enabled tag removal button changes its icon from `Dimmed` to `Text` and fills the button with `Accented` at 75% opacity. Read-only fields disable these buttons.
+
+In a Form, InputMenu tracks the selected IDs. A search query, a renamed option or a reset on blur leaves the field clean and preserves any pending submission. When AllowCustom is enabled, edits to the free-text draft count as field edits.
 
 OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See [reset policies](options.md#inputmenu-values-and-search). `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
 

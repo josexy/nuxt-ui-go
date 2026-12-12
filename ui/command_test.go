@@ -530,3 +530,64 @@ func TestCommandPaletteFitsFilteredResults(t *testing.T) {
 	}
 	clean(t, tt)
 }
+
+func TestCommandSearchResetsHighlightWhenRowsArrive(t *testing.T) {
+	for _, mode := range []string{"key", "commit", "paste", "debounce"} {
+		t.Run(mode, func(t *testing.T) {
+			delay := time.Duration(0)
+			if mode == "debounce" {
+				delay = 150 * time.Millisecond
+			}
+			var selected []string
+			items := []nui.CommandAction{{ID: "old", Label: "Open invoice"}, {ID: "top", Label: "Invoice"}}
+			tt := tester(t, func() {
+				nui.CommandPalette(nui.App(nui.AppConfig{DisableAnimations: true}), ui.NewSignal(true), ui.NewSignal(""), items, nui.CommandPaletteOptions{
+					Title: "Tools", SearchDelay: delay, OnSelect: func(id string) { selected = append(selected, id) },
+				})
+			}, 640, 480)
+			switch mode {
+			case "key":
+				tt.Type("i")
+			case "commit":
+				tt.Type("invoice")
+			case "paste":
+				tt.SetClipboard("invoice")
+				tt.Command("paste")
+			case "debounce":
+				for _, r := range "invoice" {
+					tt.Type(string(r))
+				}
+				tt.Key(0, ui.KeyEnter)
+				if len(selected) != 0 {
+					t.Fatal("activated while pending")
+				}
+			}
+			tt.Advance(350 * time.Millisecond)
+			tt.Key(0, ui.KeyEnter)
+			if len(selected) != 1 || selected[0] != "top" {
+				t.Fatalf("executed %v instead of the first match", selected)
+			}
+			clean(t, tt)
+		})
+	}
+}
+
+func TestCommandUpdatesCurrentParentMetadata(t *testing.T) {
+	actions := func(label string) []nui.CommandAction {
+		return []nui.CommandAction{{ID: "folder", Label: label, Placeholder: label + " placeholder", Children: []nui.CommandAction{{ID: "kid", Label: "Run"}}}}
+	}
+	items := ui.NewSignalFunc(actions("Old"), nil)
+	changes := 0
+	tt := tester(t, func() {
+		nui.CommandPalette(nui.App(nui.AppConfig{DisableAnimations: true}), ui.NewSignal(true), ui.NewSignal(""), items, nui.CommandPaletteOptions{
+			Title: "Tools", OnParentChange: func(string) { changes++ },
+		})
+	}, 640, 480)
+	click(t, tt, "Old")
+	items.Set(actions("New"))
+	tt.Frame()
+	if tt.HasText("Old") || !tt.HasText("New") || !tt.Focused("Search Tools") || changes != 1 {
+		t.Fatalf("parent update: %v changes=%d", tt.Texts(), changes)
+	}
+	clean(t, tt)
+}

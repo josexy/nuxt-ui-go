@@ -1,6 +1,7 @@
 package nui_test
 
 import (
+	"bytes"
 	"fmt"
 	"image/color"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
@@ -26,6 +28,15 @@ func chosen(set *ui.Set[string]) []string {
 	return keys
 }
 
+func checkListboxRing(t *testing.T, tt *ui.Tester, root ui.Element) {
+	t.Helper()
+	r := root.Bounds()
+	// The native outline can blend with the inset border. Both retain the green accent.
+	if got := pixel(tt, ui.Point{X: r.X + r.W/2, Y: r.Y + r.H - .5}); int(got.G)-int(got.R) < 20 || int(got.G)-int(got.B) < 20 {
+		t.Fatalf("keyboard focus did not update list border: %v", got)
+	}
+}
+
 func TestListboxFocusRingFollowsFirstFocusAndReplacement(t *testing.T) {
 	filter, horizontal := ui.NewSignal(false), ui.NewSignal(false)
 	var root ui.Element
@@ -41,15 +52,7 @@ func TestListboxFocusRingFollowsFirstFocusAndReplacement(t *testing.T) {
 			}).Style(s.Width(260))
 		})
 	}, 340, 320)
-	check := func() {
-		t.Helper()
-		r := root.Bounds()
-		// Native focus outlines can blend with the inset border. Both must
-		// retain the green accent, rather than the unfocused gray border.
-		if got := pixel(tt, ui.Point{X: r.X + r.W/2, Y: r.Y + r.H - .5}); int(got.G)-int(got.R) < 20 || int(got.G)-int(got.B) < 20 {
-			t.Fatalf("keyboard focus did not update list border: %v", got)
-		}
-	}
+	check := func() { checkListboxRing(t, tt, root) }
 	tt.Key(0, ui.KeyTab)
 	check()
 	filter.Set(true)
@@ -759,6 +762,87 @@ func TestListboxFollowsTheLentSearchTerm(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Gamma") || tt.HasText("Beta") || first.Peek() != "be" {
 		t.Fatalf("lent another signal: %v", tt.Texts())
+	}
+	clean(t, tt)
+}
+
+func TestListboxRowBuilderAndCheckFollowOptions(t *testing.T) {
+	value, custom, icon := ui.NewSignal("a"), ui.NewSignal(false), ui.NewSignal(lucide.Check())
+	calls := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Listbox(th, value, []nui.ListboxItem{{ID: "a", Label: "Choice"}}, func() nui.ListboxOptions {
+			o := nui.ListboxOptions{Label: "Choices", SelectedIcon: icon.Get()}
+			if custom.Get() {
+				o.Build = func(it nui.ListboxItem) { calls++; ui.Text("Custom " + it.Label) }
+			}
+			return o
+		}).Style(s.Width(275))
+	}, 340, 300)
+	tt.Key(0, ui.KeyTab)
+	custom.Set(true)
+	tt.Frame()
+	if !tt.HasText("Custom Choice") || calls != 1 || !tt.Focused("Choices") {
+		t.Fatal("builder not mounted in focused list")
+	}
+	before := bytes.Clone(tt.Image().Pix)
+	icon.Set(lucide.X())
+	tt.Frame()
+	if bytes.Equal(before, tt.Image().Pix) || calls != 1 || !tt.Focused("Choices") {
+		t.Fatal("changing check mark did not update just the icon")
+	}
+	custom.Set(false)
+	tt.Frame()
+	if tt.HasText("Custom Choice") || !tt.HasText("Choice") {
+		t.Fatal("default label not restored")
+	}
+	clean(t, tt)
+}
+
+func TestListboxFilterDisablingTransfersKeyboardFocus(t *testing.T) {
+	disabled := ui.NewSignal(false)
+	var root ui.Element
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		root = nui.Listbox(th, ui.NewSignal(""), []nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, func() nui.ListboxOptions {
+			return nui.ListboxOptions{Label: "Choices", Filter: true, FilterInput: &nui.InputOptions{Label: "Search", Disabled: disabled.Get()}}
+		})
+		nui.Button(th, "Outside", nui.ButtonOptions{})
+	}, 480, 340)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Search") {
+		t.Fatal("filter did not get focus")
+	}
+	disabled.Set(true)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused("Choices") || !lit(tt, "Beta") {
+		t.Fatal("list did not take over navigation")
+	}
+	checkListboxRing(t, tt, root)
+	disabled.Set(false)
+	tt.Frame()
+	click(t, tt, "Outside")
+	disabled.Set(true)
+	tt.Frame()
+	if !tt.Focused("Outside") {
+		t.Fatal("stole focus while disabling filter")
+	}
+	clean(t, tt)
+}
+
+func TestListboxLocalRTLNavigation(t *testing.T) {
+	value := ui.NewSignal("")
+	tt := tester(t, func() {
+		ui.Column().Direction(ui.RightToLeft).Children(func() {
+			nui.Listbox(nui.Fixed(nui.Light()), value, []nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, nui.ListboxOptions{Label: "Choices", Orientation: nui.Set(nui.Horizontal)}).Style(s.Width(460))
+		})
+	}, 540, 240)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != "b" {
+		t.Fatalf("RTL left chose %q", value.Peek())
 	}
 	clean(t, tt)
 }

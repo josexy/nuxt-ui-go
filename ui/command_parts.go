@@ -54,6 +54,9 @@ func (p *commandPalette) mount(t Theme) {
 	}
 	title := p.title
 	selected := listboxSelection{value: p.selected, is: ui.NewSelector(p.selected)}
+	// Publish the query with its rows. Typing can precede this publication
+	// by several frames when a search is debounced or runs on a worker.
+	resultQuery := ui.NewSignal("")
 	items := ui.NewSignalFunc([]ListboxItem{}, slices.Equal)
 	cache := map[string]commandItemStyle{}
 	ui.Watch(p.shown.Get, func(v, _ *commandView) {
@@ -84,6 +87,9 @@ func (p *commandPalette) mount(t Theme) {
 		}
 		cache = nextCache
 		items.Set(next)
+		if !v.pending {
+			resultQuery.Set(v.query)
+		}
 	})
 	resultsName := namedMessage("resultsNamed", title)
 	listOptions := func() ListboxOptions {
@@ -93,7 +99,7 @@ func (p *commandPalette) mount(t Theme) {
 		return ListboxOptions{Label: resultsName(), Size: size(), Disabled: o.Disabled || p.t.disabledIn(), IgnoreFilter: true, Loop: o.Loop, HighlightOnHover: o.HighlightOnHover, SelectedIcon: o.SelectedIcon, OnHighlight: o.OnHighlight, Slots: all, Build: func(it ListboxItem) { p.row(t, it.ID, size) }}
 	}
 	l := newListbox(t, selected, listboxItems(items), listOptions, listOptions)
-	l.query = p.query
+	l.query = resultQuery
 	l.embedded = true
 	p.list = l
 	root := ui.Column().Disabled(func() bool { return opts().Disabled || p.t.disabledIn() }).Style(s.MinWidth(0), s.Width(s.Fill))
@@ -221,7 +227,7 @@ func (p *commandPalette) editor(t Theme, size func() Size) {
 				in.Slots = mergeSlots(Slots{Root: s.Of(s.Grow(1), s.MinWidth(0), s.Height(max(tk.spacing([5]float32{40, 44, 48, 52, 56}[sizeIndex(in.Size)]), m.Line+2*m.Pad)), tk.components[ComponentCommandPalette].Slots[Editor], o.Slots[Editor])}, in.Slots)
 				changed, submitted := in.OnChange, in.OnSubmit
 				in.OnChange = func(v string) {
-					l.typing = true
+					l.typing = Set(v)
 					if changed != nil {
 						changed(v)
 					}

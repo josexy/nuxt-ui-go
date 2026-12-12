@@ -39,7 +39,7 @@ func (m *inputMenu) removeTag(key string) {
 }
 func (m *inputMenu) makeTags() {
 	t, opts := m.t, m.opts
-	c := ui.Current()
+	c := *ui.Current()
 	size := func() Size {
 		return configure(t.Get(), ComponentInputMenu, ComponentTheme{Size: MD}, ComponentTheme{Size: t.sizeIn(opts().Size)}).Size
 	}

@@ -66,14 +66,17 @@ func Tabs[I ui.ListValue[TabItem], P TabsProps](t Theme, value *ui.Signal[string
 		}
 		return out
 	}, slices.Equal)
-	ui.Watch(func() string {
-		ids := enabled.Get()
-		id := value.Get()
+	ui.Watch(func() [2]string {
+		ids, id := enabled.Get(), value.Get()
 		if len(ids) > 0 && !slices.Contains(ids, id) {
-			return ids[0]
+			return [2]string{id, ids[0]}
 		}
-		return id
-	}, func(id, _ string) { value.Set(id) })
+		return [2]string{id, id}
+	}, func(ids, _ [2]string) {
+		if ids[0] != ids[1] {
+			value.Set(ids[1])
+		}
+	})
 	config := func() ComponentTheme {
 		o := opts()
 		if o.ActivationMode > ActivationManual {

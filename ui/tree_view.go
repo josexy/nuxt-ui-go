@@ -110,6 +110,10 @@ func makeTree(t Theme, sel listboxSelection, open *ui.Set[string], items any, op
 			}
 			return handled
 		})
+		observeChoiceText(tr.holder, func(text string) {
+			showKeyboardFocus(tr.holder)
+			tr.typeahead(text)
+		})
 		bindField(t, tr.holder, func() string { return opts().Label })
 	})
 	// Defaults apply only as a new ID enters this instance. A later child

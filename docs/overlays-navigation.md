@@ -164,7 +164,7 @@ Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native
 
 ### Filtering and navigation
 
-Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
+Type a label prefix to move the highlight, including text committed by an input method. A focused editor receives the text first. Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
 
 `FilterFields` matches case-insensitive substrings in source order. It searches the label by default and also accepts description, ID and shortcut. Set `IgnoreFilter` for app-filtered data and `Content.Filter` for submenu search. The [search worker](inputs.md#search-in-large-lists) cancels obsolete queries and stops on unmount. Pending results cannot activate.
 
@@ -262,7 +262,7 @@ Color defaults to Primary. The default separator arrow is mirrored in RTL, and a
 
 ### Pagination: control the page
 
-Pagination binds a `*ui.Signal[int]` that starts at 1. Total is the item count and PageSize (0 or less means 10) the page size. When the total shrinks, the page is clamped without firing OnChange, which fires only when the user changes the page. Load the page's data in OnChange.
+Pagination binds a `*ui.Signal[int]` that starts at 1. Total is the item count and PageSize (0 or less means 10) the page size. The page stays within the available range when the app writes a page or changes the total. Only user navigation fires OnChange. Load the page's data in OnChange.
 
 Siblings (0 or less means 2, up to 10) sets the pages shown around the current one; for an explicit 0, use `SiblingCount`. ShowEdges defaults to false. See [Pagination siblings and appearance](options.md#pagination-siblings-and-appearance).
 

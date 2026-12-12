@@ -203,7 +203,7 @@ func TestListboxPreviewChoosesFiltersAndReorders(t *testing.T) {
 	click(t, r.tt, "Filter languages")
 	r.tt.Type("cafe")
 	r.tt.Key(0, ui.KeyEnter)
-	if !r.tt.HasText("Queries: 1 · Highlights: 1 · Attempts: 1") || !r.tt.HasText("Selected: [go] · Changes: 1 · Activations: 1") {
+	if !r.tt.HasText("Queries: 1 · Highlights: 1 · Attempts: 1 · Last ID: exact") || !r.tt.HasText("Selected: [go] · Changes: 1 · Activations: 1") {
 		t.Fatalf("Enter on the protected Café: %v", r.tt.Texts())
 	}
 	r.value(t, "protect", false)

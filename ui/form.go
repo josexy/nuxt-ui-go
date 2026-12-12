@@ -25,12 +25,13 @@ type FormProps interface {
 }
 
 type formMount struct {
-	state   *FormState
-	c       *ui.Context
-	fields  []*fieldScope
-	byName  map[string]*fieldScope
-	loading func() bool
-	closed  bool
+	state     *FormState
+	c         *ui.Context
+	direction func() ui.Direction
+	fields    []*fieldScope
+	byName    map[string]*fieldScope
+	loading   func() bool
+	closed    bool
 }
 
 type formEdit struct{ draft, error, key string }
@@ -53,7 +54,9 @@ func Form[P FormProps](t Theme, state *FormState, props P, content func(Theme)) 
 	loading := func() bool {
 		return state.Submitting.Get() && valueOr(opts().LoadingAuto, true) || parent != nil && parent.loading()
 	}
-	m := &formMount{state: state, c: ui.Current(), loading: loading, byName: make(map[string]*fieldScope)}
+	c := ui.Current()
+	direction := *c
+	m := &formMount{state: state, c: c, direction: direction.Direction, loading: loading, byName: make(map[string]*fieldScope)}
 	root := ui.Column().Role(ui.RoleGroup).Label(func() string { return opts().Label }).Disabled(func() bool { return disabled() || loading() })
 	root.Style(partStyle(t, ComponentForm, Root, func() Slots { return opts().Slots }, func() (look, s.Attr) {
 		tk := t.Get()
@@ -69,17 +72,17 @@ func Form[P FormProps](t Theme, state *FormState, props P, content func(Theme)) 
 		if request == 0 {
 			return
 		}
-		state.requests.Set(0)
-		if disabled() || state.Submitting.Peek() || state.dispatching {
-			return
-		}
-		// A handler may change bound data and request submission in the same batch.
-		for _, f := range m.fields {
-			if !f.closed {
-				m.publish(f, ui.Untrack(f.formInput))
+		// A Show/For scheduled by this same event can still add or remove
+		// fields. Submit the settled membership, even if Submit was called first.
+		m.c.Post(func() {
+			if m.closed || state.requests.Peek() != request {
+				return
 			}
-		}
-		state.submit(ui.Untrack(opts))
+			state.requests.Set(0)
+			if !disabled() && !state.Submitting.Peek() && !state.dispatching {
+				state.submit(ui.Untrack(opts))
+			}
+		})
 	})
 	ui.Watch(state.focus.Get, func(request, _ uint64) {
 		if request == 0 {
@@ -94,13 +97,8 @@ func Form[P FormProps](t Theme, state *FormState, props P, content func(Theme)) 
 	})
 	ui.OnCleanup(func() {
 		m.closed = true
-		state.version++
-		version := state.version
-		m.c.Post(func() {
-			if state.version == version {
-				state.Cancel()
-			}
-		})
+		// The window may already be closing and never drain another Post.
+		state.Cancel()
 	})
 	return root
 }
@@ -178,16 +176,11 @@ func (m *formMount) release(f *fieldScope) {
 	}
 	model.owner = nil
 	m.state.version++
-	m.c.Post(func() {
-		if model.owner != nil {
-			return
-		}
-		value := model.data.Peek()
-		value.Visible = false
-		model.data.Set(value)
-		m.state.Submitting.Set(false)
-		m.state.membership.Set(m.state.membership.Peek() + 1)
-	})
+	value := model.data.Peek()
+	value.Visible = false
+	model.data.Set(value)
+	m.state.Submitting.Set(false)
+	m.state.membership.Set(m.state.membership.Peek() + 1)
 }
 
 func (m *formMount) publish(f *fieldScope, next formFieldInput) {
@@ -261,7 +254,7 @@ func (m *formMount) publish(f *fieldScope, next formFieldInput) {
 
 func (m *formMount) focusInvalid() {
 	fields := slices.Clone(m.fields)
-	rtl := ui.Untrack(m.c.Direction) == ui.RightToLeft
+	rtl := ui.Untrack(m.direction) == ui.RightToLeft
 	// Layout order is the user's field order, including keyed reordering.
 	slices.SortStableFunc(fields, func(a, b *fieldScope) int {
 		ra, rb := a.root.Bounds(), b.root.Bounds()

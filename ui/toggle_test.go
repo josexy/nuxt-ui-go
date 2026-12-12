@@ -690,3 +690,21 @@ func TestSelectionStateRejectsNonreflexiveKeysAtomically(t *testing.T) {
 		}
 	}
 }
+
+func TestToggleGroupLocalRTLStopsAtBoundary(t *testing.T) {
+	tt := tester(t, func() {
+		ui.Column().Direction(ui.RightToLeft).Children(func() {
+			nui.ToggleGroup(nui.Fixed(nui.Light()), ui.NewSignal("left"), toggleItems(), nui.ToggleGroupOptions{Loop: nui.Set(false)})
+		})
+	}, 460, 200)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Left") {
+		t.Fatal("wrapped at first item")
+	}
+	tt.Key(0, ui.KeyLeft)
+	if !tt.Focused("Center") {
+		t.Fatal("left arrow did not advance in local RTL")
+	}
+	clean(t, tt)
+}

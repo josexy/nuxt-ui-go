@@ -21,6 +21,7 @@ Bind `InputNumber` to `*ui.Signal[nui.Optional[float64]]` to distinguish empty f
 - Windows and macOS start in alphanumeric mode and restore the previous mode on blur. The IME remains available. Only valid committed numbers update the model.
 - Clearing an optional field resets its value. A blank `float64` draft keeps the previous number. Drafts survive blur until unmount or a different app value replaces them silently.
 - Undo and redo restore the draft and valid value without `OnChange` or `OnValueChange`. Other effective user edits notify once.
+- Restoring the previous value in `OnValueChange` restores the displayed number. If wider bounds make a draft valid, the model and form adopt it silently.
 
 ## API
 
@@ -103,7 +104,7 @@ Value or getter options follow changes in place, preserving draft, caret and foc
 
 Step defaults to 1 and must be finite and positive. StepSnapping defaults to true: the grid starts at Min or zero, so stepping up from 18.98 with step 1 gives 19. A first step from an empty draft uses StartingValue, or Min/zero. Up/Down step once, PageUp/PageDown ten times, and Home/End use a configured bound. Holding a button repeats after 400 ms; hiding, disabling, losing focus or unmounting stops its timer. Focused wheel scrolling steps the value unless DisableWheelChange is set; InvertWheelChange reverses it.
 
-Valid typing updates the model. Enter snaps valid text or restores an invalid draft. AllowInvalid permits finite out-of-range numbers but does not accept malformed text, NaN or infinity. ParseNumber accepts empty input and ASCII decimal/scientific notation, without locale or currency formatting. The native text editor handles composition normally; composing keys do not step or submit. float64 is not an exact currency type.
+Valid typing updates the model. If OnValueChange restores the previous value, the editor shows that value again. If new bounds make a draft valid, the model and form adopt it without another user callback. Enter snaps valid text or restores an invalid draft. AllowInvalid permits finite out-of-range numbers but does not accept malformed text, NaN or infinity. ParseNumber accepts empty input and ASCII decimal/scientific notation, without locale or currency formatting. The native text editor handles composition normally; composing keys do not step or submit. float64 is not an exact currency type.
 
 OnValueChange reports each effective user numeric change once. OnChange reports native text edits, including invalid drafts; stepping does not report a text edit. Application assignments are silent. Native undo/redo restores the draft and any valid numeric value without either callback.
 

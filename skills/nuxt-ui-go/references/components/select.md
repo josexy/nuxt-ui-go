@@ -20,6 +20,7 @@ Open a dropdown list to pick one or more options.
 - Publish immutable options and ordered selections. Styling does not rescan collections; publication, search and bulk selection remain data-dependent.
 - Popup height fits its content up to Popup.MaxHeight (240 DIP by default), scrolling beyond that limit or the available window space. Change Popup.MaxHeight in All fields to compare a short list with scrolling at a lower limit.
 - Popups use native dismissal and placement. Position changes apply on the next opening; content may mount afresh.
+- When options change, the open list keeps a valid highlight. Otherwise it highlights an enabled selection or the first available option.
 
 ## API
 
@@ -146,7 +147,7 @@ nui.Select(theme, region, []nui.Option[nui.Optional[string]]{
 
 An unknown value without a cached label shows Placeholder. Leading, Trailing (default ChevronDown), Avatar, SelectedIcon, Loading and Highlight style the trigger and rows. Loading displays a waiting status and blocks choosing. `Open *ui.Signal[bool]` is borrowed at mount; nil keeps opening local. Native dismissal returns focus where appropriate. `Popup.Dismissible: Set(false)` refuses native dismissal, while app closing and explicit disabling still work.
 
-Arrows, Home/End and typed prefixes move the highlight. Enter or Space chooses, and Escape dismisses. Typing a prefix on a closed single Select changes its selection. The popup matches the trigger width and fits its rows up to `Popup.MaxHeight` (240 DIP by default) or the available space. Placement and Offset take effect on each opening. See [popup disabling](popover.md).
+Arrows, Home/End and typed prefixes move the highlight. Enter or Space chooses, and Escape dismisses. Typing a prefix on a closed single Select changes its selection. Prefix matching accepts committed text, including Chinese characters. Attach diagnostic `ObserveInput` handlers to a parent because MyGo keeps one observer per element and Select uses its own for text input. When open options change, a valid highlight stays in place. Otherwise the list highlights an enabled selection or the first enabled option. The popup matches the trigger width and fits its rows up to `Popup.MaxHeight` (240 DIP by default) or the available space. Placement and Offset take effect on each opening. See [popup disabling](popover.md).
 
 ##### SelectMultiple: several values
 

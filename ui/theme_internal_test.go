@@ -243,3 +243,23 @@ func TestPalettesMatchPinnedShades(t *testing.T) {
 		t.Errorf("default primary 500: %+v, want green 500 %+v", got, want)
 	}
 }
+
+func TestTransitionCacheBoundsDistinctDurations(t *testing.T) {
+	for i := range 200 {
+		key := transitionKey{time.Duration(1000+i) * time.Microsecond, transitionColors}
+		first := cachedTransition(key)
+		if first != cachedTransition(key) || first.Animation.Duration != key.d || !first.Colors {
+			t.Fatal("lost timing or pointer identity")
+		}
+	}
+	count := 0
+	transitions.Range(func(key, _ any) bool {
+		if key.(transitionKey).kind == transitionColors {
+			count++
+		}
+		return true
+	})
+	if count > transitionDurations {
+		t.Fatalf("retained %d color transitions", count)
+	}
+}

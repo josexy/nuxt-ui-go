@@ -43,7 +43,9 @@ func Pagination[P PaginationProps](t Theme, page *ui.Signal[int], props P) ui.El
 		}
 		return 1 + (o.Total-1)/size
 	})
-	ui.Watch(func() int { return max(1, min(page.Get(), pages.Get())) }, func(value, _ int) { page.Set(value) })
+	ui.Watch(func() [2]int { return [2]int{page.Get(), pages.Get()} }, func(v, _ [2]int) {
+		page.Set(max(1, min(v[0], v[1])))
+	})
 	slots := func() Slots { return opts().Slots }
 	config := func() ComponentTheme {
 		o := opts()

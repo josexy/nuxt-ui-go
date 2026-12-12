@@ -1,9 +1,6 @@
 package nui
 
 import (
-	"strings"
-	"time"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
@@ -42,8 +39,7 @@ type optionRows[T comparable] struct {
 	active *ui.Signal[Optional[T]]
 	lit    *ui.Selector[Optional[T]]
 	reveal func(int)
-	prefix string
-	typed  time.Time
+	prefix choicePrefix
 	c      *ui.Context
 }
 
@@ -70,7 +66,7 @@ func (r *optionRows[T]) highlight(value T) {
 	}
 }
 func (r *optionRows[T]) start(preferred Optional[T], last bool) {
-	r.prefix = ""
+	r.prefix = choicePrefix{}
 	r.active.Set(Optional[T]{})
 	if preferred.Set {
 		r.highlight(preferred.Value)
@@ -93,18 +89,9 @@ func (r *optionRows[T]) activate() {
 		r.choose(v.Value)
 	}
 }
-func (r *optionRows[T]) typeahead(key ui.Key) (T, bool) {
+func (r *optionRows[T]) typeahead(text string) (T, bool) {
 	var zero T
-	ch := keyRune(key)
-	if ch == 0 {
-		return zero, false
-	}
-	now := r.c.Now()
-	if now.Sub(r.typed) > time.Second {
-		r.prefix = ""
-	}
-	r.typed = now
-	r.prefix += strings.ToLower(string(ch))
+	prefix := r.prefix.add(r.c.Now(), text)
 	data := ui.Untrack(r.source)
 	at := -1
 	if v := r.active.Peek(); v.Set {
@@ -112,7 +99,7 @@ func (r *optionRows[T]) typeahead(key ui.Key) (T, bool) {
 			at = i
 		}
 	}
-	at = typeaheadIndex(r.prefix, at, len(data.items), func(i int) (string, bool) { o := data.items[i]; return o.Label, !o.Disabled })
+	at = typeaheadIndex(prefix, at, len(data.items), func(i int) (string, bool) { o := data.items[i]; return o.Label, !o.Disabled })
 	if at < 0 {
 		return zero, false
 	}

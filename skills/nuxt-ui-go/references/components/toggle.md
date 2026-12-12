@@ -19,6 +19,7 @@ Bind a `*ui.Signal[bool]` from the app model with `nui.Toggle`, and give it `Tog
 - `ToggleButtonOptions` is separate from `ToggleOptions` (used by Checkbox and Switch).
 - Empty `Label` requires `AccessibleLabel`. The app's writes to the signal do not call `OnChange`.
 - No read-only mode; use `Disabled`. Enter activates unless claimed by a window or form shortcut.
+- Clicking the associated `FormField` label switches an enabled Toggle.
 
 ## API
 

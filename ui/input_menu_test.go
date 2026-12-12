@@ -294,3 +294,63 @@ func TestInputMenuTagsTabExitsInBothDirections(t *testing.T) {
 	}
 	clean(t, tt)
 }
+
+func TestInputMenuFormIgnoresLabelsAndSearchReset(t *testing.T) {
+	form, selected := nui.NewFormState(), ui.NewSignal("go")
+	items := ui.NewSignalFunc([]nui.Option[string]{{Value: "go", Label: "Go"}}, nil)
+	custom := ui.NewSignal(false)
+	var ticket nui.FormTicket
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Form(th, form, nui.FormOptions{OnSubmit: func(nui.FormValues) { ticket = form.BeginAsync() }}, func(th nui.Theme) {
+			nui.FormField(th, func() nui.FormFieldOptions { return nui.FormFieldOptions{Name: "lang", Value: selected.Get()} }, func(th nui.Theme) {
+				nui.InputMenu(th, selected, items, func() nui.InputMenuOptions { return nui.InputMenuOptions{Label: "Language", AllowCustom: custom.Get()} })
+			})
+		})
+	}, 500, 350)
+	ticket = form.BeginAsync()
+	items.Set([]nui.Option[string]{{Value: "go", Label: "Golang"}})
+	tt.Frame()
+	if form.Field("lang").Peek().Dirty || !form.CompleteAsync(ticket, nil) {
+		t.Fatal("renaming the option invalidated its ID")
+	}
+	tt.Frame()
+	click(t, tt, "Language")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("other")
+	form.Submit()
+	tt.Frame()
+	if ticket.Values["lang"] != "go" || !form.CompleteAsync(ticket, nil) {
+		t.Fatal("restoring the query on blur cancelled submission")
+	}
+	custom.Set(true)
+	tt.Frame()
+	form.Reset()
+	tt.Frame()
+	click(t, tt, "Language")
+	tt.Type("x")
+	if !form.Field("lang").Peek().Dirty {
+		t.Fatal("free-text edit was ignored")
+	}
+	clean(t, tt)
+}
+
+func TestInputMenuTagNavigationInRTLContainer(t *testing.T) {
+	v := ui.NewSignalFunc([]string{"a", "b"}, slices.Equal)
+	tt := tester(t, func() {
+		th := nui.Fixed(nui.Light())
+		ui.Column().Direction(ui.RightToLeft).Children(func() {
+			nui.InputMenuMultiple(th, v, []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}, nui.InputMenuOptions{Label: "Tags"})
+		})
+	}, 500, 350)
+	click(t, tt, "Tags")
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Remove Beta") {
+		t.Fatal("failed to reach last tag")
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Remove Alpha") {
+		t.Fatal("right arrow did not reach previous tag in RTL")
+	}
+	clean(t, tt)
+}

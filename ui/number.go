@@ -221,20 +221,24 @@ func inputNumber[V NumberValue, P InputNumberProps](t Theme, value *ui.Signal[V]
 			}
 		}
 	}
-	ui.Watch(get, func(v, _ Optional[float64]) {
-		if v != seen {
-			seen = v
-			draft.Set(numberText(v))
-		}
-	})
-	// Native undo/redo writes the editor's signal without OnChange. Keep the
-	// numeric model current too, without manufacturing user callbacks. An app
-	// write takes precedence over an old draft awaiting publication.
-	ui.Watch(draft.Get, func(text, _ string) {
-		if peek() == seen {
-			if v, ok := parse(text, ui.Untrack(opts)); ok {
-				write(v, false)
-			}
+	// A callback can restore the old model in the same batch. Observe the
+	// draft too, so even that unchanged model takes precedence over the edit.
+	// Native history and drafts made valid by new bounds sync silently.
+	type edit struct {
+		model, parsed Optional[float64]
+		text          string
+		valid         bool
+	}
+	ui.Watch(func() edit {
+		text := draft.Get()
+		parsed, valid := parse(text, opts())
+		return edit{get(), parsed, text, valid}
+	}, func(v, _ edit) {
+		if v.model != seen {
+			seen = v.model
+			draft.Set(numberText(v.model))
+		} else if v.valid {
+			write(v.parsed, false)
 		}
 	})
 	input := func() InputOptions {

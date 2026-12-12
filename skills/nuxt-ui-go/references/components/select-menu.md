@@ -21,6 +21,7 @@ Search and select one or more options inside a popup list.
 - Selection follows IDs. Multiple labels follow option order, then missing IDs in lexical order with their last known labels.
 - With ExternalFilter, the app owns remote cancellation, errors and stale results.
 - Use the inner form theme. A disabled field or a pending submission with LoadingAuto closes the popup. Editing the filter or renaming an option leaves the field clean.
+- Typing a query highlights the first enabled match when local results arrive in either immediate or background mode.
 
 ## API
 

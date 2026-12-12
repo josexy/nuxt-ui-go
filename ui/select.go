@@ -152,8 +152,22 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 		}
 		return Optional[T]{}
 	}
-	ui.Watch(open.Get, func(on, _ bool) {
-		if !on {
+	type popupState struct {
+		open    bool
+		options *optionSource[T]
+	}
+	ui.Watch(func() popupState { return popupState{open.Get(), source.Get()} }, func(v, prev popupState) {
+		if !v.open {
+			return
+		}
+		if prev.open {
+			if active := rows.active.Peek(); active.Set {
+				if _, ok := v.options.enabled(active.Value); ok {
+					rows.highlight(active.Value)
+					return
+				}
+			}
+			rows.start(preferred(), false)
 			return
 		}
 		if !root.Focused() {
@@ -171,6 +185,30 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 		}
 	})
 	root.OnClick(func() { open.Set(!open.Peek()) })
+	typeahead := func(text string) bool {
+		if !open.Peek() {
+			if single == nil {
+				return false
+			}
+			rows.active.Set(preferred())
+		}
+		key, ok := rows.typeahead(text)
+		if !ok {
+			return false
+		}
+		if open.Peek() {
+			rows.highlight(key)
+		} else {
+			choose(key)
+		}
+		return true
+	}
+	observeChoiceText(root, func(text string) {
+		if typeahead(text) {
+			pointer.Set(false)
+			showKeyboardFocus(root)
+		}
+	})
 	handleKey := func(k ui.KeyEvent) bool {
 		if k.Key == ui.KeyTab && open.Peek() {
 			open.Set(false)
@@ -215,18 +253,8 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 			}
 			return false
 		}
-		if k.Mods == 0 {
-			if !open.Peek() && single != nil {
-				rows.active.Set(preferred())
-			}
-			if key, ok := rows.typeahead(k.Key); ok {
-				if open.Peek() {
-					rows.highlight(key)
-				} else if many == nil {
-					choose(key)
-				}
-				return true
-			}
+		if ch := keyRune(k.Key); ch != 0 && k.Mods == 0 {
+			return typeahead(string(ch))
 		}
 		return false
 	}

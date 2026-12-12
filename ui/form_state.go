@@ -204,6 +204,7 @@ func (s *FormState) Validate(validate FormValidator) bool {
 // ticket.Values, an independent snapshot, and publishes through c.Post.
 func (s *FormState) BeginAsync() FormTicket {
 	s.init()
+	ui.Flush()
 	s.version++
 	s.Submitting.Set(true)
 	return FormTicket{s.identity, s.version, ui.Untrack(s.Values)}
@@ -211,6 +212,8 @@ func (s *FormState) BeginAsync() FormTicket {
 
 func (s *FormState) CompleteAsync(ticket FormTicket, errors FormErrors) bool {
 	s.init()
+	// Publish edits made in this handler before checking the version.
+	ui.Flush()
 	if !s.Submitting.Peek() || ticket.owner != s.identity || ticket.version != s.version {
 		return false
 	}

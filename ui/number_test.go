@@ -774,3 +774,61 @@ func TestRangeSliderDirectionAndPartStyles(t *testing.T) {
 		})
 	}
 }
+
+func TestInputNumberControlledRollback(t *testing.T) {
+	for _, optional := range []bool{false, true} {
+		t.Run(fmt.Sprint(optional), func(t *testing.T) {
+			n, opt := ui.NewSignal(1.0), ui.NewSignal(nui.Set(1.0))
+			calls := 0
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				opts := nui.InputNumberOptions{Label: "Amount", OnValueChange: func(nui.Optional[float64]) {
+					calls++
+					n.Set(1)
+					opt.Set(nui.Set(1.0))
+				}}
+				if optional {
+					nui.InputNumber(th, opt, opts)
+				} else {
+					nui.InputNumber(th, n, opts)
+				}
+			}, 450, 220)
+			click(t, tt, "Amount")
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type("5")
+			if numberDraft(tt, "Amount") != "1" || n.Peek() != 1 || opt.Peek() != nui.Set(1.0) || calls != 1 || !tt.Focused("Amount") {
+				t.Fatal("rejected edit survived or notified twice")
+			}
+			clean(t, tt)
+		})
+	}
+}
+
+func TestInputNumberRevalidatesDraftBeforeFormSubmission(t *testing.T) {
+	form, value, limit := nui.NewFormState(), ui.NewSignal(1.0), ui.NewSignal(10.0)
+	var sent nui.FormValues
+	calls := 0
+	tt := tester(t, func() {
+		nui.Form(nui.Fixed(nui.Light()), form, nui.FormOptions{OnSubmit: func(v nui.FormValues) { sent = v }}, func(th nui.Theme) {
+			nui.FormField(th, func() nui.FormFieldOptions { return nui.FormFieldOptions{Name: "num", Value: fmt.Sprint(value.Get())} }, func(th nui.Theme) {
+				nui.InputNumber(th, value, func() nui.InputNumberOptions {
+					return nui.InputNumberOptions{Label: "Amount", Max: nui.Set(limit.Get()), OnValueChange: func(nui.Optional[float64]) { calls++ }}
+				})
+			})
+			nui.Button(th, "Save", nui.ButtonOptions{}).OnClick(form.Submit)
+		})
+	}, 480, 300)
+	click(t, tt, "Amount")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("20")
+	if value.Peek() != 1 || form.Field("num").Peek().Error == "" {
+		t.Fatal("out-of-range draft became valid")
+	}
+	limit.Set(30)
+	tt.Frame()
+	click(t, tt, "Save")
+	if sent["num"] != "20" || numberDraft(tt, "Amount") != "20" || value.Peek() != 20 || calls != 0 {
+		t.Fatalf("value=%v sent=%v calls=%d", value.Peek(), sent, calls)
+	}
+	clean(t, tt)
+}

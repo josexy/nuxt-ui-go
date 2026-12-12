@@ -21,6 +21,7 @@ Display a native virtual tree with independent selection, expansion sets and app
 - Nil Children means a leaf; an empty non-nil slice remains an expandable branch. DefaultExpanded applies only when a new ID enters the instance.
 - Custom builders receive a state getter: read it from bindings and keep content display-only. Indicator Background/Width styles ancestor lines. Native TreeBase virtualizes rows; indexing, expansion reconciliation and per-row guide costs depend on data size or depth.
 - Pointer and keyboard actions use cancellable callbacks. Native assistive expansion actions write the expansion set directly; Watch the set to observe expansion from every source.
+- With the tree focused, type a label prefix to navigate. Prefix matching accepts committed text, including Chinese characters.
 
 ## API
 

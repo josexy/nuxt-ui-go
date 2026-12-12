@@ -2,7 +2,6 @@ package nui
 
 import (
 	"slices"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -75,20 +74,20 @@ type treeVisible struct {
 }
 
 type tree struct {
-	direction      *ui.Memo[ui.Direction]
-	t              Theme
-	c              *ui.Context
-	opts           func() TreeOptions
-	data           *ui.Memo[*treeData]
-	view           *ui.Memo[*treeVisible]
-	open           *ui.Set[string]
-	sel            listboxSelection
-	active         *ui.Signal[string]
-	lit            *ui.Selector[string]
-	holder         ui.Element
-	reveal         func(int)
-	anchor, prefix string
-	typed          time.Time
+	direction *ui.Memo[ui.Direction]
+	t         Theme
+	c         *ui.Context
+	opts      func() TreeOptions
+	data      *ui.Memo[*treeData]
+	view      *ui.Memo[*treeVisible]
+	open      *ui.Set[string]
+	sel       listboxSelection
+	active    *ui.Signal[string]
+	lit       *ui.Selector[string]
+	holder    ui.Element
+	reveal    func(int)
+	anchor    string
+	prefix    choicePrefix
 }
 
 func (tr *tree) enabled(id string) bool {
@@ -182,6 +181,18 @@ func (tr *tree) move(at int) {
 	tr.active.Set(v.ids[at])
 	tr.reveal(at)
 }
+func (tr *tree) typeahead(text string) {
+	prefix := tr.prefix.add(tr.c.Now(), text)
+	v := tr.view.Peek()
+	at, ok := v.at[tr.active.Peek()]
+	if !ok {
+		at = -1
+	}
+	tr.move(typeaheadIndex(prefix, at, len(v.ids), func(i int) (string, bool) {
+		return tr.data.Peek().nodes[v.ids[i]].node.Label, tr.enabled(v.ids[i])
+	}))
+}
+
 func (tr *tree) key(k ui.KeyEvent) bool {
 	if ui.Untrack(tr.opts).Disabled || ui.Untrack(tr.t.disabledIn) {
 		return false
@@ -207,13 +218,7 @@ func (tr *tree) key(k ui.KeyEvent) bool {
 		return false
 	}
 	if r := keyRune(k.Key); r != 0 && k.Mods == 0 {
-		now := tr.c.Now()
-		if now.Sub(tr.typed) > time.Second {
-			tr.prefix = ""
-		}
-		tr.typed = now
-		tr.prefix += string(r)
-		tr.move(typeaheadIndex(tr.prefix, at, len(v.ids), func(i int) (string, bool) { return tr.data.Peek().nodes[v.ids[i]].node.Label, enabled(i) }))
+		tr.typeahead(string(r))
 		return true
 	}
 	back, forth := ui.KeyLeft, ui.KeyRight

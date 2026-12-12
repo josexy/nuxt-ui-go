@@ -2,6 +2,7 @@ package nui_test
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -719,4 +720,49 @@ func TestMenuKeyboardHighlightAndWindowIsolation(t *testing.T) {
 		clean(t, a)
 		clean(t, b)
 	}
+}
+
+func TestDropdownMenuKeyboardHandlerLifetime(t *testing.T) {
+	shown, open := ui.NewSignal(false), ui.NewSignal(false)
+	depth := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Trigger", nui.ButtonOptions{})
+		anchor.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key != ui.KeyLeft {
+				return false
+			}
+			var frames [256]uintptr
+			depth = runtime.Callers(0, frames[:])
+			return true
+		})
+		ui.Show(shown, func() {
+			nui.DropdownMenu(th, anchor, open, []nui.MenuItem{{ID: "a", Label: "Command"}}, nui.MenuOptions{})
+		})
+	}, 460, 300)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyLeft)
+	before := depth
+	for range 64 {
+		shown.Set(true)
+		tt.Frame()
+		shown.Set(false)
+		tt.Frame()
+	}
+	depth = 0
+	tt.Key(0, ui.KeyLeft)
+	if before == 0 || depth == 0 || depth > before+2 {
+		t.Fatalf("key handler depth changed from %d to %d", before, depth)
+	}
+	tt.Key(0, ui.KeyDown)
+	if open.Peek() {
+		t.Fatal("unmounted menu retained the arrow key")
+	}
+	shown.Set(true)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	if !open.Peek() || !tt.HasText("Command") {
+		t.Fatal("remounted menu failed to open")
+	}
+	clean(t, tt)
 }

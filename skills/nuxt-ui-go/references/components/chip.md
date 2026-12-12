@@ -89,7 +89,7 @@ Chip is decorative too: include an important count or status in the host's `Acce
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
-Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](select.md).
+Leading content is Icon, then Avatar, then Chip. SelectedIcon replaces the check mark even on an already selected row. Setting or clearing Build switches between custom content and the label and description. Bind changing content inside the builder. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](select.md).
 
 ## Complete example
 

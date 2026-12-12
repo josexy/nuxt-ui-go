@@ -17,9 +17,8 @@ Bind a 1-based `*ui.Signal[int]` for the current page along with `Total` and `Pa
 ## Things to know
 
 - `PageSize <= 0` defaults to 10, `Total <= 0` stays on page 1, and siblings clamp to 0–10; ellipses are non-interactive.
-- `OnChange` fires only on user selection; clamping after `Total` changes is silent.
+- The page uses `*ui.Signal[int]`. An out-of-range assignment or a change in `Total` clamps the page silently. Only user navigation triggers `OnChange`.
 - Custom control icons are not automatically mirrored in RTL.
-- Page is a *ui.Signal[int]. Total changes silently clamp an out-of-range page; button actions emit OnChange.
 
 ## API
 
@@ -65,7 +64,7 @@ From the library documentation. Links point to other component references in thi
 
 ##### Pagination: control the page
 
-Pagination binds a `*ui.Signal[int]` that starts at 1. Total is the item count and PageSize (0 or less means 10) the page size. When the total shrinks, the page is clamped without firing OnChange, which fires only when the user changes the page. Load the page's data in OnChange.
+Pagination binds a `*ui.Signal[int]` that starts at 1. Total is the item count and PageSize (0 or less means 10) the page size. The page stays within the available range when the app writes a page or changes the total. Only user navigation fires OnChange. Load the page's data in OnChange.
 
 Siblings (0 or less means 2, up to 10) sets the pages shown around the current one; for an explicit 0, use `SiblingCount`. ShowEdges defaults to false. See Pagination siblings and appearance.
 

@@ -2652,8 +2652,8 @@
     "en": "Disables only the decrement control; keys and wheel continue to follow field bounds."
   },
   "InputNumberOptions.OnValueChange": {
-    "zh": "有效用户数值编辑通知一次；程序赋值静默。原生撤销/重做会恢复数值但不发出此通知。float64 信号不会提交空值。",
-    "en": "Called once for an effective user numeric edit; application writes are silent. Native undo/redo restores the value without this notification. A float64 signal never commits an empty value."
+    "zh": "用户编辑使数值变化时通知一次。应用赋值、放宽限制使草稿生效、原生撤销和重做都静默同步。float64 信号不会提交空值。",
+    "en": "Fires once per effective user edit. App writes, drafts accepted after bounds change, and native undo and redo sync silently. A float64 signal never commits an empty value."
   },
   "InputNumberOptions.OnChange": {
     "zh": "键入、粘贴、剪切或清空原生草稿时通知；无效草稿也通知，增减和程序赋值不通知。原生撤销/重做不触发。",
@@ -2816,8 +2816,8 @@
     "en": "Defaults to false. Show the filter input; hiding it keeps filtering by the retained query. IgnoreFilter bypasses filtering."
   },
   "ListboxOptions.FilterInput": {
-    "zh": "开启 Filter 时自定义内置搜索框（默认继承尺寸和颜色、None 样式及本地化占位文字）。",
-    "en": "Customize the built-in search input when Filter is enabled (inherits size/color, None variant, and localized placeholder by default)."
+    "zh": "开启 Filter 时自定义搜索框。默认继承尺寸和颜色，使用 None 样式及本地化占位文字。禁用正在编辑的搜索框时，可用的列表接收焦点。",
+    "en": "Configure the filter input. It inherits size and color and defaults to None styling with a localized placeholder. Disabling a focused filter transfers focus to the enabled list."
   },
   "ListboxOptions.FilterFields": {
     "zh": "参与筛选的字段，默认仅 label（可选 label、description、value/id、group）。忽略大小写与音标，按完全匹配 → 前缀 → 包含排序。",
@@ -2832,12 +2832,12 @@
     "en": "Show application-provided options without local filtering, retaining the query and notifications."
   },
   "ListboxOptions.SelectedIcon": {
-    "zh": "覆盖默认 Check 选中图标；只在选中行显示，Indicator 配置其样式。",
-    "en": "Override the default Check shown on selected rows. Indicator styles the icon."
+    "zh": "替换选中图标，已选行也会立即更新。默认使用 Check，通过 Indicator 设置样式。",
+    "en": "Replace the default Check on selected rows. Existing selections reflect changes immediately. Indicator styles the icon."
   },
   "ListboxOptions.OnHighlight": {
-    "zh": "用户方向键、前缀检索或悬停使高亮 ID 发生变化时通知；初始化、外部选中值与配置重建不通知。",
-    "en": "Notify when navigation, typeahead or hover changes the highlighted ID. Initialization, external selection and configuration rebuilds are silent."
+    "zh": "用户导航、悬停或输入筛选词后，若高亮 ID 发生变化就通知。后台搜索等待期间保留原高亮，结果就绪时定位首个可选项。初始化和外部赋值不通知。",
+    "en": "Reports a changed highlight after navigation, hover or typing. A pending search keeps the previous highlight until the first enabled match is available. Initialization and external assignments are silent."
   },
   "ListboxOptions.OnSearchTermChange": {
     "zh": "用户编辑筛选词时通知。应用赋值和原生撤销、重做不触发回调。",
@@ -3188,8 +3188,8 @@
     "en": "Reports native edits and user level changes that clear the query; app writes and native undo/redo are silent."
   },
   "CommandPaletteOptions.OnHighlight": {
-    "zh": "列表键盘或悬停实际改变高亮 ID 时通知。",
-    "en": "Reports actual active-ID changes from list keyboard or hover interaction."
+    "zh": "键盘导航、悬停或输入后的搜索结果使高亮 ID 变化时通知。输入后的首个可用结果会自动高亮。",
+    "en": "Reports a changed highlight after keyboard navigation, hover or typing. The first enabled result is highlighted when the typed query finishes."
   },
   "CommandPaletteOptions.OnSelectEvent": {
     "zh": "叶命令执行前调用；PreventDefault 取消关闭和执行，单项处理器优先。",
@@ -4568,8 +4568,8 @@
     "en": "Reports user edits alongside OnQuery. Resets on selection, dismissal or clear are silent."
   },
   "SelectMenuOptions.OnHighlight": {
-    "zh": "用户方向键、前缀检索或悬停使高亮 ID 发生变化时通知；初始化、外部选中值与配置重建不通知。",
-    "en": "Notify when navigation, typeahead or hover changes the highlighted ID. Initialization, external selection and configuration rebuilds are silent."
+    "zh": "用户导航、悬停或输入筛选词后，若高亮 ID 发生变化就通知。后台搜索等待期间保留原高亮，结果就绪时定位首个可选项。初始化和外部赋值不通知。",
+    "en": "Reports a changed highlight after navigation, hover or typing. A pending search keeps the previous highlight until the first enabled match is available. Initialization and external assignments are silent."
   },
   "InputMenuElement.Input": {
     "zh": "已挂载的原生文本编辑器，可用于聚焦或选择文字。",
