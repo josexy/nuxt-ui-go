@@ -12,6 +12,46 @@ import (
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
+func TestTagRemoveHover(t *testing.T) {
+	for _, name := range []string{"InputTags", "InputMenuMultiple"} {
+		t.Run(name, func(t *testing.T) {
+			readOnly := ui.NewSignal(false)
+			values := ui.NewSignalFunc([]string{"Go"}, slices.Equal)
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				if name == "InputTags" {
+					nui.InputTags(th, values, func() nui.InputTagsOptions {
+						return nui.InputTagsOptions{Label: name, ReadOnly: readOnly.Get()}
+					})
+				} else {
+					nui.InputMenuMultiple(th, values, []nui.Option[string]{{Value: "Go", Label: "Go"}}, func() nui.InputMenuOptions {
+						return nui.InputMenuOptions{Label: name, ReadOnly: readOnly.Get()}
+					})
+				}
+			}, 320, 120)
+			defer clean(t, tt)
+			r := bounds(t, tt, "Remove Go")
+			p := ui.Point{X: r.X + 1, Y: r.Center().Y}
+			tk := nui.Light()
+			tt.MoveTo(r.Center())
+			if got, want := pixel(tt, p), over(tk.Accented.Alpha(.75), tk.Elevated); !near(got, rgba(want), 2) {
+				t.Errorf("remove button hover %v, want %v", got, want)
+			}
+			tt.MoveTo(ui.Point{X: 300, Y: 100})
+			if got := pixel(tt, p); !near(got, rgba(tk.Elevated), 2) {
+				t.Errorf("tag after leave %v, want %v", got, tk.Elevated)
+			}
+			readOnly.Set(true)
+			tt.Frame()
+			idle := pixel(tt, p)
+			tt.MoveTo(r.Center())
+			if pixel(tt, p) != idle || !slices.Equal(values.Peek(), []string{"Go"}) {
+				t.Fatal("hover changed a read-only tag")
+			}
+		})
+	}
+}
+
 func TestTagsSignalCommitPoliciesAndIdentity(t *testing.T) {
 	values := ui.NewSignalFunc([]string{"Go", "Rust"}, slices.Equal)
 	paste, tab, blur, disabled, readOnly, upper := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)

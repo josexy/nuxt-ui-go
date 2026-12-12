@@ -308,6 +308,38 @@ func TestTableCursorChangeKeepsSelection(t *testing.T) {
 	clean(t, h.Tester)
 }
 
+func TestTableRowHoverKeepsSelection(t *testing.T) {
+	h := newTableHarness(t)
+	defer clean(t, h.Tester)
+	tk := nui.Light()
+	r := popupBounds(t, h.Tester, ui.RoleRow, "Beta")
+	p := ui.Point{X: r.X + 120, Y: r.Center().Y}
+	idle := pixel(h.Tester, p)
+	h.MoveTo(r.Center())
+	if got, want := pixel(h.Tester, p), over(tk.Elevated.Alpha(.5), tk.Background); !near(got, rgba(want), 2) {
+		t.Errorf("row hover %v, want %v", got, want)
+	}
+	h.MoveTo(ui.Point{X: 500, Y: 280})
+	if pixel(h.Tester, p) != idle || h.selected.PeekLen() != 0 || h.counts != (tableCounts{}) {
+		t.Fatal("hover did not restore the row or changed selection")
+	}
+	h.selected.Replace("b")
+	h.Frame()
+	for _, focused := range []bool{false, true} {
+		if focused {
+			if err := h.Focus("Beta"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		selected := pixel(h.Tester, p)
+		h.MoveTo(p)
+		if got := pixel(h.Tester, p); got != selected || got == idle {
+			t.Errorf("focused=%v: hover changed selection color from %v to %v", focused, selected, got)
+		}
+		h.MoveTo(ui.Point{X: 500, Y: 280})
+	}
+}
+
 // The cursor follows its record, numeric zero included, as the app's
 // items move under it, and nothing is active once it leaves.
 func TestTableCursorSurvivesMovedItems(t *testing.T) {

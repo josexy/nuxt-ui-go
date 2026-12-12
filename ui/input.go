@@ -258,10 +258,28 @@ func fieldColor(tk Tokens, c Color) s.Color {
 	return tk.color(c)
 }
 
+func (f textField) isSelectTrigger() bool {
+	return f.id == ComponentSelect || f.id == ComponentSelectMenu
+}
+
+func fieldHover(id Component) func(...s.Attr) s.Attr {
+	// SelectMenu's clear button sits over the trigger as a sibling.
+	if id == ComponentSelectMenu {
+		return s.GroupHover
+	}
+	return s.Hover
+}
+
+// Editor and Trigger are styled on the same element as Root. Their constant
+// slot overrides must also win over the field's hover background.
+func fieldOverlay(id Component) look {
+	return look{extraStates: []func(...s.Attr) s.Attr{fieldHover(id)}}
+}
+
 func (f textField) look(tk Tokens, o InputOptions, focused, cleared bool, rtl bool) fieldLook {
 	invalid := o.Invalid || inheritedFieldError(f.t, o.ErrorMessage) != ""
 	sc := f.t.inScope()
-	config, l := resolve(tk, f.id, ComponentTheme{Color: Primary, Size: MD, Variant: Outline}, ComponentTheme{Color: o.Color, Size: f.t.sizeIn(o.Size), Variant: o.Variant}, []layer{{s.Hover, state{hover: true}}}, func(v ComponentTheme, st state) parts {
+	config, l := resolve(tk, f.id, ComponentTheme{Color: Primary, Size: MD, Variant: Outline}, ComponentTheme{Color: o.Color, Size: f.t.sizeIn(o.Size), Variant: o.Variant}, []layer{{fieldHover(f.id), state{hover: true}}}, func(v ComponentTheme, st state) parts {
 		checkFieldVariant(v.Variant)
 		m := buttonMetrics(tk, v.Size)
 		root := controlStyle(tk, m)
@@ -272,9 +290,15 @@ func (f textField) look(tk Tokens, o InputOptions, focused, cleared bool, rtl bo
 		root.BorderWidth = Set(float32(0))
 		root.BorderColor = Set(tk.BorderAccented)
 		lit := focused || st.hover
+		// Nuxt's Select and SelectMenu add hover fills to the two bordered
+		// variants they inherit from Input. Focus alone leaves that fill unchanged.
+		triggerHover := st.hover && f.isSelectTrigger()
 		switch v.Variant {
 		case Outline:
 			root.Background = Set(tk.Background)
+			if triggerHover {
+				root.Background = Set(tk.Elevated)
+			}
 			root.BorderWidth = Set(float32(1))
 		case Soft:
 			root.Background = Set(tk.Elevated.Alpha(.5))
@@ -283,6 +307,9 @@ func (f textField) look(tk Tokens, o InputOptions, focused, cleared bool, rtl bo
 			}
 		case Subtle:
 			root.Background = Set(tk.Elevated)
+			if triggerHover {
+				root.Background = Set(tk.Accented.Alpha(.75))
+			}
 			root.BorderWidth = Set(float32(1))
 		case Ghost:
 			if lit {
@@ -393,7 +420,7 @@ func (f textField) make(props any) {
 			edit := formEdit{error: o.ErrorMessage}
 			// Selection labels may change with the locale or a new option
 			// snapshot. FormField.Value already tracks the selected ID.
-			if f.id != ComponentSelect && f.id != ComponentSelectMenu {
+			if !f.isSelectTrigger() {
 				edit.draft = f.value.Get()
 			}
 			if edit.error == "" && o.Invalid {
@@ -429,7 +456,7 @@ func (f textField) make(props any) {
 		}
 		return l.root, s.Of(t.Get().fadeColors(), s.PaddingStart(l.start), s.PaddingEnd(l.end), s.PlaceholderColor(t.Get().Dimmed), s.MinWidth(0), extra)
 	})
-	editor := partAttrs(t, f.id, Editor, slots, func() (look, s.Attr) { return look{}, s.Attr{} })
+	editor := partAttrs(t, f.id, Editor, slots, func() (look, s.Attr) { return fieldOverlay(f.id), s.Attr{} })
 	e.Style(s.Dynamic(func() s.Attr { return s.Of(root(), editor()) }))
 
 	// at places a part at an end of the field, over its padding: centred

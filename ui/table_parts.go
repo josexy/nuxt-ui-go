@@ -85,6 +85,14 @@ func (tb *table[T, K]) table(props any, native []ui.TableColumn, slots func() Sl
 	}
 	if first.Cells != nil {
 		mt.CellSelect(first.Cells)
+	} else {
+		// Keep hover separate from Background so Checked can reveal MyGo's
+		// focused or inactive selection color without duplicating either.
+		fill := s.Palette.SurfaceHover.Alpha(.5)
+		mt.Rows.RowStyle(s.Of(
+			s.Hover(ui.GradientFill(ui.LinearGradient{From: fill, To: fill})),
+			s.Checked(ui.GradientFill(nil)),
+		))
 	}
 	mt.OnActivate(func(item T) {
 		if fn := ui.Untrack(opts).OnActivate; fn != nil {

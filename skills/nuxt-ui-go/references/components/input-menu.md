@@ -117,6 +117,8 @@ From the library documentation. Links point to other component references in thi
 
 Input, Textarea, Select, and InputMenu support these variants:
 
+On hover, Select and SelectMenu triggers (single and multiple) use `Elevated` for Outline and `Accented` at 75% opacity for Subtle. Editable fields such as InputMenu keep their resting background for these two variants. Soft and Ghost use `Elevated` on hover in both cases. Disabled controls keep their resting background.
+
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
 Build runs once for each mounted ID. Pass a new slice, signal or getter to reorder items without losing focus or drafts; bindings inside Build update its content. Change an ID to replace its builder. Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
@@ -186,6 +188,8 @@ The popup fits its measured suggestions, including descriptions and custom rows,
 | App updates query or selection | No user callback |
 
 Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End move between tags. Shift+Tab from the first tag leaves the field. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
+
+In InputMenuMultiple and InputTags, hovering over an enabled tag removal button changes its icon from `Dimmed` to `Text` and fills the button with `Accented` at 75% opacity. Read-only fields disable these buttons.
 
 OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See reset policies. `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
 

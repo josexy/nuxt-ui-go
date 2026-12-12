@@ -138,7 +138,7 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 		}
 	}
 	resetQuery := func() { query.Set("") }
-	root := ui.Column().Style(s.MinWidth(0)).Disabled(func() bool { return opts().Disabled })
+	root := ui.Column().Group().Style(s.MinWidth(0)).Disabled(func() bool { return opts().Disabled })
 	var anchor ui.Element
 	clearShown := func() bool { return opts().Clearable && hasSelection() && valueOr(opts().ShowTrailing, true) }
 	root.Children(func() {
@@ -158,10 +158,11 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 		}
 		pointer := styleSelectTrigger(t, anchor, label, shown, trigger, props, ComponentSelectMenu, func() bool { return valueOr(opts().ShowTrailing, true) && !clearShown() })
 		anchor.Style(s.Width(s.Fill), partStyle(t, ComponentSelectMenu, Trigger, func() Slots { return opts().Slots }, func() (look, s.Attr) {
+			l := fieldOverlay(ComponentSelectMenu)
 			if clearShown() {
-				return look{}, s.PaddingEnd(buttonMetrics(t.Get(), t.sizeIn(opts().Size)).Icon + t.Get().spacing(20))
+				return l, s.PaddingEnd(buttonMetrics(t.Get(), t.sizeIn(opts().Size)).Icon + t.Get().spacing(20))
 			}
-			return look{}, s.Attr{}
+			return l, s.Attr{}
 		}))
 		anchor.OnClick(func() {
 			if !ui.Untrack(opts).Loading {

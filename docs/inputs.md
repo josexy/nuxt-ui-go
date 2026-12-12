@@ -32,6 +32,8 @@ Input, Textarea, Select, and InputMenu support these variants:
 
 Fields do not accept Button's Solid or LinkVariant. Color sets the focus and selection accent; with Neutral, focus and highlight borders use `InvertedBackground`. Field surfaces fade their background, border, and focus ring over `Motion.Transition` when hover, focus, or validity changes.
 
+On hover, Select and SelectMenu triggers (single and multiple) use `Elevated` for Outline and `Accented` at 75% opacity for Subtle. Editable fields such as InputMenu keep their resting background for these two variants. Soft and Ghost use `Elevated` on hover in both cases. Disabled controls keep their resting background.
+
 Size comes from the instance, then the enclosing FormField or FieldGroup, then the component default (set with `WithComponent(ComponentInput, ...)`). A control under a disabled field or ancestor cannot re-enable itself.
 
 ### Focus and callbacks
@@ -280,6 +282,8 @@ The popup fits its measured suggestions, including descriptions and custom rows,
 | App updates query or selection | No user callback |
 
 Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End move between tags. Shift+Tab from the first tag leaves the field. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
+
+In InputMenuMultiple and InputTags, hovering over an enabled tag removal button changes its icon from `Dimmed` to `Text` and fills the button with `Accented` at 75% opacity. Read-only fields disable these buttons.
 
 OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See [reset policies](options.md#inputmenu-values-and-search). `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
 

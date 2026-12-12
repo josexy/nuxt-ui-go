@@ -75,6 +75,8 @@ From the library documentation. Links point to other component references in thi
 
 Input, Textarea, Select, and InputMenu support these variants:
 
+On hover, Select and SelectMenu triggers (single and multiple) use `Elevated` for Outline and `Accented` at 75% opacity for Subtle. Editable fields such as InputMenu keep their resting background for these two variants. Soft and Ghost use `Elevated` on hover in both cases. Disabled controls keep their resting background.
+
 #### State, themes, and events › Focus and callbacks (excerpt)
 
 Editable fields show focus for both pointer and keyboard input. Read-only fields still allow focus, selection and copying. Buttons, sliders and popup triggers show a ring on Tab or keyboard interaction, including after a click. An open Select panel inherits its trigger’s disabled state.

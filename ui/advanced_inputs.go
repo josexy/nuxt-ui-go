@@ -113,6 +113,13 @@ type tagSnapshot struct {
 	index map[tagKey]int
 }
 
+// tagRemoveStyle is shared by the inline tags and InputMenu's selected tags.
+func tagRemoveStyle(tk Tokens, size float32) s.Attr {
+	return s.Of(s.Width(size), s.Height(size), s.Padding(0), s.Radius(tk.radius(2)),
+		s.Background(s.Transparent), s.TextColor(tk.Dimmed), tk.fadeColors(),
+		s.Hover(s.Background(tk.Accented.Alpha(.75)), s.TextColor(tk.Text)))
+}
+
 func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *InputTagsElement {
 	if value == nil {
 		panic("nui: InputTags requires a value signal")
@@ -243,8 +250,7 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 				chip.Children(func() {
 					ui.Text(label).Style(partStyle(t, ComponentInputTags, Label, slots, func() (look, s.Attr) { return look{}, s.MinWidth(0) }))
 					del := ui.ButtonBase().Label(namedMessage("removeNamed", label)).Disabled(func() bool { return opts().ReadOnly }).Style(partStyle(t, ComponentInputTags, Close, slots, func() (look, s.Attr) {
-						n := lk.Get().m.Icon
-						return look{}, s.Of(s.Width(n), s.Height(n), s.Padding(0), s.Background(s.Transparent), s.TextColor(t.Get().Muted))
+						return look{extraStates: []func(...s.Attr) s.Attr{s.Hover}}, tagRemoveStyle(t.Get(), lk.Get().m.Icon)
 					})).OnClick(func() { remove(key) })
 					del.OnFocus(func(in bool) {
 						if in {

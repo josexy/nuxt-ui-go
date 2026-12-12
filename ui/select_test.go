@@ -17,6 +17,106 @@ type choiceID struct{ n int }
 
 func (choiceID) String() string { return "same display key" }
 
+func TestSelectTriggerHover(t *testing.T) {
+	variant := ui.NewSignal(nui.VariantDefault)
+	disabled := ui.NewSignal(false)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		items := []nui.Option[string]{{Value: "go", Label: "Go"}}
+		rows := []nui.ListboxItem{{ID: "go", Label: "Go"}}
+		ui.Column().Style(s.Padding(12), s.Gap(8)).Disabled(disabled).Children(func() {
+			nui.Select(th, ui.NewSignal("go"), items, func() nui.SelectOptions {
+				return nui.SelectOptions{Label: "Select", Variant: variant.Get(), Avatar: &nui.AvatarOptions{Text: "GO", Alt: "Language avatar"}}
+			})
+			nui.SelectMultiple(th, ui.NewSignalFunc([]string{"go"}, slices.Equal), items, func() nui.SelectOptions {
+				return nui.SelectOptions{Label: "Multiple", Variant: variant.Get()}
+			})
+			nui.SelectMenu(th, ui.NewSignal("go"), rows, func() nui.SelectMenuOptions {
+				return nui.SelectMenuOptions{Label: "Menu", Variant: variant.Get(), Clearable: true}
+			})
+			nui.SelectMenuMultiple(th, ui.NewSet("go"), rows, func() nui.SelectMenuOptions {
+				return nui.SelectMenuOptions{Label: "Menu multiple", Variant: variant.Get()}
+			})
+			nui.InputMenu(th, ui.NewSignal("go"), items, func() nui.InputMenuOptions {
+				return nui.InputMenuOptions{Label: "Editable", Variant: variant.Get()}
+			})
+		})
+	}, 320, 260)
+	defer clean(t, tt)
+	away := ui.Point{X: 310, Y: 250}
+	for _, tk := range []nui.Tokens{nui.Light(), nui.Dark()} {
+		tt.SetDark(tk.Dark)
+		for _, tc := range []struct {
+			variant                    nui.Variant
+			rest, hover, editableHover s.Color
+		}{
+			{nui.VariantDefault, tk.Background, tk.Elevated, tk.Background},
+			{nui.Outline, tk.Background, tk.Elevated, tk.Background},
+			{nui.Subtle, tk.Elevated, over(tk.Accented.Alpha(.75), tk.Background), tk.Elevated},
+			{nui.Soft, over(tk.Elevated.Alpha(.5), tk.Background), tk.Elevated, tk.Elevated},
+			{nui.Ghost, tk.Background, tk.Elevated, tk.Elevated},
+			{nui.None, tk.Background, tk.Background, tk.Background},
+		} {
+			t.Run(fmt.Sprintf("dark=%v/variant=%v", tk.Dark, tc.variant), func(t *testing.T) {
+				variant.Set(tc.variant)
+				tt.Frame()
+				for _, name := range []string{"Select", "Multiple", "Menu", "Menu multiple", "Editable"} {
+					r := bounds(t, tt, name)
+					target := ui.Point{X: r.X + r.W - 18, Y: r.Center().Y}
+					want := tc.hover
+					switch name {
+					case "Menu":
+						target = bounds(t, tt, "Clear selection").Center()
+					case "Editable":
+						want = tc.editableHover
+					}
+					tt.MoveTo(target)
+					if got := pixel(tt, r.Center()); !near(got, rgba(want), 2) {
+						t.Errorf("%s hover %v, want %v", name, got, want)
+					}
+					tt.MoveTo(away)
+					if got := pixel(tt, r.Center()); !near(got, rgba(tc.rest), 2) {
+						t.Errorf("%s after leave %v, want %v", name, got, tc.rest)
+					}
+				}
+			})
+		}
+	}
+	variant.Set(nui.Outline)
+	disabled.Set(true)
+	tt.Frame()
+	for _, name := range []string{"Select", "Menu"} {
+		p := bounds(t, tt, name).Center()
+		idle := pixel(tt, p)
+		tt.MoveTo(p)
+		if got := pixel(tt, p); got != idle {
+			t.Errorf("%s: hover changed a disabled trigger from %v to %v", name, idle, got)
+		}
+	}
+}
+
+func TestSelectHoverRespectsSlots(t *testing.T) {
+	tk := nui.Light()
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		items := []nui.Option[string]{{Value: "go", Label: "Go"}}
+		ui.Column().Children(func() {
+			nui.Select(th, ui.NewSignal("go"), items, nui.SelectOptions{Label: "Root", Slots: nui.Slots{nui.Root: s.Background(tk.Warning)}})
+			nui.Select(th, ui.NewSignal("go"), items, nui.SelectOptions{Label: "Editor", Slots: nui.Slots{nui.Editor: s.Background(tk.Warning)}})
+			nui.SelectMenu(th, ui.NewSignal("go"), []nui.ListboxItem{{ID: "go", Label: "Go"}},
+				nui.SelectMenuOptions{Label: "Trigger", Slots: nui.Slots{nui.Trigger: s.Background(tk.Warning)}})
+		})
+	}, 280, 180)
+	defer clean(t, tt)
+	for _, name := range []string{"Root", "Editor", "Trigger"} {
+		p := bounds(t, tt, name).Center()
+		tt.MoveTo(p)
+		if got := pixel(tt, p); !shows(got, tk.Warning) {
+			t.Errorf("hover overrode the %s slot: %v", name, got)
+		}
+	}
+}
+
 func TestPopupTriggerFocusAfterSelection(t *testing.T) {
 	for _, kind := range []string{"select", "select-menu", "date"} {
 		t.Run(kind, func(t *testing.T) {

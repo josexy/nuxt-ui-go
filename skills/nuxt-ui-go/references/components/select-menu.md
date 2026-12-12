@@ -206,6 +206,10 @@ Listbox filters with Filter and FilterInput, SelectMenu with SearchInput and Fil
 
 ### Inputs, selection, and fields
 
+#### State, themes, and events › Sizes, variants, and disabled state (excerpt)
+
+On hover, Select and SelectMenu triggers (single and multiple) use `Elevated` for Outline and `Accented` at 75% opacity for Subtle. Editable fields such as InputMenu keep their resting background for these two variants. Soft and Ghost use `Elevated` on hover in both cases. Disabled controls keep their resting background.
+
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
 Build runs once for each mounted ID. Pass a new slice, signal or getter to reorder items without losing focus or drafts; bindings inside Build update its content. Change an ID to replace its builder. Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.

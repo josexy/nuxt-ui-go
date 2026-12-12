@@ -119,6 +119,10 @@ InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX
 
 Build runs once for each mounted ID. Pass a new slice, signal or getter to reorder items without losing focus or drafts; bindings inside Build update its content. Change an ID to replace its builder. Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
+#### Select and InputMenu › InputMenu: drafts versus selected values (excerpt)
+
+In InputMenuMultiple and InputTags, hovering over an enabled tag removal button changes its icon from `Dimmed` to `Text` and fills the button with `Accented` at 75% opacity. Read-only fields disable these buttons.
+
 ### Compatibility and known limitations
 
 #### Canceling IME composition (excerpt)

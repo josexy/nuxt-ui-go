@@ -51,7 +51,9 @@ func (m *inputMenu) makeTags() {
 			return s.Of(s.Padding(2, 6), s.Background(tk.Elevated), s.BorderColor(tk.BorderAccented), s.BorderWidth(1), s.Radius(tk.radius(4)), s.FontSize(tk.text(12)), s.TextColor(tk.Text))
 		})).Children(func() {
 			ui.Text(label).Style(s.Grow(1), s.MinWidth(0))
-			remove = ui.ButtonBase().Label(namedMessage("removeNamed", label)).Disabled(func() bool { return opts().ReadOnly }).Style(s.Width(16), s.Height(16), s.Padding(0), s.Background(s.Transparent)).OnClick(func() { m.removeTag(key) })
+			remove = ui.ButtonBase().Label(namedMessage("removeNamed", label)).Disabled(func() bool { return opts().ReadOnly }).
+				Style(t.Style(func(tk Tokens) s.Attr { return tagRemoveStyle(tk, 16) })).
+				OnClick(func() { m.removeTag(key) })
 			remove.OnFocus(func(on bool) {
 				if on {
 					m.tagFocused = key

@@ -375,7 +375,7 @@ The returned `TableElement` embeds the outer element and exposes the native tabl
 
 The header and body reserve the same space for the vertical scrollbar, on the left in RTL. Right-clicking a row to open its menu returns focus to the list. Focus changes alone trigger no callbacks. Typing to edit is off by default.
 
-Selected rows use the accent while the table has focus. A [popup on the table root](compatibility.md#table-popup-selection) can temporarily dim selection. Call `.Table.Rows.KeepAccent()` to keep the accent outside the table. Custom cells inherit the selection style unless explicitly styled.
+In row selection mode, hovering over an unselected row fills it with `Elevated` at 50% opacity. Selected rows keep their selection color and use the accent while the table has focus. A [popup on the table root](compatibility.md#table-popup-selection) can temporarily dim selection. Call `.Table.Rows.KeepAccent()` to keep the accent outside the table. Custom cells inherit the selection style unless explicitly styled.
 
 ### Filtering and scope
 
