@@ -2,6 +2,7 @@ package nui_test
 
 import (
 	"bytes"
+	"image"
 	"slices"
 	"testing"
 	"time"
@@ -389,42 +390,53 @@ func TestShellNavigationNativeMotionAndInstanceIsolation(t *testing.T) {
 			x, y := ui.NewSet[string](), ui.NewSet[string]()
 			items := []nui.NavigationItem{{ID: "docs", Label: "Docs", Children: []nui.NavigationItem{{ID: "guide", Label: "Guide"}}}, {ID: "blog", Label: "Blog"}}
 			calls := 0
-			tt := tester(t, func() {
-				th := nui.App(nui.AppConfig{}).Derive(func(tk nui.Tokens) nui.Tokens {
-					tk.Motion.Reduce = tk.Motion.Reduce || level.reduce
-					tk.Motion.Disabled = level.off
-					return tk
-				})
+			tt := level.tester(t, func(th nui.Theme) {
 				ui.Row().Style(s.Gap(20)).Children(func() {
-					nui.NavigationMenu(th, a, x, items, nui.NavigationOptions{Vertical: true, Label: "First", OnNavigate: func(string) { calls++ }, Slots: nui.Slots{nui.ItemTrailingSlot: s.TextColor(s.RGB(255, 0, 255))}}).Style(s.Width(220))
+					// A row's background can fade even with reduced motion. Keep the
+					// chevron's background fixed so its antialiased edges stay stable.
+					nui.NavigationMenu(th, a, x, items, nui.NavigationOptions{
+						Vertical: true, Label: "First", OnNavigate: func(string) { calls++ },
+						Slots: nui.Slots{nui.ItemTrailingSlot: s.Of(s.TextColor(magenta), s.Background(s.RGB(255, 255, 255)))},
+					}).Style(s.Width(220))
 					nui.NavigationMenu(th, b, y, []nui.NavigationItem{{ID: "docs", Label: "Other docs", Children: []nui.NavigationItem{{ID: "guide", Label: "Other guide"}}}}, nui.NavigationOptions{Vertical: true, Label: "Second"}).Style(s.Width(220))
 				})
-			}, 600, 400, ui.TesterOptions{ReduceMotion: level.desktop})
+			}, 600, 400)
 			tt.Key(0, ui.KeyTab)
 			tt.Advance(time.Second)
-			chevron := func() []byte {
+			docs := bounds(t, tt, "Docs")
+			snapshot := func() (float32, []image.Point) {
 				img := tt.Image()
-				mask := make([]byte, len(img.Pix)/4)
-				for i := range mask {
-					at := i * 4
-					if img.Pix[at] > 200 && img.Pix[at+1] < 60 && img.Pix[at+2] > 200 {
-						mask[i] = 1
+				var chevron []image.Point
+				for y := int(docs.Y); y < int(docs.Y+docs.H); y++ {
+					for x := int(docs.X); x < int(docs.X+docs.W); x++ {
+						if isMagenta(img.RGBAAt(x, y)) {
+							chevron = append(chevron, image.Pt(x, y))
+						}
 					}
 				}
-				return mask
+				if len(chevron) == 0 {
+					t.Fatal("missing Docs chevron")
+				}
+				return bounds(t, tt, "Blog").Y, chevron
 			}
-			closed := bounds(t, tt, "Blog").Y
+			closedY, closed := snapshot()
 			tt.Key(0, ui.KeyEnter)
-			first := chevron()
+			firstY, first := snapshot()
 			tt.Advance(40 * time.Millisecond)
-			if level.name == "full" && bytes.Equal(first, chevron()) {
-				t.Fatal("native expansion/chevron did not animate")
-			}
-			if (level.reduced() || level.off) && !bytes.Equal(first, chevron()) {
-				t.Fatal("reduced/off navigation moved")
-			}
+			midY, mid := snapshot()
 			tt.Advance(time.Second)
-			if bounds(t, tt, "Blog").Y <= closed+20 || !tt.HasText("Guide") || tt.HasText("Other guide") || y.PeekLen() != 0 {
+			openY, open := snapshot()
+			if slices.Equal(closed, open) {
+				t.Fatal("Docs chevron did not rotate")
+			}
+			if level.reduced() || level.off {
+				if firstY != openY || midY != openY || !slices.Equal(first, open) || !slices.Equal(mid, open) {
+					t.Fatal("navigation did not reach its expanded state immediately")
+				}
+			} else if firstY >= midY || slices.Equal(first, mid) {
+				t.Fatal("expected both expansion and chevron rotation to animate")
+			}
+			if openY <= closedY+20 || !tt.HasText("Guide") || tt.HasText("Other guide") || y.PeekLen() != 0 {
 				t.Fatal("expansion/instance isolation")
 			}
 			tt.Key(0, ui.KeyDown)

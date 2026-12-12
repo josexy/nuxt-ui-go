@@ -12,7 +12,8 @@ Build with Go **1.27.3 or later** and `CGO_ENABLED=0`. [go.mod](../go.mod) pins 
 | Platform | Verified | Still needs testing |
 | --- | --- | --- |
 | Windows amd64 | Component and race tests, hidden first frame, wide and narrow Gallery windows. Covered focus, menu editing, scrolling, sliders, Table selection and resizing, dialogs and popovers. | System IMEs, native file dialogs, external drops, screen readers, monitor DPI changes, touchpad and touchscreen gestures |
-| Linux amd64 and macOS arm64 | Cross-compilation | Running tests and interacting with native windows |
+| Linux amd64 | Cross-compilation and headless component tests on Ubuntu | Native window interactions |
+| macOS arm64 | Cross-compilation | Running tests and interacting with native windows |
 | Browser WASM preview | [Website checks](../website/README.md) and live editing, keyboard focus, menus, dialogs and Table resizing | Native file dialogs and assistive technology |
 
 Other architectures remain unverified. NuxtUI Go does not support iOS or Android.
