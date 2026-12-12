@@ -1,6 +1,12 @@
 package nui
 
-import "github.com/egoist/mygo/ui"
+import (
+	"cmp"
+	"slices"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // ToggleButtonOptions configures a pressable two-state button. ToggleOptions
 // remains the existing options type for Checkbox and Switch.
@@ -18,80 +24,81 @@ type ToggleButtonOptions struct {
 	LoadingIcon                               *ui.SVG
 	LoadingTrailing                           bool
 	Animate                                   Optional[bool]
-	OnChange                                  func(bool)
+	// OnChange runs once for each press of the user's, with the new value.
+	// The app's writes to the value run nothing.
+	OnChange func(bool)
 	Decoration
 }
 
-// Toggle binds a persistent bool to a button with pressed accessibility state.
-// Defaults are Neutral/Ghost when off and Primary/Soft when on, at MD size.
-// Click, Space and unclaimed Enter toggle it; programmatic edits do not call
-// OnChange. Icon-only toggles require AccessibleLabel.
-func Toggle(c *ui.Context, t Theme, value *bool, opts ToggleButtonOptions) ui.Element {
-	if value == nil {
-		panic("nui: Toggle requires a bool pointer")
-	}
-	e := toggleButton(c, t, value, opts)
-	bindField(c, e, t)
-	fieldActivation(c, e, t, func() bool {
-		if !e.IsDisabled() {
-			*value = !*value
-			return true
-		}
-		return false
-	})
-	if opts.OnChange != nil {
-		e.OnChange(func() { opts.OnChange(*value) })
-	}
-	return e
+// ToggleProps is what Toggle takes for its options: options set once, or a
+// function giving them.
+type ToggleProps interface {
+	ToggleButtonOptions | func() ToggleButtonOptions
 }
 
-func toggleButton(c *ui.Context, t Theme, value *bool, opts ToggleButtonOptions) ui.Element {
-	if opts.Label == "" && opts.AccessibleLabel == "" {
+// toggleFallback is a toggle's look where neither the app nor the theme
+// sets one: Neutral and Ghost while off, at MD size.
+var toggleFallback = ComponentTheme{Color: Neutral, Variant: Ghost, Size: MD}
+
+// checkToggleVariants panics on a variant a toggle does not draw: None,
+// or one past LinkVariant.
+func checkToggleVariants(name string, variants ...Variant) {
+	for _, v := range variants {
+		if v > LinkVariant {
+			panic("nui: invalid " + name + " variant")
+		}
+	}
+}
+
+// button is the Button a toggle shows, pressed while on: in its active
+// color and variant, Primary and Soft unless set.
+func (o ToggleButtonOptions) button(on bool) ButtonOptions {
+	return ButtonOptions{
+		Variant: o.Variant, Color: o.Color, Size: o.Size, Neutral: o.Neutral,
+		Disabled: o.Disabled, Loading: o.Loading, Block: o.Block, Square: o.Square,
+		AccessibleLabel: o.AccessibleLabel, Leading: o.Leading, Trailing: o.Trailing, Avatar: o.Avatar,
+		LoadingIcon: o.LoadingIcon, LoadingTrailing: o.LoadingTrailing,
+		Active: on, ActiveColor: cmp.Or(o.ActiveColor, Primary), ActiveVariant: cmp.Or(o.ActiveVariant, Soft),
+		Animate: o.Animate, Decoration: o.Decoration,
+	}
+}
+
+// Toggle binds value to a button that stays pressed while value holds true,
+// and that assistive technology knows as a toggle button. A click, Space or
+// Enter turns it over; OnChange hears those, not the app's writes. It is
+// Neutral and Ghost while off and Primary and Soft while on, at MD size; an
+// icon-only toggle needs AccessibleLabel. props are ToggleButtonOptions or
+// a function giving them, which the toggle follows.
+func Toggle[P ToggleProps](t Theme, value *ui.Signal[bool], props P) ui.Element {
+	if value == nil {
+		panic("nui: Toggle requires a bool signal")
+	}
+	opts := options[ToggleButtonOptions](props)
+	first := ui.Untrack(opts)
+	if first.Label == "" && first.AccessibleLabel == "" {
 		panic("nui: icon-only Toggle requires AccessibleLabel")
 	}
-	fallback := ComponentTheme{Color: Neutral, Variant: Ghost, Size: MD}
-	if opts.Variant > LinkVariant || opts.ActiveVariant > LinkVariant || defaults(t, ComponentToggle, fallback).Variant > LinkVariant {
-		panic("nui: invalid Toggle variant")
+	e := ui.ToggleBase(value).FocusRing(false).
+		Disabled(func() bool { o := opts(); return o.Disabled || o.Loading }).
+		Busy(func() bool { return opts().Loading })
+	l := label{get: func() string { return opts().Label }}
+	if _, static := any(props).(ToggleButtonOptions); static {
+		e.Label(cmp.Or(first.AccessibleLabel, first.Label))
+		l.text = func() ui.Element { return ui.Text(first.Label) }
+	} else {
+		e.Label(func() string { o := opts(); return cmp.Or(o.AccessibleLabel, o.Label) })
+		l.text = func() ui.Element { return ui.Text(l.get) }
 	}
-	color, variant := opts.Color, opts.Variant
-	if opts.Neutral {
-		color = Neutral
-	}
-	e := ui.ToggleBase(c, value).Center().Disabled(opts.Disabled || opts.Loading || t.field.Disabled).FocusRing(false)
-	if *value {
-		color, variant = opts.ActiveColor, opts.ActiveVariant
-		if color == ColorDefault {
-			color = Primary
+	e.OnChange(func() {
+		if fn := ui.Untrack(opts).OnChange; fn != nil {
+			fn(value.Peek())
 		}
-		if variant == VariantDefault {
-			variant = Soft
-		}
-	}
-	if opts.Animate.Set && !opts.Animate.Value {
-		t.Motion.Transition = 0
-	}
-	buttonOpts := ButtonOptions{
-		Color: color, Variant: variant, Size: inheritedSize(t, opts.Size),
-		Disabled: opts.Disabled, Loading: opts.Loading, Block: opts.Block, Square: opts.Square,
-		AccessibleLabel: opts.AccessibleLabel, Leading: opts.Leading, Trailing: opts.Trailing,
-		Avatar: opts.Avatar, LoadingIcon: opts.LoadingIcon, LoadingTrailing: opts.LoadingTrailing,
-		Animate: opts.Animate, UI: opts.UI,
-	}
-	if opts.Style != nil {
-		buttonOpts.Style = func(root, label, leading, trailing ui.Element) {
-			opts.Style(Root, root)
-			if label.Valid() {
-				opts.Style(Label, label)
-			}
-			if leading.Valid() {
-				opts.Style(Leading, leading)
-			}
-			if trailing.Valid() {
-				opts.Style(Trailing, trailing)
-			}
-		}
-	}
-	return buttonPresentation(c, t, e, opts.Label, buttonOpts, ComponentToggle, fallback)
+	})
+	return buttonView(t, e, l, func() ButtonOptions {
+		o := opts()
+		checkToggleVariants("Toggle", o.Variant, o.ActiveVariant, configure(t.Get(), ComponentToggle, toggleFallback, ComponentTheme{}).Variant)
+		return o.button(value.Get())
+	}, ComponentToggle, toggleFallback)
 }
 
 // ToggleGroupItem identifies a toggle by a unique, reflexive business value.
@@ -109,6 +116,8 @@ type ToggleGroupItem[T comparable] struct {
 	Variant                Variant
 	ActiveColor            Color
 	ActiveVariant          Variant
+	// Slots style this item's toggle (Root, Label, Leading, Trailing), over
+	// the group's Item, Label, Leading and Trailing.
 	Decoration
 }
 
@@ -128,43 +137,56 @@ type ToggleGroupOptions struct {
 	Disabled, Block, Square bool
 	Animate                 Optional[bool]
 	Label, Description      string
-	OnChange                func()
+	// OnChange runs once for each change of the user's to the selection.
+	// The app's writes to it run nothing.
+	OnChange func()
 	Decoration
 }
 
-// ToggleGroup binds a persistent single selection. Activating the selected item
-// clears *value to the zero value of T unless PreventDeselect is true (use
-// nonzero keys when empty is a distinct state). Programmatic changes never call
-// OnChange.
-func ToggleGroup[T comparable](c *ui.Context, t Theme, value *T, items []ToggleGroupItem[T], opts ToggleGroupOptions) ui.Element {
+// ToggleGroupProps is what ToggleGroup and ToggleGroupMultiple take for
+// their options: options set once, or a function giving them.
+type ToggleGroupProps interface {
+	ToggleGroupOptions | func() ToggleGroupOptions
+}
+
+// ToggleGroup binds value to a group of toggles, one pressed at a time: the
+// item whose Value it holds. Pressing the pressed item sets value to T's
+// zero value, unless PreventDeselect (give items nonzero values when none
+// pressed is a state of its own). items are a slice, or a function, signal
+// or memo giving one; each item keeps its toggle, and its focus, by its
+// Value as the items change. OnChange hears the user's changes only.
+func ToggleGroup[T comparable, I ui.ListValue[ToggleGroupItem[T]], P ToggleGroupProps](t Theme, value *ui.Signal[T], items I, props P) ui.Element {
 	if value == nil {
-		panic("nui: ToggleGroup requires a selection pointer")
+		panic("nui: ToggleGroup requires a selection signal")
 	}
-	checkSelectionKey(*value)
-	return toggleGroup(c, t, items, opts, func(key T) bool { return *value == key }, func(key T, pressed bool) bool {
+	checkSelectionKey(value.Peek())
+	opts := options[ToggleGroupOptions](props)
+	return toggleGroup(t, items, props, opts, func(key T) bool { return value.Get() == key }, func(key T, pressed bool) bool {
 		next := key
 		if !pressed {
-			if opts.PreventDeselect {
+			if ui.Untrack(opts).PreventDeselect {
 				return false
 			}
 			var zero T
 			next = zero
 		}
-		if *value == next {
+		if value.Peek() == next {
 			return false
 		}
-		*value = next
+		value.Set(next)
 		return true
 	})
 }
 
-// ToggleGroupMultiple independently toggles membership in a persistent
-// SelectionState. Programmatic mutations never invoke OnChange.
-func ToggleGroupMultiple[T comparable](c *ui.Context, t Theme, selected *SelectionState[T], items []ToggleGroupItem[T], opts ToggleGroupOptions) ui.Element {
+// ToggleGroupMultiple binds selected to a group of toggles that each add
+// their item's Value to it or take it out, in the order the user presses
+// them. As ToggleGroup, it keeps each item by its Value, and OnChange hears
+// the user's changes only.
+func ToggleGroupMultiple[T comparable, I ui.ListValue[ToggleGroupItem[T]], P ToggleGroupProps](t Theme, selected *SelectionState[T], items I, props P) ui.Element {
 	if selected == nil {
-		panic("nui: ToggleGroupMultiple requires a SelectionState pointer")
+		panic("nui: ToggleGroupMultiple requires a SelectionState")
 	}
-	return toggleGroup(c, t, items, opts, selected.Has, func(key T, pressed bool) bool {
+	return toggleGroup(t, items, props, options[ToggleGroupOptions](props), selected.Has, func(key T, pressed bool) bool {
 		if pressed {
 			return selected.Add(key)
 		}
@@ -172,91 +194,150 @@ func ToggleGroupMultiple[T comparable](c *ui.Context, t Theme, selected *Selecti
 	})
 }
 
-type toggleGroupKey[T comparable] struct{ value T }
+// toggleItems are a group's items as it shows them: their values in order,
+// where each is, and the first and last that take the focus.
+type toggleItems[T comparable] struct {
+	all         []ToggleGroupItem[T]
+	keys        []T
+	at          map[T]int
+	first, last int
+}
 
-func toggleGroup[T comparable](c *ui.Context, t Theme, items []ToggleGroupItem[T], opts ToggleGroupOptions, isSelected func(T) bool, change func(T, bool) bool) ui.Element {
-	isVertical := vertical(opts.Orientation)
-	seen := make(map[T]bool, len(items))
-	first, last := -1, -1
-	for i, item := range items {
-		checkSelectionKey(item.Value)
-		if seen[item.Value] {
-			panic("nui: ToggleGroup requires unique item values")
-		}
-		seen[item.Value] = true
-		if item.Label == "" && item.AccessibleLabel == "" {
-			panic("nui: icon-only ToggleGroup item requires AccessibleLabel")
-		}
-		if !item.Disabled && !item.Loading {
-			if first < 0 {
-				first = i
+func toggleGroup[T comparable](t Theme, items, props any, opts func() ToggleGroupOptions, isSelected func(T) bool, change func(T, bool) bool) ui.Element {
+	list := listOf[ToggleGroupItem[T]](items)
+	group := ui.NewMemoFunc(func() toggleItems[T] {
+		all := list()
+		g := toggleItems[T]{all: all, keys: make([]T, len(all)), at: make(map[T]int, len(all)), first: -1, last: -1}
+		for i, item := range all {
+			checkSelectionKey(item.Value)
+			if _, seen := g.at[item.Value]; seen {
+				panic("nui: ToggleGroup requires unique item values")
 			}
-			last = i
-		}
-	}
-	config := selected(defaults(t, ComponentToggleGroup, ComponentTheme{Color: Neutral, Variant: Ghost, Size: MD}), ComponentTheme{Color: opts.Color, Variant: opts.Variant, Size: inheritedSize(t, opts.Size)})
-	if config.Variant > LinkVariant || opts.ActiveVariant > LinkVariant {
-		panic("nui: invalid ToggleGroup variant")
-	}
-	e := ui.Row(c).MinWidth(0).Gap(t.spacing(4)).Role(ui.RoleGroup).Label(opts.Label).Description(opts.Description).Disabled(opts.Disabled || t.field.Disabled)
-	if isVertical {
-		e.Column()
-	}
-	if opts.Block || isVertical {
-		e.AlignItems(ui.Stretch)
-	}
-	if opts.Block {
-		e.FillWidth()
-	}
-	roving := valueOr(opts.RovingFocus, true)
-	if roving {
-		e.FocusGroup(choiceOrientation(!isVertical))
-	}
-	finish(t, ComponentToggleGroup, Root, e, PartStyle{}, opts.Decoration)
-	parts := cloneStyles(mergeStyles(t.components[ComponentToggleGroup].UI, opts.UI))
-	parts[Root] = parts[Item]
-	delete(parts, Item)
-	e.Children(func() {
-		for i, item := range items {
-			visual := selected(config, ComponentTheme{Color: item.Color, Variant: item.Variant})
-			active := selected(ComponentTheme{Color: opts.ActiveColor, Variant: opts.ActiveVariant}, ComponentTheme{Color: item.ActiveColor, Variant: item.ActiveVariant})
-			decoration := Decoration{UI: mergeStyles(parts, item.UI)}
-			if opts.Style != nil || item.Style != nil {
-				decoration.Style = func(slot Slot, part ui.Element) {
-					if opts.Style != nil {
-						groupSlot := slot
-						if slot == Root {
-							groupSlot = Item
-						}
-						opts.Style(groupSlot, part)
-					}
-					if item.Style != nil {
-						item.Style(slot, part)
-					}
+			if item.Label == "" && item.AccessibleLabel == "" {
+				panic("nui: icon-only ToggleGroup item requires AccessibleLabel")
+			}
+			g.keys[i], g.at[item.Value] = item.Value, i
+			if !item.Disabled && !item.Loading {
+				if g.first < 0 {
+					g.first = i
 				}
+				g.last = i
 			}
-			pressed := isSelected(item.Value)
-			button := toggleButton(c.Key(toggleGroupKey[T]{item.Value}), t, &pressed, ToggleButtonOptions{
-				Label: item.Label, AccessibleLabel: item.AccessibleLabel, Leading: item.Leading, Trailing: item.Trailing, Avatar: item.Avatar,
-				Color: visual.Color, Variant: visual.Variant, Size: config.Size, ActiveColor: active.Color, ActiveVariant: active.Variant,
-				Disabled: opts.Disabled || item.Disabled, Loading: item.Loading, LoadingIcon: item.LoadingIcon, LoadingTrailing: item.LoadingTrailing,
-				Block: opts.Block, Square: valueOr(item.Square, opts.Square), Animate: opts.Animate, Decoration: decoration,
-			})
-			if opts.Block && !isVertical {
-				// Split a full-width row among its items instead of assigning
-				// the entire group width to every button.
-				button.Width(0).MinWidth(0).Grow(1)
+		}
+		return g
+	}, nil)
+	keys := ui.NewMemoFunc(func() []T { return group.Get().keys }, slices.Equal)
+	item := func(key T) ToggleGroupItem[T] {
+		g := group.Get()
+		if at, ok := g.at[key]; ok {
+			return g.all[at]
+		}
+		return ToggleGroupItem[T]{Value: key}
+	}
+	isVertical := func() bool { return vertical(opts().Orientation) }
+	slots := func() Slots { return opts().Slots }
+	e := ui.Row().Role(ui.RoleGroup).
+		Label(func() string { return opts().Label }).
+		Description(func() string { return opts().Description }).
+		Disabled(func() bool { return opts().Disabled }).
+		Style(partStyle(t, ComponentToggleGroup, Root, slots, func() (look, s.Attr) {
+			tk, o := t.Get(), opts()
+			layout := s.Of(s.MinWidth(0), s.Direction(s.Horizontal))
+			if isVertical() {
+				layout = s.Of(layout, s.Direction(s.Vertical), s.Align(s.Stretch))
 			}
-			if roving {
-				choiceBoundaryKeys(c, button, !isVertical, valueOr(opts.Loop, true), i, first, last)
+			if o.Block {
+				layout = s.Of(layout, s.Width(s.Fill), s.Align(s.Stretch))
 			}
-			if button.Changed() && change(item.Value, pressed) {
-				e.SetChanged()
-			}
+			return look{base: part{Gap: Set(tk.spacing(4))}}, layout
+		}))
+	// The items are one stop of Tab, among which the arrows of the
+	// orientation move the focus, unless RovingFocus is false.
+	follow(props, func() ui.Orientation {
+		o := opts()
+		switch {
+		case !valueOr(o.RovingFocus, true):
+			return 0
+		case vertical(o.Orientation):
+			return ui.Vertical
+		}
+		return ui.Horizontal
+	}, func(o ui.Orientation) { e.FocusGroup(o) })
+	e.OnChange(func() {
+		if fn := ui.Untrack(opts).OnChange; fn != nil {
+			fn()
 		}
 	})
-	if opts.OnChange != nil {
-		e.OnChange(opts.OnChange)
-	}
+	c := ui.Current()
+	// The items' toggles are toggles of their own, not parts of a FieldGroup
+	// the group is in; they take its size.
+	itemTheme := t.withScope(func(sc *scope) { sc.group = nil })
+	e.Children(func() {
+		ui.For(keys.Get, func(key T) T { return key }, func(key T) {
+			it := func() ToggleGroupItem[T] { return item(key) }
+			b := ui.ButtonBase().Role(ui.RoleToggleButton).FocusRing(false).
+				Checked(func() bool { return isSelected(key) }).
+				Disabled(func() bool { i := it(); return i.Disabled || i.Loading }).
+				Busy(func() bool { return it().Loading }).
+				Label(func() string { i := it(); return cmp.Or(i.AccessibleLabel, i.Label) })
+			b.OnClick(func() {
+				if change(key, !ui.Untrack(func() bool { return isSelected(key) })) {
+					e.SetChanged()
+				}
+			})
+			// Without Loop, the arrows stop at the first and the last item.
+			b.OnKey(func(k ui.KeyEvent) bool {
+				o := ui.Untrack(opts)
+				if k.Mods != 0 || valueOr(o.Loop, true) || !valueOr(o.RovingFocus, true) {
+					return false
+				}
+				back, next := ui.KeyUp, ui.KeyDown
+				if !vertical(o.Orientation) {
+					back, next = ui.KeyLeft, ui.KeyRight
+					if ui.Untrack(c.Direction) == ui.RightToLeft {
+						back, next = next, back
+					}
+				}
+				g := ui.Untrack(group.Get)
+				at, ok := g.at[key]
+				boundary := ok && (k.Key == back && at == g.first || k.Key == next && at == g.last)
+				if boundary {
+					showKeyboardFocus(b)
+				}
+				return boundary
+			})
+			l := label{get: func() string { return it().Label }}
+			l.text = func() ui.Element { return ui.Text(l.get) }
+			buttonView(itemTheme, b, l, func() ButtonOptions {
+				o, i, tk := opts(), it(), t.Get()
+				config := configure(tk, ComponentToggleGroup, toggleFallback, ComponentTheme{Color: o.Color, Variant: o.Variant, Size: t.sizeIn(o.Size)})
+				color, variant := cmp.Or(i.Color, config.Color), cmp.Or(i.Variant, config.Variant)
+				activeVariant := cmp.Or(i.ActiveVariant, o.ActiveVariant)
+				checkToggleVariants("ToggleGroup", config.Variant, variant, activeVariant)
+				// The group's Item slot styles each toggle's root, and its
+				// Label, Leading and Trailing the toggle's; the item's own
+				// slots go over them. A block row shares its width.
+				group := tk.components[ComponentToggleGroup].Slots
+				layout := s.Attr{}
+				if o.Block && !vertical(o.Orientation) {
+					layout = s.Of(s.Width(0), s.MinWidth(0), s.Grow(1))
+				}
+				own := Slots{Root: s.Of(layout, group[Item], o.Slots[Item], i.Slots[Root])}
+				for _, slot := range []Slot{Label, Leading, Trailing} {
+					if a := s.Of(group[slot], o.Slots[slot], i.Slots[slot]); a != (s.Attr{}) {
+						own[slot] = a
+					}
+				}
+				return ToggleButtonOptions{
+					Color: color, Variant: variant, Size: config.Size,
+					ActiveColor: cmp.Or(i.ActiveColor, o.ActiveColor), ActiveVariant: activeVariant,
+					Disabled: o.Disabled || i.Disabled, Loading: i.Loading, Block: o.Block, Square: valueOr(i.Square, o.Square),
+					AccessibleLabel: i.AccessibleLabel, Leading: i.Leading, Trailing: i.Trailing, Avatar: i.Avatar,
+					LoadingIcon: i.LoadingIcon, LoadingTrailing: i.LoadingTrailing, Animate: o.Animate,
+					Slots: own,
+				}.button(isSelected(key))
+			}, ComponentToggle, toggleFallback)
+		})
+	})
 	return e
 }

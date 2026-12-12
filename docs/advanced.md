@@ -6,7 +6,7 @@ This page covers command search, app sidebars, bottom sheets, file selection, ch
 | --- | --- |
 | Command search opened with a shortcut | [CommandPalette](#commandpalette) |
 | App navigation, a resizable sidebar, or navigation for narrow windows | [NavigationMenu and Sidebar](#navigationmenu-and-sidebar) |
-| A draggable bottom sheet, or file selection and upload status | [Drawer](#drawer), [FileUpload](#fileupload-and-resource-ownership) |
+| A controlled bottom sheet, or file selection and upload status | [Drawer](#drawer), [FileUpload](#fileupload-and-resource-ownership) |
 | Charts or rotating content | [Chart](#chart), [Carousel and Marquee](#carousel-and-marquee) |
 | Split panes, page headers and footers, and footer links | [Layout components](#splitter-headerlayout-footerlayout-and-footercolumns) |
 
@@ -14,71 +14,67 @@ Styles follow the usual [override order](foundations.md#override-order), and eac
 
 ## CommandPalette
 
-### Create commands and show the palette
+### Bind commands and the palette
 
-CommandPalette is a modal, searchable command list that opens and closes with Ctrl+K by default. Create a CommandIndex and hand it to a CommandPaletteState that you keep:
-
-```go
-// Run on initialization or when the commands change; do not create the index on every build.
-state.Commands.SetIndex(nui.NewCommandIndex([]nui.CommandAction{
-    {
-        ID: "save",
-        Label: "Save workspace",
-        Group: "Workspace",
-        Key: ui.KeyS,
-        Mods: ui.Ctrl,
-        Shortcut: "Ctrl S",
-        OnSelect: save,
-    },
-}))
-```
-
-Call the component in the view on every build, including when it is closed:
+Keep opening and query signals in the application. Actions are immutable data with unique, non-empty IDs across the whole hierarchy (up to 32 levels). Publish a new slice when they change. The component stays mounted while closed for its shortcuts; the native dialog and its search worker are released on close.
 
 ```go
-nui.CommandPalette(c, theme, &state.Commands, nui.CommandPaletteOptions{
+open, query := ui.NewSignal(false), ui.NewSignal("")
+actions := []nui.CommandAction{{ID: "save", Label: "Save workspace",
+    Group: "Workspace", Key: ui.KeyS, Mods: ui.Ctrl, Shortcut: "Ctrl S",
+    OnSelect: save}}
+nui.CommandPalette(theme, open, query, actions, nui.CommandPaletteOptions{
     Title: "Workspace commands",
 })
 ```
 
-Register cleanup with `window.OnClosed(state.Commands.Close)`, and call Close yourself if the component stops appearing. One state serves one window.
+Use one palette per window. You can pass actions as a signal or getter and options as a getter.
 
-IDs in the command tree must be unique and non-empty, up to 32 levels deep. NewCommandIndex copies its input; replace the index with SetIndex when commands change.
+- `Ctrl+K` toggles the palette. Configure it with `ShortcutKey`, `ShortcutMods` or `DisableShortcut`.
+- Set an action’s `Key` and `Mods` to register its shortcut. `Shortcut` and `Kbds` only display hints. Shortcuts use local actions even when the palette is closed or showing external results.
+- Single letters type into a focused editor. They can trigger shortcuts when a button has focus. To run a command while typing, choose an unclaimed `Ctrl` or `Command` combination.
 
-### Shortcuts and search
+### Search, navigation and activation
 
 | Option or behavior | Description |
 | --- | --- |
-| ShortcutKey / ShortcutMods / DisableShortcut | Change or turn off the shortcut that opens the palette |
-| An action's Key / Mods | Register a shortcut that runs the action; Shortcut is display only |
-| Label / Description / Suffix / Keywords | Searched by default (FilterFields chooses). Case-insensitive subsequence matching that favors contiguous and word-start matches |
-| Groups and children | Results are grouped; PreserveGroupOrder keeps the index order. Backspace on an empty query goes back a level |
-| SearchDelay / IgnoreFilter | Delay the search / skip the built-in matching |
-| Result count | 200 by default, up to 1,000; the list is virtualized |
+| FilterFields | Searches label, description, suffix and keywords by default; case-insensitive fuzzy subsequences favor contiguous and word-start matches |
+| SearchExecution | Shared choice-search policy: Auto uses a worker above 2,048 candidates; Immediate runs synchronously; Background always uses a worker |
+| SearchDelay / IgnoreFilter | Delay local query edits / skip local matching; first search and source or filtering configuration replacement run immediately |
+| Limit | 200 by default, capped at 1,000; only visible result rows are built |
+| Groups / PreserveGroupOrder | Group results by ranked first occurrence, or preserve the source's group order |
+| Children / Back | Enter a nested level; a back button or Backspace on an empty query returns |
+| OnParentChange | Reports the parent ID, or empty at the root, including pruning a level removed by local data publication |
 
-The scope where you call the component is the shortcut's scope; resolve conflicts with your own shortcuts. Search does not handle pinyin, word segmentation, or accent folding.
+Search and style changes preserve the draft and focus. Use the arrows, Home or End to highlight a result and Enter to run it. During composition the IME handles editing keys first. Hiding `SearchInput` moves focus to the list. Disabling the palette blocks editing, results and shortcuts. Closing keeps the current level until unmount. Search does not support pinyin, segmentation or accent folding.
 
-In the input, Down moves into the list, and Enter activates. OnSelectEvent runs before a leaf command and can PreventDefault it; then the action's OnSelect and the root OnSelect run, and the palette closes unless `CloseOnSelect` is false. Disabled blocks input, results, and shortcuts together.
+OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Native query undo/redo updates the signal without OnSearchTermChange; use Watch when every query change must be observed.
 
-### Background search and closing
+### Application-owned remote results
 
-The built-in search scans the immutable index in the background, keeps only the top results, and cannot write back once stale. The build after Open becomes false cancels it, and Close cancels it at once.
+Set `Options.Results` to a `*ui.Signal[nui.CommandResults]`:
 
-To use your own search, provide `Search(ctx, ticket, query, parent)`, start the work yourself, and call `state.Results.Complete(ticket, matches, err)` in `Window.Update`. After replacing the Search closure, call Refresh. `Searching()` covers both the delay and a running request.
+```go
+results.Set(nui.CommandResults{Query: query.Peek(), Parent: parent,
+    Pending: true})
+// After your request finishes, publish on the UI thread only if still current:
+results.Set(nui.CommandResults{Query: requestedQuery, Parent: requestedParent,
+    Items: fetchedActions}) // or Error: "Search unavailable"
+```
 
-Query edits keep the last completed results or empty view visible until the next request completes, while blocking pointer and keyboard activation; `BuildEmpty` receives that completed result's query. Refresh, index replacement, and level changes clear the old view. Results, errors, and empty content share a 280 DIP region so searching does not shift the dialog.
+The library rejects activation while Pending, Error is non-empty, or Query/Parent differs from the current inputs. The application filters these results, cancels obsolete work and rejects old generations **including requests for the same query**. It also cancels on close and unmount. [The standalone remote-search example](../examples/command-search/main.go) demonstrates captured Context.Post, context cancellation, generation checks and cleanup; its tests deliberately deliver canceled requests.
 
-Typing does not show a loading icon or loading screen. Set `Loading` or `SearchInputOptions.Loading` explicitly for an input spinner; it does not hide results or block ready commands.
+While a query is pending, previous rows remain visible but inactive. An empty message appears only after the search settles. Local source replacement and level changes clear the old view. Results, errors and empty content fit their measured height up to 280 DIP; longer results scroll. The Panel slot can override this limit or request a fixed height. Loading only adds an editor spinner and does not block ready results. The searching status is visually hidden; errors are visible. Both announce once on appearance/change while exposed. Actual screen-reader output remains platform-dependent.
 
-The searching message (visually hidden) and errors (visible) are polite status regions, each read once when it appears or changes. The query field is affected by the [IME cancel issue](compatibility.md#canceling-ime-composition).
+Root styles the dialog panel; Editor, BackSlot and Panel style the editor, return button and result region. List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator and EmptySlot style the command list. Per-action Slots override corresponding row parts. Modal.Slots configures the other dialog parts. Use SearchInputOptions for input adornments; there is no separate list loading view.
 
 ## NavigationMenu and Sidebar
 
 ### What navigation and layout each handle
 
-NavigationMenu displays navigation items; Sidebar provides the frame: title, description, actions, a scrolling body, a footer, and a collapse button. Your app stores the active ID and switches pages in `OnNavigate(id)`; the components parse no URLs.
+`NavigationMenu(theme, active, expanded, items, options)` binds the active ID to `*ui.Signal[string]` and vertical expansion to `*ui.Set[string]` (nil uses instance-local expansion). It accepts immutable item snapshots, signals or getters and Options values/getters. Sidebar provides the frame: title, description, actions, a scrolling body, a footer, and a collapse button. Your app stores the active ID and switches pages in `OnNavigate(id)`; the components parse no URLs.
 
-NavigationItem has a unique ID, text, an icon or avatar, a badge, a status dot, styles, and Children. A parent expands its children instead of navigating. A leaf's OnSelect can PreventDefault navigation; otherwise OnNavigate fires once.
+NavigationItem has a unique ID, text, an icon or avatar, a badge, a status dot, styles, and Children. `LabelOnly` adds a non-interactive heading in horizontal menus and expanded vertical navigation. A parent expands its children instead of navigating. A leaf's OnSelect can PreventDefault navigation; otherwise OnNavigate fires once.
 
 | Mode | How children are shown |
 | --- | --- |
@@ -88,19 +84,19 @@ NavigationItem has a unique ID, text, an icon or avatar, a badge, a status dot, 
 
 The defaults are Primary and Soft (pill); LinkVariant gives the link style. Highlight adds an active indicator line. An active descendant emphasizes its ancestors. In compact mode, tooltips and side popovers are on by default; turn them off with `Tooltip: nui.Set(false)` or `Popover: nui.Set(false)`, and move the popovers with PopupPlacement.
 
-`NavigationState.Expanded` holds the vertical expansion state; DefaultOpen only initializes new nodes. `Single: true` allows one open branch per level, and with it `Collapsible: false` keeps the current branch open. OnExpandedChange reports user changes. Vertical children expand over 200 ms at Full, as Collapsible does, and their chevron turns.
+The expanded set holds vertical state. DefaultOpen only initializes IDs newly introduced to this mounted instance; updating an existing node does not reopen it. `Single: true` allows one open branch per level, and with it `Collapsible: false` keeps the current branch open. OnExpandedChange reports sorted IDs after user changes. Initialization, app writes and removed-ID pruning are silent. Full uses the native collapse and chevron transitions; Reduced/Off immediately settle height and arrow orientation, while native color feedback can still fade under Reduced. Collapsing, switching to compact mode, and removing focused nodes restore focus to a surviving parent or first available root item. Native vertical focus groups wrap Up/Down; horizontal Left/Right clamp at the ends. Home/End and writing direction are supported.
 
-Horizontal menus have no shared mega-menu viewport, route matching, or sliding indicator.
+Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline. Non-nil `PopoverOptions` replace the compact defaults in full, including zero delays and click mode. Item options override menu options. `PopupPlacement` takes precedence over both. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
 
 ### Sidebar state and size
 
-Sidebar is 256 DIP wide when expanded and 64 DIP when collapsed. `collapsed *bool` holds the desktop state, and `Options.State` can take a SidebarState:
+Sidebar is 256 DIP wide when expanded and 64 DIP when collapsed. `collapsed *ui.Signal[bool]` holds desktop collapse state. Options accept a value or getter. Initialize an optional application-owned State with `nui.NewSidebarState()` before mounting:
 
 | State | Purpose |
 | --- | --- |
-| Width (Optional[float32]) | The remembered expanded width, updated when the user resizes. Unset means Options.Width |
-| Open (bool) | Whether the narrow-window overlay is open |
-| No State passed | Local state under the current Key. Pass State to keep it across unmounts or save it |
+| Width (*ui.Signal[Optional[float32]]) | The remembered expanded width, updated when the user resizes. Unset means Options.Width |
+| Open (*ui.Signal[bool]) | Whether the narrow-window overlay is open |
+| No State passed | Instance-local signals. Pass State to keep data across unmounts; the State binding is borrowed at mount |
 
 Collapsing keeps the remembered width, and double-clicking the handle restores Options.Width. The component never reads or writes the disk. Collapsing animates the width over 200 ms at Full, laying out the content beside it on the way; `Transition: nui.Set(false)` turns that off.
 
@@ -121,11 +117,11 @@ Collapsing keeps the remembered width, and double-clicking the handle restores O
 | Disabled | Disables built-in interaction |
 | Side | `nui.Set(nui.SideLeft)`: the start side in the reading direction. SideRight is the end side |
 
-In RTL, the border, button icon, handle, and overlay all flip; you still place a right-side sidebar after the main content. OnResize, OnCollapsedChange, and OnOpenChange fire only for user actions and automatic closes, not for app changes.
+In RTL, the border, button icon, handle, and overlay all flip. Place a trailing sidebar after the main content, or use `s.Order` to change sides without replacing its editors. OnResize, OnCollapsedChange, and OnOpenChange fire only for user actions and automatic closes, not for app changes.
 
 ### Content regions and narrow windows
 
-HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with Collapsed, Open, and Mobile, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description, and takes precedence over the older Header and Footer callbacks. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Content must adapt to the compact width itself.
+HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with tracked Collapsed(), Open(), and Mobile() getters, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description and takes precedence over Header; FooterContent takes precedence over Footer. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Builders run once while mounted; read scope getters in bindings or Show. Content must adapt to the compact width itself.
 
 With `Breakpoint: nui.Set(float32(900))`, windows narrower than 900 DIP hide the sidebar and show an open button; unset or 0 always uses the desktop layout.
 
@@ -135,54 +131,46 @@ With `Breakpoint: nui.Set(float32(900))`, windows narrower than 900 DIP hide the
 | SidebarModal | A full-screen modal |
 | SidebarDrawer | A bottom sheet at 85% of the window height |
 
-The overlay is built expanded and behaves like the matching component. NavigationKey takes the current page ID; when it changes, the overlay closes unless `AutoClose` is false. Keep calling Sidebar while it is closed. If focused content disappears, focus goes to ReturnFocus, or else to a visible built-in button or handle; if you hide all of those, provide an external button and ReturnFocus.
+The overlay is built expanded and behaves like the matching component. NavigationKey takes the current page ID; when it changes, the overlay closes unless `AutoClose` is false. Keep Sidebar mounted while it is closed. If focused content disappears, focus goes to ReturnFocus, or else to a visible built-in button or handle; if you hide all of those, provide an external button and ReturnFocus.
 
 ```go
-// state stores Collapsed bool, Sidebar nui.SidebarState,
-// Active string, and Navigation nui.NavigationState.
-nui.Sidebar(c.Key("workspace-sidebar"), theme, &state.Collapsed,
-    nui.SidebarOptions{
-        Title: "Workspace",
-        State: &state.Sidebar,
-        Resizable: true,
-        Breakpoint: nui.Set(float32(900)),
-        NavigationKey: state.Active,
-        FooterContent: func(c *ui.Context, t nui.Theme, scope nui.SidebarScope) {
-            label := "Account"
-            if scope.Collapsed {
-                label = ""
-            }
-            nui.Button(c, t, label, nui.ButtonOptions{
-                Leading: lucide.User(),
-                AccessibleLabel: "Account",
-                Variant: nui.Ghost,
-                Color: nui.Neutral,
+// Store these signals in the application model, outside the view.
+collapsed := ui.NewSignal(false)
+sidebar := nui.NewSidebarState()
+active := ui.NewSignal("overview")
+expanded := ui.NewSet[string]()
+
+// Inside the view:
+nui.Sidebar(theme, collapsed, func() nui.SidebarOptions {
+    return nui.SidebarOptions{
+        Title: "Workspace", State: sidebar, Resizable: true,
+        Breakpoint: nui.Set(float32(900)), NavigationKey: active.Get(),
+        FooterContent: func(t nui.Theme, scope nui.SidebarScope) {
+            nui.Button(t, func() string {
+                if scope.Collapsed() { return "" }
+                return "Account"
+            }, nui.ButtonOptions{
+                Leading: lucide.User(), AccessibleLabel: "Account",
+                Variant: nui.Ghost, Color: nui.Neutral,
             })
         },
-    }, func(c *ui.Context, t nui.Theme, compact bool) {
-        nui.NavigationMenu(c.Key("navigation"), t, &state.Active,
-            &state.Navigation, items,
-            nui.NavigationOptions{Vertical: true, Compact: compact})
+    }
+}, func(t nui.Theme, compact func() bool) {
+    nui.NavigationMenu(t, active, expanded, items, func() nui.NavigationOptions {
+        return nui.NavigationOptions{Vertical: true, Compact: compact()}
     })
+})
 ```
 
-Crossing the breakpoint rebuilds the controls: your model is kept, but local scroll state inside controls is not. MyGo has no navigation or complementary landmark role, so NavigationMenu uses the Group role and Sidebar is not a landmark.
+Crossing the breakpoint, switching overlay mode, or collapsing to zero width can unmount controls. Application signals preserve drafts; local selection and scroll position are not retained across these unmounts. Ordinary size, theme and side changes keep the mounted editors. NavigationMenu uses the native navigation role and Sidebar the complementary role. ReturnFocus points to a live element owned by the same window; do not store it in a shared application model.
 
 ## Drawer
 
-### Control the open state and height
+`Drawer(theme, open, options, content)` binds a native bottom sheet to an opening signal. `Extent` is its height in DIP; unset uses half the available window height. `Inset` leaves theme-scaled 16 DIP margins. The handle is decorative and has no drag, focus or keyboard action. Implement custom gestures in the application if needed.
 
-Drawer is a modal bottom sheet with a drag handle. Your app keeps a DrawerState and controls `Open` and the snap position `Snap`. The title, body, and footer scroll together, so the actions stay reachable at the lowest height. For other edges, use Slideover.
+Content builds once per opening. Keep durable drafts in application signals; closing unmounts local content, and reopening during native exit can create a fresh editor and scroll position. Header and Footer stay outside the scrolling Body. `Dismissible: nui.Set(false)` blocks Escape/backdrop closing and calls OnClosePrevent. An explicit close button still works; it is hidden by default unless Close enables it. OnClose reports user dismissal once, while application assignments stay silent. Focus restoration and Full/Reduced/Off transitions reuse native Dialog behavior.
 
-SnapPoints default to 50% and 85% of the window height; they must be strictly increasing fractions in `(0, 1]`. `Inset: true` adds a 16 DIP margin.
-
-### Dragging and closing
-
-Only the handle drags. On release, a snap point is chosen from the height and velocity. The drawer closes below half the lowest snap point, or when flung down more than DismissDistance (80 DIP) faster than DismissVelocity (900 DIP/s); 0 keeps the defaults.
-
-`Dismissible: nui.Set(false)` blocks closing by drag, overlay click, and Escape, and fires OnClosePrevent. The close button is off by default but appears when you pass Close options. The handle is focusable: Up/Down switch snap points and Home/End go to the ends. OnSnap and OnClose report user actions only.
-
-At Full, snap changes ease over 200 ms while a drag follows the pointer; under reduced motion and at Off they are immediate. Opening and closing animate like Slideover. Call Drawer on every build, including when closed. There is no dragging from other edges, spring physics, or touch gestures linked to scrolling.
+Slots cover Backdrop, ContainerSlot, Panel, Thumb (decorative handle container), Indicator (bar), Header, Label, Description, Body, Footer and Close. Width, MaxHeight and Fullscreen are inherited Modal fields that do not determine this sheet's size; use Extent and Inset.
 
 ## FileUpload and resource ownership
 
@@ -190,7 +178,7 @@ At Full, snap changes ease over 200 ms while a drag follows the pointer; under r
 
 FileUpload provides file selection, rule checks, a file list, and progress display. **Selecting files does not upload them**; your app implements the transfer.
 
-`FileUploadState.Files` holds metadata, not open files: Path, Name, MIME, Size, status, Progress (0–1), Error, and an optional Avatar. Add assigns stable IDs and ignores duplicate paths; if you assign Files directly, provide unique IDs yourself. The component does not load preview images.
+`FileUpload(theme, state, options)` takes a state created outside the view by `NewFileUploadState()` and Options as a value or getter. `FileUploadState.Files` is a `*ui.Signal[[]UploadFile]`, and Error is a string signal. Files holds metadata, not open files: Path, Name, MIME, Size, status, Progress (0–1), Error, and an optional Avatar. Add assigns stable IDs and ignores duplicate paths; when publishing an immutable snapshot with Files.Set, provide unique, non-empty IDs yourself. Keep one State per mounted instance/window; it contains no Context or Element. The component does not load preview images.
 
 | Option | Purpose |
 | --- | --- |
@@ -202,44 +190,44 @@ FileUpload provides file selection, rule checks, a file list, and progress displ
 | Icon / FileIcon / FileImage / FileDelete | The entry icon, file icons, preview accessories, and delete buttons |
 | Preview / PreviewHeight | Show the file list (default true); its scrolling height, 320 DIP by default (0 hides it) |
 
-Files that break a rule or cannot be read are listed as Rejected with the reason and do not count toward MaxFiles. FileUpload inherits Disabled, Size, label, and error from its FormField. OnChange fires once with a copy of the list when the user's selection or removal changes it, and OnReject reports new rejections first. After a removal, focus returns to the picker.
+Files that break a rule or cannot be read are listed as Rejected with the reason and do not count toward MaxFiles. FileUpload inherits Disabled, Size, label, and error from its FormField. OnChange fires once with a copy of the list when the user's selection or removal changes it, and OnReject reports new rejections first. Removing a file returns focus to the picker. Keyboard removal shows its focus ring. Clicking Remove leaves the ring off.
 
-`Dialog.Multiple` only lets one dialog return several files; it does not limit the queue. The file list builds only visible rows. Grid cards have a fixed height, so overrides that change fonts or spacing switch the grid to list rows.
+`Dialog.Multiple` only lets one dialog return several files; it does not limit the queue. The file list builds only visible rows. Grid cards have a theme/text-scaled minimum height and enlarge to fit measured visible content. Typography, spacing and custom delete-button slots remain supported. Names/status occupy one line and errors at most two; full errors remain accessible and focusable with a native tooltip. Layout changes restore the focused file action by ID.
 
 ### How files are checked
 
-By default, choosing calls `mygo.Dialog.Open` in the background and checks each path with `os.Stat`; dropped files go through the same rules. MIME types come from the extension only, and Accept is not converted into dialog filters; validate content yourself if it matters. `Dropzone: false` registers no drop target. An empty Choose result is a cancel; an error sets State.Error.
+By default, choosing calls `mygo.Dialog.Open` in the background and checks each path with `os.Stat`; dropped files go through the same rules. MIME types come from the extension only, and Accept is not converted into dialog filters; validate content yourself if it matters. `Dropzone: false` registers no drop target. An empty Choose result is a cancel; an error sets the State.Error signal. Results arrive through the captured Context.Post without polling; canceled, replaced and unmounted generations cannot publish.
 
 ### Start, cancel, and retry uploads
 
 ```go
-// After creating the window, set the parent window and register cleanup.
+// uploads is the *nui.FileUploadState passed to FileUpload.
 options.Dialog = mygo.OpenDialogOptions{Parent: window, Multiple: true}
-window.OnClosed(state.Files.Dispose)
+window.OnClosed(uploads.Dispose) // also safe after automatic component cleanup
 
 // Start the task in your app's upload action; your app implements upload.
-ctx, ticket := state.Files.Begin(fileID)
+ctx, ticket := uploads.Begin(fileID)
 go func() {
     err := upload(ctx, path)
     window.Update(func() {
-        state.Files.Report(ticket, 1, true, err)
+        uploads.Report(ticket, 1, true, err)
     })
 }()
 ```
 
-Begin starts a task, and Report publishes progress, completion, or an error from `Window.Update`; background code must not touch Files. The statuses are Ready, Uploading, Complete, Failed, Canceled, and Rejected. Call Begin again to retry.
+Begin starts a task, and Report publishes progress, completion, or an error from `Window.Update`; background code must not touch Files. The statuses are `UploadReady`, `UploadRunning`, `UploadDone`, `UploadFailed`, `UploadCanceled` and `UploadRejected`. Call Begin again to retry.
 
-Cancel(id) cancels the task's context and Remove(id) also removes the file; older tickets can no longer report. Close any streams, temporary files, and connections you opened.
+Cancel(id) cancels the task's context and Remove(id) also removes the file; older tickets can no longer report, including tickets that already completed. Close any streams, temporary files, and connections you opened.
 
 ### Cleaning up on hide and close
 
-Call Dispose when the component unmounts or the window closes. Disabling the field cancels pending checks. Cancelling cannot close an open native dialog, but its result is discarded. Your app manages macOS sandbox permissions.
+FileUpload automatically calls Dispose on unmount, canceling inspection and app upload contexts while keeping metadata. Dispose also remains available to the application. FileUpload.Disabled or its nui FormField Disabled cancels pending checks; disabling alone does not cancel app upload jobs. A plain native ancestor Disabled only blocks interaction and does not cancel independent work. Bind the same application signal to the ancestor and FileUpload.Disabled when both must stop. Cancellation cannot forcibly close an open native dialog, but its result is discarded. Your app manages macOS sandbox permissions.
 
 ## Chart
 
 ### Prepare the data, then draw the chart
 
-Chart draws with MyGo's `ui/chart` and adds theming, interactive legends, and animation. Give each chart its own ChartState, and do not share it with background code. Call the setters when data is initialized or changes, and check the error:
+Chart draws with MyGo's `ui/chart` and adds theming, interactive legends, and animation. Create each chart's own state with `NewChartState()` outside the view. Selected and SelectedSlice are signals; the model stores copied data and visibility by ID, while the mounted component owns elements, pointer state and animation. Do not share mutable state with background code. Call the setters when data is initialized or changes, and check the error:
 
 ```go
 err := state.Activity.SetCategories([]string{"Jan", "Feb", "Mar"}, []nui.ChartSeries{
@@ -254,7 +242,7 @@ if err != nil {
 Then create the chart in the view:
 
 ```go
-nui.Chart(c, theme, &state.Activity, nui.ChartOptions{
+nui.Chart(theme, state.Activity, nui.ChartOptions{
     Label: "Activity",
     Kind: nui.ChartArea,
     Curve: nui.ChartCurveMonotone,
@@ -280,17 +268,17 @@ Each setter validates before copying, so an error keeps the old data. Series and
 
 The Y axis always includes 0. Default series colors cycle through Primary, blue, violet, amber, rose, and cyan, fading toward the background on later rounds; set Colors or a series' Color to override. Numbers are formatted with Go (FormatX, FormatY, FormatTime), not browser Intl. XAxis, YAxis, and Grid toggle the axes and grid lines, and XLabel and YLabel add titles. In RTL, the X axis runs right to left.
 
-The plot area is Height tall (300 DIP by default); with Height unset, a positive AspectRatio derives it from the width. The legend and titles add to it. Width follows the parent unless set. `Points: true` shows data points on line charts. A donut's Thickness defaults to 24 DIP, and Center builds content in its middle.
+The plot area is Height tall (300 DIP by default); with Height unset, a positive AspectRatio derives it from the width. The legend and titles add to it. Width follows the parent unless set. `Points: true` shows data points on line charts. A donut's Thickness defaults to 24 DIP, and Center takes `func(Theme)` to build content in its middle once while mounted. Use bindings inside it for changing text.
 
 ### Legends and data selection
 
 When Legend is unset, a legend appears only with more than one series or slice. Clicking or pressing Space or Enter on an entry toggles it; OnLegendChange reports user toggles, and SeriesVisible/SetSeriesVisible and SliceVisible/SetSliceVisible query and change visibility. Hiding a series recomputes the axes and stacking. `InteractiveLegend: false` makes the legend display-only.
 
-Cartesian charts select the nearest X row by pointer or with Left, Right, Home, End, and Escape; pie and donut charts select slices. The tooltip (TopCenter, no delay) and the description line show raw values. OnFocusChange reports changes of the selected row or slice, and OnSelect a click or Enter/Space. `ChartSelection.Index` is the row or slice index, -1 for none. A keyboard selection is announced once; pointer selection is not.
+Cartesian charts select the nearest X row by pointer or with Left, Right, Home, End, and Escape; pie and donut charts select slices. The native tooltip and reserved description line show raw values. TooltipOptions retains its native text styling, Disabled, MaxWidth and shortcut text; native timing and placement apply. OnFocusChange reports effective pointer/key changes of the selected row or slice, and OnSelect reports a click or Enter/Space. Direct assignments to Selected/SelectedSlice, setter updates, and selection normalization are silent. Invalid/out-of-range choices clear without a user callback. `ChartSelection.Index` is the row or slice index, -1 for none. A keyboard selection is announced once; pointer selection is not.
 
 ### Animation
 
-Animate is on by default (350 ms), only at the Full level; the first display does not animate. Matching data is interpolated, and structural changes cross-fade. An update mid-animation continues from the current frame. `Animate: nui.Set(false)` shows changes at once.
+Animate is on by default (350 ms), only at the Full level; the first display does not animate. Matching data is interpolated, and structural changes cross-fade. An update mid-animation continues from the current frame. `Animate: nui.Set(false)` shows changes at once. Subscriptions request native Repaint when inputs change; Draw reads snapshots and uses native painter frame requests while a transition runs. Settled, hidden and unmounted charts schedule no ongoing drawing. Reduced/Off, including an Off change mid-animation, settle the target immediately.
 
 ### Large data and limits
 
@@ -302,55 +290,56 @@ Chart is modeled on Nuxt UI's TanStack Charts but uses MyGo's `ui/chart`. There 
 
 ### Carousel: switch content page by page
 
-CarouselItem has a stable ID, a Label, and a Build; your app can control `CarouselState.Index` and `Paused`. The current item and its neighbors are built, so never start business operations in Build.
+`Carousel(theme, index, items, options)` takes a page signal and immutable items with unique IDs. `CarouselItem.Build` receives Theme and runs once when that item mounts as the current page. Only the current page is constructed; native exit paint can remain briefly without retaining a live outgoing editor. Keep cross-page drafts in application signals. Theme, height and ordinary presentation changes retain the current editor.
 
 | Action or option | Behavior |
 | --- | --- |
-| Dragging | Follows the pointer; moving more than 20% of the viewport, or faster than 600 DIP/s, changes the page |
-| Page changes | At Full, slide over 200 ms in the direction of travel; a jump of several pages slides across one page. Otherwise immediate |
-| Previous / Next, arrow keys, Home / End | Navigate by page |
-| Arrows / Dots | Show the buttons and dot navigation |
-| Wrap | Buttons, keys, and autoplay wrap; dragging stops at the ends |
-| WatchDrag | Default true; false disables dragging |
-| Autoplay / StopOnInteraction | A positive interval enables autoplay. By default, manual navigation pauses it (`Paused = true`) |
+| Previous / Next, directional keys, Home / End | Navigate by page, following orientation and writing direction |
+| Arrows / Dots | Optional buttons and dots; both default to off |
+| Wrap | Buttons, keys and autoplay wrap; otherwise navigation clamps and autoplay stops at the end |
+| Autoplay / StopOnInteraction | A positive interval enables autoplay; by default manual navigation, including dots, sets Paused=true |
+| Paused | Optional application signal borrowed at mount; nil uses instance state |
+| Active / Disabled | Active gates autoplay; Disabled blocks both input and autoplay |
 
-Autoplay also stops while hovered or focused, disabled, inactive (`Active: false`), invisible, in an inactive window, under reduced motion, or at Off. The position is exposed to assistive technology as a value such as "Slide 1 of 3", with no visible counter. Index is positional, and removing items clamps it. OnChange fires when the user or autoplay changes the index. The default buttons sit 16 DIP inside the viewport, so leave room for them.
+OnChange fires once for an effective user or autoplay change. App assignments and clamping after item removal are silent. Removing the focused page moves focus to the viewport. Full uses a basic native page transition, Reduced/Off switch immediately, and turning Off preserves the mounted editor. The accessible value exposes the position without a visible counter. Round navigation buttons sit 16 DIP inside the viewport; leave room for them in page content.
 
-There are no Embla free dragging, slide groups, auto height, or plugins, and dots are not a full ARIA tablist.
+Carousel supports buttons, keys, dots and autoplay. It has no drag gesture, slide groups or auto-height. Dots are ordinary buttons.
 
 ### Marquee: continuously scrolling content
 
-Marquee scrolls decorative content. It supports Orientation, Reverse, Speed (32 DIP/s), Gap (64 DIP), Height (44 DIP), and Repeat (4 copies; `nui.Set(0)` builds none). Each copy is at least as long as the container, so short content scrolls too. The ends fade into the background unless `Overlay: nui.Set(false)`.
+`Marquee(theme, offset, options, content)` scrolls decorative content. The optional phase signal accepts assignments; the component normalizes them against measured content and publishes snapshots when paused or reconfigured. Native paint-time animation values carry motion between snapshots, without per-frame view or style-binding work. The phase signal is not a per-frame progress feed. Paused is another optional application signal borrowed at mount; nil bindings use instance-local state.
 
-Paused, `Active: false`, focus, a disabled parent, PauseOnHover while hovered, reduced motion, and Off stop it. Changing ContentKey restarts it. Motion follows RTL.
+Orientation, Reverse and writing direction control travel. Nonpositive Speed uses 32 DIP/s; Speed must be finite. Defaults are 32 DIP/s speed, a theme-scaled 64 DIP gap, 44 DIP height and four copies. `Repeat: nui.Set(0)` builds no copies; one copy may leave a gap. Each copy is at least as long as the viewport, so short content scrolls too. Overlay defaults to fading both outer thirds into the theme background. Slots style Root and each Body copy.
 
-The content moves in frames that only repaint, and Marquee rebuilds about once a second, so `MarqueeState.Offset` is the phase as of the last build. **The content callback runs Repeat times per build: put only display elements in it**, never inputs, buttons, or side effects. Root styles the container and Body each copy. Check how the repeated content is read with your target screen readers.
+Content runs once per copy mount. Use presentation-only elements, with no controls or business side effects. Copies are hidden from assistive technology and the root exposes its Label. ContentKey remounts copies and resets phase; ordinary appearance or orientation updates retain them. Paused, focus, optional PauseOnHover, Disabled and Active=false stop travel; Reduced/Off reset it to the start.
 
-### Stopping animation when hidden
+### Stopping activity when disabled or hidden
 
-Neither component uses timer goroutines or rebuilds on every frame. Both stop when what they show is scrolled out of view, clipped, or kept mounted in a hidden panel. A window out of sight draws no frames, so they stand still until it shows again. Which windows count as out of sight depends on the platform: a window covered by others on Windows or Linux, or any window under Wayland, keeps drawing. Set `Active: false` for content you hide by other means.
+Both components stop automatic activity outside the viewport or in a hidden/inactive window. Applications must set Active=false for content they cover by other means. No timer goroutine or per-frame component rebuild is needed, and cleanup cancels owned timers/animations.
+
+An ancestor's Disabled flag blocks input while independent animation values and timers continue. To stop both, share that flag with `CarouselOptions.Disabled` or `MarqueeOptions.Disabled`, or bind its inverse to Active. Both components observe nui form-scope disabling directly.
 
 ## Splitter, HeaderLayout, FooterLayout, and FooterColumns
 
 ### Splitter: split two panes
 
-Splitter binds a `*float32`: the first pane's size in DIP, or with `Percent: true` a 0–100 share of the space. `Orientation: nui.Vertical` (or `Vertical: true`) splits top and bottom, and horizontal splitters mirror in RTL.
+`Splitter(theme, value, options, first, second)` binds a `*ui.Signal[float32]`: the first pane's size in DIP, or with `Percent: true` a 0–100 share of the space. `Orientation: nui.Vertical` (or `Vertical: true`) splits top and bottom, and horizontal splitters mirror in RTL.
 
-Min and Max use the value's unit (0 to 1e7 DIP or 100% by default). OnChange fires once per user change; app assignments are clamped silently on the next build. KeyboardResizeBy sets the arrow-key step (10 DIP by default; 0 disables it), and Home and End go to the bounds. Disabled locks only the divider; disable the parent to disable the panes.
+Min and Max use the value's unit (0 to 1e7 DIP or 100% by default). OnChange fires once per user change; app assignments are clamped silently by a watch. KeyboardResizeBy sets the arrow-key step (10 DIP by default; 0 disables it), and Home and End go to the bounds. Disabled locks only the divider; disable the parent to disable the panes.
 
-Both panes keep a native minimum of 40 DIP; when space runs out the layout shrinks but the model value is kept, so 0 does not mean a collapsed pane. The divider takes 1 DIP with an 8 DIP drag area that overlaps the panes. Splitter supports two panes and nesting; there is no multi-pane coordination, snapping, or autosave.
+Both panes keep a theme-scaled minimum of 40 DIP; when space runs out the layout shrinks but the model value is kept, so 0 does not mean a collapsed pane. The divider takes 1 DIP with an 8 DIP drag area that overlaps the panes. Pane builders run once; live Options and Slots changes, including orientation changes, preserve their editors. Native pointer capture provides drag and cancellation. Splitter supports two panes and nesting; there is no multi-pane coordination, snapping, or autosave.
 
 ### HeaderLayout and FooterLayout
 
-HeaderLayout is an app header with Title, Description, Leading, and Actions. A non-empty title is a level-1 heading. It has no home link, sticky positioning, breakpoint menu, or routing; the Gallery combines a menu button in Actions with Sidebar for that.
+HeaderLayout accepts Options or a getter with Title, Description, Leading and Actions. Builders take `func(Theme)` and run once while their region is mounted; use bindings inside for changing content. Adding a leading region or changing title/styles preserves the Actions controls and drafts. A non-empty title is a level-1 heading. It has no home link, sticky positioning, breakpoint menu, or routing; compose a menu button in Actions with Slideover or Sidebar. The website header example uses an application opening signal and Slideover.
 
-FooterLayout shows Text and builds Actions, which wrap within the available width.
+FooterLayout accepts Options or a getter, shows reactive Text and builds Actions once while present. Actions wrap within the available width; text/style changes preserve their controls.
 
-HeaderLayout is the window's banner landmark and FooterLayout its content-information landmark, so a window should have at most one of each. For a header or footer inside the page, such as in a card, replace the role on the returned element: `nui.HeaderLayout(c, t, o).Role(ui.RoleGroup)`. Neither changes the system title bar. Because Header and Footer are part names, the functions are called HeaderLayout and FooterLayout.
+HeaderLayout is the window's banner landmark and FooterLayout its content-information landmark, so a window should have at most one of each. For a header or footer inside the page, such as in a card, replace the role on the returned element: `nui.HeaderLayout(t, o).Role(ui.RoleGroup)`. Neither changes the system title bar. Because Header and Footer are part names, the functions are called HeaderLayout and FooterLayout.
 
 ### FooterColumns
 
-FooterColumns takes columns with stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is a level-3 heading. Links use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration; other NavigationItem fields are ignored.
+FooterColumns accepts immutable column snapshots, a signal or getter plus Options or a getter. Columns have stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is a level-3 heading. Links use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration; other NavigationItem fields are ignored.
 
 Activating a link calls its OnSelect, which can PreventDefault the root OnNavigate. Your app controls Active. Links activate with the pointer and Enter, not Space. MinColumnWidth (160 DIP) sets the column width that drives wrapping. There are no URLs or route matching.
 
@@ -358,19 +347,19 @@ Activating a link calls its OnSelect, which can PreventDefault the root OnNaviga
 
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
-| CommandPalette | CommandPaletteState, CommandIndex | Root (modal), Editor, BackSlot, Panel, List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator, EmptySlot |
-| NavigationMenu | NavigationState, active ID `*string` | Root, List, Panel, Body, Label, Item, ItemLeadingSlot, ItemLabelSlot, Description, ItemTrailingSlot, Indicator |
-| Drawer | DrawerState | Backdrop, Panel, ContainerSlot, Thumb (handle area), Indicator (handle bar), Header, Label, Description, Body, Footer, Close |
-| FileUpload | FileUploadState | Root, Body, Leading, Label, Description, Trigger, List, Item, ItemLeadingSlot, ItemLabelSlot, StatusSlot, ErrorSlot, ItemTrailingSlot |
-| Chart | ChartState | Root, Body, Item (legend), Label, Description, EmptySlot, List, Indicator, XAxisSlot, YAxisSlot, CenterSlot |
-| Carousel | CarouselState | Root, Body, Item, Previous, Next, Actions, List, Indicator, Trigger, EmptySlot |
-| Marquee | MarqueeState | Root, Body |
-| Splitter | `*float32` | Root, Leading, Trailing (the panes), SeparatorSlot (drag area), Indicator (line) |
-| Sidebar | `*bool` collapsed, optional SidebarState | Root, Header, Label, Description, Actions, Trigger, Body, Footer, SeparatorSlot; the overlay also has Panel, Backdrop, Close |
+| CommandPalette | opening/query signals, immutable actions, optional CommandResults signal | Root (modal), Editor, BackSlot, Panel, List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator, EmptySlot |
+| NavigationMenu | active-ID signal, expanded-ID set, immutable items | Root, List, Panel, Body, Label, Item, ItemLeadingSlot, ItemLabelSlot, Description, ItemTrailingSlot, Indicator |
+| Drawer | Opening signal | Backdrop, ContainerSlot, Panel, Thumb (decorative area), Indicator (bar), Header, Label, Description, Body, Footer, Close |
+| FileUpload | NewFileUploadState() with Files/Error signals | Root, Body, Leading, Label, Description, Trigger, List, Item, ItemLeadingSlot, ItemLabelSlot, StatusSlot, ErrorSlot, ItemTrailingSlot |
+| Chart | NewChartState(), selection signals and copied data | Root, Body, Item (legend), Label, Description, EmptySlot, List, Indicator, XAxisSlot, YAxisSlot, CenterSlot |
+| Carousel | Index signal; optional Paused signal | Root, Body, Item, Previous, Next, Actions, List, Indicator, Trigger, EmptySlot |
+| Marquee | Optional phase and Paused signals | Root, Body |
+| Splitter | Size signal | Root, Leading, Trailing (the panes), SeparatorSlot (drag area), Indicator (line) |
+| Sidebar | Collapse signal, optional NewSidebarState() | Root, Header, Label, Description, Actions, Trigger, Body, Footer, SeparatorSlot, Indicator; the overlay also has Panel, Backdrop, Close and decorative Thumb in drawer mode |
 | HeaderLayout | HeaderOptions | Root, Leading, Body (title text), Label, Description, Actions |
 | FooterLayout | FooterOptions | Root, Label, Actions |
 | FooterColumns | `[]FooterColumn` | Root, Body (a column), Label (its title), List, Item (a link), ItemLeadingSlot, ItemLabelSlot |
 
 ## Examples
 
-The Gallery's **Advanced interactions**, **Activity & attachments**, and **Application layout** pages show these components, and **Props & behavior** and **Orientation** show their options. The Gallery's own navigation is a Sidebar with a NavigationMenu.
+The native Gallery has all 75 component pages with an **Example parameters** panel, plus Workspace, Settings and Task browser compositions. It shares the tested examples with the website. Each window owns its models; changing pages preserves drafts and selections while closing transient overlays and canceling page-owned work. The Gallery's directory uses Sidebar and NavigationMenu. A single window-owned Toast viewport follows the Toast example's controls and returns to defaults on other pages.

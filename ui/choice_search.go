@@ -8,7 +8,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/egoist/mygo/ui"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 )
@@ -19,82 +18,33 @@ const (
 	searchOptions choiceSearchKind = iota
 	searchListbox
 	searchMenu
+	searchCommands
 )
 
-// Search workers receive only immutable scalar records, never UI builders,
-// application callbacks, style maps or a build Context.
+// choiceSearchRecord is what a search knows of a choice: immutable
+// scalars, never an element, a callback or a style, so that a worker
+// goroutine can read it while the window goes on.
 type choiceSearchRecord struct {
 	id, label, description, group, shortcut string
+	suffix, keywords                        string
 	structural                              bool
-	disabled                                bool
 }
 
+// choiceSearchData are a component's choices as a search reads them, made
+// anew when they change: a search keys on the pointer. candidates counts
+// those a query can match, for SearchAuto.
 type choiceSearchData struct {
 	candidates int
 	kind       choiceSearchKind
 	records    []choiceSearchRecord
 }
 
-var emptyOptionsSearch = &choiceSearchData{kind: searchOptions}
-var emptyMenuSearch = &choiceSearchData{kind: searchMenu}
-
-type menuView struct {
-	items []MenuItem
-	order []int
-	menuMetadata
-}
-
-// The UI and search worker share immutable logical navigation metadata.
-type menuMetadata struct {
-	index   map[string]int
-	enabled []int
-}
-
-func (v menuView) enabledAt(id string) int {
-	at, ok := v.index[id]
-	if !ok || !menuEnabled(v.item(at)) {
-		return -1
-	}
-	return at
-}
-
-func (v menuView) count() int {
-	if v.order != nil {
-		return len(v.order)
-	}
-	return len(v.items)
-}
-
-func (v menuView) item(at int) MenuItem {
-	if v.order != nil {
-		at = v.order[at]
-	}
-	return v.items[at]
-}
-
-type menuSearchCache struct {
-	search choiceSearchCache
-}
-
-func (s *menuSearchCache) apply(source submittedMenuLevel, query string, o MenuOptions) menuView {
-	if !o.Filter || o.IgnoreFilter || strings.TrimSpace(query) == "" {
-		s.search.pause()
-		return source.view()
-	}
-	data := source.search
-	if data == nil {
-		data = emptyMenuSearch
-	}
-	s.search.execute(data, query, o.FilterFields, o.SearchExecution)
-	if s.search.pending {
-		return menuView{}
-	}
-	return menuView{items: source.items, order: s.search.indices, menuMetadata: s.search.result.menu}
-}
-
 type choiceSearchFields uint8
 
 func choiceFields(kind choiceSearchKind, fields []string) choiceSearchFields {
+	if kind == searchCommands && len(fields) == 0 {
+		return 15
+	}
 	if fields == nil {
 		return 1
 	}
@@ -105,7 +55,11 @@ func choiceFields(kind choiceSearchKind, fields []string) choiceSearchFields {
 			mask |= 1
 		case field == "description":
 			mask |= 2
-		case field == "value" && kind != searchMenu, field == "id" && kind != searchOptions:
+		case field == "suffix" && kind == searchCommands:
+			mask |= 4
+		case field == "keywords" && kind == searchCommands:
+			mask |= 8
+		case field == "value" && kind != searchMenu && kind != searchCommands, field == "id" && kind != searchOptions && kind != searchCommands:
 			mask |= 4
 		case field == "group" && kind == searchListbox:
 			mask |= 8
@@ -150,14 +104,16 @@ func choiceQuery(kind choiceSearchKind, query string) string {
 }
 
 type choiceSearchIndex struct {
-	data   *choiceSearchData
-	fields choiceSearchFields
-	text   [][5]string
+	commandRunes [][4][]rune
+	data         *choiceSearchData
+	fields       choiceSearchFields
+	text         [][5]string
 }
 
-// Go's js/wasm goroutines share the browser event loop. Only asynchronous
-// jobs carry this context: Immediate mode must never yield inside a UI build.
-// Time-bounded batches let new input/cancellation reach a background job.
+// Go's js/wasm goroutines share the browser event loop. Only background
+// jobs carry this context: a search on the main thread must never yield.
+// Time-bounded batches let new input and cancellation reach a background
+// job.
 type choiceWorkerContext struct {
 	context.Context
 	yielded time.Time
@@ -181,11 +137,18 @@ func choiceSearchCancelled(ctx context.Context, at int) bool {
 
 func normalizeChoices(ctx context.Context, data *choiceSearchData, fields choiceSearchFields) *choiceSearchIndex {
 	index := &choiceSearchIndex{data: data, fields: fields, text: make([][5]string, len(data.records))}
+	if data.kind == searchCommands {
+		index.commandRunes = make([][4][]rune, len(data.records))
+	}
 	for i, record := range data.records {
 		if choiceSearchCancelled(ctx, i) {
 			return nil
 		}
-		for field, value := range [5]string{record.label, record.description, record.id, record.group, record.shortcut} {
+		values := [5]string{record.label, record.description, record.id, record.group, record.shortcut}
+		if data.kind == searchCommands {
+			values = [5]string{record.label, record.description, record.suffix, record.keywords}
+		}
+		for field, value := range values {
 			if fields&(1<<field) == 0 {
 				continue
 			}
@@ -195,6 +158,9 @@ func normalizeChoices(ctx context.Context, data *choiceSearchData, fields choice
 				value = strings.ToLower(value)
 			}
 			index.text[i][field] = value
+			if data.kind == searchCommands && field < 4 {
+				index.commandRunes[i][field] = []rune(value)
+			}
 		}
 	}
 	return index
@@ -282,19 +248,4 @@ func (x *choiceSearchIndex) indices(ctx context.Context, query string) []int {
 		start = end
 	}
 	return out
-}
-
-type choiceSearchCache struct {
-	worker             *choiceSearchWorker
-	mount              *byte
-	services           ui.Services
-	request            choiceSearchKey
-	ticket             uint64
-	requested, pending bool
-	result             choiceSearchResult
-	index              *choiceSearchIndex
-	indices            []int
-	query              string
-	known              bool
-	revision           uint64
 }

@@ -1,23 +1,13 @@
 package nui
 
 import (
-	"fmt"
 	"slices"
 	"strings"
-	"time"
-	"unicode"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
-
-type TagsState struct {
-	Query           string
-	Handle          ui.Handle
-	focused, pasted bool
-	active          Optional[tagKey]
-	removers        map[tagKey]*ui.Handle
-}
 
 type tagKey struct {
 	value      string
@@ -49,27 +39,43 @@ type InputTagsOptions struct {
 
 // AddTags trims and deduplicates without changing the order of existing tags.
 func AddTags(tags []string, text, separators string, limit int) []string {
-	return addTags(tags, text, separators, limit, false)
+	return appendTags(tags, text, InputTagsOptions{Separators: separators, MaxTags: limit})
 }
-func addTags(tags []string, text, separators string, limit int, duplicate bool) []string {
-	if separators == "" {
-		separators = ","
+
+func (o InputTagsOptions) separators() string {
+	if o.Separators == "" {
+		return ","
 	}
+	return o.Separators
+}
+
+func appendTags(tags []string, text string, o InputTagsOptions) []string {
 	out := slices.Clone(tags)
 	var members map[string]bool
-	if !duplicate {
+	if !o.Duplicate {
 		members = make(map[string]bool, len(tags))
 		for _, tag := range tags {
 			members[tag] = true
 		}
 	}
+	separators := o.separators()
 	for _, v := range strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(separators, r) }) {
 		v = strings.TrimSpace(v)
-		if v != "" && (duplicate || !members[v]) && (limit <= 0 || len(out) < limit) {
-			out = append(out, v)
-			if !duplicate {
-				members[v] = true
+		if v == "" {
+			continue
+		}
+		if o.ConvertValue != nil {
+			v = o.ConvertValue(v)
+		}
+		if v == "" || members[v] || o.MaxTags > 0 && len(out) >= o.MaxTags {
+			if o.OnInvalid != nil {
+				o.OnInvalid(v)
 			}
+			continue
+		}
+		out = append(out, v)
+		if members != nil {
+			members[v] = true
 		}
 	}
 	return out
@@ -89,758 +95,366 @@ func insertedSeparator(before, after, separators string) bool {
 	return strings.ContainsAny(string(b[start:endB]), separators)
 }
 
-func InputTags(c *ui.Context, t Theme, value *[]string, s *TagsState, o InputTagsOptions) ui.Element {
-	if value == nil || s == nil {
-		panic("nui: InputTags requires value and state")
+type InputTagsProps interface {
+	InputTagsOptions | func() InputTagsOptions
+}
+
+// InputTagsElement is a mounted tag field. Input owns native text editing;
+// style Element to size the complete field. Neither belongs in an app model.
+type InputTagsElement struct {
+	ui.Element
+	Input *ui.TextInputElement
+}
+
+func (e *InputTagsElement) Focus(options ...ui.FocusOptions) { e.Input.Focus(options...) }
+
+type tagSnapshot struct {
+	keys  []tagKey
+	index map[tagKey]int
+}
+
+func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *InputTagsElement {
+	if value == nil {
+		panic("nui: InputTags requires a value signal")
 	}
-	keys := tagKeys(*value)
-	present := make(map[tagKey]bool, len(keys))
-	for _, key := range keys {
-		present[key] = true
-	}
-	if s.active.Set && !present[s.active.Value] {
-		s.active = Optional[tagKey]{}
-	}
-	if s.removers == nil {
-		s.removers = map[tagKey]*ui.Handle{}
-	}
-	mutable := !o.ReadOnly && !o.Disabled && !t.field.Disabled
+	opts := options[InputTagsOptions](props)
+	query := ui.NewSignal("")
+	active := ui.NewSignal(Optional[tagKey]{})
+	data := ui.NewMemo(func() *tagSnapshot {
+		keys := tagKeys(value.Get())
+		m := make(map[tagKey]int, len(keys))
+		for i, key := range keys {
+			m[key] = i
+		}
+		return &tagSnapshot{keys, m}
+	})
+	root := ui.Row().Role(ui.RoleGroup).Disabled(func() bool { return opts().Disabled })
+	var editor *ui.TextInputElement
+	c := ui.Current()
+	direction := *c
+	messageCheck := message("checkValue")
+	closed := false
+	ui.OnCleanup(func() { closed = true })
+	mutable := func() bool { o := ui.Untrack(opts); return !o.Disabled && !o.ReadOnly && !ui.Untrack(t.disabledIn) }
 	emit := func(next []string) {
-		if !slices.Equal(*value, next) {
-			*value = next
-			if o.OnTagsChange != nil {
-				o.OnTagsChange(slices.Clone(next))
+		if !slices.Equal(value.Peek(), next) {
+			value.Set(next)
+			if fn := ui.Untrack(opts).OnTagsChange; fn != nil {
+				fn(slices.Clone(next))
 			}
 		}
-	}
-	separators := o.Separators
-	if separators == "" {
-		separators = ","
 	}
 	add := func(text string, clearDraft bool) bool {
-		if !mutable {
+		if !mutable() {
 			return false
 		}
-		next := slices.Clone(*value)
-		var members map[string]bool
-		if !o.Duplicate {
-			members = make(map[string]bool, len(next))
-			for _, tag := range next {
-				members[tag] = true
-			}
-		}
-		var added []string
-		for _, candidate := range strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(separators, r) }) {
-			candidate = strings.TrimSpace(candidate)
-			if candidate == "" {
-				continue
-			}
-			if o.ConvertValue != nil {
-				candidate = o.ConvertValue(candidate)
-			}
-			if candidate == "" || o.MaxTags > 0 && len(next) >= o.MaxTags || !o.Duplicate && members[candidate] {
-				if o.OnInvalid != nil {
-					o.OnInvalid(candidate)
-				}
-				continue
-			}
-			next = append(next, candidate)
-			if !o.Duplicate {
-				members[candidate] = true
-			}
-			added = append(added, candidate)
-		}
+		o := ui.Untrack(opts)
+		before := value.Peek()
+		next := appendTags(before, text, o)
+		added := next[len(before):]
 		if len(added) == 0 {
 			return false
 		}
 		emit(next)
 		if clearDraft {
-			s.Query = ""
+			query.Set("")
 		}
-		s.active = Optional[tagKey]{}
+		active.Set(Optional[tagKey]{})
 		if o.OnAddTag != nil {
-			for _, tag := range added {
-				o.OnAddTag(tag)
+			for _, v := range added {
+				o.OnAddTag(v)
 			}
 		}
 		return true
 	}
 	remove := func(key tagKey) {
-		if !mutable {
+		if !mutable() {
 			return
 		}
-		i := slices.Index(tagKeys(*value), key)
-		if i < 0 {
+		i, ok := data.Peek().index[key]
+		if !ok {
 			return
 		}
-		removed := (*value)[i]
-		emit(slices.Delete(slices.Clone(*value), i, i+1))
-		s.active = Optional[tagKey]{}
-		if o.OnRemoveTag != nil {
-			o.OnRemoveTag(removed)
+		removed := value.Peek()[i]
+		emit(slices.Delete(slices.Clone(value.Peek()), i, i+1))
+		active.Set(Optional[tagKey]{})
+		if fn := ui.Untrack(opts).OnRemoveTag; fn != nil {
+			fn(removed)
 		}
-		s.Handle.Focus(c)
+		editor.Focus()
 	}
-	in := o.InputOptions
-	in.MaxLength = o.MaxLength
-	in.focusWithin = true
-	changed, submitted, style := in.OnChange, in.OnSubmit, in.Style
-	previousQuery := s.Query
-	in.OnChange = func(text string) {
-		s.active = Optional[tagKey]{}
-		if !s.pasted && insertedSeparator(previousQuery, text, separators) {
-			if !add(text, true) {
-				s.Query = strings.TrimFunc(text, func(r rune) bool { return strings.ContainsRune(separators, r) })
-			}
-		}
-		s.pasted = false
-		if changed != nil {
-			changed(text)
-		}
-	}
-	in.OnSubmit = func(text string) {
-		add(text, true)
-		if submitted != nil {
-			submitted(text)
-		}
-	}
-	config := inputDefaults(t, ComponentInputTags, in)
-	m := buttonMetrics(t, config.Size)
-	in.Style = func(root, editor, leading, trailing ui.Element) {
-		editor.Bind(&s.Handle).Basis(t.spacing(80))
-		editor.OnPaste(func(text string) bool {
-			if !valueOr(o.AddOnPaste, false) {
-				s.pasted = text != ""
-				return false
-			}
-			if !mutable {
-				return false
-			}
-			add(text, false)
-			return true
-		}).OnTextKey(func(k ui.TextKey) bool {
-			// Input methods' filters withhold these keys; the guard covers a backend that lets one through.
-			if !mutable || c.Resolve(s.Handle).Composing() {
-				return false
-			}
-			if o.AddOnTab && k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) {
-				if k.Text() == "" {
-					return false
-				}
-				s.Query = k.Text()
-				add(k.Text(), true)
-				k.SetText(s.Query)
-				return true
-			}
-			if k.Mods != 0 {
-				s.active = Optional[tagKey]{}
-				return false
-			}
-			start, end := c.Resolve(s.Handle).TextSelection()
-			if start != 0 || end != 0 {
-				s.active = Optional[tagKey]{}
-				return false
-			}
-			current := tagKeys(*value)
-			index := -1
-			if s.active.Set {
-				index = slices.Index(current, s.active.Value)
-			}
-			if len(current) == 0 {
-				return false
-			}
-			switch k.Key {
-			case ui.KeyBackspace, ui.KeyDelete:
-				if index >= 0 {
-					remove(current[index])
-					remaining := tagKeys(*value)
-					if len(remaining) > 0 {
-						s.active = Set(remaining[min(index, len(remaining)-1)])
-					}
-					return true
-				}
-				if k.Key == ui.KeyBackspace {
-					s.active = Set(current[len(current)-1])
-					return true
-				}
-			case ui.KeyLeft, ui.KeyRight:
-				back := (k.Key == ui.KeyLeft) != (c.Direction() == ui.RightToLeft)
-				if index < 0 {
-					if back {
-						s.active = Set(current[len(current)-1])
-						return true
-					}
-					return false
-				}
-				if back {
-					index = max(0, index-1)
-				} else {
-					index++
-				}
-				if index >= len(current) {
-					s.active = Optional[tagKey]{}
-				} else {
-					s.active = Set(current[index])
-				}
-				return true
-			case ui.KeyHome, ui.KeyEnd:
-				if index >= 0 {
-					index = 0
-					if k.Key == ui.KeyEnd {
-						index = len(current) - 1
-					}
-					s.active = Set(current[index])
-					return true
-				}
-			case ui.KeyUp, ui.KeyDown:
-				return index >= 0
-			default:
-				s.active = Optional[tagKey]{}
-			}
-			return false
-		})
-		if style != nil {
-			style(root, editor, leading, trailing)
-		}
-	}
-	root := inputShell(c, t, &s.Query, in, ComponentInputTags, 0, 0, func() ui.Element {
-		var editor ui.Element
-		body := ui.Row(c.Key("body")).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(m.Gap)
-		finish(t, ComponentInputTags, Body, body, PartStyle{}, Decoration{UI: o.UI})
-		body.Children(func() {
-			for i, tag := range *value {
-				key := keys[i]
-				if s.removers[key] == nil {
-					s.removers[key] = &ui.Handle{}
-				}
-				label := tag
-				if o.DisplayValue != nil {
-					label = o.DisplayValue(tag)
-				}
-				_, del := tagChipStyled(c.Key(key), t, label, namedMessage(c, "removeNamed", label), config.Size, o.ReadOnly, o.DeleteIcon, func() { remove(key) }, func(slot Slot, e ui.Element) {
-					if slot == Item {
-						active := s.active.Set && s.active.Value == key
-						e.Font(t.Font).Selected(active).Background(t.Elevated).TextColor(t.Text)
-						if active {
-							e.Background(t.Accented)
-						}
-					}
-					finish(t, ComponentInputTags, slot, e, PartStyle{}, Decoration{UI: o.UI})
-				})
-				del.Bind(s.removers[key])
-			}
-			editor = ui.TextInputBase(c.Key("query"), &s.Query)
-		})
-		return editor
+	inputOpts := func() InputOptions { return opts().InputOptions }
+	field := textField{t: t, id: ComponentInputTags, opts: inputOpts}
+	lk := ui.NewMemoFunc(func() fieldLook {
+		return field.look(t.Get(), inputOpts(), root.FocusWithin(), false, direction.Direction() == ui.RightToLeft)
 	}, nil)
-	for key, handle := range s.removers {
-		if !present[key] {
-			if !root.IsDisabled() && handle.Focused(c) {
-				s.Handle.Focus(c)
-			}
-			handle.CancelFocus(c)
-			delete(s.removers, key)
-		}
-	}
-	focused := s.Handle.Focused(c)
-	if s.focused && !focused {
-		s.active = Optional[tagKey]{}
-		if o.AddOnBlur && !root.IsDisabled() && add(s.Query, true) {
-			c.Services().Invalidate()
-		}
-	}
-	s.focused = focused
-	return root
-}
-
-type PinState struct {
-	text       string
-	seen       string
-	start, end int
-	backward   bool
-	Handle     ui.Handle
-}
-
-type pinCaretState struct {
-	focused    bool
-	start, end int
-	text       string
-	since      time.Time
-}
-type PinInputOptions struct {
-	Label                string
-	Length               int
-	Disabled, Mask       bool
-	Numeric, ReadOnly    bool // Text is the default; Numeric keeps only ASCII digits.
-	Highlight            bool
-	Placeholder          string
-	Color                Color
-	Variant              Variant
-	Size                 Size
-	Separator            []int // Insert a separator after these 1-based slots.
-	SeparatorEvery       int   // Insert after every N slots; Separator also applies.
-	OnChange, OnComplete func(string)
-	Decoration
-}
-
-func normalizePIN(v string, n int, numeric bool) string {
-	var b strings.Builder
-	count := 0
-	for _, r := range v {
-		if count < n && !unicode.IsControl(r) && (!numeric || r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			count++
-		}
-	}
-	return b.String()
-}
-
-// Native text insertion replaces the selection and shifts its suffix. A PIN
-// instead overwrites as many slots as the accepted input occupies. Recognize
-// that insertion from its old selection and new caret; leave deletion and
-// restored undo/redo selections to the native editor.
-func replacePINSlots(previous, next string, start, end, caret, n int, numeric bool) (string, int) {
-	old, raw := []rune(previous), []rune(next)
-	start, end = min(start, len(old)), min(end, len(old))
-	added := len(raw) - len(old) + end - start
-	if added > 0 && caret == start+added && caret <= len(raw) &&
-		string(raw[:start]) == string(old[:start]) && string(raw[caret:]) == string(old[end:]) {
-		insert := []rune(normalizePIN(string(raw[start:caret]), n-start, numeric))
-		if len(insert) == 0 {
-			return previous, start
-		}
-		tail := min(max(end, start+len(insert)), len(old))
-		return normalizePIN(string(old[:start])+string(insert)+string(old[tail:]), n, numeric), start + len(insert)
-	}
-	return normalizePIN(next, n, numeric), caret
-}
-
-// PinInput uses one real editor, preserving paste, selection and Backspace across all slots.
-func PinInput(c *ui.Context, t Theme, value *string, s *PinState, o PinInputOptions) ui.Element {
-	if value == nil || s == nil {
-		panic("nui: PinInput requires value and state")
-	}
-	n := o.Length
-	if n == 0 {
-		n = 5
-	}
-	if n < 1 || n > 32 {
-		panic("nui: PIN length must be 1..32")
-	}
-	// Keep a localized name for standalone PINs without overriding application
-	// labels or FormField binding. The visible placeholder remains caller-owned.
-	label := o.Label
-	if label == "" && t.field.Label == "" {
-		key := "pinCharacters"
-		if o.Numeric {
-			key = "pinDigits"
-		}
-		label = formatMessage(c, key, map[string]any{"count": n})
-	}
-	*value = normalizePIN(*value, n, o.Numeric)
-	if s.seen != *value {
-		s.text = *value
-		s.seen = *value
-	}
-	config := selected(defaults(t, ComponentPinInput, ComponentTheme{Color: Primary, Variant: Outline, Size: MD}), ComponentTheme{Color: o.Color, Variant: o.Variant, Size: inheritedSize(t, o.Size)})
-	slotSize := t.text([5]float32{24, 28, 32, 36, 40}[sizeIndex(config.Size)])
-	rootStyle := mergeStyle(t.components[ComponentPinInput].UI[Root], o.UI[Root])
-	gap := valueOr(rootStyle.Gap, t.spacing(6))
-	paddingX, paddingY := valueOr(rootStyle.PaddingX, 0), valueOr(rootStyle.PaddingY, 0)
-	separators := map[int]bool{}
-	for _, at := range o.Separator {
-		if at > 0 && at < n {
-			separators[at] = true
-		}
-	}
-	if o.SeparatorEvery > 0 {
-		for at := o.SeparatorEvery; at < n; at += o.SeparatorEvery {
-			separators[at] = true
-		}
-	}
-	// Match the separator's text advance instead of reserving a fixed-width
-	// dash box. Keep both layers absolute so slots receive pointer input.
-	separatorStyle := mergeStyle(PartStyle{Font: Set(t.Font), FontSize: Set(t.text(16)), Foreground: Set(t.Dimmed)}, t.components[ComponentPinInput].UI[SeparatorSlot])
-	separatorStyle = mergeStyle(separatorStyle, o.UI[SeparatorSlot])
-	var separatorWidth float32
-	contentHeight := slotSize
-	if len(separators) > 0 {
-		var separatorHeight float32
-		separatorWidth, separatorHeight = c.MeasureText(0, ui.Span{Text: "•", Font: separatorStyle.Font.Value, Size: separatorStyle.FontSize.Value, Weight: valueOr(separatorStyle.Weight, 400)})
-		separatorWidth += 2 * valueOr(separatorStyle.PaddingX, 0)
-		if separatorStyle.LineHeight.Set {
-			separatorHeight = max(separatorHeight, separatorStyle.FontSize.Value*separatorStyle.LineHeight.Value)
-		}
-		contentHeight = max(contentHeight, separatorHeight+2*valueOr(separatorStyle.PaddingY, 0))
-	}
-	root := ui.Column(c).Width(float32(n)*slotSize + float32(n-1)*gap + float32(len(separators))*(separatorWidth+gap) + 2*paddingX).Height(contentHeight + 2*paddingY).Disabled(o.Disabled || t.field.Disabled)
-	characters := []rune(*value)
-	caret := len(characters)
-	focused := s.Handle.Focused(c)
-	previousStart, previousEnd := s.start, s.end
-	resetCaret := false
-	caretState := ui.Local(root, "caret", func() pinCaretState { return pinCaretState{} })
-	finish(t, ComponentPinInput, Root, root, PartStyle{}, o.Decoration)
+	slots := func() Slots { return opts().Slots }
+	root.Style(partStyle(t, ComponentInputTags, Root, slots, func() (look, s.Attr) {
+		l := lk.Get()
+		return l.root, s.Of(t.Get().fadeColors(), s.MinWidth(0), s.PaddingX(l.m.X), s.Gap(l.m.Gap), s.Align(s.Center))
+	}))
+	var tagFocused Optional[tagKey]
 	root.Children(func() {
-		Input(c.Key("pin"), t, &s.text, InputOptions{Label: label, Placeholder: o.Placeholder, Password: o.Mask, ReadOnly: o.ReadOnly, OnChange: func(v string) {
-			editor := c.Resolve(s.Handle)
-			start, end := editor.TextSelection()
-			if start == end {
-				v, start = replacePINSlots(*value, v, previousStart, previousEnd, start, n, o.Numeric)
-				length := len([]rune(v))
-				start = min(start, length, n-1)
-				end = min(start+1, length)
-				editor.SetTextSelection(start, end)
-			} else {
-				v = normalizePIN(v, n, o.Numeric)
+		adornment := func(leading bool) {
+			slot := Trailing
+			if leading {
+				slot = Leading
 			}
-			s.text = v
-			if v != *value {
-				*value = v
-				s.seen = v
-				if o.OnChange != nil {
-					o.OnChange(v)
+			iconSpec := func() iconPart {
+				p := field.parts(t.Get(), inputOpts())
+				if leading {
+					return p.leading
 				}
-				if len([]rune(v)) == n && o.OnComplete != nil {
-					o.OnComplete(v)
-				}
+				return p.trailing
 			}
-		}, Style: func(root, editor, leading, trailing ui.Element) {
-			editor.Bind(&s.Handle).InputMethod(!o.Numeric).OnTextKey(func(k ui.TextKey) bool {
-				s.backward = k.Mods == 0 && k.Key == ui.KeyLeft
-				return false
+			ui.DynamicOn(iconSpec, func(p iconPart) {
+				if p.icon != nil {
+					buttonIcon(p).Style(partStyle(t, ComponentInputTags, slot, slots, func() (look, s.Attr) {
+						l := lk.Get()
+						return look{base: part{Foreground: Set(t.Get().Dimmed)}}, s.Of(s.Width(l.m.Icon), s.Height(l.m.Icon), s.NoShrink(true))
+					}))
+				}
 			})
-			start, end := editor.TextSelection()
-			// Selecting the current occupied slot makes the next keystroke a
-			// replacement, including after typing, arrows and keyboard focus.
-			// This runs while building, not on a key, so Composing() still keeps
-			// the selection off text the input method is composing.
-			if focused && !o.ReadOnly && !editor.IsDisabled() && !editor.Composing() && s.text == *value && start == end {
-				// Left first collapses the native one-character selection. Move
-				// one additional position to reach the preceding PIN slot.
-				if s.backward && previousEnd == previousStart+1 {
-					start = max(start-1, 0)
-				}
-				start = min(start, len(characters), n-1)
-				end = min(start+1, len(characters))
-				if start != end {
-					editor.SetTextSelection(start, end)
-					resetCaret = true
-				}
-			}
-			s.backward = false
-			s.start, s.end = start, end
-			caret = start
-		}}).Absolute().Left(0).Top(0).Fill().Opacity(.001)
-		editing := focused && !o.ReadOnly && !root.IsDisabled()
-		if resetCaret || editing != caretState.focused || s.start != caretState.start || s.end != caretState.end || *value != caretState.text {
-			*caretState = pinCaretState{focused: editing, start: s.start, end: s.end, text: *value, since: c.Now()}
-		}
-		ui.Row(c.Key("slots")).Absolute().Left(paddingX).Top(paddingY).Height(contentHeight).AlignItems(ui.Center).Gap(gap).Cursor(ui.CursorText).OnClick(func() {
-			length := len([]rune(*value))
-			c.Resolve(s.Handle).Focus().SetTextSelection(length, length)
-		}).Children(func() {
-			for i := range n {
-				if separators[i] {
-					separator := ui.Text(c.Key(fmt.Sprintf("separator:%d", i)), "•").Shrink(0).IgnoreInput(true).Role(ui.RoleNone)
-					separatorStyle.apply(separator)
-					if o.Style != nil {
-						o.Style(SeparatorSlot, separator)
-					}
-				}
-				active := focused && !root.IsDisabled() && i == min(caret, n-1)
-				v := o.Placeholder
-				if active {
-					v = ""
-				}
-				if i < len(characters) {
-					v = string(characters[i])
-					if o.Mask {
-						v = "•"
-					}
-				}
-				e := ui.Box(c.Key(i)).Size(slotSize, slotSize).Shrink(0).FontSize(buttonMetrics(t, config.Size).Font).Center().Cursor(ui.CursorText).Role(ui.RoleNone).OnClick(func() {
-					// Slot geometry differs from the hidden editor's text geometry.
-					// Resolve its current element instead of retaining a build value.
-					length := len([]rune(*value))
-					start := min(i, length)
-					end := min(i+1, length)
-					c.Resolve(s.Handle).Focus().SetTextSelection(start, end)
-				}).Children(func() {
-					finish(t, ComponentPinInput, Label, ui.Text(c, v).SingleLine().MinWidth(0).Role(ui.RoleNone).IgnoreInput(true), PartStyle{}, o.Decoration)
+			if leading {
+				ui.Show(func() bool { return field.parts(t.Get(), inputOpts()).avatarShown }, func() {
+					avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return lk.Get().m.Icon, true }, false, partAttrs(t, ComponentInputTags, Leading, slots, func() (look, s.Attr) { return look{}, s.Attr{} }))
 				})
-				invalid := fieldInvalid(t, InputOptions{})
-				recipe := inputRecipe(t, config, active, e.Hovered() && !e.IsDisabled(), invalid)[Root]
-				recipe.PaddingX, recipe.PaddingY = Set(float32(0)), Set(float32(0))
-				if o.Highlight && !invalid {
-					recipe.BorderWidth, recipe.BorderColor = Set(float32(1)), Set(inputColor(t, config.Color))
-				}
-				focusRing(e, active && config.Variant != None, inputFocusColor(t, focusRingColor(config.Color, invalid)))
-				if active && editing {
-					var textWidth float32
-					if i < len(characters) {
-						textWidth, _ = c.MeasureText(0, ui.Span{Text: v, Font: t.Font, Size: buttonMetrics(t, config.Size).Font})
+			}
+		}
+		adornment(true)
+		ui.Row().Style(partStyle(t, ComponentInputTags, Body, slots, func() (look, s.Attr) {
+			return look{}, s.Of(s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(lk.Get().m.Gap))
+		})).Children(func() {
+			ui.For(func() []tagKey { return data.Get().keys }, func(key tagKey) tagKey { return key }, func(key tagKey) {
+				label := func() string {
+					if f := opts().DisplayValue; f != nil {
+						return f(key.value)
 					}
-					since, motion := caretState.since, t.fades(c)
-					height := buttonMetrics(t, config.Size).Line
-					e.DrawOver(func(p *ui.Painter, r ui.Rect) {
-						const blink = 530 * time.Millisecond
-						phase := p.Now().Sub(since)
-						if !motion || (phase/blink)%2 == 0 {
-							p.Fill(lineRect(ui.Rect{X: r.X + (r.W+textWidth)/2, Y: r.Y + (r.H-height)/2, W: 1, H: height}, p.Scale(), true, false, 0), t.Highlighted, 0)
-						}
-						if motion && phase < 30*time.Second {
-							p.After(blink - phase%blink)
+					return key.value
+				}
+				chip := ui.Row().Role(ui.RoleGroup).Label(label).Style(partStyle(t, ComponentInputTags, Item, slots, func() (look, s.Attr) {
+					tk, l := t.Get(), lk.Get()
+					background := tk.Elevated
+					if a := active.Get(); a.Set && a.Value == key {
+						background = tk.Accented
+					}
+					return look{base: part{Background: Set(background), Foreground: Set(tk.Text), Radius: Set(tk.radius(4))}}, s.Of(s.MinWidth(0), s.Padding(2, 6), s.Gap(4), s.Align(s.Center), s.FontSize(l.m.Font))
+				}))
+				chip.Children(func() {
+					ui.Text(label).Style(partStyle(t, ComponentInputTags, Label, slots, func() (look, s.Attr) { return look{}, s.MinWidth(0) }))
+					del := ui.ButtonBase().Label(namedMessage("removeNamed", label)).Disabled(func() bool { return opts().ReadOnly }).Style(partStyle(t, ComponentInputTags, Close, slots, func() (look, s.Attr) {
+						n := lk.Get().m.Icon
+						return look{}, s.Of(s.Width(n), s.Height(n), s.Padding(0), s.Background(s.Transparent), s.TextColor(t.Get().Muted))
+					})).OnClick(func() { remove(key) })
+					del.OnFocus(func(in bool) {
+						if in {
+							tagFocused = Set(key)
+						} else if _, exists := data.Peek().index[key]; exists && tagFocused == Set(key) {
+							tagFocused = Optional[tagKey]{}
 						}
 					})
+					del.Children(func() {
+						ui.DynamicOn(func() *ui.SVG {
+							if icon := opts().DeleteIcon; icon != nil {
+								return icon
+							}
+							return lucide.X()
+						}, func(icon *ui.SVG) {
+							ui.Icon(icon).Style(partStyle(t, ComponentInputTags, Indicator, slots, func() (look, s.Attr) { return look{}, s.Of(s.Width(s.Fill), s.Height(s.Fill)) }))
+						})
+					})
+					del.OnKey(func(k ui.KeyEvent) bool {
+						if k.Mods == 0 && (k.Key == ui.KeyBackspace || k.Key == ui.KeyDelete) {
+							remove(key)
+							return true
+						}
+						return false
+					})
+				})
+			})
+			editor = ui.TextInputBase(query).Placeholder(func() string { return opts().Placeholder }).ReadOnly(func() bool { return opts().ReadOnly }).Password(func() bool { return opts().Password })
+			editor.Label(func() string { return opts().Label }).FocusRing(false).Error(func() string {
+				o := opts()
+				if err := inheritedFieldError(t, o.ErrorMessage); err != "" {
+					return err
 				}
-				t.fadeColors(c, e)
-				finish(t, ComponentPinInput, Item, e, recipe, o.Decoration)
+				if o.Invalid {
+					return messageCheck()
+				}
+				return ""
+			})
+			editor.Style(partStyle(t, ComponentInputTags, Editor, slots, func() (look, s.Attr) {
+				l := lk.Get()
+				return look{}, s.Of(s.MinWidth(40), s.Basis(80), s.Grow(1), s.Height(l.m.Line), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.FontSize(l.m.Font), s.TextColor(t.Get().Highlighted), s.PlaceholderColor(t.Get().Dimmed))
+			}))
+			follow(props, func() int { return opts().MaxLength }, func(n int) { editor.MaxLength(n) })
+			if control := bindField(t, editor.Element, func() string { return opts().Label }); control != nil {
+				check := message("checkValue")
+				control.edit = func() formEdit {
+					o := opts()
+					v := formEdit{draft: query.Get(), error: o.ErrorMessage}
+					if v.error == "" && o.Invalid {
+						v.error, v.key = check(), "checkValue"
+					}
+					return v
+				}
 			}
 		})
-	})
-	return root
-}
-
-type InputRatingOptions struct {
-	Label              string
-	Max                int
-	Disabled, ReadOnly bool
-	Color              Color
-	Size               Size
-	Orientation        Orientation
-	Clearable          bool
-	Hoverable          Optional[bool]
-	Icon, EmptyIcon    *ui.SVG
-	OnChange           func(int)
-	Decoration
-}
-
-// ratingMemory is the star under the pointer and the hover preview, as Nuxt's
-// hoveredRating: set when the pointer enters a star, kept over the gaps
-// between stars, and reset when it leaves the rating or a click clears it.
-type ratingMemory struct{ over, hover int }
-
-func InputRating(c *ui.Context, t Theme, value *int, o InputRatingOptions) ui.Element {
-	vert := vertical(o.Orientation)
-	if value == nil {
-		panic("nui: InputRating requires value")
-	}
-	n := o.Max
-	if n == 0 {
-		n = 5
-	}
-	if n < 1 || n > 20 {
-		panic("nui: rating maximum must be 1..20")
-	}
-	*value = max(0, min(n, *value))
-	// Nuxt rings the current star, not the whole control.
-	root := ui.Row(c).Focusable().FocusRing(false).Role(ui.RoleSlider).Label(o.Label).Range(0, float64(n), float64(*value)).Step(1).Value(fmt.Sprint(*value)).Disabled(o.Disabled || t.field.Disabled).ReadOnly(o.ReadOnly)
-	if vert {
-		root.Column()
-	}
-	bindField(c, root, t)
-	memory := ui.Local(root, "rating", func() ratingMemory { return ratingMemory{} })
-	interactive := !root.IsDisabled() && !o.ReadOnly
-	set := func(v int) {
-		if o.ReadOnly {
-			return
-		}
-		v = max(0, min(n, v))
-		if v != *value {
-			*value = v
-			if o.OnChange != nil {
-				o.OnChange(v)
-			}
-		}
-	}
-	clear := func() {
-		// A cleared rating previews nothing until the pointer enters a star again.
-		memory.hover = 0
-		set(0)
-	}
-	increase, decrease := ui.KeyRight, ui.KeyLeft
-	if vert {
-		increase, decrease = ui.KeyDown, ui.KeyUp
-	} else if c.Direction() == ui.RightToLeft {
-		increase, decrease = decrease, increase
-	}
-	// As Nuxt's, the arrow keys stop at the first and the last star: only
-	// clearing returns to 0. Home and End set the value, as a slider's do.
-	root.OnShortcut(0, increase, func() {
-		if *value < n {
-			set(*value + 1)
-		}
-	}).OnShortcut(0, decrease, func() {
-		if *value > 1 {
-			set(*value - 1)
-		}
-	}).OnShortcut(0, ui.KeyHome, func() { set(1) }).OnShortcut(0, ui.KeyEnd, func() { set(n) }).OnShortcut(0, ui.KeyPageUp, func() { set(1) }).OnShortcut(0, ui.KeyPageDown, func() { set(n) })
-	// Space acts on the current star, as on Nuxt's focused one: it rates an
-	// empty rating 1, and clears the current star when Clearable.
-	root.OnShortcut(0, ui.KeySpace, func() {
-		switch {
-		case *value == 0:
-			set(1)
-		case o.Clearable:
-			clear()
-		}
-	})
-	tone := o.Color
-	if t.field.Error != "" {
-		tone = Error // An invalid field colors the stars and the ring, as Nuxt's.
-	}
-	config, styles := resolve(t, ComponentInputRating, ComponentTheme{Color: Primary, Size: MD}, ComponentTheme{Color: tone, Size: inheritedSize(t, o.Size), UI: o.UI}, func(v ComponentTheme) Styles {
-		return Styles{Root: {Gap: Set(t.spacing(2))}, Indicator: {Foreground: Set(t.color(v.Color))}}
-	})
-	tone = config.Color
-	size := t.text([5]float32{12, 16, 20, 24, 28}[sizeIndex(config.Size)])
-	// Nuxt's inline-flex rating takes its stars' size instead of stretching
-	// across its container, so hover and focus end where the stars do.
-	style := styles[Root]
-	length := float32(n)*size + float32(n-1)*style.Gap.Value
-	w, h := length, size
-	if vert {
-		w, h = size, length
-	}
-	root.Size(w+2*style.PaddingX.Value, h+2*style.PaddingY.Value)
-	decorated(Root, root, styles, o.Style)
-	focus := root.FocusVisible()
-	preview := *value
-	now := 0 // The star under the pointer in this build.
-	icon, emptyIcon := o.Icon, o.EmptyIcon
-	if icon == nil {
-		icon = lucide.Star()
-	}
-	if emptyIcon == nil {
-		emptyIcon = icon
-	}
-	// These elements are used only while configuring this build. Keeping both
-	// layers lets the filled preview change without replacing item identities.
-	indicators := make([]ui.Element, n)
-	root.Children(func() {
-		for i := 1; i <= n; i++ {
-			e := ui.Box(c.Key(i)).Size(size, size).Center().Radius(t.radius(4)).OnClick(func() {
-				memory.over = i // The pointer is on this star, which must not count as entering it.
-				if o.Clearable && *value == i {
-					clear()
-				} else {
-					set(i)
+		ui.Show(func() bool { return clearable(inputOpts()) && query.Get() != "" }, func() {
+			name := namedMessage("clearNamed", func() string { return opts().Label })
+			ui.ButtonBase().Label(func() string {
+				if label := opts().ClearLabel; label != "" {
+					return label
 				}
+				return name()
+			}).TabStop(false).KeepFocus().Style(s.Padding(0), s.Background(s.Transparent)).OnClick(func() {
+				editor.ReplaceText(0, len([]rune(query.Peek())), "")
+				editor.Focus()
+				if fn := ui.Untrack(opts).OnClear; fn != nil {
+					fn()
+				}
+			}).Children(func() {
+				ui.Icon(lucide.X()).Style(s.Dynamic(func() s.Attr {
+					tk, d := t.Get(), lk.Get().m.Icon
+					return s.Of(s.Width(d), s.Height(d), s.TextColor(tk.Muted))
+				}))
 			})
-			if o.ReadOnly && !root.IsDisabled() {
-				e.Cursor(ui.CursorDefault)
+		})
+		adornment(false)
+	})
+	previous, pasted := "", false
+	root.OnClick(func() { editor.Focus() })
+	editor.OnChange(func() {
+		text := query.Peek()
+		o := ui.Untrack(opts)
+		active.Set(Optional[tagKey]{})
+		if !pasted && insertedSeparator(previous, text, o.separators()) {
+			if !add(text, true) {
+				query.Set(strings.TrimFunc(text, func(r rune) bool { return strings.ContainsRune(o.separators(), r) }))
 			}
-			if e.Hovered() {
-				now = i
-			}
-			// Interactive stars grow on hover, as Nuxt's hover:scale-110.
-			scale := float32(1)
-			if interactive && e.Hovered() {
-				scale = 1.1
-			}
-			e.TransformOrigin(.5, .5)
-			t.scaleFeedback(c, e, scale)
-			// The ring marks the current star: the rated one, or the first of an empty rating.
-			if focus && i == max(1, *value) {
-				e.Shadow(0, 0, 0, 3, inputFocusColor(t, tone))
-			}
-			decorated(Item, e, styles, o.Style)
-			e.Children(func() {
-				decorated(EmptyIconSlot, ui.Icon(c.Key("empty"), emptyIcon).Fill().TextColor(t.Muted), styles, o.Style)
-				indicator := ui.Box(c.Key("indicator")).Absolute().Left(0).Top(0).Fill().Clip()
-				decorated(Indicator, indicator, styles, o.Style)
-				indicator.Children(func() {
-					decorated(IconSlot, ui.Icon(c.Key("icon"), icon).Fill(), styles, o.Style)
-				})
-				indicators[i-1] = indicator
-			})
+		}
+		previous, pasted = query.Peek(), false
+		if o.OnChange != nil {
+			o.OnChange(text)
 		}
 	})
-	if interactive && valueOr(o.Hoverable, false) {
-		switch {
-		case now > 0 && now != memory.over:
-			memory.hover = now // The pointer entered a star.
-		case !root.Hovered():
-			memory.hover = 0 // It left the rating; between stars, the preview stays.
+	ui.Watch(query.Get, func(text, _ string) { previous = text })
+	editor.OnSubmit(func() {
+		text := query.Peek()
+		add(text, true)
+		if fn := ui.Untrack(opts).OnSubmit; fn != nil {
+			fn(text)
 		}
-		memory.over = now
-		if memory.hover > 0 {
-			preview = memory.hover
-		}
-	} else {
-		memory.over, memory.hover = now, 0
-	}
-	for i, indicator := range indicators {
-		indicator.Hidden(i+1 > preview)
-	}
-	return root
-}
-
-type CheckState uint8
-
-const (
-	Unchecked CheckState = iota
-	Checked
-	Indeterminate
-)
-
-type CheckboxTriOptions struct {
-	CheckboxOptions
-	// IndeterminateIcon replaces the minus in a visible mixed-state indicator.
-	IndeterminateIcon *ui.SVG
-	OnStateChange     func(CheckState)
-}
-
-func CheckboxTri(c *ui.Context, t Theme, value *CheckState, o CheckboxTriOptions) ui.Element {
-	if value == nil || *value > Indeterminate {
-		panic("nui: invalid checkbox state")
-	}
-	mixed := *value == Indeterminate
-	on := *value == Checked
-	e := ui.CheckboxBase(c, &on).Disabled(o.Disabled || t.field.Disabled).FocusRing(false)
-	if mixed {
-		e.Mixed()
-	}
-	p := o.CheckboxOptions
-	p.mixed = mixed
-	p.indeterminateIcon = o.IndeterminateIcon
-	togglePresentation(c, t, e, on || mixed, ComponentCheckbox, false, false, p)
-	fieldActivation(c, e, t, func() bool {
-		if o.Disabled || t.field.Disabled {
+	})
+	editor.OnPaste(func(text string) bool {
+		if !valueOr(ui.Untrack(opts).AddOnPaste, false) {
+			pasted = text != ""
+			c.Post(func() { pasted = false })
 			return false
 		}
-		on = *value != Checked
+		if !mutable() {
+			return false
+		}
+		add(text, false)
 		return true
 	})
-	if e.Changed() {
-		if on {
-			*value = Checked
-		} else {
-			*value = Unchecked
+	rejectedTab := false
+	editor.OnTextKey(func(k ui.TextKey) bool {
+		o := ui.Untrack(opts)
+		if !mutable() {
+			return false
 		}
-	}
-	e.OnChange(func() {
-		if o.OnChange != nil {
-			o.OnChange(*value == Checked)
+		if o.AddOnTab && k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) && k.Text() != "" {
+			if add(k.Text(), true) {
+				return true
+			}
+			// Let MyGo move focus. Blur must not retry the same rejected batch.
+			rejectedTab = true
+			c.Post(func() { rejectedTab = false })
+			return false
 		}
-		if o.OnStateChange != nil {
-			o.OnStateChange(*value)
+		if k.Mods != 0 {
+			active.Set(Optional[tagKey]{})
+			return false
+		}
+		start, end := editor.TextSelection()
+		if start != 0 || end != 0 {
+			active.Set(Optional[tagKey]{})
+			return false
+		}
+		d := data.Peek()
+		if len(d.keys) == 0 {
+			return false
+		}
+		at := -1
+		if a := active.Peek(); a.Set {
+			if i, ok := d.index[a.Value]; ok {
+				at = i
+			}
+		}
+		switch k.Key {
+		case ui.KeyBackspace, ui.KeyDelete:
+			if at >= 0 {
+				remove(d.keys[at])
+				return true
+			}
+			if k.Key == ui.KeyBackspace {
+				active.Set(Set(d.keys[len(d.keys)-1]))
+				return true
+			}
+		case ui.KeyLeft, ui.KeyRight:
+			back := (k.Key == ui.KeyLeft) != (ui.Untrack(direction.Direction) == ui.RightToLeft)
+			if at < 0 {
+				if !back {
+					return false
+				}
+				at = len(d.keys)
+			}
+			if back {
+				at = max(0, at-1)
+			} else {
+				at++
+			}
+			if at >= len(d.keys) {
+				active.Set(Optional[tagKey]{})
+			} else {
+				active.Set(Set(d.keys[at]))
+			}
+			return true
+		case ui.KeyHome, ui.KeyEnd:
+			if at >= 0 {
+				at = 0
+				if k.Key == ui.KeyEnd {
+					at = len(d.keys) - 1
+				}
+				active.Set(Set(d.keys[at]))
+				return true
+			}
+		default:
+			active.Set(Optional[tagKey]{})
+		}
+		return false
+	})
+	editor.OnFocus(func(in bool) {
+		if !in && !closed {
+			active.Set(Optional[tagKey]{})
+			if !rejectedTab && ui.Untrack(opts).AddOnBlur {
+				add(query.Peek(), true)
+			}
 		}
 	})
-	return e
-}
-
-type RangeSliderOptions struct {
-	Label                 string
-	Min, Max, Step        float64
-	Disabled              bool
-	Orientation           Orientation
-	Inverted, Tooltip     bool
-	MinStepsBetweenThumbs int
-	Color                 Color
-	Size                  Size
-	OnChange              func(float64, float64)
-	OnCommit              func(float64, float64)
-	Decoration
+	ui.Watch(data.Get, func(d, _ *tagSnapshot) {
+		if a := active.Peek(); a.Set {
+			if _, ok := d.index[a.Value]; !ok {
+				active.Set(Optional[tagKey]{})
+			}
+		}
+		if tagFocused.Set {
+			if _, ok := d.index[tagFocused.Value]; !ok {
+				tagFocused = Optional[tagKey]{}
+				editor.Focus()
+			}
+		}
+	})
+	return &InputTagsElement{root, editor}
 }

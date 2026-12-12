@@ -1,29 +1,26 @@
 package nui
 
 import (
-	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
+// TreeNode is application data. Publish a fresh hierarchy when children change;
+// IDs must be unique across it. Nil Children is a leaf; an empty non-nil slice
+// is a branch whose children the application may still be loading.
 type TreeNode struct {
-	ID, Label       string
-	Icon            *ui.SVG
-	TrailingIcon    *ui.SVG
-	Children        []TreeNode
-	Lazy            bool
-	Disabled        bool
-	DefaultExpanded bool
-	OnSelect        func(*TreeEvent)
-	OnToggle        func(*TreeEvent)
+	ID, Label                 string
+	Icon, TrailingIcon        *ui.SVG
+	Children                  []TreeNode
+	Disabled, DefaultExpanded bool
+	OnSelect, OnToggle        func(*TreeEvent)
 	Decoration
 }
 
-// TreeEvent describes the state before an interaction. A node handler overrides
-// the corresponding TreeOptions handler. PreventDefault cancels that action only.
+// TreeEvent describes the node before an action. A node handler overrides the
+// matching tree handler. PreventDefault cancels only that action.
 type TreeEvent struct {
 	ID                 string
 	Selected, Expanded bool
@@ -32,427 +29,259 @@ type TreeEvent struct {
 
 func (e *TreeEvent) PreventDefault() { e.prevented = true }
 
-// TreeItemState is a snapshot for synchronous, non-interactive row content.
+// TreeItemState describes one row. A custom builder receives a getter for this
+// state: read it from property bindings, not once in the builder's body.
 type TreeItemState struct {
-	ID, Label                                  string
-	Level                                      int
-	Selected, Expanded, Indeterminate, Loading bool
+	ID, Label          string
+	Level              int
+	Selected, Expanded bool
 }
-type TreeTicket struct {
-	owner   *byte
-	id      string
-	version uint64
-}
+
 type treeRecord struct {
 	node     TreeNode
 	children []string
-	loaded   bool
-	loading  bool
-	err      string
-	version  uint64
 	parent   string
-	search   string
 }
-type treeRow struct {
-	id    string
-	depth int
-}
-type TreeState struct {
-	identity  *byte
-	Outline   ui.OutlineState[string]
-	Selection ui.Selection[string]
-	roots     []string
-	nodes     map[string]*treeRecord
-	loading   map[string]*treeRecord
-	version   uint64
-	RowBuilds int
-	// Active is the keyboard highlight, independent of selection.
-	Active         string
-	rows           []treeRow
-	positions      map[string]int
-	open           map[string]bool
-	dirty          bool
-	anchor, prefix string
-	typed          time.Time
-	selected       map[string]bool
-	partial        map[string]bool
-	summaryDirty   bool
-	partialMode    uint8
-	keyboard       bool
+type treeData struct {
+	roots []string
+	nodes map[string]treeRecord
 }
 
-func (s *TreeState) SetNodes(nodes []TreeNode) {
-	if s.identity == nil {
-		s.identity = new(byte)
-	}
-	records := map[string]*treeRecord{}
+func newTreeData(nodes []TreeNode) *treeData {
+	d := &treeData{nodes: map[string]treeRecord{}}
+	seen := map[string]bool{}
 	var add func([]TreeNode, string) []string
-	add = func(items []TreeNode, parent string) []string {
-		if items == nil {
+	add = func(nodes []TreeNode, parent string) []string {
+		if nodes == nil {
 			return nil
 		}
-		ids := make([]string, 0, len(items))
-		for _, n := range items {
-			if n.ID == "" || records[n.ID] != nil {
-				panic("nui: Tree needs unique non-empty IDs")
-			}
-			r := &treeRecord{node: n, parent: parent, search: strings.ToLower(n.Label), loaded: !n.Lazy || n.Children != nil}
-			r.node.Children = nil // Own the indexed model, not the caller's slices.
-			records[n.ID] = r
-			r.children = add(n.Children, n.ID)
-			if n.Lazy && r.children == nil {
-				r.children = []string{}
-			}
-			ids = append(ids, n.ID)
+		keys := make([]string, 0, len(nodes))
+		for _, n := range nodes {
+			checkID(seen, n.ID, "Tree")
+			r := treeRecord{node: n, parent: parent, children: add(n.Children, n.ID)}
+			r.node.Children = nil
+			d.nodes[n.ID] = r
+			keys = append(keys, n.ID)
 		}
-		return ids
+		return keys
 	}
-	roots := add(nodes, "")
-	for id, n := range records {
-		if s.nodes[id] == nil && n.node.DefaultExpanded && n.children != nil {
-			s.Outline.Open.Add(id)
-		}
-	}
-	s.version++
-	s.nodes = records
-	s.roots = roots
-	s.loading = nil
-	s.dirty, s.summaryDirty = true, true
-	for id := range s.Selection.All() {
-		if records[id] == nil {
-			s.Selection.Remove(id)
-		}
-	}
-	for id := range s.Outline.Open.All() {
-		if records[id] == nil || records[id].children == nil {
-			s.Outline.Open.Remove(id)
-		}
-	}
-}
-func (s *TreeState) Roots() []string { return slices.Clone(s.roots) }
-func (s *TreeState) Error(id string) string {
-	if n := s.nodes[id]; n != nil {
-		return n.err
-	}
-	return ""
-}
-func (s *TreeState) Retry(id string) {
-	if n := s.nodes[id]; n != nil && !n.loaded && n.err != "" {
-		n.err = ""
-		n.loaded = false
-		n.loading = false
-		s.version++
-		n.version = s.version
-		delete(s.loading, id)
-	}
+	d.roots = add(nodes, "")
+	return d
 }
 
-// CompleteLoad must be called on the window's UI thread. Collapsed/replaced requests are rejected.
-func (s *TreeState) CompleteLoad(ticket TreeTicket, children []TreeNode, err error) bool {
-	r := s.nodes[ticket.id]
-	if ticket.owner != s.identity || r == nil || !r.loading || r.version != ticket.version || !s.expandedPath(ticket.id) {
+type treeVisible struct {
+	ids []string
+	at  map[string]int
+}
+
+type tree struct {
+	direction      *ui.Memo[ui.Direction]
+	t              Theme
+	c              *ui.Context
+	opts           func() TreeOptions
+	data           *ui.Memo[*treeData]
+	view           *ui.Memo[*treeVisible]
+	open           *ui.Set[string]
+	sel            listboxSelection
+	active         *ui.Signal[string]
+	lit            *ui.Selector[string]
+	holder         ui.Element
+	reveal         func(int)
+	anchor, prefix string
+	typed          time.Time
+}
+
+func (tr *tree) enabled(id string) bool {
+	r, ok := tr.data.Peek().nodes[id]
+	return ok && !r.node.Disabled && !ui.Untrack(tr.opts).Disabled && !ui.Untrack(tr.t.disabledIn)
+}
+func (tr *tree) event(id string, toggle bool) bool {
+	if !tr.enabled(id) {
 		return false
 	}
-	r.loading = false
-	delete(s.loading, ticket.id)
-	if err != nil {
-		r.err = err.Error()
+	d := tr.data.Peek()
+	r := d.nodes[id]
+	e := TreeEvent{ID: id, Selected: tr.sel.peekHas(id), Expanded: tr.open.PeekHas(id)}
+	o := ui.Untrack(tr.opts)
+	fn := r.node.OnSelect
+	if fn == nil {
+		fn = o.OnSelect
+	}
+	if toggle {
+		fn = r.node.OnToggle
+		if fn == nil {
+			fn = o.OnToggle
+		}
+	}
+	if fn != nil {
+		fn(&e)
+	}
+	// A handler publishing new data must not act on the replacement node.
+	return !e.prevented && tr.data.Peek() == d && tr.enabled(id)
+}
+func (tr *tree) changed(on bool) {
+	if on {
+		if fn := ui.Untrack(tr.opts).OnChange; fn != nil {
+			fn()
+		}
+	}
+}
+func (tr *tree) choose(id string, mods ui.Modifiers) {
+	if !tr.event(id, false) {
+		return
+	}
+	o := ui.Untrack(tr.opts)
+	v := tr.view.Peek()
+	from, anchored := v.at[tr.anchor]
+	to, visible := v.at[id]
+	if tr.sel.multiple() && mods&ui.Shift != 0 && anchored && visible {
+		ids := []string{}
+		if o.SelectionBehavior == SelectionToggle {
+			ids = tr.sel.set.PeekKeys()
+		}
+		for i := min(from, to); i <= max(from, to); i++ {
+			if tr.enabled(v.ids[i]) && !slices.Contains(ids, v.ids[i]) {
+				ids = append(ids, v.ids[i])
+			}
+		}
+		tr.changed(tr.sel.replace(ids))
+		return
+	}
+	tr.anchor = id
+	toggle := o.SelectionBehavior == SelectionToggle || mods&(ui.Ctrl|ui.Super) != 0
+	on := !toggle || !tr.sel.peekHas(id)
+	ids := []string{}
+	if tr.sel.multiple() && toggle {
+		for _, key := range tr.sel.set.PeekKeys() {
+			if key != id {
+				ids = append(ids, key)
+			}
+		}
+	}
+	if on {
+		ids = append(ids, id)
+	}
+	tr.changed(tr.sel.replace(ids))
+}
+func (tr *tree) toggle(id string) {
+	if tr.data.Peek().nodes[id].children == nil || !tr.event(id, true) {
+		return
+	}
+	tr.open.Toggle(id)
+	if fn := ui.Untrack(tr.opts).OnExpandedChange; fn != nil {
+		keys := tr.open.PeekKeys()
+		slices.Sort(keys)
+		fn(keys)
+	}
+}
+func (tr *tree) move(at int) {
+	v := tr.view.Peek()
+	if at < 0 || at >= len(v.ids) || !tr.enabled(v.ids[at]) {
+		return
+	}
+	tr.active.Set(v.ids[at])
+	tr.reveal(at)
+}
+func (tr *tree) key(k ui.KeyEvent) bool {
+	if ui.Untrack(tr.opts).Disabled || ui.Untrack(tr.t.disabledIn) {
+		return false
+	}
+	o, v := ui.Untrack(tr.opts), tr.view.Peek()
+	id := tr.active.Peek()
+	at, ok := v.at[id]
+	if !ok {
+		at = -1
+	}
+	enabled := func(i int) bool { return tr.enabled(v.ids[i]) }
+	if tr.sel.multiple() && k.Key == ui.KeyA && (k.Mods == ui.Ctrl || k.Mods == ui.Super) {
+		ids := []string{}
+		for _, key := range v.ids {
+			if tr.enabled(key) {
+				ids = append(ids, key)
+			}
+		}
+		tr.changed(tr.sel.replace(ids))
 		return true
 	}
-	var staged TreeState
-	staged.SetNodes(children)
-	for id := range staged.nodes {
-		if s.nodes[id] != nil {
-			panic("nui: duplicate lazy tree ID")
-		}
-	}
-	maps.Copy(s.nodes, staged.nodes)
-	for _, id := range staged.roots {
-		s.nodes[id].parent = ticket.id
-	}
-	for id := range staged.Outline.Open.All() {
-		s.Outline.Open.Add(id)
-	}
-	r.children = staged.roots
-	if r.children == nil {
-		r.children = []string{}
-	}
-	r.loaded = true
-	r.err = ""
-	s.dirty, s.summaryDirty = true, true
-	return true
-}
-
-// SetExpanded changes expansion without emitting interaction callbacks. Unlike
-// direct Open edits, it invalidates pending loads immediately, even if reopened
-// before the next frame. All state methods must run on the window's UI thread.
-func (s *TreeState) SetExpanded(id string, expanded bool) {
-	n := s.nodes[id]
-	if n == nil || n.children == nil || s.Outline.Open.Has(id) == expanded {
-		return
-	}
-	if expanded {
-		s.Outline.Open.Add(id)
-	} else {
-		s.Outline.Open.Remove(id)
-	}
-	s.dirty = true
-	s.cancelHiddenLoads()
-}
-
-// Close invalidates pending loads when the owning view is disposed.
-func (s *TreeState) Close() {
-	for id, n := range s.loading {
-		n.loading = false
-		delete(s.loading, id)
-	}
-}
-
-func (s *TreeState) expandedPath(id string) bool {
-	for id != "" {
-		n := s.nodes[id]
-		if n == nil || !s.Outline.Open.Has(id) {
-			return false
-		}
-		id = n.parent
-	}
-	return true
-}
-
-func (s *TreeState) cancelHiddenLoads() {
-	for id, n := range s.loading {
-		if !s.expandedPath(id) {
-			n.loading = false
-			delete(s.loading, id)
-		}
-	}
-}
-
-func (s *TreeState) visibleRows() {
-	changed := s.dirty || len(s.open) != s.Outline.Open.Len()
-	if !changed {
-		for id := range s.Outline.Open.All() {
-			if !s.open[id] {
-				changed = true
-				break
-			}
-		}
-	}
-	if !changed {
-		return
-	}
-	s.dirty = false
-	if s.open == nil {
-		s.open = map[string]bool{}
-	}
-	clear(s.open)
-	for id := range s.Outline.Open.All() {
-		s.open[id] = true
-	}
-	if s.positions == nil {
-		s.positions = map[string]int{}
-	}
-	clear(s.positions)
-	s.rows = s.rows[:0]
-	var visit func([]string, int)
-	visit = func(ids []string, depth int) {
-		for _, id := range ids {
-			s.positions[id] = len(s.rows)
-			s.rows = append(s.rows, treeRow{id, depth})
-			if s.open[id] {
-				visit(s.nodes[id].children, depth+1)
-			}
-		}
-	}
-	visit(s.roots, 0)
-	// A collapsed ancestor receives the highlight; selection stays by ID.
-	for id := s.Active; id != ""; {
-		n := s.nodes[id]
-		if n == nil {
-			break
-		}
-		if _, ok := s.positions[id]; ok && !n.node.Disabled {
-			s.Active = id
-			return
-		}
-		id = n.parent
-	}
-	s.Active = ""
-}
-
-// Rows, Item and Depth describe the last built visible model. Outline.Open and
-// Outline.List remain the persistent expansion and scrolling state; the legacy
-// Outline.Rows/Item/Depth methods are no longer populated.
-func (s *TreeState) Rows() int           { return len(s.rows) }
-func (s *TreeState) Item(row int) string { return s.rows[row].id }
-func (s *TreeState) Depth(row int) int   { return s.rows[row].depth }
-
-func (s *TreeState) selectionSummary(o TreeOptions) {
-	var mode uint8
-	if o.Multiple {
-		if o.BubbleSelect {
-			mode = 1
-		} else if o.PropagateSelect {
-			mode = 2
-		}
-	}
-	changed := s.summaryDirty || s.partialMode != mode || len(s.selected) != s.Selection.Len()
-	if !changed {
-		for id := range s.Selection.All() {
-			if !s.selected[id] {
-				changed = true
-				break
-			}
-		}
-	}
-	if !changed {
-		return
-	}
-	s.summaryDirty = false
-	s.partialMode = mode
-	if s.selected == nil {
-		s.selected, s.partial = map[string]bool{}, map[string]bool{}
-	}
-	clear(s.selected)
-	clear(s.partial)
-	for id := range s.Selection.All() {
-		s.selected[id] = true
-	}
-	var visit func(string) (int, int)
-	visit = func(id string) (int, int) {
-		n := s.nodes[id]
-		if n.node.Disabled {
-			return 0, 0
-		}
-		total, chosen := 0, 0
-		for _, child := range n.children {
-			a, b := visit(child)
-			total += a
-			chosen += b
-		}
-		// Bubbling describes mixed descendants; propagation describes an
-		// explicitly selected parent whose descendants are not all selected.
-		s.partial[id] = (mode == 1 && chosen > 0 || mode == 2 && s.Selection.Has(id)) && chosen < total
-		if s.Selection.Has(id) {
-			chosen++
-		}
-		return total + 1, chosen
-	}
-	for _, id := range s.roots {
-		visit(id)
-	}
-}
-
-func (s *TreeState) next(at, delta int, loop bool) int {
-	for step := 1; step <= len(s.rows); step++ {
-		i := at + step*delta
-		if loop {
-			i = (i%len(s.rows) + len(s.rows)) % len(s.rows)
-		}
-		if i < 0 || i >= len(s.rows) {
-			break
-		}
-		if !s.nodes[s.rows[i].id].node.Disabled {
-			return i
-		}
-	}
-	return at
-}
-
-func (s *TreeState) changeSelection(id string, on bool, propagate bool) bool {
-	n := s.nodes[id]
-	if n == nil || n.node.Disabled {
+	if k.Mods & ^ui.Shift != 0 {
 		return false
 	}
-	changed := s.Selection.Has(id) != on
-	if on {
-		s.Selection.Add(id)
-	} else {
-		s.Selection.Remove(id)
-	}
-	if propagate {
-		for _, child := range n.children {
-			changed = s.changeSelection(child, on, true) || changed
+	if r := keyRune(k.Key); r != 0 && k.Mods == 0 {
+		now := tr.c.Now()
+		if now.Sub(tr.typed) > time.Second {
+			tr.prefix = ""
 		}
+		tr.typed = now
+		tr.prefix += string(r)
+		tr.move(typeaheadIndex(tr.prefix, at, len(v.ids), func(i int) (string, bool) { return tr.data.Peek().nodes[v.ids[i]].node.Label, enabled(i) }))
+		return true
 	}
-	return changed
-}
-
-// selectRows visits overlapping subtrees once. A range or Select All can include
-// both a parent and its descendants; recursively selecting every row separately
-// would make a deeply nested, expanded tree quadratic.
-func (s *TreeState) selectRows(rows []treeRow, propagate bool) bool {
-	var visited map[string]bool
-	if propagate {
-		visited = make(map[string]bool)
+	back, forth := ui.KeyLeft, ui.KeyRight
+	if tr.direction.Peek() == ui.RightToLeft {
+		back, forth = forth, back
 	}
-	var selectOne func(string) bool
-	selectOne = func(id string) bool {
-		n := s.nodes[id]
-		if n.node.Disabled || visited[id] {
-			return false
+	switch k.Key {
+	case ui.KeyDown, ui.KeyUp, ui.KeyHome, ui.KeyEnd:
+		if k.Mods == ui.Shift && tr.anchor == "" {
+			tr.anchor = id
 		}
-		changed := s.changeSelection(id, true, false)
-		if propagate {
-			visited[id] = true
-			for _, child := range n.children {
-				changed = selectOne(child) || changed
+		tr.move(stepChoice(at, len(v.ids), enabled, k.Key, o.Loop))
+		if k.Mods == ui.Shift && tr.sel.multiple() {
+			tr.choose(tr.active.Peek(), ui.Shift)
+		}
+	case ui.KeyPageDown, ui.KeyPageUp:
+		count := max(1, int(treeHeight(o.Height)/32)-1)
+		if k.Key == ui.KeyPageUp {
+			count = -count
+		}
+		target := max(0, min(len(v.ids)-1, at+count))
+		step := 1
+		if count < 0 {
+			step = -1
+		}
+		// Prefer the page direction on a tie, without moving backwards at an edge.
+		for distance := 0; distance < len(v.ids); distance++ {
+			for _, i := range []int{target + distance*step, target - distance*step} {
+				if i >= 0 && i < len(v.ids) && (i-at)*step > 0 && enabled(i) {
+					tr.move(i)
+					return true
+				}
 			}
 		}
-		return changed
-	}
-	changed := false
-	for _, row := range rows {
-		changed = selectOne(row.id) || changed
-	}
-	return changed
-}
-
-func (s *TreeState) bubble() bool {
-	changed := false
-	var visit func(string)
-	visit = func(id string) {
-		n := s.nodes[id]
-		if n.node.Disabled || len(n.children) == 0 {
-			return
-		}
-		all, enabled := true, false
-		for _, child := range n.children {
-			if s.nodes[child].node.Disabled {
-				continue
+	case ui.KeyEnter, ui.KeySpace:
+		tr.choose(id, k.Mods)
+	case forth:
+		r := tr.data.Peek().nodes[id]
+		if r.children != nil && !tr.open.PeekHas(id) {
+			tr.toggle(id)
+		} else {
+			for _, child := range r.children {
+				if pos, ok := v.at[child]; ok && tr.enabled(child) {
+					tr.move(pos)
+					break
+				}
 			}
-			visit(child)
-			enabled = true
-			all = all && s.Selection.Has(child)
 		}
-		if enabled {
-			changed = s.changeSelection(id, all, false) || changed
-		}
-	}
-	for _, id := range s.roots {
-		visit(id)
-	}
-	return changed
-}
-
-func (s *TreeState) bubbleAncestors(id string) bool {
-	changed := false
-	for id = s.nodes[id].parent; id != ""; id = s.nodes[id].parent {
-		n := s.nodes[id]
-		if n.node.Disabled {
-			break
-		}
-		all, enabled := true, false
-		for _, child := range n.children {
-			if s.nodes[child].node.Disabled {
-				continue
+	case back:
+		r := tr.data.Peek().nodes[id]
+		if r.children != nil && tr.open.PeekHas(id) {
+			tr.toggle(id)
+		} else {
+			for parent := r.parent; parent != ""; parent = tr.data.Peek().nodes[parent].parent {
+				if pos, ok := v.at[parent]; ok && enabled(pos) {
+					tr.move(pos)
+					break
+				}
 			}
-			enabled = true
-			all = all && s.Selection.Has(child)
 		}
-		if enabled {
-			changed = s.changeSelection(id, all, false) || changed
-		}
+	default:
+		return false
 	}
-	return changed
+	return true
+}
+func treeHeight(h float32) float32 {
+	if h <= 0 {
+		return 320
+	}
+	return h
 }

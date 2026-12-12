@@ -26,10 +26,12 @@ const entries = computed(() => (Array.isArray(current.value) ? current.value : [
 const available = computed(() =>
   props.choices?.length
     ? props.choices
-    : schema.value.kind === 'map' && props.slots?.length
+    : isMap.value && props.slots?.length
       ? props.slots
       : schema.value.choices || []
 )
+// A slots value edits like a map whose keys are the component's slots.
+const isMap = computed(() => schema.value.kind === 'map' || schema.value.kind === 'slots')
 const fieldList = computed(() =>
   (props.fields || schema.value.fields || []).filter(
     f => !props.filter || matchesField(f, props.filter)
@@ -43,11 +45,7 @@ function asObject(v: JSONValue | undefined): Record<string, JSONValue> {
 }
 function zero(type: string): JSONValue {
   const s = schemas[type]!
-  if (
-    ['optional', 'pointer', 'icon', 'image', 'handle', 'function', 'scroll', 'window'].includes(
-      s.kind
-    )
-  )
+  if (['optional', 'pointer', 'icon', 'image', 'function', 'reference', 'window'].includes(s.kind))
     return null
   if (['number', 'integer', 'duration'].includes(s.kind)) return 0
   if (s.kind === 'color') return '#00000000'
@@ -63,11 +61,17 @@ function sample(type: string): JSONValue {
     for (const field of s.fields || []) {
       if (['Label', 'Title', 'Value'].includes(field.name) && schemas[field.type]?.kind === 'text')
         value[field.name] = 'Example'
-      if (field.name === 'Build') value.Build = { mode: 'content', text: 'Example' }
+      if (field.name === 'Build' && schemas[field.type]?.kind !== 'reference')
+        value.Build = { mode: 'content', text: 'Example' }
     }
     return value
   }
   return JSON.parse(JSON.stringify(s.sample))
+}
+// A colour with token choices is a token name, which follows the theme, or
+// a hex colour.
+function isHex(v: JSONValue | undefined): boolean {
+  return typeof v === 'string' && v.startsWith('#')
 }
 function set(value: JSONValue | undefined) {
   emit('update:modelValue', value)
@@ -78,8 +82,9 @@ function text(event: Event) {
 function active(field: ValueField): boolean {
   if (!field.when) return true
   const name = field.when.field
-  const value = asObject(props.modelValue)[name] ?? asObject(props.fallback)[name]
-  return value === field.when.value
+  const patch = asObject(props.modelValue)
+  const value = Object.hasOwn(patch, name) ? patch[name] : asObject(props.fallback)[name]
+  return (typeof value === 'boolean' ? String(value) : value) === field.when.value
 }
 function patch(key: string, value: JSONValue | undefined) {
   const next = { ...asObject(props.modelValue) }
@@ -129,11 +134,9 @@ function callback(nextMode: string) {
   }
   const next: Record<string, JSONValue> = { mode: nextMode }
   if (nextMode === 'content') next.text = 'Example'
-  if (nextMode === 'style') next.parts = { [props.slots?.[0] || 'root']: {} }
   if (nextMode === 'format')
     Object.assign(next, { text: '', suffix: '', precision: 2, layout: '2006-01-02' })
   if (nextMode === 'result') next.results = (schema.value.returns || []).map(sample)
-  if (nextMode === 'search' || nextMode === 'load') next.items = []
   set(next)
 }
 function result(index: number, value: JSONValue | undefined) {
@@ -163,7 +166,13 @@ async function upload(event: Event) {
     class="value-editor"
     :data-kind="schema.kind"
   >
-    <template v-if="schema.kind === 'object'">
+    <p
+      v-if="schema.kind === 'reference'"
+      class="text-xs text-muted"
+    >
+      {{ t('configuredInGo') }}
+    </p>
+    <template v-else-if="schema.kind === 'object'">
       <component
         :is="fields ? 'div' : 'details'"
         class="nested-fields"
@@ -247,17 +256,37 @@ async function upload(event: Event) {
       v-else-if="schema.kind === 'color'"
       class="color-value"
     >
-      <input
-        type="color"
-        :aria-label="`${id} color`"
-        :value="String(current).slice(0, 7)"
-        @input="set(text($event))"
-      /><input
+      <select
+        v-if="schema.choices?.length"
         :id="id"
-        :value="current"
-        pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"
-        @change="set(text($event))"
-      />
+        :value="isHex(current) ? '' : String(current)"
+        @change="set(text($event) || '#000000')"
+      >
+        <option value="">
+          {{ t('customColor') }}
+        </option>
+        <option
+          v-for="token in schema.choices"
+          :key="token"
+          :value="token"
+        >
+          {{ token }}
+        </option>
+      </select>
+      <template v-if="!schema.choices?.length || isHex(current)">
+        <input
+          type="color"
+          :aria-label="`${id} color`"
+          :value="String(current).slice(0, 7)"
+          @input="set(text($event))"
+        /><input
+          :id="schema.choices?.length ? undefined : id"
+          :aria-label="schema.choices?.length ? `${id} hex` : undefined"
+          :value="current"
+          pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"
+          @change="set(text($event))"
+        />
+      </template>
     </div>
     <template v-else-if="schema.kind === 'icon'">
       <select
@@ -316,15 +345,6 @@ async function upload(event: Event) {
       </p>
     </div>
     <select
-      v-else-if="schema.kind === 'handle'"
-      :id="id"
-      :value="current || ''"
-      @change="set(text($event) || null)"
-    >
-      <option value="">{{ t('none') }}</option>
-      <option value="target">{{ t('focusTarget') }}</option>
-    </select>
-    <select
       v-else-if="schema.kind === 'window'"
       :id="id"
       :value="current || ''"
@@ -333,22 +353,6 @@ async function upload(event: Event) {
       <option value="">{{ t('none') }}</option>
       <option value="current">{{ t('currentWindow') }}</option>
     </select>
-    <div
-      v-else-if="schema.kind === 'scroll'"
-      class="config-grid"
-    >
-      <label
-        v-for="axis in ['X', 'Y']"
-        :key="axis"
-        >{{ axis
-        }}<input
-          type="number"
-          min="0"
-          :aria-label="`${id}.${axis}`"
-          :value="object[axis] ?? 0"
-          @change="replaceMember(axis, Number(text($event)))"
-      /></label>
-    </div>
     <div
       v-else-if="schema.kind === 'flags'"
       class="flag-values"
@@ -406,7 +410,7 @@ async function upload(event: Event) {
       </button>
     </details>
     <details
-      v-else-if="schema.kind === 'map'"
+      v-else-if="isMap"
       class="nested-fields"
     >
       <summary>{{ type.replace('nui.', '') }} · {{ Object.keys(object).length }}</summary>
@@ -454,11 +458,12 @@ async function upload(event: Event) {
             {{ key }}
           </option></select
         ><input
-          v-else
+          v-else-if="schema.kind === 'map'"
           v-model="newKey"
           :aria-label="`${id} ${t('field')}`"
           :placeholder="t('field')"
         /><button
+          v-if="available.length || schema.kind === 'map'"
           type="submit"
           :disabled="!newKey"
         >
@@ -488,21 +493,6 @@ async function upload(event: Event) {
         :value="object.text"
         rows="2"
         @input="replaceMember('text', text($event))"
-      />
-      <ValueEditor
-        v-if="mode === 'style'"
-        :id="`${id}.parts`"
-        type="nui.Styles"
-        :choices="slots"
-        :model-value="object.parts"
-        @update:model-value="replaceMember('parts', $event)"
-      />
-      <ValueEditor
-        v-if="mode === 'search' || mode === 'load'"
-        :id="`${id}.items`"
-        :type="mode === 'search' ? '[]nui.CommandAction' : '[]nui.TreeNode'"
-        :model-value="object.items"
-        @update:model-value="replaceMember('items', $event)"
       />
       <div
         v-if="mode === 'format'"

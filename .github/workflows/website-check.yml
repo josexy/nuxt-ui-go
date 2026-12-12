@@ -23,6 +23,12 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Install text rendering dependencies
+        run: |
+          # The live configuration matrix uses MyGo's headless text renderer.
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libpangocairo-1.0-0 fonts-dejavu-core fonts-noto-cjk
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: website/package.json
@@ -34,4 +40,5 @@ jobs:
       - run: pnpm --dir website install --frozen-lockfile
       - run: pnpm --dir website check
       - run: git diff --exit-code -- internal/showcase/preview/generated.go internal/showcase/field_types_gen.go
-      - run: pnpm --dir website generate
+      # check already prepared the pages, Go examples and WASM bundle.
+      - run: pnpm --dir website exec nuxt generate

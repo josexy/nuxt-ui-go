@@ -12,17 +12,21 @@ Display an inline notice, warning, or error message.
 
 ## Usage
 
-Set `Title`, `Description`, and `Icon` to communicate status; `Avatar` takes priority over `Icon` (44 DIP by default). Add buttons with `Actions`—they sit below the text by default or beside it when `Horizontal`.
+Set `Title`, `Description`, and `Icon` to communicate status; `Avatar` takes priority over `Icon` (44 DIP by default). Add buttons with `Actions`, which runs once as the actions are made; they sit below the text by default or beside it when `Horizontal`, and keep their focus as the orientation or avatar changes.
 
 ## Things to know
 
-- `OnClose` only reports the close request; your app controls whether the alert stays visible.
-- Customize the close button via `Close` (`ButtonOptions`); it defaults to `MD`, `Neutral`, `LinkVariant`, and an `X` icon.
+- `OnClose` only reports the close request; your app controls whether the alert stays visible, for example with `ui.Show` on a signal.
+- Customize the close button via `Close` (`ButtonOptions`), which also shows the button without `OnClose`; it defaults to `MD`, `Neutral`, `LinkVariant`, and an `X` icon.
 
 ## API
 
 ```go
-func Alert(c *ui.Context, t Theme, opts AlertOptions) ui.Element
+// Alert shows a callout: an icon or avatar, a title and description,
+// actions and a close button. It is a status named by its title, which
+// reads its text when it changes. Its parts keep their elements as the
+// options change, so the actions keep their focus and drafts.
+func Alert[P AlertProps](t Theme, props P) ui.Element
 ```
 
 ### AlertOptions
@@ -34,12 +38,25 @@ type AlertOptions struct {
 	Variant            Variant
 	Icon               *ui.SVG
 	Avatar             *AvatarOptions // Takes precedence over Icon; defaults to 44 DIP.
-	Actions            func()
-	Orientation        Optional[Orientation] // Defaults to Vertical.
-	OnClose            func()
-	Close              *ButtonOptions // A non-nil value also displays the close button without OnClose.
-	CloseIcon          *ui.SVG
+	// Actions runs once, each time the actions are made: as they appear.
+	Actions     func()
+	Orientation Optional[Orientation] // Defaults to Vertical.
+	// OnClose runs once for each activation of the close button. The alert
+	// does not hide itself: the app stops showing it.
+	OnClose   func()
+	Close     *ButtonOptions // A non-nil value also displays the close button without OnClose.
+	CloseIcon *ui.SVG
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// AlertProps is what Alert takes for its options: options set once, or a
+// function giving them.
+type AlertProps interface {
+	AlertOptions | func() AlertOptions
 }
 ```
 
@@ -61,7 +78,7 @@ Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inver
 | --- | --- | --- |
 | Alert | Defaults to Solid. Icon or avatar, Actions, and close options | Root, Body, Leading, Label, Description, Actions, Trailing |
 
-Alert's Avatar takes precedence over Icon. Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. A close button appears when OnClose or Close is set. OnClose runs once per activation, but **the alert does not hide itself**; your app updates its visibility.
+Alert prefers Avatar over Icon. Actions sit below the body or alongside it with `Orientation: nui.Set(nui.Horizontal)`. Changing orientation preserves action focus and drafts. The close button appears for OnClose or Close. Bind visibility with `ui.Show` and hide the alert in OnClose. A changed title or description is announced once.
 
 ### Compatibility and known limitations
 
@@ -71,7 +88,7 @@ Alert's Avatar takes precedence over Icon. Actions sit below the body; `Orientat
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -80,45 +97,46 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Hidden           bool
-	Reviewed, Closed int
+type model struct {
+	Hidden           *ui.Signal[bool]
+	Reviewed, Closed *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	var closeOptions *nui.ButtonOptions
-	var onClose func()
-
-	closeOptions = &nui.ButtonOptions{}
-	onClose = func() { s.Hidden = true; s.Closed++ }
-
-	nui.Button(c.Key("reopen"), t, "Reopen notice", nui.ButtonOptions{Variant: nui.Outline, Size: nui.XS}).OnClick(func() { s.Hidden = false })
-	if !s.Hidden {
-		nui.Alert(c.Key("alert"), t, nui.AlertOptions{Title: "Changes saved", Description: "Your changes are ready to review.", Icon: lucide.Info(), Orientation: nui.Set(nui.Vertical), Close: closeOptions, OnClose: onClose, Actions: func() {
-			nui.Button(c.Key("review"), t, "Review changes", nui.ButtonOptions{Size: nui.XS, Color: nui.Neutral, Variant: nui.Subtle}).OnClick(func() { s.Reviewed++ })
+func (app *model) view(theme nui.Theme) {
+	nui.Button(theme, "Reopen notice", nui.ButtonOptions{Variant: nui.Outline, Size: nui.XS}).OnClick(func() { app.Hidden.Set(false) })
+	ui.Show(func() bool { return !app.Hidden.Get() }, func() {
+		nui.Alert(theme, nui.AlertOptions{Title: "Changes saved", Description: "Your changes are ready to review.", Icon: lucide.Info(), Orientation: nui.Set(nui.Vertical), OnClose: func() {
+			app.Hidden.Set(true)
+			app.Closed.Set(app.Closed.Peek() + 1)
+		}, Actions: func() {
+			nui.Button(theme, "Review changes", nui.ButtonOptions{Size: nui.XS, Color: nui.Neutral, Variant: nui.Subtle}).OnClick(func() { app.Reviewed.Set(app.Reviewed.Peek() + 1) })
 		}})
-	}
-	ui.Textf(c, "Reviewed %d times; closed %d times", s.Reviewed, s.Closed)
+	})
+	ui.Textf("Reviewed %d times; closed %d times", app.Reviewed, app.Closed)
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Hidden = ui.NewSignal(false)
+	app.Reviewed = ui.NewSignal(0)
+	app.Closed = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Alert · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Alert · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -11,17 +11,20 @@ Hold the main page content and fill the remaining space.
 
 ## Usage
 
-Build your primary page content in the `Main` callback alongside `HeaderLayout`, `Sidebar`, and `FooterLayout`. Because the callback runs on every UI rebuild, keep application state outside the view function.
+Build your primary page content in the `Main` callback alongside `HeaderLayout`, `Sidebar`, and `FooterLayout`. The callback runs once, as `Main` is made; keep app state in signals in the app model.
 
 ## Things to know
 
 - `Main` handles layout only and does not scroll; wrap overflowing content in `ScrollArea` or `Scroll`.
-- `Main` sets the window's main landmark (`ui.RoleMain`), so a window should have only one. Call `.Role(ui.RoleGroup)` on the returned element for nested instances.
+- `Main` sets the window's main landmark (`ui.RoleMain`), so a window should have only one. Call `.Role(ui.RoleGroup)` on the returned element, as it is made, for nested instances.
 
 ## API
 
 ```go
-func Main(c *ui.Context, t Theme, children func()) ui.Element
+// Main is the window's main landmark, as Nuxt UI's <main>, holding
+// children made once. A nested or preview Main opts out by replacing the
+// role on the returned element as it is made: .Role(ui.RoleGroup).
+func Main(t Theme, children func()) ui.Element
 ```
 
 Types documented in other references: `Theme` → [theme.md](theme.md).
@@ -36,13 +39,13 @@ From the library documentation. Links point to other component references in thi
 
 | Component | Purpose and main options | Parts |
 | --- | --- | --- |
-| Main | A flexible main content area and the window's main landmark. Wrap it in `ui.Scroll` to scroll | Root |
+| Main | A flexible main content area and the window's main landmark. It takes no options; wrap it in `ui.Scroll` to scroll | Root, through the theme |
 
-A window has one main landmark. For a nested or preview `Main`, replace the role on the returned element: `nui.Main(c, t, body).Role(ui.RoleGroup)`.
+A window has one main landmark. For a nested or preview `Main`, replace the role on the returned element as it is made: `nui.Main(theme, body).Role(ui.RoleGroup)`.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -51,31 +54,33 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{}
+type model struct {
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Main(c.Key("main"), t, func() {
-		nui.Card(c.Key("content"), t, nui.CardOptions{Title: "Workspace"}, func() { ui.Text(c, "Main application content") })
+func (app *model) view(theme nui.Theme) {
+	nui.Main(theme, func() {
+		nui.Card(theme, nui.CardOptions{Title: "Workspace"}, func() { ui.Text("Main application content") })
 	})
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Main · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Main · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -1,38 +1,25 @@
 package nui
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
-func activateCommand(s *CommandPaletteState, a CommandAction, o CommandPaletteOptions) bool {
-	version, index := s.Results.version, s.index
-	query, parent, open := s.Query, s.parent(), s.Open
-	event := CommandEvent{ID: a.ID}
-	if a.OnSelectEvent != nil {
-		a.OnSelectEvent(&event)
-	} else if o.OnSelectEvent != nil {
-		o.OnSelectEvent(&event)
+func commandModalSlots(t Theme, o CommandPaletteOptions) Slots {
+	out := mergeSlots(nil, o.Modal.Slots)
+	if out == nil {
+		out = Slots{}
 	}
-	if event.prevented || s.Results.version != version || s.index != index || s.Query != query || s.parent() != parent || s.Open != open {
-		return false
-	}
-	if valueOr(o.CloseOnSelect, true) {
-		s.Close()
-	}
-	if a.OnSelect != nil {
-		a.OnSelect()
-	}
-	if o.OnSelect != nil {
-		o.OnSelect(a.ID)
-	}
-	return true
+	out[Panel] = s.Of(t.Get().components[ComponentCommandPalette].Slots[Root], out[Panel], o.Slots[Root])
+	out[Body] = s.Of(s.Padding(0), out[Body])
+	return out
 }
-
 func commandSlot(slot Slot) Slot {
 	switch slot {
 	case Root:
@@ -41,354 +28,360 @@ func commandSlot(slot Slot) Slot {
 		return ItemLeadingSlot
 	case Trailing:
 		return ItemTrailingSlot
-	default:
-		return slot
 	}
+	return slot
 }
-
-func commandBack(s *CommandPaletteState, o CommandPaletteOptions) {
-	before := s.Query
-	s.Back()
-	if before != s.Query && o.OnSearchTermChange != nil {
-		o.OnSearchTermChange(s.Query)
-	}
-}
-
-func commandInput(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPaletteOptions, title string, disabled bool, size Size, activate func(string) bool) {
-	if len(s.level) > 0 && valueOr(o.Back, true) {
-		back := ButtonOptions{}
-		if o.BackOptions != nil {
-			back = *o.BackOptions
-		}
-		if back.Size == SizeDefault {
-			back.Size = size
-		}
-		if back.Color == ColorDefault {
-			back.Color = Neutral
-		}
-		if back.Variant == VariantDefault {
-			back.Variant = LinkVariant
-		}
-		if back.Leading == nil {
-			back.Leading = o.BackIcon
-			if back.Leading == nil {
-				back.Leading = lucide.ArrowLeft()
-				if c.Direction() == ui.RightToLeft {
-					back.Leading = lucide.ArrowRight()
-				}
-			}
-		}
-		back.Disabled = back.Disabled || disabled
-		part := Button(c.Key("back"), t, message(c, "back"), back).OnClick(func() { commandBack(s, o) })
-		finish(t, ComponentCommandPalette, BackSlot, part, PartStyle{}, o.Decoration)
-	}
-	if !valueOr(o.SearchInput, true) {
-		if s.editor.Focused(c) && !disabled {
-			s.list.List.Handle.Focus(c)
-		}
-		s.editor.CancelFocus(c)
-		return
-	}
-	input := InputOptions{}
-	if o.SearchInputOptions != nil {
-		input = *o.SearchInputOptions
-	}
-	if input.Label == "" {
-		input.Label = namedMessage(c, "searchNamed", title)
-	}
-	if input.Placeholder == "" {
-		input.Placeholder = o.Placeholder
-		if len(s.level) > 0 && s.level[len(s.level)-1].placeholder != "" {
-			input.Placeholder = s.level[len(s.level)-1].placeholder
-		}
-		if input.Placeholder == "" {
-			input.Placeholder = message(c, "searchActions")
-		}
-	}
-	if input.Size == SizeDefault {
-		input.Size = size
-	}
-	if input.Variant == VariantDefault {
-		input.Variant = None
-	}
-	if input.Leading == nil && input.Avatar == nil && valueOr(o.ShowIcon, true) {
-		input.Leading = o.Icon
-		if input.Leading == nil {
-			input.Leading = lucide.Search()
-		}
-	}
-	input.Disabled = input.Disabled || disabled
-	input.Loading = input.Loading || o.Loading
-	if input.LoadingIcon == nil {
-		input.LoadingIcon = o.LoadingIcon
-	}
-	onChange, onSubmit, style := input.OnChange, input.OnSubmit, input.Style
-	input.OnChange = func(value string) {
-		// Cancel immediately; schedule debounce from the next valid build clock.
-		s.Results.Cancel()
-		s.mailbox = nil
-		if onChange != nil {
-			onChange(value)
-		}
-		if o.OnSearchTermChange != nil {
-			o.OnSearchTermChange(value)
-		}
-	}
-	input.OnSubmit = func(value string) {
-		if onSubmit != nil {
-			onSubmit(value)
-		}
-		activate(s.list.Active)
-	}
-	input.Style = func(root, editor, leading, trailing ui.Element) {
-		editor.Bind(&s.editor).OnTextKey(func(key ui.TextKey) bool {
-			if key.Mods != 0 || disabled {
-				return false
-			}
-			if key.Key == ui.KeyDown {
-				s.list.List.Handle.Focus(c)
-				return true
-			}
-			if key.Key == ui.KeyBackspace && key.Text() == "" && len(s.level) > 0 {
-				commandBack(s, o)
-				return true
-			}
-			return false
-		})
-		m := optionRecipe(t, input.Size)
-		root.Height(max(t.spacing([5]float32{40, 44, 48, 52, 56}[sizeIndex(input.Size)]), m.Line+2*m.Pad))
-		finish(t, ComponentCommandPalette, Editor, root, PartStyle{}, o.Decoration)
-		if style != nil {
-			style(root, editor, leading, trailing)
-		}
-	}
-	Input(c.Key("search"), t, &s.Query, input)
-}
-
-func commandListUI(styles Styles) Styles {
-	out := Styles{}
+func commandListSlots(in Slots) Slots {
+	out := Slots{}
 	for _, slot := range []Slot{Root, List, Item, Body, Leading, Trailing, Label, ItemLabelSlot, Description, Indicator, EmptySlot, LoadingSlot, LoadingIconSlot, SeparatorSlot} {
-		if style, ok := styles[commandSlot(slot)]; ok {
-			out[slot] = style
-		}
+		out[slot] = in[commandSlot(slot)]
 	}
 	return out
 }
 
-// commandRowsCache keeps the rows made from the palette's results: only data,
-// and callbacks that reach the state and the results' actions, never UI
-// values of a build. Its results keep the slice they were made from alive,
-// so a new slice of Results never takes its address.
-type commandRowsCache struct {
-	results               []CommandMatch
-	index                 *CommandIndex
-	parent, group         string
-	limit                 int
-	preserve, made        bool
-	styles                Styles
-	elevated, highlighted ui.Color
-	items                 []ListboxItem
-	matches               map[string]CommandMatch
-	listUI                Styles
+type commandItemStyle struct {
+	slots   Slots
+	active  bool
+	options *ListboxItemOptions
 }
 
-func (r *commandRowsCache) current(results []CommandMatch, s *CommandPaletteState, group string, limit int, preserve bool, styles Styles, t Theme) bool {
-	return r.made && len(r.results) == len(results) && (len(results) == 0 || &r.results[0] == &results[0]) &&
-		r.index == s.index && r.parent == s.parent() && r.group == group && r.limit == limit && r.preserve == preserve &&
-		r.elevated == t.Elevated && r.highlighted == t.Highlighted && maps.Equal(r.styles, styles)
-}
-
-// commandItems returns the Listbox rows of the results, made again only when
-// the results, the level or the look they were made with change: a frame
-// with the palette open then neither groups nor copies them.
-func commandItems(t Theme, s *CommandPaletteState, o CommandPaletteOptions) *commandRowsCache {
-	limit := commandLimit(o.Limit)
-	results := s.Results.Items
-	group := ""
-	if len(s.level) > 0 {
-		group = s.level[len(s.level)-1].label
+func (p *commandPalette) mount(t Theme) {
+	p.startSearch()
+	opts := p.opts
+	slots := func() Slots { return opts().Slots }
+	size := func() Size {
+		return configure(t.Get(), ComponentCommandPalette, ComponentTheme{Size: MD}, ComponentTheme{Size: opts().Size}).Size
 	}
-	styles := mergeStyles(Styles{Panel: {BorderWidth: Set(float32(0)), Radius: Set(float32(0))}}, t.components[ComponentCommandPalette].UI)
-	styles = mergeStyles(styles, o.UI)
-	r := &s.rows
-	if r.current(results, s, group, limit, o.PreserveGroupOrder, styles, t) {
-		return r
-	}
-	ordered := groupCommands(results[:min(limit, len(results))], s.index, s.parent(), o.PreserveGroupOrder)
-	*r = commandRowsCache{results: results, index: s.index, parent: s.parent(), group: group, limit: limit, preserve: o.PreserveGroupOrder, made: true,
-		styles: styles, elevated: t.Elevated, highlighted: t.Highlighted, items: make([]ListboxItem, 0, len(ordered)), matches: make(map[string]CommandMatch, len(ordered)), listUI: commandListUI(styles)}
-	for _, match := range ordered {
-		a := match.Action
-		item := ListboxItem{ID: a.ID, Label: commandLabel(a), Description: a.Description, Group: a.Group, Icon: a.Icon, Avatar: a.Avatar, Chip: a.Chip, Disabled: a.Disabled}
-		if item.Group == "" {
-			item.Group = group
+	title := p.title
+	selected := listboxSelection{value: p.selected, is: ui.NewSelector(p.selected)}
+	items := ui.NewSignalFunc([]ListboxItem{}, slices.Equal)
+	cache := map[string]commandItemStyle{}
+	ui.Watch(p.shown.Get, func(v, _ *commandView) {
+		next := make([]ListboxItem, 0, len(v.matches))
+		nextCache := map[string]commandItemStyle{}
+		group := ""
+		path := p.path.Peek()
+		if len(path) > 0 {
+			group = path[len(path)-1].label
 		}
-		if a.Loading {
-			item.Icon, item.Avatar, item.Chip = nil, nil, nil
-		}
-		nodeUI := a.UI
-		if a.Active {
-			nodeUI = mergeStyles(mergeStyles(Styles{Item: {Background: Set(t.Elevated), Foreground: Set(t.Highlighted)}}, styles), a.UI)
-		}
-		item.Options = &ListboxItemOptions{OnSelect: func(e *ListboxEvent) {
-			if s.searchPending() {
-				e.PreventDefault()
-				return
-			}
-			s.previous = s.selected.Values()
-		}, UI: commandListUI(nodeUI), Style: func(slot Slot, e ui.Element) {
-			if a.Style != nil {
-				a.Style(commandSlot(slot), e)
-			}
-		}}
-		r.items = append(r.items, item)
-		r.matches[a.ID] = match
-	}
-	s.list.SetItems(r.items)
-	return r
-}
-
-const commandResultsHeight float32 = 280
-
-func commandRows(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPaletteOptions, title string, disabled bool, size Size, activate func(string) bool) ui.Element {
-	rows := commandItems(t, s, o)
-	items, matches := rows.items, rows.matches
-	hasResult := s.resultVersion != 0
-	if len(items) == 0 && hasResult && s.Results.Error == "" && o.BuildEmpty != nil {
-		part := ui.Column(c.Key("empty")).FillWidth().MinWidth(0).Padding(t.spacing(24)).Role(ui.RoleStatus)
-		finish(t, ComponentCommandPalette, EmptySlot, part, PartStyle{Foreground: Set(t.Muted)}, o.Decoration)
-		part.Children(func() { o.BuildEmpty(c, t, s.resultQuery) })
-		return part
-	}
-	empty := o.EmptyText
-	if empty == "" && strings.TrimSpace(s.resultQuery) != "" {
-		empty = emptyMessage(c, "noMatch", "noResults")
-	}
-	return Listbox(c.Key("results"), t, &s.selected, &s.list, ListboxOptions{Label: namedMessage(c, "resultsNamed", title), Size: size, Height: commandResultsHeight, Disabled: disabled, hideEmpty: !hasResult, EmptyText: empty, Loop: o.Loop, HighlightOnHover: o.HighlightOnHover, SelectionBehavior: SelectionReplace, SelectedIcon: o.SelectedIcon, OnSelect: func(id string) {
-		// The row's OnSelect kept the choice from before this selection.
-		previous := s.previous
-		s.previous = nil
-		if !activate(id) {
-			s.selected.Set(previous)
-		}
-	}, OnHighlight: o.OnHighlight, UI: rows.listUI, Style: func(slot Slot, e ui.Element) {
-		if slot == Item {
-			e.AlignItems(ui.Start)
-		}
-		if o.Style != nil {
-			o.Style(commandSlot(slot), e)
-		}
-	}, Build: func(c *ui.Context, t Theme, item ListboxItem) {
-		commandRow(c, t, matches[item.ID], o, size)
-	}})
-}
-
-func commandText(c *ui.Context, t Theme, text string, marks []int, slot Slot, base PartStyle, o CommandPaletteOptions, a CommandAction) ui.Element {
-	if len(marks) == 0 {
-		e := ui.Text(c, text).MinWidth(0).SingleLine()
-		finishCommandPart(t, slot, e, base, o.Decoration, a.Decoration)
-		return e
-	}
-	if !slices.IsSorted(marks) {
-		marks = slices.Clone(marks)
-		slices.Sort(marks)
-	}
-	runes := []rune(text)
-	spans := []ui.Span{}
-	mark := 0
-	markedAt := func(at int) bool {
-		for mark < len(marks) && marks[mark] < at {
-			mark++
-		}
-		return mark < len(marks) && marks[mark] == at
-	}
-	for start := 0; start < len(runes); {
-		marked := markedAt(start)
-		end := start + 1
-		for end < len(runes) && markedAt(end) == marked {
-			end++
-		}
-		span := ui.Span{Text: string(runes[start:end])}
-		if marked {
-			span.Color = t.Primary
-			span.Background = t.Primary.Alpha(.15)
-			span.Radius = 2
-		}
-		spans = append(spans, span)
-		start = end
-	}
-	e := ui.RichText(c, spans...).MinWidth(0).SingleLine()
-	finishCommandPart(t, slot, e, base, o.Decoration, a.Decoration)
-	return e
-}
-
-func commandRow(c *ui.Context, t Theme, match CommandMatch, o CommandPaletteOptions, size Size) {
-	a, m := match.Action, optionRecipe(t, size)
-	ui.Row(c).MinWidth(0).Gap(m.Gap).AlignItems(ui.Start).Children(func() {
-		if a.Loading {
-			icon := o.LoadingIcon
-			if icon == nil {
-				icon = lucide.LoaderCircle()
-			}
-			part := ui.Box(c.Key("loading")).Size(m.Icon, m.Icon).Shrink(0)
-			color := mergeStyle(mergeStyle(mergeStyle(PartStyle{Foreground: Set(t.Muted)}, t.components[ComponentCommandPalette].UI[ItemLeadingSlot]), o.UI[ItemLeadingSlot]), a.UI[ItemLeadingSlot]).Foreground.Value
-			finishCommandPart(t, ItemLeadingSlot, part, PartStyle{}, o.Decoration, a.Decoration)
-			drawLoadingSVG(part, icon, color, t.fades(c), t.Motion.Spin)
-		}
-		ui.Column(c.Key("body")).Grow(1).MinWidth(0).Children(func() {
-			ui.Row(c.Key("label")).MinWidth(0).Gap(t.spacing(4)).Children(func() {
-				if a.Prefix != "" {
-					commandText(c.Key("prefix"), t, a.Prefix, nil, ItemLabelPrefixSlot, PartStyle{Foreground: Set(t.Text)}, o, a)
+		for _, match := range v.matches {
+			a := match.action
+			id := a.ID
+			cached, ok := cache[id]
+			if !ok || cached.active != a.Active || !maps.Equal(cached.slots, a.Slots) {
+				decoration := commandListSlots(a.Slots)
+				if a.Active {
+					decoration[Item] = s.Of(t.Style(func(tk Tokens) s.Attr { return s.Of(s.Background(tk.Elevated), s.TextColor(tk.Highlighted)) }), decoration[Item])
 				}
-				if a.Label != "" {
-					commandText(c.Key("base"), t, a.Label, match.Highlights, ItemLabelSlot, PartStyle{Foreground: Set(t.Highlighted)}, o, a)
-				}
-				if a.Suffix != "" {
-					commandText(c.Key("suffix"), t, a.Suffix, match.SuffixHighlights, ItemLabelSuffixSlot, PartStyle{Foreground: Set(t.Dimmed)}, o, a)
-				}
+				cached = commandItemStyle{slots: a.Slots, active: a.Active, options: &ListboxItemOptions{OnSelect: func(e *ListboxEvent) { e.PreventDefault(); p.activate(id, false) }, Slots: decoration}}
+			}
+			nextCache[id] = cached
+			it := ListboxItem{ID: id, Label: commandLabel(a), Description: a.Description, Group: cmp.Or(a.Group, group), Disabled: a.Disabled, Icon: a.Icon, Avatar: a.Avatar, Chip: a.Chip, Options: cached.options}
+			if a.Loading {
+				it.Icon, it.Avatar, it.Chip = nil, nil, nil
+			}
+			next = append(next, it)
+		}
+		cache = nextCache
+		items.Set(next)
+	})
+	resultsName := namedMessage("resultsNamed", title)
+	listOptions := func() ListboxOptions {
+		o := opts()
+		all := commandListSlots(mergeSlots(t.Get().components[ComponentCommandPalette].Slots, o.Slots))
+		all[Root] = s.Of(s.BorderWidth(0), s.Background(s.Transparent), all[Root])
+		return ListboxOptions{Label: resultsName(), Size: size(), Disabled: o.Disabled || p.t.disabledIn(), IgnoreFilter: true, Loop: o.Loop, HighlightOnHover: o.HighlightOnHover, SelectedIcon: o.SelectedIcon, OnHighlight: o.OnHighlight, Slots: all, Build: func(it ListboxItem) { p.row(t, it.ID, size) }}
+	}
+	l := newListbox(t, selected, listboxItems(items), listOptions, listOptions)
+	l.query = p.query
+	l.embedded = true
+	p.list = l
+	root := ui.Column().Disabled(func() bool { return opts().Disabled || p.t.disabledIn() }).Style(s.MinWidth(0), s.Width(s.Fill))
+	root.Children(func() {
+		p.editor(t, size)
+		ui.Column().Style(partStyle(t, ComponentCommandPalette, Panel, slots, func() (look, s.Attr) { return look{}, s.Of(s.MinWidth(0), s.MaxHeight(280), s.MinHeight(0)) })).Children(func() {
+			searching := message("searching")
+			waiting := announceShown(func() bool { return p.desired.Get().pending }, searching)
+			ui.Show(waiting, func() { statusText(searching).Style(hiddenStatus, s.Opacity(0)).IgnoreInput(true) })
+			failure := func() string { return p.desired.Get().err }
+			failed := announceShown(func() bool { return failure() != "" }, failure)
+			ui.Show(failed, func() {
+				statusText(failure).Style(t.Style(func(tk Tokens) s.Attr { return s.Of(s.TextColor(tk.Error), s.Padding(12)) }))
 			})
-			if a.Description != "" {
-				commandText(c.Key("description"), t, a.Description, match.DescriptionHighlights, Description, PartStyle{Foreground: Set(t.Muted)}, o, a)
-			}
+			ui.Show(func() bool {
+				v := p.shown.Get()
+				return !p.desired.Get().pending && (v.source != nil || v.external != nil) && len(v.matches) == 0 && failure() == ""
+			}, func() {
+				ui.DynamicOn(func() bool { return opts().BuildEmpty != nil }, func(custom bool) {
+					if custom {
+						ui.Column().Role(ui.RoleStatus).Style(partStyle(t, ComponentCommandPalette, EmptySlot, slots, func() (look, s.Attr) {
+							return look{base: part{Foreground: Set(t.Get().Muted), PaddingX: Set(float32(24)), PaddingY: Set(float32(24))}}, s.MinWidth(0)
+						})).Children(func() { ui.Untrack(opts).BuildEmpty(t, func() string { return p.shown.Get().query }) })
+					} else {
+						empty := emptyMessage("noData", "noResults")
+						noMatch := emptyMessage("noMatch", "noResults")
+						statusText(func() string {
+							if text := opts().EmptyText; text != "" {
+								return text
+							}
+							if strings.TrimSpace(p.shown.Get().query) != "" {
+								return noMatch()
+							}
+							return empty()
+						}).Style(partStyle(t, ComponentCommandPalette, EmptySlot, slots, func() (look, s.Attr) {
+							return look{base: part{Foreground: Set(t.Get().Muted), PaddingX: Set(float32(24)), PaddingY: Set(float32(24))}}, s.MinWidth(0)
+						}))
+					}
+				})
+			})
+			holder := l.verticalList(func() Slots { return listOptions().Slots }, size)
+			focusOnKeys(holder, ui.KeyEscape).Role(ui.RoleList).Label(func() string { return listOptions().Label }).Focusable().FocusRing(false).OnKey(func(k ui.KeyEvent) bool { return l.key(k, false) }).OnShortcut(0, ui.KeyEnter, l.chooseHighlighted)
 		})
-		trailing := ui.Row(c.Key("trailing")).Shrink(0).Gap(t.spacing(4)).AlignItems(ui.Center)
-		finishCommandPart(t, ItemTrailingSlot, trailing, PartStyle{}, o.Decoration, a.Decoration)
-		trailing.Children(func() {
-			if len(a.Children) > 0 {
-				icon := o.ChildrenIcon
-				if icon == nil {
-					icon = lucide.ChevronRight()
-					if c.Direction() == ui.RightToLeft {
-						icon = lucide.ChevronLeft()
+	})
+	l.follow()
+	ui.Watch(func() bool { return p.open.Get() && valueOr(opts().Autofocus, true) && !opts().Disabled }, func(on, _ bool) {
+		if on {
+			p.focus()
+		}
+	})
+	ui.OnCleanup(func() { p.input = nil; p.list = nil; p.desired = nil; p.shown = nil })
+}
+func (p *commandPalette) editor(t Theme, size func() Size) {
+	opts := p.opts
+	l := p.list
+	direction := *ui.Current()
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
+	row.Children(func() {
+		ui.Show(func() bool { return len(p.path.Get()) > 0 && valueOr(opts().Back, true) }, func() {
+			Button(t, message("back"), func() ButtonOptions {
+				o := opts()
+				b := ButtonOptions{}
+				if o.BackOptions != nil {
+					b = *o.BackOptions
+				}
+				if b.Color == ColorDefault {
+					b.Color = Neutral
+				}
+				if b.Size == SizeDefault {
+					b.Size = size()
+				}
+				if b.Variant == VariantDefault {
+					b.Variant = LinkVariant
+				}
+				if b.Leading == nil {
+					b.Leading = o.BackIcon
+					if b.Leading == nil {
+						b.Leading = lucide.ArrowLeft()
+						if direction.Direction() == ui.RightToLeft {
+							b.Leading = lucide.ArrowRight()
+						}
 					}
 				}
-				ui.Icon(c, icon).Size(m.Icon, m.Icon)
-			} else {
-				keys := a.Kbds
-				if len(keys) == 0 && a.Shortcut != "" {
-					keys = []string{a.Shortcut}
+				b.Slots = mergeSlots(Slots{Root: s.Of(t.Get().components[ComponentCommandPalette].Slots[BackSlot], o.Slots[BackSlot])}, b.Slots)
+				return b
+			}).OnClick(p.back)
+		})
+		ui.Show(func() bool { return valueOr(opts().SearchInput, true) }, func() {
+			searchName := namedMessage("searchNamed", p.title)
+			placeholder := message("searchActions")
+			input := Input(t, p.query, func() InputOptions {
+				o := opts()
+				in := InputOptions{}
+				if o.SearchInputOptions != nil {
+					in = *o.SearchInputOptions
 				}
-				if len(keys) > 0 {
-					kbdSize := MD
-					if size <= SM {
-						kbdSize = SM
+				if in.Label == "" {
+					in.Label = searchName()
+				}
+				if in.Placeholder == "" {
+					in.Placeholder = o.Placeholder
+					path := p.path.Get()
+					if len(path) > 0 && path[len(path)-1].placeholder != "" {
+						in.Placeholder = path[len(path)-1].placeholder
 					}
-					Kbd(c, t, keys, KbdOptions{Size: kbdSize})
+					if in.Placeholder == "" {
+						in.Placeholder = placeholder()
+					}
 				}
-			}
+				if in.Size == SizeDefault {
+					in.Size = size()
+				}
+				if in.Variant == VariantDefault {
+					in.Variant = None
+				}
+				if in.Leading == nil && in.Avatar == nil && valueOr(o.ShowIcon, true) {
+					in.Leading = cmp.Or(o.Icon, lucide.Search())
+				}
+				in.Loading = in.Loading || o.Loading
+				if in.LoadingIcon == nil {
+					in.LoadingIcon = o.LoadingIcon
+				}
+				tk := t.Get()
+				m := optionRecipe(tk, in.Size)
+				in.Slots = mergeSlots(Slots{Root: s.Of(s.Grow(1), s.MinWidth(0), s.Height(max(tk.spacing([5]float32{40, 44, 48, 52, 56}[sizeIndex(in.Size)]), m.Line+2*m.Pad)), tk.components[ComponentCommandPalette].Slots[Editor], o.Slots[Editor])}, in.Slots)
+				changed, submitted := in.OnChange, in.OnSubmit
+				in.OnChange = func(v string) {
+					l.typing = true
+					if changed != nil {
+						changed(v)
+					}
+					if fn := ui.Untrack(opts).OnSearchTermChange; fn != nil {
+						fn(v)
+					}
+				}
+				in.OnSubmit = func(v string) {
+					showKeyboardFocus(l.field)
+					q := p.query.Peek()
+					if submitted != nil {
+						submitted(v)
+					}
+					if p.query.Peek() == q {
+						p.activate(l.highlight.Peek(), false)
+					}
+				}
+				return in
+			})
+			p.input = input
+			l.field = input.Element
+			input.OnTextKey(func(k ui.TextKey) bool {
+				if input.Composing() || k.Mods != 0 || p.disabled() {
+					return false
+				}
+				switch k.Key {
+				case ui.KeyDown, ui.KeyUp, ui.KeyHome, ui.KeyEnd:
+					return l.key(ui.KeyEvent{Key: k.Key}, false)
+				case ui.KeyBackspace:
+					if k.Text() == "" && len(p.path.Peek()) > 0 {
+						p.back()
+						return true
+					}
+				}
+				return false
+			})
+			ui.OnCleanup(func() {
+				if p.list == l && p.open.Peek() && input.Focused() {
+					l.holder.Focus()
+				}
+				p.input = nil
+				l.field = ui.Element{}
+			})
 		})
 	})
 }
-
-func finishCommandPart(t Theme, slot Slot, e ui.Element, base PartStyle, palette, node Decoration) {
-	base = mergeStyle(base, t.components[ComponentCommandPalette].UI[slot])
-	base = mergeStyle(base, palette.UI[slot])
-	base = mergeStyle(base, node.UI[slot])
-	base.apply(e)
-	if palette.Style != nil {
-		palette.Style(slot, e)
-	}
-	if node.Style != nil {
-		node.Style(slot, e)
-	}
+func (p *commandPalette) row(t Theme, id string, size func() Size) {
+	match := func() commandMatch { return p.shown.Get().byID[id] }
+	slots := func() Slots { return mergeSlots(p.opts().Slots, match().action.Slots) }
+	m := func() optionMetrics { return optionRecipe(t.Get(), size()) }
+	ui.Row().Style(s.MinWidth(0), s.Align(s.Start), s.Dynamic(func() s.Attr { return s.Gap(m().Gap) })).Children(func() {
+		ui.Show(func() bool { return match().action.Loading }, func() {
+			ui.DynamicOn(func() iconPart {
+				tk := t.Get()
+				o := p.opts()
+				part := iconPart{icon: cmp.Or(o.LoadingIcon, lucide.LoaderCircle()), spin: true}
+				if tk.fades() {
+					part.period = tk.Motion.Spin
+				}
+				return part
+			}, func(icon iconPart) {
+				buttonIcon(icon).Style(partStyle(t, ComponentCommandPalette, ItemLeadingSlot, slots, func() (look, s.Attr) {
+					return look{base: part{Foreground: Set(t.Get().Muted)}}, s.Of(s.Width(m().Icon), s.Height(m().Icon), s.NoShrink(true))
+				}))
+			})
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(s.MinWidth(0), s.Dynamic(func() s.Attr { return s.Gap(t.Get().spacing(4)) })).Children(func() {
+				ui.Show(func() bool { return match().action.Prefix != "" }, func() {
+					commandText(t, ItemLabelPrefixSlot, slots, func() (string, []int) { return match().action.Prefix, nil })
+				})
+				commandText(t, ItemLabelSlot, slots, func() (string, []int) { v := match(); return v.action.Label, v.marks.label })
+				ui.Show(func() bool { return match().action.Suffix != "" }, func() {
+					commandText(t, ItemLabelSuffixSlot, slots, func() (string, []int) { v := match(); return v.action.Suffix, v.marks.suffix })
+				})
+			})
+			ui.Show(func() bool { return match().action.Description != "" }, func() {
+				commandText(t, Description, slots, func() (string, []int) { v := match(); return v.action.Description, v.marks.description })
+			})
+		})
+		ui.Row().Style(partStyle(t, ComponentCommandPalette, ItemTrailingSlot, slots, func() (look, s.Attr) {
+			return look{base: part{Gap: Set(t.Get().spacing(4))}}, s.Of(s.Align(s.Center), s.NoShrink(true))
+		})).Children(func() {
+			ui.Show(func() bool { return len(match().action.Children) > 0 }, func() {
+				direction := *ui.Current()
+				ui.DynamicOn(func() *ui.SVG {
+					if icon := p.opts().ChildrenIcon; icon != nil {
+						return icon
+					}
+					if direction.Direction() == ui.RightToLeft {
+						return lucide.ChevronLeft()
+					}
+					return lucide.ChevronRight()
+				}, func(icon *ui.SVG) {
+					ui.Icon(icon).Style(s.Dynamic(func() s.Attr { return s.Of(s.Width(m().Icon), s.Height(m().Icon)) }))
+				})
+			}, func() {
+				keys := func() []string {
+					a := match().action
+					if len(a.Kbds) > 0 {
+						return a.Kbds
+					}
+					if a.Shortcut != "" {
+						return []string{a.Shortcut}
+					}
+					return nil
+				}
+				ui.Show(func() bool { return len(keys()) > 0 }, func() {
+					Kbd(t, keys, func() KbdOptions {
+						o := KbdOptions{Size: MD}
+						if size() <= SM {
+							o.Size = SM
+						}
+						return o
+					})
+				})
+			})
+		})
+	})
+}
+func commandText(t Theme, slot Slot, slots func() Slots, value func() (string, []int)) {
+	ui.RichText(func() {
+		ui.Spans(func() []ui.Span {
+			text, marks := value()
+			runes := []rune(text)
+			spans := []ui.Span{}
+			at := 0
+			tk := t.Get()
+			marked := func(i int) bool {
+				for at < len(marks) && marks[at] < i {
+					at++
+				}
+				return at < len(marks) && marks[at] == i
+			}
+			for start := 0; start < len(runes); {
+				on := marked(start)
+				end := start + 1
+				for end < len(runes) && marked(end) == on {
+					end++
+				}
+				span := ui.Span{Text: string(runes[start:end])}
+				if on {
+					span.Style = s.Of(s.TextColor(tk.Primary), s.Background(tk.Primary.Alpha(.15)), s.Radius(2))
+				}
+				spans = append(spans, span)
+				start = end
+			}
+			return spans
+		})
+	}).Style(partStyle(t, ComponentCommandPalette, slot, slots, func() (look, s.Attr) {
+		tk := t.Get()
+		color := tk.Highlighted
+		switch slot {
+		case Description:
+			color = tk.Muted
+		case ItemLabelSuffixSlot:
+			color = tk.Dimmed
+		case ItemLabelPrefixSlot:
+			color = tk.Text
+		}
+		return look{base: part{Foreground: Set(color)}}, s.Of(s.SingleLine(true), s.MinWidth(0))
+	}))
 }

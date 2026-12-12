@@ -19,11 +19,12 @@ Display chronological activity logs or project milestones.
 - `OnSelect` does not update progress automatically—update your state inside the callback.
 - An unmatched `CurrentID` does not fall back to `Current`, and invalid indexes highlight nothing.
 - Per-item `Color` and `Content` are Go-native extensions; sizes cover `XS`–`XL`.
+- Publish immutable item snapshots with unique IDs. Content builders take Theme and run once per mounting. Use Slots for styling; presentation edits preserve mounted content.
 
 ## API
 
 ```go
-func Timeline(c *ui.Context, t Theme, items []TimelineItem, o TimelineOptions) ui.Element
+func Timeline[I ui.ListValue[TimelineItem], P TimelineProps](t Theme, items I, props P) ui.Element
 ```
 
 ### TimelineOptions
@@ -34,9 +35,9 @@ type TimelineOptions struct {
 	Horizontal bool
 	Color      Color
 	Size       Size
-	Current    Optional[int] // Zero-based step; unset means no active/completed steps.
-	CurrentID  string        // Takes precedence over Current when non-empty.
-	Reverse    bool          // Changes progress interpretation, not item order.
+	Current    Optional[int]
+	CurrentID  string
+	Reverse    bool
 	OnSelect   func(string)
 	Decoration
 }
@@ -50,12 +51,20 @@ type TimelineItem struct {
 	Icon                         *ui.SVG
 	Avatar                       *AvatarOptions
 	Color                        Color
-	UI                           Styles
-	Content                      func(*ui.Context, Theme)
+	Content                      func(Theme)
+	Decoration
 }
 ```
 
-Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Styles` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+### Related types
+
+```go
+type TimelineProps interface {
+	TimelineOptions | func() TimelineOptions
+}
+```
+
+Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -63,15 +72,15 @@ From the library documentation. Links point to other component references in thi
 
 ### Overlays, menus, and navigation
 
-#### Shared conventions › Open state and stable IDs (excerpt)
+#### Tabs, Collapsible, and Accordion › Choose a component and its state (excerpt)
 
-Item IDs must be non-empty and unique, or the component panics: within their list for Tabs, Accordion, Breadcrumb, Stepper, and Timeline, and across the whole tree for menus. Labels can repeat. Required state pointers must not be nil, except Banner's, where nil means "always shown".
+Tabs, Breadcrumb, Stepper and Timeline accept immutable item slices, signals, memos or getters. Their items use unique nonempty IDs; never key them by labels or display order. Content builders take Theme and run once per mounting.
 
 #### Breadcrumb, Pagination, Stepper, and Timeline
 
 ##### Timeline: display a timeline
 
-TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, UI, and Content. Timelines are vertical by default; Horizontal places the markers above the text. Time is a string your app formats.
+TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, Slots, and Content. Timelines are vertical by default; Horizontal places the markers above the text. Time is a string your app formats.
 
 `CurrentID` takes precedence over the zero-based `Current`; with neither, no item is active. Reverse changes which side counts as completed without reordering the data. With OnSelect, items are clickable and keyboard-focusable, but selecting does not change progress.
 
@@ -89,49 +98,59 @@ Text you pass, such as `Label`, `Description`, `Placeholder`, `ErrorMessage`, `E
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Selected   string
-	Selections int
+type model struct {
+	Selected   *ui.Signal[string]
+	Selections *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	var styles nui.Styles
-
-	nui.Timeline(c.Key("timeline"), t, []nui.TimelineItem{
-		{ID: "create", Title: "Created", Time: "09:00", Description: "Project initialized", UI: styles},
-		{ID: "build", Title: "Built", Time: "09:10", Description: "Checks passed", Icon: lucide.Check()},
-		{ID: "ship", Title: "Published", Time: "09:20", Description: "Ready to share", Icon: lucide.Send()},
-	}, nui.TimelineOptions{Label: "Activity", Current: nui.Set(1), OnSelect: func(id string) { s.Selected = id; s.Selections++ }})
-	ui.Textf(c, "Selected: %s · Selections: %d", s.Selected, s.Selections)
+func (app *model) view(theme nui.Theme) {
+	events := ui.NewMemoFunc(func() []nui.TimelineItem {
+		var styles nui.Slots
+		return []nui.TimelineItem{
+			{ID: "create", Title: "Created", Time: "09:00", Description: "Project initialized", Decoration: nui.Decoration{Slots: styles}},
+			{ID: "build", Title: "Built", Time: "09:10", Description: "Checks passed", Icon: lucide.Check()},
+			{ID: "ship", Title: "Published", Time: "09:20", Description: "Ready to share", Icon: lucide.Send()},
+		}
+	}, nil)
+	nui.Timeline(theme, events, func() nui.TimelineOptions {
+		return nui.TimelineOptions{Label: "Activity", Current: nui.Set(1), OnSelect: func(id string) { app.Selected.Set(id); app.Selections.Set(app.Selections.Peek() + 1) }}
+	})
+	ui.Text(func() string {
+		return fmt.Sprintf("Selected: %s · Selections: %d", app.Selected.Get(), app.Selections.Get())
+	})
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Selected = ui.NewSignal("")
+	app.Selections = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Timeline · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Timeline · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

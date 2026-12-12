@@ -1,42 +1,93 @@
 package nui
 
-import "github.com/egoist/mygo/ui"
+import (
+	"maps"
+	"slices"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 type ContainerOptions struct {
+	// MaxWidth defaults to the tokens' ContainerWidth. Padding is the
+	// horizontal padding, which otherwise follows the window's width.
 	MaxWidth, Padding Optional[float32]
 	Decoration
 }
 
-func Container(c *ui.Context, t Theme, opts ContainerOptions, children func()) ui.Element {
-	width := t.ContainerWidth
-	if opts.MaxWidth.Set {
-		width = opts.MaxWidth.Value
+// ContainerProps is what Container takes for its options: options set
+// once, or a function giving them.
+type ContainerProps interface {
+	ContainerOptions | func() ContainerOptions
+}
+
+// widthStep returns a memo of the first of steps the window's width
+// reaches, by breakpoints: what a part sized by Tailwind's sm and lg
+// breakpoints follows, restyled only as the window crosses one.
+func widthStep(breakpoints []float32, steps []float32) *ui.Memo[float32] {
+	size := ui.Current().Size()
+	return ui.NewMemo(func() float32 {
+		w := size.Get().Width
+		for i, breakpoint := range slices.Backward(breakpoints) {
+			if w >= breakpoint {
+				return steps[i+1]
+			}
+		}
+		return steps[0]
+	})
+}
+
+// explicit puts attrs, a component's options set explicitly, before the
+// instance's slot for slot: over the theme's slot, under the instance's.
+func explicit(slots Slots, slot Slot, attrs ...s.Attr) Slots {
+	if len(attrs) == 0 {
+		return slots
 	}
-	windowWidth, _ := c.Size()
-	padding := float32(16)
-	if windowWidth >= 1024 {
-		padding = 32
-	} else if windowWidth >= 640 {
-		padding = 24
+	out := maps.Clone(slots)
+	if out == nil {
+		out = Slots{}
 	}
-	padding = t.spacing(padding)
-	if opts.Padding.Set {
-		padding = opts.Padding.Value
+	out[slot] = s.Of(s.Of(attrs...), slots[slot])
+	return out
+}
+
+// Container centers content, made once as the container is, and limits its
+// width. Its horizontal padding follows the window's width: 16 DIPs, 24
+// from 640 and 32 from 1024, times the density.
+func Container[P ContainerProps](t Theme, props P, children func()) ui.Element {
+	opts := options[ContainerOptions](props)
+	step := widthStep([]float32{640, 1024}, []float32{16, 24, 32})
+	slots := func() Slots {
+		o := opts()
+		var set []s.Attr
+		if o.Padding.Set {
+			set = append(set, s.PaddingX(o.Padding.Value))
+		}
+		if o.MaxWidth.Set {
+			set = append(set, s.MaxWidth(o.MaxWidth.Value))
+		}
+		return explicit(o.Slots, Root, set...)
 	}
-	e := ui.Column(c).FillWidth().MaxWidth(width).AlignSelf(ui.Center).MinWidth(0)
-	style := mergeStyle(PartStyle{PaddingX: Set(padding), Gap: Set(t.spacing(16))}, t.components[ComponentContainer].UI[Root])
-	style.PaddingX = mergeValue(style.PaddingX, opts.Padding)
-	decorated(Root, e, Styles{Root: mergeStyle(style, opts.UI[Root])}, opts.Style)
+	e := ui.Column().Style(partStyle(t, ComponentContainer, Root, slots, func() (look, s.Attr) {
+		tk := t.Get()
+		return look{base: part{PaddingX: Set(tk.spacing(step.Get())), Gap: Set(tk.spacing(16))}},
+			s.Of(s.Width(s.Fill), s.MaxWidth(tk.ContainerWidth), s.AlignSelf(s.Center), s.MinWidth(0))
+	}))
 	if children != nil {
 		e.Children(children)
 	}
 	return e
 }
-func Main(c *ui.Context, t Theme, children func()) ui.Element {
-	// The window's main landmark, as Nuxt UI's <main>. A nested instance opts
-	// out by replacing the role on the returned element.
-	e := ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Role(ui.RoleMain)
-	finish(t, ComponentMain, Root, e, PartStyle{Foreground: Set(t.Text), Font: Set(t.Font), FontSize: Set(t.text(14)), LineHeight: Set(float32(20.0 / 14))}, Decoration{})
+
+// Main is the window's main landmark, as Nuxt UI's <main>, holding
+// children made once. A nested or preview Main opts out by replacing the
+// role on the returned element as it is made: .Role(ui.RoleGroup).
+func Main(t Theme, children func()) ui.Element {
+	e := ui.Column().Role(ui.RoleMain).Style(partStyle(t, ComponentMain, Root, func() Slots { return nil }, func() (look, s.Attr) {
+		tk := t.Get()
+		return look{base: part{Foreground: Set(tk.Text), Font: Set(tk.Font), FontSize: Set(tk.text(14)), LineHeight: Set(float32(20.0 / 14))}},
+			s.Of(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
+	}))
 	if children != nil {
 		e.Children(children)
 	}
@@ -46,99 +97,117 @@ func Main(c *ui.Context, t Theme, children func()) ui.Element {
 type CardOptions struct {
 	Variant            Variant
 	Title, Description string
-	Header, Footer     func()
+	// Header replaces the title and description, and Footer adds a row
+	// below the body. They run once, each time their part is made.
+	Header, Footer func()
 	Decoration
 }
 
-func surface(t Theme, variant Variant) PartStyle {
-	s := PartStyle{Radius: Set(t.radius(8)), Background: Set(t.Background), Foreground: Set(t.Text), BorderWidth: Set(float32(0)), BorderColor: Set(t.Border)}
+// CardProps is what Card takes for its options: options set once, or a
+// function giving them.
+type CardProps interface {
+	CardOptions | func() CardOptions
+}
+
+func surface(t Tokens, variant Variant) part {
+	p := part{Radius: Set(t.radius(8)), Background: Set(t.Background), Foreground: Set(t.Text), BorderWidth: Set(float32(0)), BorderColor: Set(t.Border)}
 	switch variant {
 	case Solid:
-		s.Background = Set(t.InvertedBackground)
-		s.Foreground = Set(t.Inverted)
+		p.Background = Set(t.InvertedBackground)
+		p.Foreground = Set(t.Inverted)
 	case Soft:
-		s.Background = Set(t.Elevated.Alpha(.5))
+		p.Background = Set(t.Elevated.Alpha(.5))
 	case Subtle:
-		s.Background = Set(t.Elevated.Alpha(.5))
-		s.BorderWidth = Set(float32(1))
+		p.Background = Set(t.Elevated.Alpha(.5))
+		p.BorderWidth = Set(float32(1))
 	default:
-		s.BorderWidth = Set(float32(1))
+		p.BorderWidth = Set(float32(1))
 	}
-	return s
+	return p
 }
-func Card(c *ui.Context, t Theme, opts CardOptions, body func()) ui.Element {
-	windowWidth, _ := c.Size()
-	contentPadding := float32(16)
-	if windowWidth >= 640 {
-		contentPadding = 24
+
+// cardLook is a card's look for some tokens, options and window width.
+type cardLook struct {
+	root, header, body, footer, label, description look
+	solid                                          bool
+}
+
+// Card groups content in a surface: a header of a title and description,
+// or the Header given, a body made once as the card is, and a footer. Lines
+// divide the parts it shows, as Nuxt's divide-y, except on a solid card.
+// The header and the footer come and go with the options, keeping the body.
+func Card[P CardProps](t Theme, props P, body func()) ui.Element {
+	opts := options[CardOptions](props)
+	pad := widthStep([]float32{640}, []float32{16, 24})
+	lk := ui.NewMemoFunc(func() cardLook {
+		tk, o, contentPadding := t.Get(), opts(), pad.Get()
+		config, ls := resolve(tk, ComponentCard, ComponentTheme{Variant: Outline}, ComponentTheme{Variant: o.Variant}, nil, func(v ComponentTheme, _ state) parts {
+			fg, muted := tk.Highlighted, tk.Muted
+			if v.Variant == Solid {
+				fg, muted = tk.Inverted, tk.Dimmed
+			}
+			section := part{PaddingX: Set(tk.spacing(contentPadding)), PaddingY: Set(tk.spacing(16)), Gap: Set(tk.spacing(8))}
+			header := section
+			header.Gap = Set(tk.spacing(4))
+			body := section
+			body.PaddingY = Set(tk.spacing(contentPadding))
+			return parts{
+				Root:        surface(tk, v.Variant),
+				Header:      header,
+				Body:        body,
+				Footer:      section,
+				Label:       {Foreground: Set(fg), Weight: Set(600), FontSize: Set(tk.text(16)), LineHeight: Set(float32(24.0 / 16))},
+				Description: {Foreground: Set(muted), FontSize: Set(tk.text(14))},
+			}
+		})
+		return cardLook{root: ls[Root], header: ls[Header], body: ls[Body], footer: ls[Footer], label: ls[Label], description: ls[Description], solid: config.Variant == Solid}
+	}, nil)
+	slots := func() Slots { return opts().Slots }
+	style := func(slot Slot, l func(cardLook) look, extra s.Attr) s.Attr {
+		return partStyle(t, ComponentCard, slot, slots, func() (look, s.Attr) { return l(lk.Get()), extra })
 	}
-	config, styles := resolve(t, ComponentCard, ComponentTheme{Variant: Outline}, ComponentTheme{Variant: opts.Variant, UI: opts.UI}, func(v ComponentTheme) Styles {
-		fg, muted := t.Highlighted, t.Muted
-		if v.Variant == Solid {
-			fg = t.Inverted
-			muted = t.Dimmed
-		}
-		pad := PartStyle{PaddingX: Set(t.spacing(contentPadding)), PaddingY: Set(t.spacing(16)), Gap: Set(t.spacing(8))}
-		header := mergeStyle(pad, PartStyle{Gap: Set(t.spacing(4))})
-		return Styles{Root: surface(t, v.Variant), Header: header, Body: mergeStyle(pad, PartStyle{PaddingY: Set(t.spacing(contentPadding))}), Footer: pad, Label: {Foreground: Set(fg), Weight: Set(600), FontSize: Set(t.text(16)), LineHeight: Set(float32(24.0 / 16))}, Description: {Foreground: Set(muted), FontSize: Set(t.text(14))}}
-	})
-	e := ui.Column(c).MinWidth(0).Clip()
-	styles[Root].apply(e)
+	hasHeader := func() bool { o := opts(); return o.Header != nil || o.Title != "" || o.Description != "" }
+	hasFooter := func() bool { return opts().Footer != nil }
+	divide := func() {
+		ui.Box().Style(s.Height(1), s.NoShrink(true)).MaterialFunc(func() ui.Material {
+			return lineMaterial{color: t.Get().Border, hairline: true}
+		})
+	}
+	e := ui.Column().Style(style(Root, func(l cardLook) look { return l.root }, s.Of(s.MinWidth(0), s.Overflow(s.Clip))))
 	e.Children(func() {
-		// Like Nuxt's divide-y, lines separate only the sections that render.
-		sections := 0
-		divide := func() {
-			if sections > 0 && config.Variant != Solid {
-				ui.Box(c.Key(sections)).Height(1).Material(lineMaterial{color: t.Border, hairline: true})
-			}
-			sections++
-		}
-		if opts.Header != nil || opts.Title != "" || opts.Description != "" {
-			divide()
-			h := ui.Column(c.Key("header"))
-			styles[Header].apply(h)
-			h.Children(func() {
-				if opts.Header != nil {
-					opts.Header()
-				} else {
-					if opts.Title != "" {
-						decorated(Label, ui.Text(c, opts.Title), styles, opts.Style)
+		ui.Show(hasHeader, func() {
+			ui.Column().Style(style(Header, func(l cardLook) look { return l.header }, s.Attr{})).Children(func() {
+				ui.DynamicOn(func() bool { return opts().Header != nil }, func(custom bool) {
+					if custom {
+						ui.Untrack(opts).Header()
+						return
 					}
-					if opts.Description != "" {
-						description := ui.Text(c, opts.Description)
-						if opts.Title == "" {
-							description.Margin(t.spacing(4), 0, 0, 0)
-						}
-						decorated(Description, description, styles, opts.Style)
-					}
-				}
+					ui.Show(func() bool { return opts().Title != "" }, func() {
+						ui.Text(func() string { return opts().Title }).Style(style(Label, func(l cardLook) look { return l.label }, s.Attr{}))
+					})
+					ui.Show(func() bool { return opts().Description != "" }, func() {
+						ui.Text(func() string { return opts().Description }).Style(partStyle(t, ComponentCard, Description, slots, func() (look, s.Attr) {
+							// Alone, the description keeps the title's top margin.
+							var margin s.Attr
+							if opts().Title == "" {
+								margin = s.MarginTop(t.Get().spacing(4))
+							}
+							return lk.Get().description, margin
+						}))
+					})
+				})
 			})
-			if opts.Style != nil {
-				opts.Style(Header, h)
-			}
-		}
+		})
 		if body != nil {
-			divide()
-			b := ui.Column(c.Key("body")).MinWidth(0)
-			styles[Body].apply(b)
-			b.Children(body)
-			if opts.Style != nil {
-				opts.Style(Body, b)
-			}
+			ui.Show(func() bool { return hasHeader() && !lk.Get().solid }, divide)
+			ui.Column().Style(style(Body, func(l cardLook) look { return l.body }, s.MinWidth(0))).Children(body)
 		}
-		if opts.Footer != nil {
-			divide()
-			f := ui.Row(c.Key("footer")).AlignItems(ui.Center).Wrap()
-			styles[Footer].apply(f)
-			f.Children(opts.Footer)
-			if opts.Style != nil {
-				opts.Style(Footer, f)
-			}
-		}
+		ui.Show(func() bool { return hasFooter() && (hasHeader() || body != nil) && !lk.Get().solid }, divide)
+		ui.Show(hasFooter, func() {
+			ui.Row().Style(style(Footer, func(l cardLook) look { return l.footer }, s.Of(s.Align(s.Center), s.Wrap(true)))).
+				Children(ui.Untrack(opts).Footer)
+		})
 	})
-	if opts.Style != nil {
-		opts.Style(Root, e)
-	}
 	return e
 }
 
@@ -150,18 +219,12 @@ const (
 	SeparatorEnd
 )
 
-type SeparatorType uint8
-
-const (
-	SeparatorSolid SeparatorType = iota
-	SeparatorDashed
-	SeparatorDotted
-)
-
 type SeparatorOptions struct {
-	Label       string
-	Icon        *ui.SVG
-	Avatar      *AvatarOptions
+	Label  string
+	Icon   *ui.SVG
+	Avatar *AvatarOptions
+	// Content replaces the label, icon or avatar; it runs once, each time
+	// the content is made.
 	Content     func()
 	Color       Color
 	Size        Size // XS..XL correspond to 1..5 DIP.
@@ -172,82 +235,116 @@ type SeparatorOptions struct {
 	Decoration
 }
 
-func Separator(c *ui.Context, t Theme, opts SeparatorOptions) ui.Element {
-	return separator(c, t, opts, false)
+// SeparatorProps is what Separator takes for its options: options set
+// once, or a function giving them.
+type SeparatorProps interface {
+	SeparatorOptions | func() SeparatorOptions
 }
 
-func separator(c *ui.Context, t Theme, opts SeparatorOptions, hairline bool) ui.Element {
-	if opts.Position > SeparatorEnd || opts.Type > SeparatorDotted {
-		panic("nui: invalid separator position or type")
-	}
-	vert := vertical(opts.Orientation) || opts.Vertical
-	config := selected(defaults(t, ComponentSeparator, ComponentTheme{Color: Neutral, Size: XS}), ComponentTheme{Color: opts.Color, Size: opts.Size})
-	color := t.color(config.Color)
-	if config.Color == Neutral {
-		color = t.Border
-	}
-	thickness := float32(sizeIndex(config.Size) + 1)
-	e := ui.Row(c).AlignItems(ui.Center).Gap(t.spacing(12))
-	if vert {
-		e.Column().Height(48).Gap(t.spacing(8))
-	} else {
-		e.FillWidth()
-	}
-	e.Children(func() {
-		lineIndex := 0
-		line := func() {
-			l := ui.Box(c.Key(lineIndex)).Grow(1)
-			lineIndex++
-			if vert {
-				l.Width(thickness)
-			} else {
-				l.Height(thickness)
-			}
-			style := mergeStyle(PartStyle{Background: Set(color)}, t.components[ComponentSeparator].UI[Indicator])
-			style = mergeStyle(style, opts.UI[Indicator])
-			style.apply(l)
-			l.Material(lineMaterial{color: style.Background.Value, vertical: vert, hairline: hairline && config.Size == XS, pattern: opts.Type})
-			if opts.Style != nil {
-				opts.Style(Indicator, l)
-			}
+// Separator draws a line, with a label, an icon, an avatar or content on
+// it. The line is decorative: MyGo has no static separator role.
+func Separator[P SeparatorProps](t Theme, props P) ui.Element {
+	return separator(t, options[SeparatorOptions](props), false)
+}
+
+// separatorContent is what a separator shows on its line.
+type separatorContent struct {
+	custom, label, avatar bool
+	icon                  *ui.SVG
+}
+
+func (c separatorContent) any() bool { return c.custom || c.label || c.avatar || c.icon != nil }
+
+// separatorLook is a separator's configuration for some tokens and options.
+type separatorLook struct {
+	color     s.Color
+	thickness float32
+	hairline  bool
+}
+
+// separator is Separator; a hairline XS separator, as a menu's, is one
+// device pixel at every scale.
+func separator(t Theme, opts func() SeparatorOptions, hairline bool) ui.Element {
+	isVertical := func() bool { o := opts(); return vertical(o.Orientation) || o.Vertical }
+	lk := ui.NewMemo(func() separatorLook {
+		tk, o := t.Get(), opts()
+		if o.Position > SeparatorEnd || o.Type > SeparatorDotted {
+			panic("nui: invalid separator position or type")
 		}
-		hasContent := opts.Content != nil || opts.Label != "" || opts.Icon != nil || opts.Avatar != nil
-		content := func() {
-			container := ui.Row(c.Key("content")).Shrink(0)
-			finish(t, ComponentSeparator, Body, container, PartStyle{Foreground: Set(t.Text), Weight: Set(500)}, opts.Decoration)
-			container.Children(func() {
+		config := configure(tk, ComponentSeparator, ComponentTheme{Color: Neutral, Size: XS}, ComponentTheme{Color: o.Color, Size: o.Size})
+		color := tk.color(config.Color)
+		if config.Color == Neutral {
+			color = tk.Border
+		}
+		return separatorLook{color: color, thickness: float32(sizeIndex(config.Size) + 1), hairline: hairline && config.Size == XS}
+	})
+	slots := func() Slots { return opts().Slots }
+	content := func() separatorContent {
+		o := opts()
+		switch {
+		case o.Content != nil:
+			return separatorContent{custom: true}
+		case o.Label != "":
+			return separatorContent{label: true}
+		case o.Icon != nil:
+			return separatorContent{icon: o.Icon}
+		}
+		return separatorContent{avatar: o.Avatar != nil}
+	}
+	e := ui.Row().Style(partStyle(t, ComponentSeparator, Root, slots, func() (look, s.Attr) {
+		tk := t.Get()
+		if isVertical() {
+			return look{}, s.Of(s.Direction(s.Vertical), s.Align(s.Center), s.Height(48), s.Gap(tk.spacing(8)))
+		}
+		return look{}, s.Of(s.Align(s.Center), s.Width(s.Fill), s.Gap(tk.spacing(12)))
+	}))
+	line := func() {
+		l := ui.Box().Style(s.Dynamic(func() s.Attr {
+			th := lk.Get().thickness
+			if isVertical() {
+				return s.Of(s.Grow(1), s.Width(th))
+			}
+			return s.Of(s.Grow(1), s.Height(th))
+		}))
+		styleLine(t, ComponentSeparator, Indicator, l, slots, func() (part, lineMaterial) {
+			sl := lk.Get()
+			return part{Background: Set(sl.color)}, lineMaterial{vertical: isVertical(), hairline: sl.hairline, pattern: opts().Type}
+		})
+	}
+	body := func() {
+		ui.Row().Style(partStyle(t, ComponentSeparator, Body, slots, func() (look, s.Attr) {
+			tk := t.Get()
+			return look{base: part{Foreground: Set(tk.Text), Weight: Set(500)}}, s.Of(s.NoShrink(true), s.Align(s.Center))
+		})).Children(func() {
+			ui.DynamicOn(content, func(k separatorContent) {
 				switch {
-				case opts.Content != nil:
-					opts.Content()
-				case opts.Label != "":
-					label := ui.Text(c, opts.Label).TextAlign(ui.Center)
-					if !vert {
-						label.SingleLine()
-					}
-					finish(t, ComponentSeparator, Label, label, PartStyle{FontSize: Set(t.text(14))}, opts.Decoration)
-				case opts.Icon != nil:
-					icon := Icon(c, t, opts.Icon, IconOptions{Size: Set(t.text(20)), Color: Set(t.Text)})
-					finish(t, ComponentSeparator, Leading, icon, PartStyle{}, opts.Decoration)
-				case opts.Avatar != nil:
-					diameter := Optional[float32]{}
-					if opts.Avatar.Size == SizeDefault {
-						diameter = Set(t.text(20))
-					}
-					finish(t, ComponentSeparator, Leading, avatar(c, t, *opts.Avatar, diameter), PartStyle{}, opts.Decoration)
+				case k.custom:
+					ui.Untrack(opts).Content()
+				case k.label:
+					ui.Text(func() string { return opts().Label }).Style(partStyle(t, ComponentSeparator, Label, slots, func() (look, s.Attr) {
+						// A vertical separator's label wraps within its width.
+						return look{base: part{FontSize: Set(t.Get().text(14))}}, s.Of(s.TextAlign(s.Center), s.SingleLine(!isVertical()))
+					}))
+				case k.icon != nil:
+					ui.Icon(k.icon).Style(partStyle(t, ComponentSeparator, Leading, slots, func() (look, s.Attr) {
+						tk := t.Get()
+						size := tk.text(20)
+						return look{base: part{Foreground: Set(tk.Text)}}, s.Of(s.Width(size), s.Height(size), s.NoShrink(true))
+					}))
+				case k.avatar:
+					avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return t.Get().text(20), true }, false,
+						partAttrs(t, ComponentSeparator, Leading, slots, func() (look, s.Attr) { return look{}, s.Attr{} }))
 				}
 			})
-		}
-		if hasContent && opts.Position == SeparatorStart {
-			content()
-		}
-		line()
-		if hasContent && opts.Position != SeparatorStart {
-			content()
-			if opts.Position == SeparatorCenter {
-				line()
-			}
-		}
+		})
+	}
+	position := func() SeparatorPosition { return opts().Position }
+	// The content stays where it is as the position changes, keeping its
+	// focus and selection: the lines around it come and go.
+	e.Children(func() {
+		ui.Show(func() bool { return !content().any() || position() != SeparatorStart }, line)
+		ui.Show(func() bool { return content().any() }, body)
+		ui.Show(func() bool { return content().any() && position() != SeparatorEnd }, line)
 	})
-	finish(t, ComponentSeparator, Root, e, PartStyle{}, opts.Decoration)
 	return e
 }

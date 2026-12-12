@@ -12,18 +12,21 @@ Explain an empty state and guide the user to the next action.
 
 ## Usage
 
-Use `Title` and `Description` to explain the empty state, add an `Icon` or `Avatar`, and provide buttons via `Actions` and `Footer`. For deeper customization, `Header`, `Leading`, and `Body` replace their respective regions.
+Use `Title` and `Description` to explain the empty state, add an `Icon` or `Avatar`, and provide buttons via `Actions` and `Footer`. For deeper customization, `Header`, `Leading`, and `Body` replace their respective regions. Each callback runs once as its region is made.
 
 ## Things to know
 
 - Leading priority: `Avatar.Image` > `Avatar.Icon` > `Loading` spinner > `Empty.Icon` / text avatar.
-- Set spinner color via `UI[Leading].Foreground`. `Loading` does not disable action buttons automatically.
+- Set the icon and spinner color with `s.TextColor` in the `Leading` slot. `Loading` does not disable action buttons automatically.
 - Default padding adapts to window width (16 / 24 / 32 DIP), and swapping headers preserves action controls.
 
 ## API
 
 ```go
-func Empty(c *ui.Context, t Theme, opts EmptyOptions) ui.Element
+// Empty shows an empty state: an avatar or icon, a title and description,
+// actions and a footer. Its padding follows the window's width. Its header,
+// body and footer come and go apart, each keeping the others' focus.
+func Empty[P EmptyProps](t Theme, props P) ui.Element
 ```
 
 ### EmptyOptions
@@ -37,10 +40,23 @@ type EmptyOptions struct {
 	Variant            Variant
 	Loading            bool
 	LoadingIcon        *ui.SVG
-	Header, Leading    func()
-	Body               func()
-	Actions, Footer    func()
+	// Header replaces the whole default header, Leading only its avatar or
+	// icon, and Body the actions. Each of these, Actions and Footer runs
+	// once, each time its part is made: as it appears.
+	Header, Leading func()
+	Body            func()
+	Actions, Footer func()
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// EmptyProps is what Empty takes for its options: options set once, or a
+// function giving them.
+type EmptyProps interface {
+	EmptyOptions | func() EmptyOptions
 }
 ```
 
@@ -58,9 +74,13 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | Empty | An empty state with an avatar or icon, title, description, builders, and Loading. `None` gives the "naked" look | Root, Header, Leading, Label, Description, Body, Actions, Footer |
 
-Empty's Header replaces the whole default header, Leading only the icon area, and Body the default Actions. Loading changes only the leading icon; it does not disable Actions. The default title is a level-2 heading.
+Empty's Header replaces the whole header, Leading replaces the icon area and Body replaces Actions. The default leading content uses Avatar.Image, Avatar.Icon, a loading spinner, Icon or avatar text, in that order. Set `s.TextColor` on Leading to color icons and spinners. Loading keeps actions enabled. Padding follows window width at 16, 24 or 32 DIP. The default title is a level-2 heading.
 
 ### Forms, dates, and data components
+
+#### Numbers, tags, PINs, and ratings › InputNumber (excerpt)
+
+Value or getter options follow changes in place, preserving draft, caret and focus across theme, size and orientation edits. Different application values silently replace the draft; the same value is not a reset operation. Blur retains drafts and unmount drops them. Empty optional drafts clear the value; an empty float64 draft is incomplete and keeps the previous number.
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
@@ -74,7 +94,7 @@ Accordion and Collapsible triggers have no hover background. TrailingIcon defaul
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -83,36 +103,38 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{ Created int }
+type model struct {
+	Created *ui.Signal[int]
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	icon := lucide.Folder()
-
-	var parts nui.Styles
-
-	nui.Empty(c.Key("empty"), t, nui.EmptyOptions{Title: "No projects yet", Description: "Create a project to get started.", Icon: icon, Actions: func() {
-		nui.Button(c.Key("create"), t, "Create project", nui.ButtonOptions{}).OnClick(func() { s.Created++ })
-	}, Footer: func() { ui.Textf(c, "Created: %d", s.Created) }, Decoration: nui.Decoration{UI: parts}})
+func (app *model) view(theme nui.Theme) {
+	nui.Empty(theme, nui.EmptyOptions{Title: "No projects yet", Description: "Create a project to get started.", Icon: lucide.Folder(), Actions: func() {
+		nui.Button(theme, "Create project", nui.ButtonOptions{}).OnClick(func() { app.Created.Set(app.Created.Peek() + 1) })
+	}, Footer: func() {
+		ui.Textf("Created: %d", app.Created)
+	}})
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Created = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Empty · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Empty · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

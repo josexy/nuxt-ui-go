@@ -12,23 +12,20 @@ Slide a detail or editing panel in from a window edge.
 
 ## Usage
 
-Control visibility with a persistent `bool` and keep calling `Slideover` while closing so exit animations and focus return complete. `Side` picks the edge, `Extent` sizes its axis, and `Inset` adds a 16 DIP margin and rounded corners.
+Slideover composes a native dialog at an edge and binds a `*ui.Signal[bool]`. Side is physical: left/right default to 448 DIP width; top/bottom fit content unless Extent is set. Inset adds margins and corners.
 
 ## Things to know
 
-- Inherited `Width`, `MaxHeight`, and `Fullscreen` from `ModalOptions` do not apply; use `Side`, `Extent`, and `Inset` instead.
-- Left/right panels default to 448 DIP (clamped to window space); top/bottom panels fit content when `Extent` is unset.
-- The window becomes interactive and focus returns as soon as closing starts. Keep-mounted and non-modal modes are not supported.
+- Full and Reduced use native fading at the final placement; Off/Transition=false starts no component transition.
+- Inherited Width, MaxHeight and Fullscreen do not apply; use Side, Extent and Inset.
+- Closing is a content lifetime boundary; reopening may create fresh local state. There is no drag resizing or dismissal.
 
 ## API
 
 ```go
-// Slideover is modal while open. As it closes it leaves inert: its modal
-// scope goes, so that the window behind takes input at once and focus
-// returns then, while the panel slides (or, under reduced motion, fades)
-// out and the backdrop fades. Call it every frame, including while open is
-// false.
-func Slideover(c *ui.Context, t Theme, open *bool, o SlideoverOptions, content func(Theme)) ui.Element
+// Slideover is a native modal panel aligned to a window edge. Side, extent,
+// inset and ordinary presentation bind without replacing the open content.
+func Slideover[P SlideoverProps](t Theme, open *ui.Signal[bool], props P, content func(Theme))
 ```
 
 ### SlideoverOptions
@@ -43,6 +40,12 @@ type SlideoverOptions struct {
 ```
 
 ### Related types
+
+```go
+type SlideoverProps interface {
+	SlideoverOptions | func() SlideoverOptions
+}
+```
 
 ```go
 type Side uint8
@@ -63,79 +66,69 @@ From the library documentation. Links point to other component references in thi
 
 ### Overlays, menus, and navigation
 
+#### Shared conventions › Styles and callbacks (excerpt)
+
+Use Slots and the usual [override order](theme.md). Modal, Slideover and Tooltip return no transient panel. Apply their part styles through options. User notifications run for their documented actions; app state assignments remain silent.
+
 #### Modal and Slideover
 
 ##### Open an edit dialog
 
-Modal appears in the center and Slideover slides in from an edge. Both are modal: the window behind cannot be used while they are open.
+Modal centers a native dialog; Slideover aligns one to an edge. Both block background interaction and keep keyboard focus inside while open. With app-owned Open/Draft signals:
 
 ```go
-// state stores EditOpen, Draft, and EditTrigger (a ui.Handle) per window.
-edit := nui.Button(c, t, "Edit", nui.ButtonOptions{}).
-    Bind(&state.EditTrigger).
-    OnClick(func() { state.EditOpen = true })
-nui.Tooltip(c, t, edit, "Edit the current profile", nui.TooltipOptions{})
-
-// Call this on every build, including when EditOpen is false.
-nui.ModalWithOptions(c.Key("edit"), t, &state.EditOpen, nui.ModalOptions{
-    Title: "Edit profile",
-    Description: "Changes apply only after you save.",
-    ReturnFocus: &state.EditTrigger,
-    Footer: func(c *ui.Context, inner nui.Theme) {
-        nui.Button(c, inner, "Done", nui.ButtonOptions{}).
-            OnClick(func() { state.EditOpen = false })
-    },
+var trigger ui.Element
+nui.Button(theme, "Edit", nui.ButtonOptions{}).Ref(&trigger).
+    OnClick(func() { app.Open.Set(true) })
+nui.Modal(theme, app.Open, nui.ModalOptions{
+    Title: "Edit project", ReturnFocus: &trigger,
 }, func(inner nui.Theme) {
-    nui.Input(c, inner, &state.Draft, nui.InputOptions{Label: "Name"})
+    nui.Input(inner, app.Draft, nui.InputOptions{Label: "Project name"})
 })
 ```
 
-Save the data in the app's Done action. For a simple dialog, `Modal(c, t, &open, title, body)` is enough.
+The content and Header/Footer builders receive a Theme and run once per opening or region mount. Dialog content starts a fresh field/group scope while retaining the supplied theme, including native widgets.
 
-##### Closing and focus
-
-| ModalOptions | Behavior |
+| Option | Behavior |
 | --- | --- |
-| Dismissible | Optional[bool], default true. False blocks closing by overlay click and Escape |
-| CloseButton / CloseLabel | Show or hide the close button, and name it |
-| Close / CloseIcon | The close button's ButtonOptions (MD, Neutral, Ghost) and icon (X) |
-| OnClose | Called once when the user closes the dialog, not when the app sets open to false |
-| OnClosePrevent | Called once when Dismissible=false blocks Escape or an outside click |
-| ReturnFocus | The Handle that receives focus after closing |
+| Dismissible | Default true; false refuses native Escape/backdrop dismissal while keeping the live content |
+| CloseButton | Default true; independent of Dismissible |
+| Close / CloseIcon / CloseLabel | Close button configuration; default MD/Neutral/Ghost, X and localized title-based name |
+| OnClose | Once for accepted native dismissal or the component close button; not app writes |
+| OnClosePrevent | Once for a refused native dismissal attempt |
+| ReturnFocus | Optional `*ui.Element`; native restoration otherwise. Keep the target mounted |
 
-Dismissible does not affect the close button: to stop the user from closing the dialog, set both Dismissible and CloseButton to `nui.Set(false)`. When a menu item opens a dialog, point ReturnFocus at the menu's trigger, because the item unmounts with the menu.
+Set both `Dismissible` and `CloseButton` to false to block user dismissal. A Save action can still close the dialog by writing the open signal. Refusing dismissal keeps the editor focused.
 
-Tab is trapped in the dialog, and an inner Select or Popover handles Escape first. The first focusable control receives focus, usually the close button; to focus a field instead, focus its Handle in the action that opens the dialog.
+Focus normally returns to the opener. For a temporary menu item, set `ReturnFocus` to a control that stays mounted. Escape shows the return target’s ring even after a mouse opening. Clicking Close leaves it off. Reopening or unmounting cancels a pending return.
+
+Tab stays inside the dialog. The IME and nested popups handle Escape first. To focus a field on opening, call its `Focus` method while building the content.
 
 ##### Content, size, and appearance
 
 | Option | Behavior |
 | --- | --- |
-| Title / Description | The dialog's name and description, shown in the default header |
-| Header / Footer | `func(*ui.Context, Theme)`. Header replaces the title area (the close button stays); Footer builds the right-aligned action area |
-| Width / MaxHeight | Optional[float32]. Width defaults to 512 DIP; the panel stays 32 DIP narrower and 64 DIP shorter than the window |
-| Overlay | Default true; false hides only the overlay color, and focus is still trapped |
-| Fullscreen | Fills the window without corners or border. Modal only |
-| Transition | Optional[bool], default true; false skips the animation |
+| Title / Description | Native accessible name/description and default header text |
+| Header / Footer | `func(Theme)` builders; Header replaces title text, Footer builds actions |
+| Width / MaxHeight | Modal width defaults to 512 DIP, clamped within window margins; optional height cap |
+| Overlay | Default true; false removes backdrop paint while keeping the modal barrier |
+| Fullscreen | Modal fills the window without its normal corners/border |
+| Transition | Default true; false starts no component enter/exit transition |
 
-The body scrolls while the header and footer stay in place. Regions without content are not created. Header, body, and footer keep their identities, so removing the header or toggling Fullscreen keeps focus and selection in a body editor. Closing unmounts the content, so keep drafts in your model.
-
-The panel fades in from 95% scale over 200 ms with its overlay (only a fade under reduced motion, nothing at Off). Closing fades panel and overlay out together; unlike Nuxt UI, the panel does not scale out, because MyGo's dialog holds the panel inside its overlay. As the dialog closes, the window behind takes input and focus returns at once.
+Body content scrolls within the available panel, keeping header/footer fixed. Options and theme updates preserve a mounted editor, including selection while resizing or removing a header. Header/Footer callback bodies are construction hooks; change their presence or key the intended subregion to replace content. Keep durable drafts in application signals.
 
 ##### Slideover: open from an edge
 
-Slideover reuses Modal's title, body, footer, and close options; Width, MaxHeight, and Fullscreen do not apply. Side and Extent set its position and size:
+Slideover uses the same native dialog scope and close/content options. Width, MaxHeight and Fullscreen are inherited fields that do not apply; use Side, Extent and Inset:
 
-| Side | Extent and its default |
+| Side | Extent |
 | --- | --- |
-| SideRight (default) / SideLeft | Width, 448 DIP |
-| SideTop / SideBottom | Height; fits the content when unset |
+| SideRight (default) / SideLeft | Width, 448 DIP by default |
+| SideTop / SideBottom | Height; fits content when unset |
 
-Extent is limited to the window. Side is a physical edge and is not swapped in RTL, and there is no small-screen full-width rule. `Inset: true` adds a 16 DIP margin and rounded corners. Slideover always creates a padded body, even with nil content.
+Side is a physical edge and is not swapped in RTL. Extent is constrained by the window. Inset adds a 16-density-scaled-DIP margin and rounded corners. An empty body keeps its padding. Full and Reduced use native fading at the final placement; Off/Transition=false starts no component transition. Reopening may create fresh local state.
 
-The panel slides over 200 ms; under reduced motion it fades in place, and at Off or with `Transition: nui.Set(false)` it changes at once. As it closes, the window behind takes input and focus returns at once, while the leaving panel keeps its scroll position and local state until it is gone. Drawer and the narrow-window Sidebar leave the same way.
-
-A Backdrop Background override fades in and out too. To hide only the overlay, use `Overlay: nui.Set(false)` or a transparent background, not Backdrop opacity, which also affects the panel. Slideover cannot be resized by dragging; for a draggable bottom sheet, use [Drawer](drawer.md).
+Backdrop Background overrides affect its paint; Overlay false removes only the paint. Backdrop opacity also affects its children. Slideover has no dragging; [Drawer](drawer.md) also follows the reduced native sheet scope without snap points or drag dismissal.
 
 #### Part index (excerpt)
 
@@ -153,69 +146,64 @@ A Backdrop Background override fades in and out too. To hide only the overlay, u
 
 ### Advanced interaction, charts, and layout
 
-#### Drawer › Control the open state and height (excerpt)
+#### Splitter, HeaderLayout, FooterLayout, and FooterColumns › HeaderLayout and FooterLayout (excerpt)
 
-Drawer is a modal bottom sheet with a drag handle. Your app keeps a DrawerState and controls `Open` and the snap position `Snap`. The title, body, and footer scroll together, so the actions stay reachable at the lowest height. For other edges, use Slideover.
-
-#### Drawer › Dragging and closing (excerpt)
-
-At Full, snap changes ease over 200 ms while a drag follows the pointer; under reduced motion and at Off they are immediate. Opening and closing animate like Slideover. Call Drawer on every build, including when closed. There is no dragging from other edges, spring physics, or touch gestures linked to scrolling.
+HeaderLayout accepts Options or a getter with Title, Description, Leading and Actions. Builders take `func(Theme)` and run once while their region is mounted; use bindings inside for changing content. Adding a leading region or changing title/styles preserves the Actions controls and drafts. A non-empty title is a level-1 heading. It has no home link, sticky positioning, breakpoint menu, or routing; compose a menu button in Actions with Slideover or Sidebar.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Open              bool
-	Draft             string
-	Closed, Prevented int
-	trigger           ui.Handle
+type model struct {
+	Open              *ui.Signal[bool]
+	Draft             *ui.Signal[string]
+	Closed, Prevented *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Button(c.Key("open"), t, "Open panel", nui.ButtonOptions{}).Bind(&s.trigger).OnClick(func() { s.Open = true })
-	var extent nui.Optional[float32]
-
-	styles := nui.Styles{}
-
-	var body func(nui.Theme)
-
-	body = func(t nui.Theme) {
-		nui.Input(c.Key("draft"), t, &s.Draft, nui.InputOptions{Label: "Panel draft"})
-		ui.Text(c, "The footer stays visible while the body scrolls.")
-	}
-
-	nui.Slideover(c.Key("panel"), t, &s.Open, nui.SlideoverOptions{ModalOptions: nui.ModalOptions{Title: "Project details", ReturnFocus: &s.trigger, Decoration: nui.Decoration{UI: styles}, OnClose: func() { s.Closed++ }, OnClosePrevent: func() { s.Prevented++ }, Footer: func(c *ui.Context, t nui.Theme) {
-		nui.Button(c.Key("close"), t, "Done", nui.ButtonOptions{}).OnClick(func() { s.Open = false })
-	}}, Side: nui.SideRight, Extent: extent}, body)
-	ui.Text(c, fmt.Sprintf("Panel notifications: closed=%d prevented=%d", s.Closed, s.Prevented))
+func (app *model) view(theme nui.Theme) {
+	var trigger ui.Element
+	nui.Button(theme, "Open panel", nui.ButtonOptions{}).Ref(&trigger).OnClick(func() { app.Open.Set(true) })
+	nui.Slideover(theme, app.Open, func() nui.SlideoverOptions {
+		return nui.SlideoverOptions{ModalOptions: nui.ModalOptions{Title: "Project details", ReturnFocus: &trigger, Decoration: nui.Decoration{}, OnClose: func() { app.Closed.Set(app.Closed.Peek() + 1) }, OnClosePrevent: func() { app.Prevented.Set(app.Prevented.Peek() + 1) }, Footer: func(inner nui.Theme) {
+			nui.Button(inner, "Done", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(false) })
+		}}, Side: nui.SideRight}
+	}, func(inner nui.Theme) {
+		ui.Show(func() bool { return true }, func() {
+			nui.Input(inner, app.Draft, nui.InputOptions{Label: "Panel draft"}).Style(s.Width(s.Fill))
+			ui.Text("The footer stays visible while the body scrolls.")
+		})
+	})
+	ui.Textf("Panel notifications: closed=%d prevented=%d", app.Closed, app.Prevented)
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Open = ui.NewSignal(false)
+	app.Draft = ui.NewSignal("")
+	app.Closed, app.Prevented = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Slideover · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Slideover · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -1,8 +1,10 @@
 package nui
 
 import (
+	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,16 +25,6 @@ const (
 	LeftEnd
 )
 
-type PopoverOptions struct {
-	Label                    string
-	Placement                Placement
-	Width, MaxHeight, Offset Optional[float32]
-	MatchAnchor              bool
-	Mode                     PopoverMode
-	OpenDelay, CloseDelay    time.Duration
-	Dismissible              Optional[bool]
-	Decoration
-}
 type PopoverMode uint8
 
 const (
@@ -40,415 +32,236 @@ const (
 	PopoverHover
 )
 
-type popoverMemory struct {
-	since                time.Time
-	intent, suppressed   bool
-	wasOpen, focusWithin bool
-	pop                  popState
+type PopoverOptions struct {
+	Label string
+	// Native positioning is chosen on each opening. Width and MaxHeight bind in place.
+	Placement                Placement
+	Width, MaxHeight, Offset Optional[float32]
+	MatchAnchor              bool
+	Mode                     PopoverMode
+	OpenDelay, CloseDelay    time.Duration
+	Dismissible              Optional[bool]
+	// Bind the same application flag as the anchor, including loading when applicable.
+	Disabled bool
+	Decoration
+}
+type PopoverProps interface {
+	PopoverOptions | func() PopoverOptions
 }
 
-// popupStyle is Nuxt's popup surface for Popover, Select, InputMenu, SelectMenu
-// and menus: rounded-md, a default ring and shadow-lg. Popover keeps a 16 DIP
-// padding, as Nuxt's documented examples add; lists and menus tighten it.
-func popupStyle(t Theme) PartStyle {
-	return PartStyle{Font: Set(t.Font), FontSize: Set(t.text(14)), LineHeight: Set(float32(20.0 / 14)), Foreground: Set(t.Text), Background: Set(t.Background), Radius: Set(t.radius(6)), BorderWidth: Set(float32(1)), BorderColor: Set(t.Border), PaddingX: Set(t.spacing(16)), PaddingY: Set(t.spacing(16)), Gap: Set(t.spacing(8)), Shadow: Set(t.Shadow)}
+const popupMotion = 100 * time.Millisecond
+
+func popupStyle(t Tokens) part {
+	return part{Font: Set(t.Font), FontSize: Set(t.text(14)), LineHeight: Set(float32(20.0 / 14)), Foreground: Set(t.Text), Background: Set(t.Background), Radius: Set(t.radius(6)), BorderWidth: Set(float32(1)), BorderColor: Set(t.Border), PaddingX: Set(t.spacing(16)), PaddingY: Set(t.spacing(16)), Gap: Set(t.spacing(8)), Shadow: Set(t.Shadow)}
 }
 
-// dialogStyle is Nuxt's dialog surface for Modal, Slideover and Toast: rounded-lg.
-func dialogStyle(t Theme) PartStyle {
-	s := popupStyle(t)
-	s.Radius = Set(t.radius(8))
-	s.PaddingX, s.PaddingY = Set(t.spacing(12)), Set(t.spacing(12))
-	return s
-}
-
-// Popups take Nuxt's 100 ms scale-in; dialogs take 200 ms.
-const (
-	popupMotion  = 100 * time.Millisecond
-	dialogMotion = 200 * time.Millisecond
-	// switchMotion is how long a Switch's thumb slides and its track fades.
-	switchMotion = 200 * time.Millisecond
-	// chevronMotion is how long an expanding item's chevron turns.
-	chevronMotion = 200 * time.Millisecond
-)
-
-// turnChevron points icon up while open, as Nuxt's rotate-180: turning over
-// chevronMotion in frames that only paint at Full, and at once otherwise.
-// An icon posed for the first time, as a row scrolled into view already
-// open, shows its pose at once.
-func turnChevron(c *ui.Context, t Theme, icon ui.Element, open bool) {
-	turn := float32(0)
-	if open {
-		turn = 180
-	}
-	if t.moves(c) {
-		icon.AnimatePose(ui.Pose{Rotate: turn}, ui.Animation{Duration: chevronMotion, Ease: ui.EaseOut})
-	} else if open {
-		icon.Rotate(turn)
-	}
-}
-
-type popInKey struct{}
-
-// popIn plays Nuxt's scale-in on a panel as it appears: from 95% and
-// transparent to its place, scaled around (originX, originY), the side
-// toward its anchor. At Reduced it fades in without scaling, and at Off it
-// shows at once. Each newly shown panel plays it once. pop, kept by the
-// caller while the panel is closed too, holds when it last closed.
-// It returns the progress for finishPanel's fade, 1 once settled or at Off.
-func popIn(c *ui.Context, t Theme, pop *popState, panel ui.Element, d time.Duration, originX, originY float32) float32 {
-	if !panel.Valid() {
-		return 1
-	}
-	// A panel opened less than its exit after it closed is coming back
-	// while its exit copy leaves, from where the copy was (MyGo): it goes on
-	// fully shown rather than entering a second time over it.
-	returning := pop != nil && !pop.closedAt.IsZero() && c.Now().Sub(pop.closedAt) <= d
-	started := ui.Local(panel, "nui-pop-in", func() bool { return false })
-	level := t.motionLevel(c)
-	if level == motionOff {
-		*started = true
-		panel.Jump(popInKey{}, 1)
-		return 1
-	}
-	if !*started {
-		*started = true
-		from := float32(0)
-		if returning {
-			from = 1
-		}
-		panel.Jump(popInKey{}, from)
-	}
-	// At Reduced the value only fades, which the desktop's preference lets
-	// go on (NonMotion).
-	v := panel.AnimateTo(popInKey{}, 1, ui.Animation{Duration: d, Ease: ui.EaseOut, NonMotion: level == motionReduced})
-	if level == motionFull {
-		scale := .95 + .05*v
-		panel.TransformOrigin(originX, originY).Scale(scale, scale)
-	}
-	return v
-}
-
-// popState is whether a popup was open in the last build, and when it last
-// closed, kept while it is closed: popIn tells a panel opened again during
-// its exit from one entering anew.
-type popState struct {
-	open       bool
-	closedAt   time.Time
-	cancelled  bool
-	generation uint64
-}
-
-type overlaySurfaceKey struct {
-	owner      any
-	generation uint64
-}
-
-func (p *popState) key(owner any) overlaySurfaceKey {
-	return overlaySurfaceKey{owner, p.generation}
-}
-
-type overlayFocusKey struct{ key any }
-
-// overlayFocus keeps MyGo's opener restoration independent of the surface.
-// The marker goes as soon as the overlay closes, even if a hidden surface
-// with the same identity is needed to discard an exit copy.
-func overlayFocus(c *ui.Context, key any) {
-	ui.Overlay(c, func() {
-		ui.Box(c.Key(overlayFocusKey{key})).Absolute().Size(0, 0).IgnoreInput(true).AccessHidden(true)
-	})
-}
-
-// cancelOverlayExit replaces a departing surface with a hidden, inert one
-// of the same identity. MyGo drops a hidden element's transition, including
-// its exit copy. Unlike Context.DisableAnimations this affects only this
-// overlay, and never interrupts an unrelated component or scroll glide.
-func cancelOverlayExit(c *ui.Context, key any) {
-	ui.Overlay(c, func() {
-		ui.Box(c.Key(key)).Hidden(true).IgnoreInput(true).AccessHidden(true).
-			Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
-	})
-}
-
-func (p *popState) update(c *ui.Context, t Theme, open bool, key any) {
-	p.note(c, open)
-	if open && p.cancelled {
-		// The hidden replacement has no live content. A fresh surface also
-		// gives MyGo a fresh opener, rather than reusing the cancelled one.
-		p.generation++
-		p.cancelled, p.closedAt = false, time.Time{}
-	}
-	if open {
-		overlayFocus(c, p.key(key))
-	} else if !t.fades(c) && !p.closedAt.IsZero() {
-		cancelOverlayExit(c, p.key(key))
-		p.cancelled = true
-	}
-}
-
-// popupBase restores the component's key before the native panel reads state
-// or builds content; MyGo initially keys the panel from its current anchor.
-// It assigns the key only when MyGo will construct a panel. A closed
-// PopoverBase constructs nothing, so passing c.Key to it would leak that key
-// into the next control built by the caller.
-func popupBase(c *ui.Context, key any, anchor ui.Element, open *bool, build func(ui.Element)) ui.Element {
-	if !*open {
-		return ui.Element{}
-	}
-	return ui.PopoverBase(c.Key(key), anchor, open, func(panel ui.Element) {
-		panel.Key(key)
-		build(panel)
-	})
-}
-
-// note records whether the popup is open as a build starts or ends: the end
-// catches a close made during the build, as by Escape.
-func (p *popState) note(c *ui.Context, open bool) {
-	if p.open && !open {
-		p.closedAt = c.Now()
-	}
-	p.open = open
-}
-
-// popOut plays Nuxt's scale-out on a popup panel as it closes: a copy of it,
-// which takes no input, shrinks to 95% and fades over popupMotion; at
-// Reduced it only fades, and at Off the panel goes at once. Other changes of
-// the panel, as it follows its anchor, show at once.
-func popOut(c *ui.Context, t Theme, panel ui.Element) {
-	if panel.Valid() {
-		panel.Transition(t.overlayTransition(c, nil, &ui.Motion{Scale: .95}, -1, popupMotion))
-	}
-}
-
-// finishPanel fades toward the resolved opacity and keeps Style as the final override.
-func finishPanel(t Theme, id Component, panel ui.Element, base PartStyle, d Decoration, shown float32) {
-	base = mergeStyle(base, t.components[id].UI[Panel])
-	base = mergeStyle(base, d.UI[Panel])
-	base.Opacity = Set(valueOr(base.Opacity, float32(1)) * shown)
-	base.apply(panel)
-	if d.Style != nil {
-		d.Style(Panel, panel)
-	}
-}
-
-func finishBackdrop(t Theme, id Component, back ui.Element, background ui.Color, d Decoration, shown float32) {
-	style := mergeStyle(mergeStyle(PartStyle{Background: Set(background)}, t.components[id].UI[Backdrop]), d.UI[Backdrop])
-	if style.Background.Set && shown < 1 {
-		style.Background = Set(style.Background.Value.Alpha(shown))
-	}
-	style.apply(back)
-	if d.Style != nil {
-		d.Style(Backdrop, back)
-	}
-}
-
-// popupOrigin is the panel's point nearest its anchor for a placement.
-// Start and End of top and bottom placements follow the reading direction.
-func popupOrigin(p Placement, rtl bool) (x, y float32) {
-	switch p {
+func nativePlacement(t Tokens, o PopoverOptions) ui.Placement {
+	p := ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: valueOr(o.Offset, t.spacing(8)), MatchWidth: o.MatchAnchor}
+	switch o.Placement {
+	case BottomStart:
 	case BottomEnd:
-		x, y = 1, 0
-	case BottomCenter:
-		x, y = .5, 0
+		p.Align = s.End
 	case TopStart:
-		x, y = 0, 1
+		p.Side = ui.SideTop
 	case TopEnd:
-		x, y = 1, 1
-	case TopCenter:
-		x, y = .5, 1
+		p.Side = ui.SideTop
+		p.Align = s.End
 	case RightStart:
-		return 0, 0
-	case RightCenter:
-		return 0, .5
-	case RightEnd:
-		return 0, 1
+		p.Side = ui.SideRight
 	case LeftStart:
-		return 1, 0
-	case LeftCenter:
-		return 1, .5
-	case LeftEnd:
-		return 1, 1
-	}
-	if rtl {
-		x = 1 - x
-	}
-	return x, y
-}
-
-func stylePanel(c *ui.Context, panel, anchor ui.Element, t Theme, opts PopoverOptions, recipe PartStyle, pop *popState) {
-	positionPanel(panel, anchor, t, opts)
-	x, y := popupOrigin(opts.Placement, c.Direction() == ui.RightToLeft)
-	shown := popIn(c, t, pop, panel, popupMotion, x, y)
-	popOut(c, t, panel)
-	finishPanel(t, ComponentPopover, panel, recipe, opts.Decoration, shown)
-}
-func positionPanel(panel, anchor ui.Element, t Theme, opts PopoverOptions) {
-	at, self := ui.AnchorBottomStart, ui.AnchorTopStart
-	switch opts.Placement {
-	case BottomEnd:
-		at, self = ui.AnchorBottomEnd, ui.AnchorTopEnd
-	case TopStart:
-		at, self = ui.AnchorTopStart, ui.AnchorBottomStart
-	case TopEnd:
-		at, self = ui.AnchorTopEnd, ui.AnchorBottomEnd
-	case RightStart:
-		at, self = ui.AnchorTopRight, ui.AnchorTopLeft
-	case LeftStart:
-		at, self = ui.AnchorTopLeft, ui.AnchorTopRight
+		p.Side = ui.SideLeft
 	case BottomCenter:
-		at, self = ui.AnchorBottom, ui.AnchorTop
+		p.Align = s.Center
 	case TopCenter:
-		at, self = ui.AnchorTop, ui.AnchorBottom
+		p.Side = ui.SideTop
+		p.Align = s.Center
 	case RightCenter:
-		at, self = ui.AnchorRight, ui.AnchorLeft
+		p.Side = ui.SideRight
+		p.Align = s.Center
 	case RightEnd:
-		at, self = ui.AnchorBottomRight, ui.AnchorBottomLeft
+		p.Side = ui.SideRight
+		p.Align = s.End
 	case LeftCenter:
-		at, self = ui.AnchorLeft, ui.AnchorRight
+		p.Side = ui.SideLeft
+		p.Align = s.Center
 	case LeftEnd:
-		at, self = ui.AnchorBottomLeft, ui.AnchorBottomRight
-	}
-	offset := t.spacing(8)
-	if opts.Offset.Set {
-		offset = opts.Offset.Value
-	}
-	panel.Column().MinWidth(0).AttachTo(anchor, at, self)
-	// AttachTo uses opposing-margin differences, so symmetric margins cancel.
-	// A single margin preserves the gap when MyGo flips at window edges.
-	switch opts.Placement {
-	case RightStart, RightCenter, RightEnd:
-		panel.Margin(0, 0, 0, offset)
-	case LeftStart, LeftCenter, LeftEnd:
-		panel.Margin(0, offset, 0, 0)
-	case TopStart, TopCenter, TopEnd:
-		panel.Margin(0, 0, offset, 0)
+		p.Side = ui.SideLeft
+		p.Align = s.End
 	default:
-		panel.Margin(offset, 0, 0, 0)
+		panic("nui: invalid popup placement")
 	}
-	maxHeight := float32(320)
-	if opts.MaxHeight.Set {
-		maxHeight = opts.MaxHeight.Value
+	if math.IsNaN(float64(p.Offset)) || math.IsInf(float64(p.Offset), 0) {
+		panic("nui: invalid popup offset")
 	}
-	panel.MaxHeight(maxHeight)
-	if opts.MatchAnchor {
-		panel.MinWidth(anchor.Bounds().W)
-	}
-	if opts.Width.Set {
-		panel.Width(opts.Width.Value)
-	}
-	if opts.Label != "" {
-		panel.Label(opts.Label)
-	}
+	return p
 }
 
-// Popover is non-modal: outside presses dismiss it and continue to their target.
-// The anchor and panel are build values; open is caller-owned window state.
-func Popover(c *ui.Context, t Theme, anchor ui.Element, open *bool, opts PopoverOptions, content func(Theme)) ui.Element {
-	return popover(c, t, anchor, open, opts, popupStyle(t), content)
+// overlayMotion uses native inert exit visuals. Theme reductions remove pose;
+// Off removes the transition from the live panel. Already departing native
+// visuals settle independently, without keeping an outgoing content owner alive.
+func overlayMotion(t Tokens, d time.Duration) s.Attr {
+	if !t.fades() || d <= 0 {
+		return ui.Animate(nil)
+	}
+	kind := transitionOpacity
+	enter, exit := s.Opacity(0), s.Opacity(0)
+	if t.moves() {
+		kind = transitionOpacityPose
+		enter = s.Of(enter, s.Scale(.96))
+		exit = s.Of(exit, s.Scale(.96))
+	}
+	tr := cachedTransition(transitionKey{d, kind})
+	return s.Of(ui.Animate(tr), s.Enter(enter), s.Exit(exit))
 }
 
-// popover is Popover on a base recipe of the caller's, before theme and instance parts.
-func popover(c *ui.Context, t Theme, anchor ui.Element, open *bool, opts PopoverOptions, recipe PartStyle, content func(Theme)) ui.Element {
-	// Scope the native theme around the overlay, so the panel's final text and
-	// layout styles inherit directly into its content instead of being reset by
-	// a themed container inside the panel.
-	host := ui.Themed(c, t.Native()).Background(ui.Transparent).Absolute().Size(0, 0).IgnoreInput(true)
-	identity := ui.Local(host, "popover", func() popoverMemory { return popoverMemory{} })
-	if opts.Mode > PopoverHover {
-		panic("nui: invalid popover mode")
-	}
+// Popover shows native popup content beside a mounted anchor. Its content runs
+// once per opening and may start fresh after close. Keep durable drafts in the
+// app's signals. Toggle open in the anchor's click handler. Native positioning
+// options take effect on the next opening; ordinary presentation binds in place.
+func Popover[P PopoverProps](t Theme, anchor ui.Element, open *ui.Signal[bool], props P, content func()) {
+	popover(t, anchor, open, options[PopoverOptions](props), content, nil, nil)
+}
+
+// dismissed reports only accepted native dismissal, never application writes.
+func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], read func() PopoverOptions, content func(), dismissed func(), allowHover func() bool) {
 	if open == nil {
-		panic("nui: Popover requires open state")
+		panic("nui: Popover requires an open signal")
 	}
-	identity.pop.note(c, *open)
-	defer func() { identity.pop.note(c, *open) }()
-	if !anchor.Valid() || anchor.IsDisabled() {
-		*open = false
-		*identity = popoverMemory{}
-		return ui.Element{}
+	opts := func() PopoverOptions {
+		o := read()
+		o.Disabled = o.Disabled || t.popupDisabled()
+		return o
 	}
-	anchorIntent := anchor.Hovered() || anchor.FocusVisible()
-	if !anchorIntent {
-		identity.suppressed = false
+	c := ui.Current()
+	nativeOpen, panelIntent := ui.NewSignal(false), ui.NewSignal(false)
+	var escape escapeFocus
+	anchor.Expanded(nativeOpen)
+	anchorHover := ui.NewSignal(false)
+	hoverHook := false
+	suppressed := false
+	var cancel func()
+	var generation uint64
+	stop := func() {
+		generation++
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
 	}
-	updateHover := func(intent bool) {
-		if identity.suppressed {
+	// A separate native signal lets dismissal be refused without reopening the
+	// content, while an application close and explicit disabling remain final.
+	ui.Watch(func() struct{ open, disabled bool } {
+		return struct{ open, disabled bool }{open.Get(), opts().Disabled}
+	}, func(v, was struct{ open, disabled bool }) {
+		if v.open != was.open || v.disabled {
+			stop()
+		}
+		nativeOpen.Set(v.open && !v.disabled)
+		if v.disabled && v.open {
+			open.Set(false)
+		}
+	})
+	ui.Watch(nativeOpen.Get, func(on, was bool) {
+		if on || !was {
 			return
 		}
-		if identity.intent != intent {
-			identity.intent = intent
-			identity.since = c.Now()
-		}
-		if intent == *open {
+		o := ui.Untrack(opts)
+		if open.Peek() && !o.Disabled && !valueOr(o.Dismissible, true) {
+			nativeOpen.Set(true)
 			return
 		}
-		delay := opts.CloseDelay
-		if intent {
-			delay = opts.OpenDelay
+		if open.Peek() && !o.Disabled {
+			escape.dismiss()
 		}
-		remaining := delay - c.Now().Sub(identity.since)
-		if remaining <= 0 {
-			*open = intent
-			c.After(time.Nanosecond)
-		} else {
-			c.After(remaining)
-		}
-	}
-	if opts.Mode == PopoverHover && !*open {
-		updateHover(anchorIntent)
-	}
-	identity.pop.update(c, t, *open, identity)
-	if !*open {
-		if identity.wasOpen && identity.focusWithin {
-			anchor.Focus()
-		}
-		identity.wasOpen, identity.focusWithin = false, false
-		return ui.Element{}
-	}
-	// Popup content is not part of the anchor's FieldGroup; its controls keep full corners.
-	inner := t
-	inner.group = groupPart{}
-	var panel ui.Element
-	host.Children(func() {
-		panel = popupBase(c, identity.pop.key(identity), anchor, open, func(panel ui.Element) {
-			stylePanel(c, panel, anchor, t, opts, recipe, &identity.pop)
-			if content != nil {
-				content(inner)
+		stop()
+		suppressed = ui.Untrack(func() bool { return anchorHover.Get() || anchor.FocusVisible() })
+		panelIntent.Set(false)
+		if open.Peek() {
+			open.Set(false)
+			if dismissed != nil {
+				dismissed()
 			}
+		}
+	})
+	ui.OnCleanup(func() {
+		stop()
+		if hoverHook {
+			anchor.OnHover(nil)
+		}
+	})
+	type hoverState struct {
+		intent, disabled, allowed bool
+		mode                      PopoverMode
+		delay                     time.Duration
+	}
+	ui.Watch(func() hoverState {
+		o := opts()
+		a, f, p := anchorHover.Get(), anchor.FocusVisible(), panelIntent.Get()
+		if o.Mode > PopoverHover {
+			panic("nui: invalid popover mode")
+		}
+		intent := a || f || p
+		delay := o.CloseDelay
+		if intent {
+			delay = o.OpenDelay
+		}
+		return hoverState{intent, o.Disabled, allowHover == nil || allowHover(), o.Mode, delay}
+	}, func(v, _ hoverState) {
+		stop()
+		if want := v.mode == PopoverHover; want != hoverHook {
+			hoverHook = want
+			if want {
+				anchor.OnHover(anchorHover.Set)
+			} else {
+				anchor.OnHover(nil)
+				anchorHover.Set(false)
+			}
+		}
+		if !v.intent {
+			suppressed = false
+		}
+		if v.disabled || !v.allowed || v.mode != PopoverHover || suppressed || v.intent == open.Peek() {
+			return
+		}
+		if v.delay <= 0 {
+			open.Set(v.intent)
+			return
+		}
+		ticket := generation
+		cancel = c.After(v.delay, func() {
+			if ticket != generation {
+				return
+			}
+			cancel = nil
+			o := ui.Untrack(opts)
+			intent := ui.Untrack(func() bool { return anchorHover.Get() || anchor.FocusVisible() || panelIntent.Get() })
+			if o.Disabled || o.Mode != PopoverHover || suppressed || allowHover != nil && !ui.Untrack(allowHover) || intent != v.intent {
+				return
+			}
+			open.Set(intent)
 		})
 	})
-	if panel.Valid() && panel.Dismissed() {
-		if !valueOr(opts.Dismissible, true) {
-			*open = true
-		} else {
-			identity.suppressed = anchorIntent
-		}
-	}
-	if opts.Mode == PopoverHover && *open {
-		intent := anchorIntent || panel.Hovered() || panel.FocusWithin()
-		// Include the small gap between anchor and panel, so crossing it does not close a hover card.
-		a, b := anchor.Bounds(), panel.Bounds()
-		x, y, _ := anchor.PointerPosition()
-		x += a.X
-		y += a.Y
-		bridge := ui.Rect{X: min(a.X, b.X), Y: min(a.Y, b.Y), W: max(a.X+a.W, b.X+b.W) - min(a.X, b.X), H: max(a.Y+a.H, b.Y+b.H) - min(a.Y, b.Y)}
-		intent = intent || (x >= bridge.X && x <= bridge.X+bridge.W && y >= bridge.Y && y <= bridge.Y+bridge.H)
-		updateHover(intent)
-	}
-	if !*open && panel.FocusWithin() {
-		anchor.Focus()
-	}
-	identity.wasOpen, identity.focusWithin = *open, panel.FocusWithin()
-	return panel
-}
-
-func selectionPanel(c *ui.Context, panel, anchor ui.Element, t Theme, opts PopoverOptions, pop *popState) {
-	if !opts.MaxHeight.Set {
-		opts.MaxHeight = Set(float32(240))
-	}
-	opts.MatchAnchor = true
-	// Tight viewport spacing is a recipe default, before theme/instance overrides.
-	recipe := popupStyle(t)
-	recipe.PaddingX, recipe.PaddingY, recipe.Gap = Set(t.spacing(4)), Set(t.spacing(4)), Set(float32(0))
-	stylePanel(c, panel, anchor, t, opts, recipe, pop)
+	// Give native content this Theme too, without adding a visible layout box.
+	ui.Themed(func() *ui.Theme { return t.Get().Native() }).IgnoreInput(true).Style(s.Position(s.Absolute), s.Width(0), s.Height(0), s.Background(s.Transparent)).Children(func() {
+		ui.Show(nativeOpen, func() {
+			place := nativePlacement(t.Peek(), ui.Untrack(opts))
+			ui.PopoverBase(anchor, nativeOpen, func(panel ui.Element) {
+				escape.observe(panel)
+				panel.Label(func() string { return opts().Label }).Style(partStyle(t, ComponentPopover, Panel, func() Slots { return opts().Slots }, func() (look, s.Attr) {
+					tk, o := t.Get(), opts()
+					a := s.Of(s.Direction(s.Vertical), s.MinWidth(0), s.MaxHeight(valueOr(o.MaxHeight, float32(320))), overlayMotion(tk, popupMotion))
+					if o.Width.Set {
+						a = s.Of(a, s.Width(o.Width.Value))
+					}
+					return look{base: popupStyle(tk)}, a
+				}))
+				hover := ui.NewSignal(false)
+				panel.OnHover(hover.Set)
+				ui.Watch(func() bool { return hover.Get() || panel.FocusWithin() }, func(on, _ bool) { panelIntent.Set(on) })
+				if content != nil {
+					content()
+				}
+			}, place)
+		})
+	})
 }

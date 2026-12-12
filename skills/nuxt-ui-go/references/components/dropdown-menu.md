@@ -12,54 +12,51 @@ Open an action menu from a button, with groups, checkboxes, submenus, and filter
 
 ## Usage
 
-Keep a dedicated `MenuState` per trigger and assign every `MenuItem` a stable, unique `ID`. Pass the trigger button as the anchor to `DropdownMenu`—click or press Up/Down to open. Configure submenus via `MenuItem.Content`.
+Pass a mounted anchor, an opening signal and immutable MenuItem data to DropdownMenu or ContextMenu. Each item has a unique ID across the tree. Publish new data with a signal or memo when labels, callbacks, checks or children change.
 
-#### Submitted menu data
+#### Local and native commands
 
-Call MenuState.SetItems during setup, and again whenever an item's label, checked or disabled state, structure, or callback changes; the view passes only the state. IDs must be unique across the whole tree. Keep one state per trigger and window.
-
-#### Local search execution
-
-Set Local search execution to background and type into the filter to watch a background search. SearchAuto, the default, searches in the background above 2,048 items. While a search runs, the list shows a loading message and the query stays editable, but Enter and clicks are ignored so that a stale result cannot be chosen. A newer query, closing, or unmounting cancels the search; call Close() when you dispose of the state yourself. A submenu inherits the policy unless Content.SearchExecution overrides it. An explicit empty FilterFields list matches nothing; leave it nil to match labels.
-
-#### Plain commands and large rich menus
-
-The separate Plain commands control calls the existing anchor.Menu/ContextMenu API. Its builder runs on opening and command selection; Chosen handles the action. It demonstrates a disabled action, a checked action, a submenu and a displayed shortcut (register the actual shortcut separately). Click it for DropdownMenu, or right-click/Shift+F10 for ContextMenu. System versus in-window presentation follows MyGo and the platform. Use this on-demand route for ordinary commands. Use the rich nui path for filtering, app-controlled Open, custom Build content or component part styles; no automatic backend discards these options.
-
-Enable Add 10,000 actions, open the menu, and press End or Home, or type a command prefix. Each open level builds only its visible rows, and keyboard navigation scrolls to the target first. Width follows the rows currently built, so set Width for a fixed width. Build and Style run only for built rows and must not perform app actions.
+Filter uses the shared local-search worker; a pending result cannot activate. Query/source changes and closing cancel obsolete work. SearchTerm lends a signal and OnSearchTermChange reports native user edits. Use IgnoreFilter with app-filtered data. Plain commands demonstrates anchor.Menu/ContextMenu with OnClick handlers, checked/disabled items, shortcuts and submenus; platform presentation belongs to MyGo.
 
 ## Things to know
 
-- Menus are non-modal overlays: outside clicks close the menu and still reach the clicked target.
-- `Shortcut` displays key labels without registering bindings; `Loading` shows a spinner without disabling the item (use `Disabled` separately).
-- Built-in filtering is case-insensitive and keeps item order; set `IgnoreFilter` to supply your own filtered list.
+- The menu handles trigger clicks. Use `OnOpenChange` for open and close events. Share the trigger’s disabled signal with `Disabled`.
+- `Placement` and `Offset` apply on the next opening.
+- Menus resize with filtered results and scroll at `MaxHeight` or the available window height. The virtual list calls `Build` only for mounted rows. Keep it free of side effects.
+- Use arrows, `Home` and `End` to move the highlight. Letters and spaces edit a focused filter without triggering window shortcuts. Otherwise, type a prefix to navigate.
+- Hover opens a submenu immediately and preserves focus. Keyboard opening moves focus into it. `Escape` clears the query before closing a level. `Tab` closes the menu and restores trigger focus.
+- Reopening may reset the query and highlight. Bind `SearchTerm` to keep the query. Undo and redo update the signal without `OnSearchTermChange`.
+- Pass the inner theme from `Form`, `FormField` or `FieldGroup` so disabling it closes the menu silently.
 
 ## API
 
 ```go
-func DropdownMenu(c *ui.Context, t Theme, anchor ui.Element, state *MenuState, o MenuOptions) ui.Element
+// DropdownMenu adds a rich action popup to anchor. It owns the anchor's click
+// handler; do not toggle open there as well. A nil open signal is instance-local.
+func DropdownMenu[I ui.ListValue[MenuItem], P MenuProps](t Theme, anchor ui.Element, open *ui.Signal[bool], items I, props P)
 ```
 
 ### MenuOptions
 
 ```go
 type MenuOptions struct {
-	Label              string
-	Size               Size
-	Disabled, Loop     bool
-	CheckedIcon        *ui.SVG
-	LoadingIcon        *ui.SVG
-	Width, MaxHeight   Optional[float32]
-	Placement          Optional[Placement]
-	Offset             Optional[float32]
-	Filter             bool
-	FilterFields       []string // label (default), description, id, shortcut.
-	SearchExecution    SearchExecution
-	IgnoreFilter       bool
-	SearchTerm         *string
+	Label                    string
+	Size                     Size
+	Disabled, Loop           bool
+	CheckedIcon, LoadingIcon *ui.SVG
+	Width, MaxHeight         Optional[float32]
+	Placement                Optional[Placement]
+	Offset                   Optional[float32]
+	Filter                   bool
+	FilterFields             []string
+	SearchExecution          SearchExecution
+	IgnoreFilter             bool
+	// SearchTerm lends the filter's value; changing the signal updates the editor.
+	SearchTerm         *ui.Signal[string]
 	FilterInput        *InputOptions
 	OnSearchTermChange func(string)
-	OnOpenChange       func(bool)
+	// OnOpenChange reports user changes, never application writes.
+	OnOpenChange func(bool)
 	Decoration
 }
 ```
@@ -67,6 +64,9 @@ type MenuOptions struct {
 ### MenuItem
 
 ```go
+// MenuItem is an immutable menu descriptor. IDs are unique across the tree.
+// Publish a new slice when descriptors change. Build creates passive content
+// once per row mount. Bind changing values inside it or change the ID to replace it.
 type MenuItem struct {
 	ID, Label, Description, Shortcut string
 	Kind                             MenuItemKind
@@ -74,22 +74,19 @@ type MenuItem struct {
 	Avatar                           *AvatarOptions
 	Color                            Color
 	Disabled, Radio, Loading         bool
-	Checked                          Optional[bool]
-	Close                            Optional[bool]
+	Checked, Close                   Optional[bool]
 	Children                         []MenuItem
 	OnSelect                         func()
 	OnCheckedChange                  func(bool)
-	UI                               Styles
 	Content                          *MenuContentOptions
-	// Build supplies non-interactive visual content; Label is still required for semantics/typeahead.
-	Build func(*ui.Context, Theme)
+	Build                            func(Theme)
+	Decoration
 }
 ```
 
 ### MenuContentOptions
 
 ```go
-// MenuContentOptions overrides one submenu. Size and icons inherit from the root.
 type MenuContentOptions struct {
 	Label                    string
 	Width, MaxHeight, Offset Optional[float32]
@@ -99,7 +96,7 @@ type MenuContentOptions struct {
 	FilterFields             []string
 	SearchExecution          Optional[SearchExecution]
 	IgnoreFilter             Optional[bool]
-	SearchTerm               *string
+	SearchTerm               *ui.Signal[string]
 	FilterInput              *InputOptions
 	OnSearchTermChange       func(string)
 	Decoration
@@ -109,25 +106,9 @@ type MenuContentOptions struct {
 ### Related types
 
 ```go
-// MenuState is window-owned data. Never share one instance between independent menu triggers.
-// Open can be set by the application; all other fields preserve keyboard/hover identity.
-type MenuState struct {
-	Open  bool
-	Query string // Root filter draft when MenuOptions.SearchTerm is nil.
+type MenuProps interface {
+	MenuOptions | func() MenuOptions
 }
-
-// Close dismisses every level and cancels local search/focus requests. It does
-// not emit interaction callbacks or discard submitted command descriptors.
-func (s *MenuState) Close()
-
-// Searching reports pending local filtering in any mounted menu level.
-func (s *MenuState) Searching() bool
-
-// SetItems owns and validates the complete rich-menu tree. IDs are unique
-// across levels; nested descriptor containers and style maps are copied.
-// Assets, callbacks and explicit app-state bindings remain references. Call
-// only at initialization or an actual data change, on the owning UI thread.
-func (s *MenuState) SetItems(items []MenuItem)
 ```
 
 ```go
@@ -158,7 +139,11 @@ const (
 	// SearchAuto runs normalization and matching in the background above
 	// 2,048 submitted candidates, and immediately for smaller datasets.
 	SearchAuto SearchExecution = iota
+	// SearchImmediate matches on the main thread as the query changes,
+	// whatever the number of candidates.
 	SearchImmediate
+	// SearchBackground always matches on a goroutine: the choices show
+	// once its result lands, and until then none can be chosen.
 	SearchBackground
 )
 ```
@@ -173,7 +158,7 @@ const (
 )
 ```
 
-Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `InputOptions` → [input.md](input.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Styles` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `InputOptions` → [input.md](input.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -183,100 +168,93 @@ From the library documentation. Links point to other component references in thi
 
 #### DropdownMenu and ContextMenu
 
+Closing the menu returns focus to its trigger. Keyboard dismissal shows the focus ring. Clicking a closing action leaves it off. Clicking an action that stays open preserves the search caret.
+
 ##### Choose the native or rich path
 
-For plain commands, MyGo's `anchor.Menu` and `anchor.ContextMenu` are enough. They look like the platform's menus and support disabled and checked items, shortcut labels, and submenus:
+For plain commands use MyGo's `anchor.Menu` or `anchor.ContextMenu`. Items use OnClick handlers; system menus follow platform presentation, while `ui.Current().SetMenuPresentation(ui.PopoverMenus)` selects menus drawn in the window.
 
 ```go
 anchor.Menu(func(m *ui.Menu) {
-    if m.Item("Duplicate").ID("duplicate").Chosen() {
-        state.Duplicate()
-    }
+    m.Item("Duplicate").ID("duplicate").OnClick(duplicate)
     m.Item("Unavailable").Disabled(true)
+    m.Submenu("Export", func(m *ui.Menu) {
+        m.Item("CSV").OnClick(exportCSV)
+    })
 })
-// For the same commands on secondary click or Shift+F10:
-// anchor.ContextMenu(buildCommands)
 ```
 
-Use DropdownMenu or ContextMenu for filtering, an app-controlled open state, custom row content, or part styles.
-
-##### Create an action menu
-
-DropdownMenu opens from a button. ContextMenu opens from a focusable area with a right-click, the Menu key, or Shift+F10.
+Use nui menus for filtered, virtualized action lists and component part styles. Pass immutable descriptors with IDs unique across the whole tree. Publish a replacement slice when labels, callbacks, checks or children change.
 
 ```go
-// In app setup. Submit again whenever an item changes, as Pin does.
-var submit func()
-submit = func() {
-    state.Menu.SetItems([]nui.MenuItem{
-        {ID: "pin", Label: "Pin", Checked: nui.Set(state.Pinned),
-            OnSelect: func() { state.Pinned = !state.Pinned; submit() }},
+// Application model, made outside the view:
+open := ui.NewSignal(false)
+pinned := ui.NewSignal(false)
+
+// Inside the view:
+items := ui.NewMemoFunc(func() []nui.MenuItem {
+    return []nui.MenuItem{
+        {ID: "pin", Label: "Pinned", Checked: nui.Set(pinned.Get()),
+            Close: nui.Set(false), OnCheckedChange: pinned.Set},
         {ID: "export", Label: "Export", Children: []nui.MenuItem{
-            {ID: "csv", Label: "CSV", OnSelect: state.ExportCSV},
+            {ID: "csv", Label: "CSV", OnSelect: exportCSV},
             {ID: "pdf", Label: "PDF", Disabled: true},
         }},
-    })
-}
-submit()
-
-// In the view:
-anchor := nui.Button(c, t, "Actions", nui.ButtonOptions{})
-nui.DropdownMenu(c.Key("actions"), t, anchor, &state.Menu,
-    nui.MenuOptions{Label: "Document actions"})
+    }
+}, nil)
+anchor := nui.Button(theme, "Actions", nui.ButtonOptions{})
+nui.DropdownMenu(theme, anchor, open, items, nui.MenuOptions{Label: "Document actions"})
+// ContextMenu takes the same arguments and keeps the target's ordinary clicks.
 ```
 
-Submit items with `MenuState.SetItems` during setup and whenever a label, state, structure, or callback changes (see [Submitted data and SelectionState](select.md)). Keep one MenuState per window and trigger; your app can read and write `Open`.
+ContextMenu pointer requests keep their original window point while open. Keyboard requests use MyGo’s point near the current target’s top; opening only through the application signal instead anchors to that target. Placement is chosen when opening, and native collision handling keeps content reachable.
 
-A ContextMenu opens at the pointer position in window coordinates; another right-click only moves it. The Menu key and Shift+F10 open it at the target's bottom-left corner.
+Mount DropdownMenu once with its anchor. It owns the anchor's OnClick and registers keyboard handlers. Control visibility through the open signal. Passing nil creates instance state. Application writes are silent. Use OnOpenChange for user opening and dismissal.
 
-##### Menu items
+DropdownMenu and ContextMenu inherit disabling from the supplied form theme. For an independently disabled or loading dropdown trigger, bind the same flag to `MenuOptions.Disabled`. A disabled ContextMenu leaves ordinary clicks on its target intact.
 
-| MenuItem field | Behavior |
+##### Items, style and size
+
+| Field | Behavior |
 | --- | --- |
-| ID / Label / Description / Icon | Identity (unique across the tree), name, description, and icon |
-| Kind | MenuAction (default), MenuLabel, or MenuSeparator; labels and separators need IDs too |
-| Shortcut | Shown at the row's end, split on `+` into keys; not registered |
-| Avatar / Loading | Loading, then Icon, then Avatar. Loading does not disable the item |
-| Disabled | Prevents focus and activation |
-| Color | A non-Neutral color tints the text, icon, and highlight |
-| Checked / Radio | An explicitly set Checked gives checkbox semantics. Radio, a native extension, is used together with Checked; your app keeps the group mutually exclusive |
-| OnCheckedChange / Close | A checked leaf reports its new value once. `Close: nui.Set(false)` keeps the menu open |
-| Children / Content | A submenu, up to 32 levels; Content overrides its size, position, looping, filtering, and parts |
-| UI / Build | Per-item parts, and custom row content (Label is still required; do not embed inputs or buttons) |
-| OnSelect | A leaf closes the menu, returns focus to the trigger, then reports the selection. A parent only opens its submenu |
+| ID / Label / Description / Icon | Stable identity, accessible name, supporting text and icon |
+| Kind | MenuAction, MenuLabel or MenuSeparator; every kind requires an ID |
+| Shortcut | Displayed key hints, split on `+`; register actual shortcuts separately |
+| Avatar / Loading | Loading icon, then Icon, then Avatar; Loading alone does not disable an action |
+| Disabled | Prevents activation and keyboard highlighting |
+| Color | Tints text, icon and highlight |
+| Checked / Radio | Explicit Checked gives checkbox/radio semantics; the app owns the checked value and radio group |
+| OnCheckedChange / Close | Reports the proposed checked value once; Close=false keeps the menu open |
+| Children / Content | Submenu descriptors, up to 32 levels; Content configures that level |
+| Slots / Build | Per-item styling and passive custom content, built once per mounted row; no interactive controls inside Build |
+| OnSelect | Leaf action, once; parents only open their submenu |
 
-Menus use the [option row style](select.md). Width follows the visible rows (at least 128 DIP), so set Width for a fixed width. MaxHeight defaults to 320 DIP, and a menu never extends past the window, so every item can be reached by scrolling. DropdownMenu opens at BottomStart with an 8 DIP offset and ContextMenu at RightStart with 2 DIP; submenus open outward in the reading direction.
+Rows use the [option style](select.md). The native virtual list uses a width measured from a bounded prefix of descriptors and the highlighted offscreen target, with a 128 DIP minimum; custom content should set Width or its Panel slot. Height fits measured rows, including custom Build content and headings, up to MaxHeight (320 DIP by default) and the available window space. Filtering or resizing custom content updates the height in place; longer lists scroll. This applies to DropdownMenu, ContextMenu and their submenus, including menus used by horizontal NavigationMenu. Each level builds only visible rows. Mounted rows keep their content across theme, width, size and data updates while the ID, kind and presence of children stay the same. Bind changing values in Build or change the ID to replace custom content.
 
-Each open level is virtualized: Build and Style run only for visible rows, so they must not perform actions.
+Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native pointer/keyboard coordinates with a 2 DIP default offset; an application-only opening anchors beside the target. Subsequent native context requests can reposition an already open context menu. Changing from an application opening to a native context request may create fresh content. Submenus open outward in the writing direction. Placement and Offset apply on the next opening; same-anchor movement and bound width/height follow native layout.
 
-##### Filtering and controlled state
+##### Filtering and navigation
 
-`Filter: true` shows a search Input that receives focus when the menu opens. SearchTerm can bind a persistent string; otherwise `MenuState.Query` is used. FilterFields defaults to label and also accepts `description`, `id`, and `shortcut`. Matching is a case-insensitive substring match in the original order; IgnoreFilter shows the items as passed so your app can filter. Submenus filter only with their own `Content.Filter`. For background filtering, see [Search in large lists](select.md).
+Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
 
-In the filter input, Escape first clears the query and then closes one level at a time, Enter activates the highlighted or first result, and Up and Down move focus into the results. (Nuxt UI keeps focus in the input with aria-activedescendant.) OnSearchTermChange reports user edits only.
+`FilterFields` matches case-insensitive substrings in source order. It searches the label by default and also accepts description, ID and shortcut. Set `IgnoreFilter` for app-filtered data and `Content.Filter` for submenu search. The [search worker](select.md) cancels obsolete queries and stops on unmount. Pending results cannot activate.
 
-Disabled closes the menu. DropdownMenu also disables its trigger; ContextMenu leaves the target's own input alone. OnOpenChange reports only root open and close changes caused by the user.
-
-##### Keyboard and pointer
-
-| Action | Behavior |
+| Input | Behavior |
 | --- | --- |
-| ↑↓ / Home / End | Move among available items; Loop (default false) wraps around |
-| → / ← | Open a submenu / return to the parent; swapped in RTL |
-| Enter / Space | Activate the current item |
-| Escape | Close the current level; closing the root restores focus to the anchor |
-| Tab / Shift+Tab | Close the menu and continue the normal focus order |
-| Typing | Case-insensitive prefix search; repeating a letter cycles matches |
+| Up/Down, Home/End, typeahead | Move highlight by business ID and scroll to offscreen targets; Loop wraps at an end |
+| Right/Left | Open a submenu or return to its parent, reversed in RTL. Back at the root keeps the menu open |
+| Enter/Space | Activate the highlighted item. In the filter, Enter submits and Space inserts text |
+| Escape | Clear a nonempty filter first, otherwise close one level |
+| Tab / Shift+Tab | Close the menu and return to its trigger |
+| Hover | Highlight an available item and open its submenu immediately |
 
-Hovering an item for 180 ms opens its submenu. There is no diagonal pointer tolerance and no touch long-press, because MyGo input does not distinguish touch from mouse; provide a menu button or set `MenuState.Open` instead.
-
-DropdownMenu adds an OnClick to the anchor without replacing its existing callback, so do not also toggle `Open` there. ContextMenu takes over the target's HandleInput. Menus are non-modal: an outside click closes the menu and still reaches its target.
+Arrows and hover preserve filter focus. Keyboard opening moves focus into a submenu. Letters and spaces edit the focused filter without triggering window shortcuts or typeahead. IME composition keeps its editing keys.
 
 #### Part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| DropdownMenu / ContextMenu | Panel, Header (group label), Item, Body, Leading, Label, Description, Trailing (row end), Indicator, SeparatorSlot, Editor (filter), EmptySlot |
+| DropdownMenu / ContextMenu | Panel, List, LoadingSlot, Header (group label), Item, Body, Leading, Label, Description, Trailing (row end), Indicator, SeparatorSlot, Editor (filter), EmptySlot |
 
 ### Options and defaults
 
@@ -286,131 +264,102 @@ DropdownMenu adds an OnClick to the anchor without replacing its existing callba
 | --- | --- |
 | DropdownMenu / ContextMenu | Size MD and Loop false by default. Filter and SearchTerm enable filtering; MenuItem.Content configures a submenu |
 
-### Inputs, selection, and fields
+### Advanced interaction, charts, and layout
 
-#### Select and InputMenu › Submitted data and SelectionState (excerpt)
+#### NavigationMenu and Sidebar › What navigation and layout each handle (excerpt)
 
-| Component | Submit data with | Selection |
-| --- | --- | --- |
-| DropdownMenu, ContextMenu | `MenuState.SetItems` | None |
-
-#### Select and InputMenu › Search in large lists (excerpt)
-
-Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where:
+Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline. Non-nil `PopoverOptions` replace the compact defaults in full, including zero delays and click mode. Item options override menu options. `PopupPlacement` takes precedence over both. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
-	"fmt"
 	"log"
 	"slices"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Menu                                                 nui.MenuState
-	Action, Query, SubQuery                              string
-	Pinned, Reverse                                      bool
-	Actions, CheckedChanges, OpenChanges, Queries        int
-	SubmitItems                                          func()
-	ItemAvatar, ItemLoading, ItemDisabled, ItemSubFilter bool
-	ItemLarge, NativePinned                              bool
-	NativeAction                                         string
-	NativeActions                                        int
+type model struct {
+	Open                                                                       *ui.Signal[bool]
+	Action, Query, SubQuery, NativeAction                                      *ui.Signal[string]
+	Pinned, Reverse, NativePinned, TargetMoved                                 *ui.Signal[bool]
+	Actions, CheckedChanges, OpenChanges, Queries, NativeActions, TargetClicks *ui.Signal[int]
+	Act                                                                        func(string)
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	avatar, loading, disabled, subFilter, large := false, false, false, false, false
-	if s.ItemAvatar != avatar || s.ItemLoading != loading || s.ItemDisabled != disabled || s.ItemSubFilter != subFilter || s.ItemLarge != large {
-		s.ItemAvatar, s.ItemLoading, s.ItemDisabled, s.ItemSubFilter, s.ItemLarge = avatar, loading, disabled, subFilter, large
-		s.SubmitItems()
-	}
+func (app *model) view(theme nui.Theme) {
+	menuItems := ui.NewMemoFunc(func() []nui.MenuItem {
+		icon := lucide.Pencil()
+		items := []nui.MenuItem{
+			{ID: "edit", Label: "Edit", Description: "Change project details", Icon: icon, Shortcut: "Ctrl+E", OnSelect: func() { app.Act("Edit") }},
+			{ID: "copy", Label: "Duplicate", Description: "Copy this project", Icon: lucide.Copy(), OnSelect: func() { app.Act("Duplicate") }},
+			{ID: "archive", Label: "Archive", Color: nui.Warning, OnSelect: func() { app.Act("Archive") }},
+			{ID: "separator", Kind: nui.MenuSeparator},
+			{ID: "pin", Label: "Pinned", Checked: nui.Set(app.Pinned.Get()), Close: nui.Set(false), OnCheckedChange: func(v bool) { app.Pinned.Set(v); app.CheckedChanges.Set(app.CheckedChanges.Peek() + 1) }, OnSelect: func() { app.Act("Pinned") }},
+			{ID: "export", Label: "Export", Children: []nui.MenuItem{{ID: "csv", Label: "CSV", OnSelect: func() { app.Act("CSV") }}, {ID: "json", Label: "JSON", OnSelect: func() { app.Act("JSON") }}}, Content: &nui.MenuContentOptions{SearchTerm: app.SubQuery, FilterInput: &nui.InputOptions{Label: "Export search"}}},
+			{ID: "reorder", Label: "Reverse actions", Close: nui.Set(false), OnSelect: func() { app.Reverse.Set(!app.Reverse.Peek()); app.Action.Set("Reordered") }},
+		}
+		if app.Reverse.Get() {
+			slices.Reverse(items)
+		}
+		return items
+	}, nil)
+	anchor := nui.Button(theme, "Actions", func() nui.ButtonOptions {
+		return nui.ButtonOptions{AccessibleLabel: "Actions", Variant: nui.Outline}
+	})
 
-	var width nui.Optional[float32]
+	nui.DropdownMenu(theme, anchor, app.Open, menuItems, func() nui.MenuOptions {
+		var width nui.Optional[float32]
+		return nui.MenuOptions{SearchExecution: nui.SearchAuto, Label: "Project actions", Width: width, Placement: nui.Set(nui.BottomStart), FilterFields: []string{"label", "description"}, SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Action search", Clearable: true}, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnOpenChange: func(bool) { app.OpenChanges.Set(app.OpenChanges.Peek() + 1) }}
+	})
+	ui.Text(app.Action)
+	ui.Textf("Actions: %d · Checked changes: %d · Open changes: %d", app.Actions, app.CheckedChanges, app.OpenChanges)
+	ui.Textf("Query: %s · Changes: %d · Pinned: %v", app.Query, app.Queries, app.Pinned)
 
-	anchor := nui.Button(c.Key("trigger"), t, "Actions", nui.ButtonOptions{AccessibleLabel: "Actions", Variant: nui.Outline})
-	nui.DropdownMenu(c.Key("menu"), t, anchor, &s.Menu, nui.MenuOptions{SearchExecution: nui.SearchAuto, Label: "Project actions", Width: width, Placement: nui.Set(nui.BottomStart), FilterFields: []string{"label", "description"}, SearchTerm: &s.Query, FilterInput: &nui.InputOptions{Label: "Action search", Clearable: true}, OnSearchTermChange: func(string) { s.Queries++ }, OnOpenChange: func(bool) { s.OpenChanges++ }})
-	ui.Text(c, s.Action)
-	ui.Textf(c, "Actions: %d · Checked changes: %d · Open changes: %d", s.Actions, s.CheckedChanges, s.OpenChanges)
-	ui.Textf(c, "Query: %s · Changes: %d · Pinned: %v", s.Query, s.Queries, s.Pinned)
-
-	plain := nui.Button(c.Key("plain-commands"), t, "Plain commands", nui.ButtonOptions{Variant: nui.Soft}).AlignSelf(ui.Start)
+	plain := nui.Button(theme, "Plain commands", func() nui.ButtonOptions { return nui.ButtonOptions{Variant: nui.Soft} }).Style(s.AlignSelf(s.Start))
 	plain.Menu(func(m *ui.Menu) {
-		if m.Item("Duplicate command").ID("copy").Shortcut(ui.Ctrl, ui.KeyD).Chosen() {
-			s.NativeAction = "Duplicated"
-			s.NativeActions++
-		}
-		if m.Item("Unavailable command").ID("unavailable").Disabled(true).Chosen() {
-			s.NativeAction = "Unavailable"
-			s.NativeActions++
-		}
+		m.Item("Duplicate command").ID("copy").Shortcut(ui.Ctrl, ui.KeyD).OnClick(func() { app.NativeAction.Set("Duplicated"); app.NativeActions.Set(app.NativeActions.Peek() + 1) })
+		m.Item("Unavailable command").ID("unavailable").Disabled(true)
 		m.Separator()
-		if m.Item("Pin command").ID("pin").Checked(s.NativePinned).Chosen() {
-			s.NativePinned = !s.NativePinned
-			s.NativeAction = "Pinned"
-			s.NativeActions++
-		}
+		m.Item("Pin command").ID("pin").Checked(app.NativePinned.Get()).OnClick(func() {
+			app.NativePinned.Set(!app.NativePinned.Peek())
+			app.NativeAction.Set("Pinned")
+			app.NativeActions.Set(app.NativeActions.Peek() + 1)
+		})
 		m.Submenu("Export format", func(m *ui.Menu) {
-			if m.Item("CSV command").ID("csv").Chosen() {
-				s.NativeAction = "CSV"
-				s.NativeActions++
-			}
+			m.Item("CSV command").ID("csv").OnClick(func() { app.NativeAction.Set("CSV"); app.NativeActions.Set(app.NativeActions.Peek() + 1) })
 		})
 	})
-	ui.Textf(c, "Plain actions: %d · Result: %s · Pinned: %v", s.NativeActions, s.NativeAction, s.NativePinned)
+	ui.Textf("Plain actions: %d · Result: %s · Pinned: %v", app.NativeActions, app.NativeAction, app.NativePinned)
 }
 
 func main() {
-	s := &example{}
-
-	s.SubmitItems = func() {
-		var avatar *nui.AvatarOptions
-		icon := lucide.Pencil()
-		if s.ItemAvatar {
-			avatar = &nui.AvatarOptions{Alt: "Editor avatar", Text: "ED"}
-			icon = nil
-		}
-		items := []nui.MenuItem{
-			{ID: "edit", Label: "Edit", Description: "Change project details", Icon: icon, Avatar: avatar, Loading: s.ItemLoading, Shortcut: "Ctrl+E", OnSelect: func() { s.Action = "Edit"; s.Actions++ }},
-			{ID: "copy", Label: "Duplicate", Description: "Copy this project", Icon: lucide.Copy(), OnSelect: func() { s.Action = "Duplicate"; s.Actions++ }},
-			{ID: "archive", Label: "Archive", Disabled: s.ItemDisabled, Color: nui.Warning, OnSelect: func() { s.Action = "Archive"; s.Actions++ }},
-			{ID: "separator", Kind: nui.MenuSeparator},
-			{ID: "pin", Label: "Pinned", Checked: nui.Set(s.Pinned), Close: nui.Set(false), OnCheckedChange: func(v bool) { s.Pinned = v; s.CheckedChanges++; s.SubmitItems() }, OnSelect: func() { s.Action = "Pinned"; s.Actions++ }},
-			{ID: "export", Label: "Export", Children: []nui.MenuItem{{ID: "csv", Label: "CSV", OnSelect: func() { s.Action = "CSV"; s.Actions++ }}, {ID: "json", Label: "JSON", OnSelect: func() { s.Action = "JSON"; s.Actions++ }}}, Content: &nui.MenuContentOptions{Filter: s.ItemSubFilter, SearchTerm: &s.SubQuery, FilterInput: &nui.InputOptions{Label: "Export search"}}},
-			{ID: "reorder", Label: "Reverse actions", Close: nui.Set(false), OnSelect: func() { s.Reverse = !s.Reverse; s.Action = "Reordered"; s.SubmitItems() }},
-		}
-		if s.ItemLarge {
-			for i := range 10000 {
-				label := fmt.Sprintf("Command %05d", i)
-				items = append(items, nui.MenuItem{ID: fmt.Sprintf("command-%d", i), Label: label, OnSelect: func() { s.Action = label; s.Actions++ }})
-			}
-		}
-		if s.Reverse {
-			slices.Reverse(items)
-		}
-		s.Menu.SetItems(items)
-	}
-	s.SubmitItems()
-	defer s.Menu.Close()
+	app := &model{}
+	app.Open = ui.NewSignal(false)
+	app.Action, app.Query, app.SubQuery, app.NativeAction = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
+	app.Pinned, app.Reverse, app.NativePinned, app.TargetMoved = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	app.Actions, app.CheckedChanges, app.OpenChanges, app.Queries, app.NativeActions, app.TargetClicks = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
+	app.Act = func(name string) { app.Action.Set(name); app.Actions.Set(app.Actions.Peek() + 1) }
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "DropdownMenu · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "DropdownMenu · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -22,4 +22,6 @@ MIT License, Copyright (c) Tailwind Labs, Inc. The full license is in [tailwindc
 
 Native layout, input, text, drawing, focus, selection, and overlay capabilities come from [egoist/mygo](https://github.com/egoist/mygo) as a Go module dependency. See [go.mod](go.mod) and [go.sum](go.sum) for the exact version and transitive dependencies, each of which keeps its own license.
 
+MIT License, Copyright (c) 2026 MyGo contributors. The full license is in the module's `LICENSE` file.
+
 This project's own code is released under the [MIT License](LICENSE), copyright NuxtUI Go contributors. The third-party materials above keep their own copyright and license notices, and this project's license does not replace them.

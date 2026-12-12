@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	plot "github.com/egoist/mygo/ui/chart"
 )
@@ -154,7 +155,7 @@ func chartInterpolate(a, b *chartScene, u float32) *chartScene {
 
 func chartRadius(r ui.Rect) float32 { return max(0, min(r.W, r.H)/2-10) }
 
-func drawChartScene(p *ui.Painter, r ui.Rect, t Theme, scene *chartScene, alpha float32, selectedSlice string, lineWidth, pointSize float32, points bool, palette []ui.Color) {
+func drawChartScene(p *ui.Painter, r ui.Rect, t Tokens, scene *chartScene, alpha float32, selectedSlice string, lineWidth, pointSize float32, points bool, palette []s.Color) {
 	if scene.empty {
 		return
 	}
@@ -215,13 +216,13 @@ var chartPalettes = [5]Palette{BluePalette(), VioletPalette(), AmberPalette(), R
 
 // chartColor follows Nuxt's six distinct series colors, starting with primary;
 // the fixed hues use shade 500, or 400 in dark themes.
-func chartColor(t Theme, color Color, index int) ui.Color {
+func chartColor(t Tokens, color Color, index int) s.Color {
 	return chartColorWithPalette(t, color, index, nil)
 }
 
-func chartColorWithPalette(t Theme, color Color, index int, palette []ui.Color) ui.Color {
+func chartColorWithPalette(t Tokens, color Color, index int, palette []s.Color) s.Color {
 	if color != ColorDefault {
-		return inputColor(t, color)
+		return fieldColor(t, color)
 	}
 	i := index % 6
 	shade := 500

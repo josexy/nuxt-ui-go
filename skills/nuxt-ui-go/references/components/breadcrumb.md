@@ -18,11 +18,12 @@ Give each item a unique `ID` and attach `OnSelect` to make it interactive (items
 
 - `MaxItems` is a Go-native extension: values below 2 do not truncate; values ≥ 2 keep the first and trailing items with a non-interactive ellipsis.
 - Routing, URL opening, and navigation history are handled by your app inside `OnSelect`.
+- Publish immutable item snapshots with unique IDs. Use Slots for styling; presentation edits preserve mounted content.
 
 ## API
 
 ```go
-func Breadcrumb(c *ui.Context, t Theme, items []BreadcrumbItem, o BreadcrumbOptions) ui.Element
+func Breadcrumb[I ui.ListValue[BreadcrumbItem], P BreadcrumbProps](t Theme, items I, props P) ui.Element
 ```
 
 ### BreadcrumbOptions
@@ -47,11 +48,19 @@ type BreadcrumbItem struct {
 	Active    Optional[bool]
 	Disabled  bool
 	OnSelect  func()
-	UI        Styles
+	Decoration
 }
 ```
 
-Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Styles` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+### Related types
+
+```go
+type BreadcrumbProps interface {
+	BreadcrumbOptions | func() BreadcrumbOptions
+}
+```
+
+Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -59,15 +68,15 @@ From the library documentation. Links point to other component references in thi
 
 ### Overlays, menus, and navigation
 
-#### Shared conventions › Open state and stable IDs (excerpt)
+#### Tabs, Collapsible, and Accordion › Choose a component and its state (excerpt)
 
-Item IDs must be non-empty and unique, or the component panics: within their list for Tabs, Accordion, Breadcrumb, Stepper, and Timeline, and across the whole tree for menus. Labels can repeat. Required state pointers must not be nil, except Banner's, where nil means "always shown".
+Tabs, Breadcrumb, Stepper and Timeline accept immutable item slices, signals, memos or getters. Their items use unique nonempty IDs; never key them by labels or display order. Content builders take Theme and run once per mounting.
 
 #### Breadcrumb, Pagination, Stepper, and Timeline
 
 ##### Breadcrumb: show the current location
 
-BreadcrumbItem has ID, Label, Icon, Avatar, Active, Disabled, OnSelect, and UI. Items with OnSelect are links, including the last one: the pointer and Enter activate them, Space does not. Items without it are static text. When Active is unset, only the last item is active.
+BreadcrumbItem has ID, Label, Icon, Avatar, Active, Disabled, OnSelect, and Slots. Items with OnSelect are links, including the last one: the pointer and Enter activate them, Space does not. Items without it are static text. When Active is unset, only the last item is active.
 
 Color defaults to Primary. The default separator arrow is mirrored in RTL, and a custom SeparatorIcon is not. The path stays on one line and truncates long text. With `MaxItems` of 2 or more (a native extension), the middle items collapse into a non-interactive ellipsis; there is no dropdown for them.
 
@@ -79,54 +88,59 @@ Color defaults to Primary. The default separator arrow is mirrored in RTL, and a
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Active string
-	Clicks int
+type model struct {
+	Active *ui.Signal[string]
+	Clicks *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	var avatar *nui.AvatarOptions
-
-	avatar = &nui.AvatarOptions{Alt: "Ada Lovelace"}
-
-	var styles nui.Styles
-
-	nui.Breadcrumb(c.Key("breadcrumb"), t, []nui.BreadcrumbItem{
-		{ID: "home", Label: "Home", Avatar: avatar, OnSelect: func() { s.Active = "Home"; s.Clicks++ }},
-		{ID: "projects", Label: "Projects", OnSelect: func() { s.Active = "Projects"; s.Clicks++ }},
-		{ID: "desktop", Label: "Desktop", OnSelect: func() { s.Active = "Desktop"; s.Clicks++ }},
-		{ID: "current", Label: "NuxtUI Go", Active: nui.Set(true), UI: styles, OnSelect: func() { s.Active = "NuxtUI Go"; s.Clicks++ }},
-	}, nui.BreadcrumbOptions{Label: "Location", MaxItems: 3})
-	ui.Textf(c, "Selected: %s · Clicks: %d", s.Active, s.Clicks)
+func (app *model) view(theme nui.Theme) {
+	crumbs := ui.NewMemoFunc(func() []nui.BreadcrumbItem {
+		var avatar *nui.AvatarOptions
+		avatar = &nui.AvatarOptions{Alt: "Ada Lovelace"}
+		var styles nui.Slots
+		return []nui.BreadcrumbItem{
+			{ID: "home", Label: "Home", Avatar: avatar, OnSelect: func() { app.Active.Set("Home"); app.Clicks.Set(app.Clicks.Peek() + 1) }},
+			{ID: "projects", Label: "Projects", OnSelect: func() { app.Active.Set("Projects"); app.Clicks.Set(app.Clicks.Peek() + 1) }},
+			{ID: "desktop", Label: "Desktop", OnSelect: func() { app.Active.Set("Desktop"); app.Clicks.Set(app.Clicks.Peek() + 1) }},
+			{ID: "current", Label: "NuxtUI Go", Active: nui.Set(true), Decoration: nui.Decoration{Slots: styles}, OnSelect: func() { app.Active.Set("NuxtUI Go"); app.Clicks.Set(app.Clicks.Peek() + 1) }},
+		}
+	}, nil)
+	nui.Breadcrumb(theme, crumbs, func() nui.BreadcrumbOptions {
+		return nui.BreadcrumbOptions{Label: "Location", MaxItems: 3}
+	})
+	ui.Text(func() string { return fmt.Sprintf("Selected: %s · Clicks: %d", app.Active.Get(), app.Clicks.Get()) })
 }
 
 func main() {
-	s := &example{}
-
-	s.Active = "No selection"
+	app := &model{}
+	app.Active = ui.NewSignal("No selection")
+	app.Clicks = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Breadcrumb · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Breadcrumb · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

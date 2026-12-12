@@ -22,9 +22,7 @@ export function useCatalog() {
     const seen = new Set(visited).add(field.type)
     const schema = schemas[field.type]
     if (schema?.fields?.some(f => matchesField(f, query, seen))) return true
-    const item =
-      schema?.item ||
-      (schema?.kind === 'function' && schema.choices?.includes('style') ? 'nui.Styles' : undefined)
+    const item = schema?.item
     return Boolean(
       item && matchesField({ name: '', type: item, description: { zh: '', en: '' } }, query, seen)
     )

@@ -12,18 +12,22 @@ Organize multiple collapsible sections in single- or multi-open mode.
 
 ## Usage
 
-Give each section a unique `ID` and store open IDs in a `*[]string`. Single-open mode is the default (`Multiple: false`); set `Collapsible: false` to keep one section open at all times.
+Give each section a unique `ID` and store open IDs in a `*ui.Signal[[]string]`. Single-open mode is the default (`Multiple: false`); set `Collapsible: nui.Set(false)` to block closing the open section through its heading.
 
 ## Things to know
 
-- Use Up/Down, `Home`, and `End` to move between enabled headings.
-- `Disabled` affects headings only; per-item `TrailingIcon` and `UI` override component defaults.
-- `KeepMounted: true` continues building hidden bodies; reduced motion switches immediately.
+- Up/Down, Home and End use native heading navigation, skipping disabled entries and stopping at the edges.
+- Disabled affects headings only. Per-item TrailingIcon and Slots override component defaults. Immutable item snapshots retain identity by unique ID; Content is a builder run once when mounted.
+- Single mode shows only the first open ID without rewriting application assignments. Temporarily absent IDs remain stored.
+- KeepMounted retains hidden controls; default close releases the body. Reduced/Off switch immediately and exit visuals take no input.
 
 ## API
 
 ```go
-func Accordion(c *ui.Context, t Theme, open *[]string, items []AccordionItem, o AccordionOptions) ui.Element
+// Accordion takes immutable item snapshots with unique business IDs. Missing
+// IDs stay in open; single mode displays only its first ID without rewriting it.
+// Item Content is a builder run when mounted, not a reactive rendering callback.
+func Accordion[I ui.ListValue[AccordionItem], P AccordionProps](t Theme, open *ui.Signal[[]string], items I, props P) ui.Element
 ```
 
 ### AccordionOptions
@@ -42,16 +46,23 @@ type AccordionOptions struct {
 
 ```go
 type AccordionItem struct {
-	ID, Label    string
-	Icon         *ui.SVG
-	TrailingIcon *ui.SVG
-	Disabled     bool
-	Content      func(*ui.Context, Theme)
-	UI           Styles
+	ID, Label          string
+	Icon, TrailingIcon *ui.SVG
+	Disabled           bool
+	Content            func(Theme)
+	Decoration
 }
 ```
 
-Types documented in other references: `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Styles` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+### Related types
+
+```go
+type AccordionProps interface {
+	AccordionOptions | func() AccordionOptions
+}
+```
+
+Types documented in other references: `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -59,39 +70,39 @@ From the library documentation. Links point to other component references in thi
 
 ### Overlays, menus, and navigation
 
-#### Shared conventions › Open state and stable IDs (excerpt)
-
-Item IDs must be non-empty and unique, or the component panics: within their list for Tabs, Accordion, Breadcrumb, Stepper, and Timeline, and across the whole tree for menus. Labels can repeat. Required state pointers must not be nil, except Banner's, where nil means "always shown".
-
 #### Tabs, Collapsible, and Accordion
 
 ##### Choose a component and its state
 
 | Component | Bound state | Default behavior |
 | --- | --- | --- |
-| Tabs | `*string`, the current item ID | Pill style; only the current content is built. Underline and Vertical are available |
-| Collapsible | `*bool`, expanded or not | Toggles on click, Enter, or Space; animates over 200 ms |
-| Accordion | `*[]string`, the expanded IDs | One open item at a time, which can be closed again; Multiple allows several |
+| Tabs | `*ui.Signal[string]`, the current item ID | Pill style; only the current content is built. Underline and Vertical are available |
+| Collapsible | `*ui.Signal[bool]`, expanded or not | Toggles on click, Enter, or Space; native reveal at Full |
+| Accordion | `*ui.Signal[[]string]`, the expanded IDs | One open item at a time, which can be closed again; Multiple allows several |
 
-TabItem has ID, Label, Icon, Avatar, Badge, BadgeOptions, Disabled, Content, and UI. Icon takes precedence over Avatar. Badge is a string (`"0"` is shown) with an SM Neutral Outline badge by default.
+Tabs, Breadcrumb, Stepper and Timeline accept immutable item slices, signals, memos or getters. Their items use unique nonempty IDs; never key them by labels or display order. Content builders take Theme and run once per mounting.
 
-Tabs move with Left/Right or Up/Down depending on orientation, wrapping and skipping disabled items; Left and Right swap in RTL. If the current item is removed or disabled, the selection moves to the first available one. Each panel is a focusable tab panel named after its tab, so Tab enters the panel before its controls. In Accordion, ↑↓, Home, and End move between headers.
+TabItem has ID, Label, Icon, Avatar, Badge, BadgeOptions, Disabled, Content, and Slots. Icon takes precedence over Avatar. Badge is a string (`"0"` is shown) with an SM Neutral Outline badge by default.
 
-Tabs.OnChange receives the new ID, Collapsible.OnChange a bool, and Accordion.OnChange nothing (read the ID list). They fire only for user changes, not for app assignments or corrections. Accordion keeps IDs of items that are temporarily missing, so an item reopens if its ID returns.
+Tabs move with Left/Right or Up/Down depending on orientation, wrapping and skipping disabled items; Left and Right swap in RTL. If the current item is removed or disabled, the selection moves to the first available one. Each panel is a focusable tab panel named after its tab, so Tab enters the panel before its controls. In Accordion, native ↑↓, Home, and End move between enabled headers, stopping at either edge.
+
+Collapsible takes `*ui.Signal[bool]`, Accordion takes `*ui.Signal[[]string]` plus immutable item slices/signals/getters. AccordionItem.Content is `func(Theme)`; per-item Slots replace UI. Single mode shows only the first open ID without rewriting application state.
+
+Tabs.OnChange receives the new ID, Collapsible.OnChange a bool, and Accordion.OnChange nothing (read the ID signal). They fire only for user changes, not for app assignments or corrections. Accordion keeps IDs of items that are temporarily missing, so an item reopens if its ID returns.
 
 Disabled on Collapsible, Accordion, or an AccordionItem affects only the headers. If content with focus closes or is removed, focus returns to an available header or tab. Collapsing content stops receiving input at once. For manual tab activation and Accordion's Collapsible option, see [Sliders, tabs, and accordions](slider.md).
 
 ##### Keeping hidden content mounted
 
-By default only the active tab's content is built, and collapsed content unmounts after its animation, which loses local editor state such as selection and undo history. `KeepMounted: true` keeps all content mounted but hidden: hidden content takes no part in layout or focus, but its callbacks still run. `Content: nui.Set(false)` builds no tab panels at all. Never start I/O or submit anything from content callbacks.
+By default only open content is built. Closing may release its local controls immediately; any native exit visuals are inert. Reopening builds fresh local state, so put durable drafts in application signals. `KeepMounted: true` keeps all bodies mounted but hidden: no layout, input or accessible focus, while their signal subscriptions remain alive. The content builder runs once per mounting. Changing KeepMounted while a body is open preserves its editor. `Content: nui.Set(false)` builds no tab panels at all. Never start I/O or submit anything from content callbacks.
 
-Under reduced motion, height changes complete at once. The default animation uses MyGo's 200 ms interpolation rather than Nuxt UI's CSS animation.
+Collapsible and Accordion use a basic native reveal at Full. Reduced and Off show or hide immediately; already departing native visuals may finish naturally.
 
 ##### Appearance
 
 In the pill style, the active tab uses its semantic color with inverted text (Neutral uses InvertedBackground). Underline, Nuxt UI's link style, draws a baseline with an indicator line at the bottom, or on the start side when vertical. Horizontal lists fill the width.
 
-`Indicator` styles the active pill or line, a separate surface under the trigger's content; style the trigger itself through `Trigger`. `Trailing` styles the badge. At Full motion the indicator slides between triggers over 200 ms, with the labels changing color in step; otherwise it moves at once. There are no leading or trailing list slots; put extra actions in a toolbar outside Tabs.
+`Indicator` styles the active pill or line, a separate surface under the trigger's content; style the trigger itself through `Trigger`. `Trailing` styles the badge. At Full motion the indicator uses native matched movement and resizing; Reduced/Off place it immediately. There are no leading or trailing list slots; put extra actions in a toolbar outside Tabs.
 
 Accordion and Collapsible triggers have no hover background. TrailingIcon defaults to ChevronDown, and an AccordionItem's own icon takes precedence. Empty content creates no body. Nuxt UI's Collapsible takes an app-supplied trigger; Go's Label, Icon, and default header are native extensions.
 
@@ -103,7 +114,7 @@ Accordion and Collapsible triggers have no hover background. TrailingIcon defaul
 
 ### Options and defaults
 
-#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+#### Frequently checked defaults (excerpt)
 
 | Component | Defaults |
 | --- | --- |
@@ -120,76 +131,87 @@ Accordion and Collapsible triggers have no hover background. TrailingIcon defaul
 
 #### Accessibility and motion (excerpt)
 
-Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop moving, scaling, sliding, and rotating, and keep fades, color transitions, spinners, and the Skeleton pulse, as Nuxt UI and MyGo do (see [Motion levels](app.md)). Accordion and Collapsible open at once there, where Nuxt UI keeps their height animation. `AppConfig.DisableAnimations` turns nui's animation off; MyGo's scroll glide and caret blink stop only if the app also calls `c.DisableAnimations()`.
+With reduced motion, Accordion and Collapsible open immediately. Fades, spinners and the Skeleton pulse continue. The window follows the system unless you call `c.SetMotion`. Theme reduction and `AppConfig.DisableAnimations` take precedence. See [Motion levels](app.md).
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 	"slices"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Open             []string
-	Draft            string
-	Reversed         bool
-	Changes, Actions int
+type model struct {
+	Open             *ui.Signal[[]string]
+	Draft            *ui.Signal[string]
+	Reversed         *ui.Signal[bool]
+	Changes, Actions *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	local := t
-	local.Motion.Reduce = local.Motion.Reduce || false
-
-	var itemUI nui.Styles
-
-	items := []nui.AccordionItem{
-		{ID: "install", Label: "Installation", Icon: lucide.Settings(), UI: itemUI, Content: func(c *ui.Context, inner nui.Theme) {
-			nui.Input(c, inner, &s.Draft, nui.InputOptions{Label: "Accordion draft"}).FillWidth()
-			nui.Button(c, inner, "Body action", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Actions++ })
-		}},
-		{ID: "usage", Label: "Usage", Content: func(c *ui.Context, inner nui.Theme) { ui.Text(c, "Create a window and pass a theme to components.") }},
-		{ID: "empty", Label: "Heading without content"},
-	}
-	if s.Reversed {
-		slices.Reverse(items)
-	}
-	nui.Accordion(c.Key("accordion"), local, &s.Open, items, nui.AccordionOptions{OnChange: func() { s.Changes++ }})
-	nui.Button(c, t, "Reverse sections", nui.ButtonOptions{Variant: nui.Outline}).KeepFocus().OnClick(func() { s.Reversed = !s.Reversed })
-	nui.Button(c, t, "Toggle installation externally", nui.ButtonOptions{Variant: nui.Outline}).KeepFocus().OnClick(func() {
-		if slices.Contains(s.Open, "install") {
-			s.Open = slices.DeleteFunc(s.Open, func(id string) bool { return id == "install" })
-		} else {
-			s.Open = []string{"install"}
+func (app *model) view(theme nui.Theme) {
+	local := theme.Derive(func(tk nui.Tokens) nui.Tokens { return tk })
+	accordionItems := ui.NewMemoFunc(func() []nui.AccordionItem {
+		var itemSlots nui.Slots
+		items := []nui.AccordionItem{
+			{ID: "install", Label: "Installation", Icon: lucide.Settings(), Decoration: nui.Decoration{Slots: itemSlots}, Content: func(inner nui.Theme) {
+				nui.Input(inner, app.Draft, nui.InputOptions{Label: "Accordion draft"}).Style(s.Width(s.Fill))
+				nui.Button(inner, "Body action", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Actions.Set(app.Actions.Peek() + 1) })
+			}},
+			{ID: "usage", Label: "Usage", Content: func(nui.Theme) { ui.Text("Create a window and pass a theme to components.") }},
+			{ID: "empty", Label: "Heading without content"},
 		}
+		if app.Reversed.Get() {
+			slices.Reverse(items)
+		}
+		return items
+	}, nil)
+	nui.Accordion(local, app.Open, accordionItems, func() nui.AccordionOptions {
+		return nui.AccordionOptions{OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }}
 	})
-	ui.Textf(c, "Open IDs: %v · Changes: %d · Actions: %d", s.Open, s.Changes, s.Actions)
+	nui.Button(theme, "Reverse sections", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reversed.Set(!app.Reversed.Peek()) })
+	nui.Button(theme, "Toggle installation externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+		ids := slices.Clone(app.Open.Peek())
+		if slices.Contains(ids, "install") {
+			ids = slices.DeleteFunc(ids, func(id string) bool { return id == "install" })
+		} else {
+			ids = []string{"install"}
+		}
+		app.Open.Set(ids)
+	})
+	ui.Text(func() string {
+		return fmt.Sprintf("Open IDs: %v · Changes: %d · Actions: %d", app.Open.Get(), app.Changes.Get(), app.Actions.Get())
+	})
 }
 
 func main() {
-	s := &example{}
-
-	s.Open = []string{"install"}
-	s.Draft = "Retained accordion draft"
+	app := &model{}
+	app.Open = ui.NewSignalFunc([]string{"install"}, slices.Equal)
+	app.Draft = ui.NewSignal("Retained accordion draft")
+	app.Reversed = ui.NewSignal(false)
+	app.Changes = ui.NewSignal(0)
+	app.Actions = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Accordion · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Accordion · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

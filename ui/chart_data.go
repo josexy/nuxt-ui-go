@@ -64,16 +64,16 @@ type ChartSelection struct {
 func (s *ChartState) chartSelection(kind ChartKind) ChartSelection {
 	if chartRadial(kind) {
 		for i, slice := range s.slices {
-			if slice.ID == s.SelectedSlice {
+			if slice.ID == s.SelectedSlice.Get() {
 				return ChartSelection{Index: i, SliceID: slice.ID}
 			}
 		}
 		return ChartSelection{Index: -1}
 	}
-	if s.Selected < 0 || s.Selected >= len(s.x) {
+	if s.Selected.Get() < 0 || s.Selected.Get() >= len(s.x) {
 		return ChartSelection{Index: -1}
 	}
-	return ChartSelection{Index: s.Selected}
+	return ChartSelection{Index: s.Selected.Get()}
 }
 
 type chartAxis uint8
@@ -84,28 +84,26 @@ const (
 	chartTime
 )
 
-// ChartState owns copied data and per-window selection, visibility and animation.
-// SetData, SetCategories and SetTimeData replace Cartesian data; SetSlices replaces
-// radial data independently. Publish worker-prepared state through Window.Update;
-// never mutate a state while a view is using it, or copy an already rendered state.
+// ChartState owns copied data, selection signals and visibility by stable ID.
+// Initialize it with NewChartState outside the view. Publish setters on the UI
+// thread, including worker results via Context.Post or Window.Update.
+// Native elements and animation belong to each mounted Chart, never this model.
 type ChartState struct {
-	Selected      int
-	SelectedSlice string
-	x             []float64
-	series        []ChartSeries
-	categories    []string
-	times         []time.Time
-	slices        []ChartSlice
-	axis          chartAxis
-	hidden        map[string]bool
-	hiddenSlices  map[string]bool
-	revision      uint64
-	prepared      *chartPrepared
-	animation     chartAnimation
-	handle        ui.Handle
-	frame         ui.Handle
-	piePointer    ui.Point
-	pieHovered    bool
+	Selected             *ui.Signal[int]
+	SelectedSlice        *ui.Signal[string]
+	x                    []float64
+	series               []ChartSeries
+	categories           []string
+	times                []time.Time
+	slices               []ChartSlice
+	axis                 chartAxis
+	hidden, hiddenSlices map[string]bool
+	revision             *ui.Signal[uint64]
+	prepared             *chartPrepared
+}
+
+func NewChartState() *ChartState {
+	return &ChartState{Selected: ui.NewSignal(-1), SelectedSlice: ui.NewSignal(""), revision: ui.NewSignal(uint64(0))}
 }
 
 func chartFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
@@ -143,7 +141,7 @@ func (s *ChartState) setData(xs []float64, series []ChartSeries, axis chartAxis,
 			delete(s.hidden, id)
 		}
 	}
-	s.Selected = -1
+	s.Selected.Set(-1)
 	s.invalidateChart()
 	return nil
 }
@@ -206,23 +204,24 @@ func (s *ChartState) SetSlices(values []ChartSlice) error {
 			delete(s.hiddenSlices, id)
 		}
 	}
-	if !seen[s.SelectedSlice] {
-		s.SelectedSlice = ""
+	if !seen[s.SelectedSlice.Peek()] {
+		s.SelectedSlice.Set("")
 	}
 	s.invalidateChart()
 	return nil
 }
 
-func (s *ChartState) invalidateChart() { s.revision++; s.prepared = nil }
+func (s *ChartState) invalidateChart() { s.prepared = nil; s.revision.Set(s.revision.Peek() + 1) }
 
 func (s *ChartState) SeriesVisible(id string) bool {
+	s.revision.Get()
 	return slices.ContainsFunc(s.series, func(v ChartSeries) bool { return v.ID == id }) && !s.hidden[id]
 }
 
 // SetSeriesVisible returns whether a known series changed visibility.
 // Visibility follows the ID across data updates and reordering.
 func (s *ChartState) SetSeriesVisible(id string, visible bool) bool {
-	if !slices.ContainsFunc(s.series, func(v ChartSeries) bool { return v.ID == id }) || s.SeriesVisible(id) == visible {
+	if !slices.ContainsFunc(s.series, func(v ChartSeries) bool { return v.ID == id }) || ui.Untrack(func() bool { return s.SeriesVisible(id) }) == visible {
 		return false
 	}
 	if s.hidden == nil {
@@ -234,19 +233,20 @@ func (s *ChartState) SetSeriesVisible(id string, visible bool) bool {
 }
 
 func (s *ChartState) SliceVisible(id string) bool {
+	s.revision.Get()
 	return slices.ContainsFunc(s.slices, func(v ChartSlice) bool { return v.ID == id }) && !s.hiddenSlices[id]
 }
 
 func (s *ChartState) SetSliceVisible(id string, visible bool) bool {
-	if !slices.ContainsFunc(s.slices, func(v ChartSlice) bool { return v.ID == id }) || s.SliceVisible(id) == visible {
+	if !slices.ContainsFunc(s.slices, func(v ChartSlice) bool { return v.ID == id }) || ui.Untrack(func() bool { return s.SliceVisible(id) }) == visible {
 		return false
 	}
 	if s.hiddenSlices == nil {
 		s.hiddenSlices = map[string]bool{}
 	}
 	s.hiddenSlices[id] = !visible
-	if !visible && s.SelectedSlice == id {
-		s.SelectedSlice = ""
+	if !visible && s.SelectedSlice.Peek() == id {
+		s.SelectedSlice.Set("")
 	}
 	s.invalidateChart()
 	return true
@@ -297,7 +297,9 @@ type chartPrepared struct {
 }
 
 // Prepare prewarms the default line chart cache. Other options are prepared by Chart.
-func (s *ChartState) Prepare(width int) { s.prepareChart(chartConfig{width: width, padding: .25}) }
+func (s *ChartState) Prepare(width int) {
+	ui.Untrack(func() *chartPrepared { return s.prepareChart(chartConfig{width: width, padding: .25}) })
+}
 
 func (s *ChartState) SampleCount() int {
 	if s.prepared == nil {
@@ -311,11 +313,12 @@ func (s *ChartState) SampleCount() int {
 }
 
 func (s *ChartState) prepareChart(config chartConfig) *chartPrepared {
+	revision := s.revision.Get()
 	config.width = max(1, min(2048, config.width))
-	if s.prepared != nil && s.prepared.scene.config == config && s.prepared.scene.revision == s.revision {
+	if s.prepared != nil && s.prepared.scene.config == config && s.prepared.scene.revision == revision {
 		return s.prepared
 	}
-	p := &chartPrepared{scene: &chartScene{revision: s.revision, config: config, empty: true}}
+	p := &chartPrepared{scene: &chartScene{revision: revision, config: config, empty: true}}
 	s.prepared = p
 	if config.kind == ChartPie || config.kind == ChartDonut {
 		values := []float64{}

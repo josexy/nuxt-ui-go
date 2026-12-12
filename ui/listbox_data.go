@@ -1,234 +1,113 @@
 package nui
 
-import (
-	"strings"
-)
+import "fmt"
 
-// An immutable submitted dataset and its row metadata. Source revisions and
-// explicit derived-result revisions replace per-build descriptor comparisons.
-type listboxItems struct {
-	// order indexes the immutable source; nil is the unfiltered source.
-	order     []int
-	action    *ListboxItem
-	search    *choiceSearchData
-	items     []ListboxItem
-	index     map[string]int
-	revision  uint64
-	rows      []listboxRow
-	positions []int
-	enabled   []int
+// listboxSource are a Listbox's items, checked, with their search records.
+type listboxSource struct {
+	items  []ListboxItem
+	index  map[string]int
+	search *choiceSearchData
 }
 
-func (s *listboxItems) count() int {
-	if s.order != nil {
-		return len(s.order)
-	}
-	return len(s.items)
-}
-
-func (s *listboxItems) item(at int) ListboxItem {
-	if s.order != nil {
-		at = s.order[at]
-		if at < 0 {
-			return *s.action
-		}
-	}
-	return s.items[at]
-}
-
-func (s *listboxItems) prepareSearch() {
-	s.search = &choiceSearchData{kind: searchListbox, records: make([]choiceSearchRecord, len(s.items))}
-	for i, item := range s.items {
-		if item.Kind == ListboxOption {
-			s.search.candidates++
-		}
-		s.search.records[i] = choiceSearchRecord{id: item.ID, label: item.Label, description: item.Description, group: item.Group, structural: item.Kind != ListboxOption, disabled: item.Disabled}
-	}
-}
-
-func indexListboxItems(items []ListboxItem) map[string]int {
-	if len(items) == 0 {
-		return nil
-	}
-	index := make(map[string]int, len(items))
+// newListboxSource checks items: each kind known, each ID unique and not
+// empty, which panics naming the ID.
+func newListboxSource(items []ListboxItem) *listboxSource {
+	src := &listboxSource{items: items, search: &choiceSearchData{kind: searchListbox, records: make([]choiceSearchRecord, len(items))}}
+	src.index = make(map[string]int, len(items))
 	for i, item := range items {
 		if item.Kind > ListboxSeparator {
 			panic("nui: invalid listbox item kind")
 		}
-		if _, exists := index[item.ID]; item.ID == "" || exists {
-			panic("nui: Listbox requires unique non-empty IDs")
+		if _, seen := src.index[item.ID]; item.ID == "" || seen {
+			panic(fmt.Sprintf("nui: Listbox requires unique non-empty IDs: %q", item.ID))
 		}
-		index[item.ID] = i
+		src.index[item.ID] = i
+		if item.Kind == ListboxOption {
+			src.search.candidates++
+		}
+		src.search.records[i] = choiceSearchRecord{id: item.ID, label: item.Label, description: item.Description, group: item.Group, structural: item.Kind != ListboxOption}
 	}
-	return index
+	return src
 }
 
-func (s *listboxItems) enabledIndex(id string) int {
-	if i, ok := s.index[id]; ok && !s.item(i).Disabled && s.item(i).Kind == ListboxOption {
-		return i
+// listboxKey keys a Listbox row: an item by its ID, or the heading of the
+// n-th run of a group.
+type listboxKey struct {
+	id, group string
+	n         int
+}
+
+// listboxRow is a row of a Listbox: an item, or a group's heading.
+type listboxRow struct {
+	key     listboxKey
+	item    ListboxItem
+	heading string
+	action  bool
+}
+
+func (r listboxRow) id() listboxKey { return r.key }
+
+// listboxView are the items a Listbox shows, those the query matches, in
+// rows with a heading where each run of a group starts.
+type listboxView struct {
+	items []ListboxItem
+	rows  []listboxRow
+	// at is each item's position by ID, and row the row showing each.
+	at  map[string]int
+	row []int
+	// enabled are the positions of the options the user can choose.
+	enabled []int
+	// pending says a search is on its way: no item shows.
+	pending bool
+	// action is an auxiliary creation row, navigable but never a business value.
+	action string
+}
+
+// enabledAt returns the position of the item id when it shows and the
+// user can choose it, or -1.
+func (v *listboxView) enabledAt(id string) int {
+	if at, ok := v.at[id]; ok && v.items[at].Kind == ListboxOption && !v.items[at].Disabled {
+		return at
 	}
 	return -1
 }
 
-type listboxRow struct {
-	item  int
-	group string
-	key   any
-}
-
-type listboxSpacer bool
-
-type listboxData struct {
-	listboxItems
-	owner *listboxItems
-}
-
-func (s *listboxData) bind(source *listboxItems) bool {
-	if s.owner == source && s.revision == source.revision {
-		return false
-	}
-	s.listboxItems, s.owner = *source, source
-	return true
-}
-
-func (s *listboxItems) prepareRows() {
-	if s.count() == 0 {
-		s.rows, s.positions, s.enabled, s.index = nil, nil, nil, nil
-		return
-	}
-	s.rows = make([]listboxRow, 0, s.count())
-	s.positions = make([]int, s.count())
-	s.enabled = nil
-	indexing := s.index == nil
-	if indexing {
-		s.index = make(map[string]int, s.count())
-	}
-	previousGroup, groupNumber := "", 0
-	for i := range s.count() {
-		item := s.item(i)
-		if indexing {
-			s.index[item.ID] = i
+func newListboxView(src *listboxSource, st choiceSearchState) *listboxView {
+	items := src.items
+	switch {
+	case st.pending:
+		return &listboxView{pending: true}
+	case st.active:
+		if st.result.index == nil || st.result.index.data != src.search {
+			// A result for items the search has not seen yet: the search
+			// follows them in this same update.
+			return &listboxView{pending: true}
 		}
-		if item.Group != "" && item.Group != previousGroup {
-			groupNumber++
-			s.rows = append(s.rows, listboxRow{item: -1, group: item.Group, key: struct {
-				Group  string
-				Number int
-			}{item.Group, groupNumber}})
+		items = make([]ListboxItem, len(st.result.indices))
+		for i, at := range st.result.indices {
+			items[i] = src.items[at]
 		}
-		s.positions[i] = len(s.rows)
-		s.rows = append(s.rows, listboxRow{item: i, key: item.ID})
+	}
+	v := &listboxView{items: items, at: src.index, row: make([]int, len(items)), rows: make([]listboxRow, 0, len(items))}
+	reindex := st.active || src.index == nil
+	if reindex {
+		v.at = make(map[string]int, len(items))
+	}
+	group, runs := "", 0
+	for i, item := range items {
+		if reindex {
+			v.at[item.ID] = i
+		}
+		if item.Group != "" && item.Group != group {
+			runs++
+			v.rows = append(v.rows, listboxRow{key: listboxKey{group: item.Group, n: runs}, heading: item.Group})
+		}
+		v.row[i] = len(v.rows)
+		v.rows = append(v.rows, listboxRow{key: listboxKey{id: item.ID}, item: item})
 		if item.Kind == ListboxOption && !item.Disabled {
-			s.enabled = append(s.enabled, i)
+			v.enabled = append(v.enabled, i)
 		}
-		previousGroup = item.Group
+		group = item.Group
 	}
+	return v
 }
-
-func (s *ListboxState) observeSelection(selected *SelectionState[string], dataChanged bool) bool {
-	external := s.selection != selected || s.selectionRevision != selected.Revision()
-	if external || dataChanged {
-		s.preferred = ""
-		for _, id := range selected.values {
-			if s.data.enabledIndex(id) >= 0 {
-				s.preferred = id
-				break
-			}
-		}
-		s.selection, s.selectionRevision = selected, selected.Revision()
-	}
-	return external
-}
-
-// Creation is a separate action row, cached with its source and presentation.
-// It is never inserted into the application's submitted business values.
-type listboxCreation struct {
-	data                         listboxItems
-	source                       *listboxItems
-	sourceRevision, fullRevision uint64
-	label, id                    string
-	top                          bool
-}
-
-func (s *listboxCreation) prepare(full, source *listboxItems, label string, top bool) *listboxItems {
-	if s.source == source && s.sourceRevision == source.revision && s.fullRevision == full.revision && s.label == label && s.top == top {
-		return &s.data
-	}
-	id := "\x00nui:create"
-	for {
-		if _, exists := full.index[id]; !exists {
-			break
-		}
-		id += "_"
-	}
-	entry := ListboxItem{ID: id, Label: label}
-	order := make([]int, 0, source.count()+1)
-	if top {
-		order = append(order, -1)
-	}
-	if source.order != nil {
-		order = append(order, source.order...)
-	} else {
-		for i := range source.count() {
-			order = append(order, i)
-		}
-	}
-	if !top {
-		order = append(order, -1)
-	}
-	s.data = listboxItems{items: source.items, order: order, action: &entry, revision: s.data.revision + 1}
-	s.data.prepareRows()
-	s.source, s.sourceRevision, s.fullRevision = source, source.revision, full.revision
-	s.label, s.id, s.top = label, id, top
-	return &s.data
-}
-
-func (s *SelectMenuState) selectionLabel(selection *SelectionState[string]) string {
-	if s.labelSelection == selection && s.labelDataRevision == s.data.revision && s.labelSelectionRevision == selection.Revision() {
-		return s.label
-	}
-	labels := make([]string, 0, selection.Len())
-	cache := make(map[string]string, selection.Len())
-	for _, id := range selection.values {
-		label, known := s.labels[id]
-		if at, ok := s.data.index[id]; ok {
-			label = s.data.items[at].Label
-		} else if !known {
-			label = id
-		}
-		cache[id] = label
-		if label != "" {
-			labels = append(labels, label)
-		}
-	}
-	s.labelSelection, s.labels = selection, cache
-	s.labelDataRevision, s.labelSelectionRevision = s.data.revision, selection.Revision()
-	s.label = strings.Join(labels, ", ")
-	return s.label
-}
-
-type listboxFilter struct {
-	result listboxItems
-	search choiceSearchCache
-}
-
-func (s *listboxFilter) visible(data *listboxItems, query string, fields []string, execution SearchExecution) *listboxItems {
-	source := data.search
-	if source == nil {
-		source = emptyListboxSearch
-	}
-	if s.search.execute(source, query, fields, execution) {
-		s.result = s.search.result.listbox
-		s.result.items = data.items
-		s.result.revision = s.search.revision
-	}
-	if s.search.pending {
-		return &emptyChoiceItems
-	}
-	return &s.result
-}
-
-func (s *listboxFilter) reset() { s.search.reset(); s.result = listboxItems{} }
-
-var emptyChoiceItems listboxItems
-var emptyListboxSearch = &choiceSearchData{kind: searchListbox}

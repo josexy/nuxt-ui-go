@@ -2,12 +2,17 @@
 
 ## Unreleased
 
-- Upgrade the MyGo runtime and bundled Go tool to v0.11.1, keeping the Go requirement and unrelated dependencies unchanged.
-- Preserve popup editor drafts, selections, and focus when changing anchors or sizing; keep menu and choice popup identities stable and cancel only their own exit animations when motion is disabled.
-- Native Button and Toggle show pressed feedback while Space is held and activate once on release. Unclaimed Enter still activates on key down. Keyboard focus reveal includes the focus ring when space permits; apps can explicitly preserve scrolling with `ui.Handle.FocusWith(ui.FocusOptions{PreventScroll: true})`. Component ReturnFocus defaults are unchanged.
-- Native Table selection uses inactive colors when the table loses focus, retaining selection and callback behavior. Gallery status cells follow native selection emphasis. Sortable headers accept Tab focus and Enter or Space sorting. Row layout checks distinguish complete rows from clipped accessibility bounds.
-- Synchronize bilingual component guidance, website previews, and generated skill references. The selected-text IME cancellation limitation remains; frozen columns and other optional runtime features are outside this upgrade.
-- Omit per-component version records from generated skill references, so version-only upgrades do not rewrite every reference. Use the consuming application's module selection and `go doc` to confirm API compatibility.
+- Upgrade MyGo and its CLI from v1.0.0-beta.8 to v1.0.0-beta.11. macOS now requires 13 or later. Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
+- Show keyboard focus after a click followed by navigation or keyboard dismissal. Editable filters take priority over single-letter shortcuts.
+- Keep Table columns aligned when the scrollbar appears and restore row focus on right-click. Native widgets follow local corner radii and the window’s motion preference.
+
+- **Breaking changes** across the component library. Views run once per mount. Pass a theme, signals or sets for app state, immutable collection snapshots and options as values or getters. Use mounted elements for focus and geometry. See the [migration guide](docs/migration.md).
+- `Tokens` holds theme values. `App` returns a reactive `Theme`. Use `Slots` on components and themes in place of `UI`, `PartStyle` and style callbacks.
+- Native editors, calendars, overlays and virtualized collections now own their interaction lifetimes. Date and time fields use regional formats. PIN completion follows the native editor. See [compatibility](docs/compatibility.md) for undo, IME, read-only and motion limitations.
+- Preserve menu editing and submenu focus across item updates, support dragging overlapping range thumbs apart, and report compound form errors once per field.
+- Keep rejected tag drafts when Tab moves focus away. Reveal the active Listbox row after a selection or orientation change.
+- Close form popups when disabled or locked for submission. SelectMenu search and label updates leave the form value and dirty state unchanged.
+- Updated the examples, bilingual website, option editors and generated component references for the new APIs.
 
 ## v0.2.0 - 2026-11-28
 

@@ -5,51 +5,50 @@
 Search and select one or more options inside a popup list.
 
 - Category: Forms and data
-- Functions: `SelectMenu`
+- Functions: `SelectMenu`, `SelectMenuMultiple`
 - Types: `SelectMenuOptions`
 - Theme key: `nui.ComponentSelectMenu` (for `Theme.WithComponent`)
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
 ## Usage
 
-`SelectMenu` combines a trigger, search field, and `Listbox`. Store selected IDs in a `SelectionState[string]` and keep open state, query, and focus handles in `SelectMenuState`. Customize the search input via `FilterInput` and initial focus via `FocusSearch`.
-
-#### Submitted data
-
-Call SetItems during setup or when the data changes, not in the view; it copies the items, so call it again after editing them. Passing nil clears the items but keeps the selection and query. OnChange takes no arguments and fires once per user change; call Values() there when you need the selected IDs. Selection changes made from code are silent.
-
-#### Local search execution
-
-Set Local search execution to background and type into the filter to watch a background search. SearchAuto, the default, searches in the background above 2,048 items. While a search runs, the list shows a loading message and the query stays editable, but Enter and clicks are ignored so that a stale result cannot be chosen. A newer query, closing, or unmounting cancels the search; call Close() when you dispose of the state yourself.
+`SelectMenu` combines a signal-bound trigger, native popup and Listbox. Use `SelectMenuMultiple` with a `*ui.Set[string]` for multiple selection. Publish immutable ListboxItem data for groups, descriptions, disabled states and item callbacks. An item can call PreventDefault in OnSelect to cancel selection.
 
 ## Things to know
 
-- Selection and closing clear the search query by default. The clear button always clears the query; `ResetModelValueOnClear` controls whether selections clear too.
-- `Loading` shows a trigger spinner and status row while existing items stay selectable.
-- For remote search, use `ExternalFilter`/`IgnoreFilter` with `QueryState` to drop stale responses, and publish results on the UI thread via `Window.Update`.
+- The vertical popup fits its rows and search field up to Popup.MaxHeight (240 DIP by default). Set Height for a fixed list height.
+- Open and SearchTerm borrow signals at mount. Update their values in place. User edits trigger OnQuery and OnSearchTermChange. Automatic resets are silent.
+- Selection follows IDs. Multiple labels follow option order, then missing IDs in lexical order with their last known labels.
+- With ExternalFilter, the app owns remote cancellation, errors and stale results.
+- Use the inner form theme. A disabled field or a pending submission with LoadingAuto closes the popup. Editing the filter or renaming an option leaves the field clean.
 
 ## API
 
 ```go
-func SelectMenu(c *ui.Context, t Theme, value *SelectionState[string], s *SelectMenuState, o SelectMenuOptions) ui.Element
+// SelectMenu selects an item's ID, with "" meaning none. Items are immutable
+// publications, keyed by unique nonempty IDs, including structural rows.
+func SelectMenu[I ui.ListValue[ListboxItem], P SelectMenuProps](t Theme, value *ui.Signal[string], items I, props P) ui.Element
+
+// SelectMenuMultiple keeps the selected IDs in the application's set.
+func SelectMenuMultiple[I ui.ListValue[ListboxItem], P SelectMenuProps](t Theme, selected *ui.Set[string], items I, props P) ui.Element
 ```
 
 ### SelectMenuOptions
 
 ```go
+// SelectMenuOptions styles a trigger and a searchable Listbox in its popup.
+// Open and SearchTerm are borrowed at mount. Update their values in place.
 type SelectMenuOptions struct {
 	ListboxOptions
 	Color                                          Color
 	Variant                                        Variant
 	Size                                           Size
-	SearchInput                                    Optional[bool]
-	FocusSearch                                    Optional[bool]
+	SearchInput, FocusSearch                       Optional[bool]
 	ResetSearchTermOnBlur, ResetSearchTermOnSelect Optional[bool]
 	ResetModelValueOnClear                         Optional[bool]
 	Placeholder                                    string
 	Invalid                                        bool
-	ErrorMessage                                   string
-	SearchPlaceholder                              string
+	ErrorMessage, SearchPlaceholder                string
 	Clearable, Loading, ExternalFilter             bool
 	Leading, Trailing, LoadingIcon, ClearIcon      *ui.SVG
 	Avatar                                         *AvatarOptions
@@ -60,98 +59,22 @@ type SelectMenuOptions struct {
 	OnQuery                                        func(string)
 	OnCreate                                       func(string)
 	OnClear                                        func()
-	OnOpenChange                                   func(bool)
-	FilterFields                                   []string // label (default), description, value/id, group.
-	CreateWhenAlways, CreateAtTop                  bool
-	Popup                                          PopoverOptions
+	// OnOpenChange reports user opening and accepted dismissal, not app writes.
+	OnOpenChange                  func(bool)
+	FilterFields                  []string
+	CreateWhenAlways, CreateAtTop bool
+	Open                          *ui.Signal[bool]
+	Popup                         PopoverOptions
 }
 ```
 
 ### Related types
 
 ```go
-// SelectionState owns an ordered, unique selection. Its zero value is empty.
-// Keep it in persistent application state and do not copy it after use. While
-// mounted, mutate it on the UI thread. Methods never emit component callbacks.
-// Values makes an explicit O(S) snapshot; Len, Has and Revision do not copy it.
-type SelectionState[K comparable] struct {
-	// contains filtered or unexported fields
-}
-
-// Add appends a missing key, returning whether the selection changed.
-func (s *SelectionState[K]) Add(key K) bool
-
-// Clear releases the selection's storage and reports an effective change.
-func (s *SelectionState[K]) Clear() bool
-
-// Has reports membership without enumerating selected values.
-func (s *SelectionState[K]) Has(key K) bool
-
-func (s *SelectionState[K]) Len() int
-
-// Remove preserves the order of surviving keys, returning whether it changed
-// the selection. Moving the remaining ordered keys can take O(S) work.
-func (s *SelectionState[K]) Remove(key K) bool
-
-func (s *SelectionState[K]) Revision() uint64
-
-// Set owns a snapshot, deduplicating in first-occurrence order. It returns true
-// and advances Revision only when the ordered selection changes. Invalid keys
-// panic before replacing the previous selection. Nil and empty both clear it.
-func (s *SelectionState[K]) Set(values []K) bool
-
-// Values returns an owned ordered snapshot. Mutating it cannot change s.
-func (s *SelectionState[K]) Values() []K
-```
-
-```go
-type SelectMenuState struct {
-	Open        bool
-	Query       string
-	Handle      ui.Handle
-	QueryHandle ui.Handle
-	Listbox     ListboxState
-	// contains filtered or unexported fields
-}
-
-// Close dismisses the popup and cancels local search/focus requests without
-// changing submitted data, the draft or selection.
-func (s *SelectMenuState) Close()
-
-func (s *SelectMenuState) Searching() bool
-
-// SetItems submits once to both the trigger and embedded list. They share the
-// immutable owned snapshot; no cloning setter is needed during a view build.
-func (s *SelectMenuState) SetItems(items []ListboxItem)
-```
-
-```go
-type ListboxState struct {
-	Active      string
-	Query       string
-	QueryHandle ui.Handle
-	List        ui.ListState
-	// contains filtered or unexported fields
-}
-
-// Close cancels local search and outstanding focus requests, retaining the
-// submitted data, query and app-owned selection. A later mounted view can search
-// again. Owners may call Close during disposal; unmount also cancels work.
-func (s *ListboxState) Close()
-
-// Searching reports whether local matching is pending. Application-owned
-// remote loading remains the caller's responsibility.
-func (s *ListboxState) Searching() bool
-
-// SetItems owns item descriptors, nested avatar/chip/options and style maps.
-// IDs (including structural rows) must be unique and nonempty. Invalid input
-// leaves the previous dataset intact. Nil/empty clears data and filter caches.
-func (s *ListboxState) SetItems(items []ListboxItem)
-```
-
-```go
-// ListboxItem remains comparable; optional per-item behavior and styles live
-// behind Options so existing maps and equality-based data caches remain usable.
+// ListboxItem is a row of a Listbox, kept by its ID, which must be unique
+// and not empty, as the items change. It is comparable: a row is made
+// anew only when its item changes, and per-item behaviour and styles live
+// behind Options.
 type ListboxItem struct {
 	ID, Label, Description, Group string
 	Kind                          ListboxItemKind
@@ -163,7 +86,38 @@ type ListboxItem struct {
 }
 ```
 
-Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `ButtonOptions` → [button.md](button.md), `Color` → [theme.md](theme.md), `ListboxOptions` → [listbox.md](listbox.md), `Optional` → [theme.md](theme.md), `PopoverOptions` → [popover.md](popover.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md), `Variant` → [theme.md](theme.md).
+```go
+type SelectMenuProps interface {
+	SelectMenuOptions | func() SelectMenuOptions
+}
+```
+
+```go
+// ListboxItemKind is what a Listbox row is.
+type ListboxItemKind uint8
+
+const (
+	// ListboxOption is a row the user can choose.
+	ListboxOption ListboxItemKind = iota
+	// ListboxLabel is a heading among the rows.
+	ListboxLabel
+	// ListboxSeparator is a line between rows.
+	ListboxSeparator
+)
+```
+
+```go
+// ListboxItemOptions are an item's own behaviour and slots, over the
+// Listbox's.
+type ListboxItemOptions struct {
+	// OnSelect runs as the user chooses the item, before the selection
+	// changes.
+	OnSelect func(*ListboxEvent)
+	Decoration
+}
+```
+
+Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `ButtonOptions` → [button.md](button.md), `ChipOptions` → [chip.md](chip.md), `Color` → [theme.md](theme.md), `ListboxOptions` → [listbox.md](listbox.md), `Optional` → [theme.md](theme.md), `PopoverOptions` → [popover.md](popover.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md), `Variant` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -175,61 +129,68 @@ From the library documentation. Links point to other component references in thi
 
 ##### SelectMenu: searchable popup
 
-SelectMenu combines a trigger with a popup that holds a search field and a Listbox. Submit items with `state.SetItems(items)` and call `SelectMenu(c, theme, &selected, &state, options)`. SelectMenuState holds Open, Query, the list state, and the Handles. Size and Color apply to every part.
+`SelectMenu(theme, value, items, props)` binds a `*ui.Signal[string]`, with empty meaning none. `SelectMenuMultiple` binds a `*ui.Set[string]`. The trigger lists selected labels in option order, then missing IDs in lexical order using their last known labels when available. Supply immutable ListboxItem data through a slice, getter, signal or memo. Items retain the Listbox contract: unique nonempty IDs, groups, structural rows, custom Build and item-level OnSelect cancellation.
 
-From the trigger, ↑ or ↓ opens the menu and focuses the search field (or the list with `FocusSearch: false` or `SearchInput: false`). In the search field, Enter activates the highlighted item, ↑↓ move into the list, and Escape closes the menu. Single selection closes it; multiple selection keeps it open.
+Open and SearchTerm borrow their signal pointers at mount. Change the signal values in place. Replacing a pointer in the options does not rebind the control. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
 
-Filtering works as in Listbox. Hiding the search field keeps the retained query, and ExternalFilter or IgnoreFilter use your results as they are.
+The default vertical popup fits the measured rows, group headings and search/status content up to `Popup.MaxHeight` (240 DIP by default), then scrolls. Filtering to fewer results shrinks it without replacing the editor. A positive inherited `Height` still requests a fixed listbox height, capped by the popup; horizontal orientation keeps its fixed viewport.
 
 | Option | Behavior |
 | --- | --- |
-| ResetSearchTermOnSelect / ResetSearchTermOnBlur | Both on: clear the query after a selection and after closing |
-| Clearable / ClearOptions / ClearIcon | A clear button in place of the arrow while something is selected |
-| ResetModelValueOnClear | Default true; false makes the clear button keep the selection. It always clears the query |
-| OnCreate | A create row that sends the trimmed query to your app; nothing is added or selected automatically |
-| CreateWhenAlways / CreateAtTop | Show the create row whenever no item has the query as its ID (not only when nothing matches), and at the top |
-| Loading / Error / EmptyText | A spinner and status row, an error row, and the no-results text |
+| SearchInput | Shows search; hiding it still filters by the query |
+| ExternalFilter / IgnoreFilter | Displays application-provided results without local filtering |
+| ResetSearchTermOnSelect / ResetSearchTermOnBlur | Default true; clear query on selection / closing |
+| Clearable / ClearOptions / ClearIcon | Accessible clear action in the trailing area |
+| ResetModelValueOnClear | Default true; false preserves selection while clearing query |
+| OnCreate / CreateWhenAlways / CreateAtTop | Keyboard-reachable creation request; never inserts/selects automatically |
+| Loading / Error / EmptyText | Pending status that blocks selection, error status and empty text |
 
-OnChange fires when the value changes; OnSelect also fires when the selected item is activated again. OnClear, OnOpenChange, OnQuery, and OnSearchTermChange report user actions only.
+OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits. App writes, query resets and native undo/redo are silent.
 
-The default list height is up to 240 DIP. If you customize Build or row heights, set Height, since the estimate does not inspect custom layouts. Root, Trigger, Leading, Label, and Trailing style only the trigger; the list uses separate parts, and the panel uses Popup.UI.
+In a FormField, use the selected ID as `Value`. Renaming an option or editing the popup search leaves the field clean. Disabling the enclosing field or submitting with the default `LoadingAuto` closes the popup without changing the selection or firing OnOpenChange.
+
+The clear button is a sibling of the trigger. Style the trigger with Root and Trigger, group headings with Header and row adornments with ItemLeadingSlot and ItemTrailingSlot. Panel and Popup.Slots style the popup. See [native boundaries](popover.md).
 
 ##### Caching and large data sets
 
-SetItems indexes the data once, so a build that changes nothing walks no items, and only visible rows are built. Submitting, filtering, Select All, prefix search, and `Values()` still cost time in proportion to the data.
+Listbox indexes a new item snapshot when it changes. Unrelated updates do not scan the items, and only visible rows are built. Publishing data, filtering, Select All, prefix search and enumerating selected keys still cost time in proportion to the data.
 
-##### QueryState: reject stale search results
+##### Remote search: reject stale results
 
-QueryState[T] can feed SelectMenu or InputMenu from a remote source. Your app sends requests; QueryState handles cancellation, loading state, and stale results.
+Keep the query and selected ID in application signals. Use `ui.NewAsync` for cancellable requests, then pass the returned items to Listbox with `IgnoreFilter: true`. Put the query editor outside the loading/error boundary so it remains usable. Here `fetchItems(context.Context, string)` returns `([]nui.ListboxItem, error)` and respects cancellation:
 
 ```go
-// Start on the UI thread; queryState is stored per window.
-ctx, ticket := queryState.Start(parentContext, query)
-go func() {
-    items, err := fetchItems(ctx, ticket.Query)
-    window.Update(func() {
-        if queryState.Complete(ticket, items, err) {
-            menuState.SetItems(queryState.Items)
-        }
+// In a component; app.Query and app.Selected are *ui.Signal[string].
+results := ui.NewAsync(app.Query.Get, fetchItems)
+nui.Input(theme, app.Query, nui.InputOptions{Label: "Search"})
+ui.Errored(func(err error, retry func()) {
+    ui.Text(err.Error())
+    nui.Button(theme, "Retry", nui.ButtonOptions{}).OnClick(retry)
+}, func() {
+    ui.Loading(func() { ui.Text("Loading results…") }, func() {
+        nui.Listbox(theme, app.Selected, results.Get, func() nui.ListboxOptions {
+            return nui.ListboxOptions{Label: "Results", IgnoreFilter: true,
+                Loading: ui.IsPending(func() { results.Get() })}
+        })
     })
-}()
+})
 ```
 
-`fetchItems` is your request function. Pass queryState's Loading and Error to the menu, usually with ExternalFilter. Start cancels the previous context, and Complete rejects stale tickets and tickets from another state. Call `queryState.Cancel()` when leaving the view. Debouncing, fuzzy matching, and paging are up to your app.
+NewAsync cancels the preceding request when the query changes and cancels on unmount; an obsolete result cannot publish. Loading hides first-load content; on a later query, Listbox's Loading state makes the old results unavailable for activation. Error text and Retry belong to the app. The app controls debouncing and paging.
 
 #### Style part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| SelectMenu | Root, Trigger, Leading, Label, Trailing, Close, Editor, List, Header (group heading), SeparatorSlot, Item, ItemLeadingSlot, Body, ItemLabelSlot, Description, ItemTrailingSlot, Indicator, EmptySlot. The panel uses Popup.UI |
+| SelectMenu | Root, Trigger, Leading, Label, Trailing, Close, Editor, Panel, List, Header (group heading), SeparatorSlot, Item, ItemLeadingSlot, Body, ItemLabelSlot, Description, ItemTrailingSlot, Indicator, LoadingSlot, LoadingIconSlot, EmptySlot. Use `Popup.Slots` for the popover |
 
 #### Examples (excerpt)
 
-InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the IME cancel issue.
+InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the IME cancel issue.
 
 ### Options and defaults
 
-#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+#### Frequently checked defaults (excerpt)
 
 | Component | Defaults |
 | --- | --- |
@@ -237,7 +198,7 @@ InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and Colo
 
 #### Selection and pagination › SelectMenu search and reset
 
-`SearchInput: nui.Set(false)` hides the search field, but a retained Query still filters; ExternalFilter or IgnoreFilter skip local filtering. `ResetSearchTermOnSelect` and `ResetSearchTermOnBlur` control clearing the query after a selection and after closing (by Escape, an outside click, or the app).
+`SearchInput: nui.Set(false)` hides the search field, but its retained search term still filters; ExternalFilter or IgnoreFilter skip local filtering. `ResetSearchTermOnSelect` and `ResetSearchTermOnBlur` control clearing the query after a selection and after closing (by Escape, an outside click, or the app).
 
 Selecting the current value again still closes the menu, resets the query, and fires OnSelect, but not OnChange. The clear button always clears the query; `ResetModelValueOnClear: nui.Set(false)` keeps the selection.
 
@@ -247,17 +208,11 @@ Listbox filters with Filter and FilterInput, SelectMenu with SearchInput and Fil
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 
-Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
-
-#### Select and InputMenu › Submitted data and SelectionState (excerpt)
-
-| Component | Submit data with | Selection |
-| --- | --- | --- |
-| Listbox, SelectMenu | `SetItems` on their state | `*SelectionState[string]` |
+Build runs once for each mounted ID. Pass a new slice, signal or getter to reorder items without losing focus or drafts; bindings inside Build update its content. Change an ID to replace its builder. Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 #### Select and InputMenu › Search in large lists (excerpt)
 
-Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where:
+Listbox, InputMenu and SelectMenu share local search over immutable item snapshots:
 
 #### Select and InputMenu › Option row appearance (excerpt)
 
@@ -267,7 +222,7 @@ Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row 
 
 #### Canceling IME composition (excerpt)
 
-Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+**Canceling composition over selected text loses the selection’s contents.** Undo restores the text. This affects Input, Textarea, InputMenu, InputTags, PinInput, Listbox and SelectMenu filters, ColorPicker’s HEX field and CommandPalette. Test this flow with the IMEs you support.
 
 #### Feature scope › Data and files (excerpt)
 
@@ -275,57 +230,125 @@ Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the List
 | --- | --- | --- |
 | Listbox / SelectMenu | String IDs, structural rows, filtering and ranking, cancellable item actions | No arbitrary objects or property paths. Case and diacritic folding, not full locale collation |
 
+#### Accessibility and motion › Popover native boundaries (excerpt)
+
+Pass the inner theme from Form, FormField or FieldGroup. Disabling the container closes its popups, even while searching in SelectMenu. Submitting a form also closes them when `LoadingAuto` is enabled. Disabling a native anchor alone can leave its popup open. Bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
+
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
+	"slices"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Values                                                            nui.SelectionState[string]
-	Menu                                                              nui.SelectMenuState
-	Changes, Selections, Queries, Attempts, Highlights, Opens, Clears int
-	Reversed                                                          bool
-	Remote                                                            nui.SelectMenuState
-
-	Results nui.QueryState[nui.ListboxItem]
-
-	Status  string
-	Items   []nui.ListboxItem
-	Protect bool
+type model struct {
+	Value                                              *ui.Signal[string]
+	Many                                               *ui.Set[string]
+	Items                                              *ui.Signal[[]nui.ListboxItem]
+	Changes, Selections, Queries, Attempts, Highlights *ui.Signal[int]
+	Query, RemoteValue, RemoteQuery, Status            *ui.Signal[string]
+	Open, RemoteLoading                                *ui.Signal[bool]
+	Opens, Clears                                      *ui.Signal[int]
+	RemoteItems                                        *ui.Signal[[]nui.ListboxItem]
+	Current, Previous                                  int
+	RequestQuery                                       string
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	s.Protect = true
-	nui.SelectMenu(c.Key("select"), t, &s.Values, &s.Menu, nui.SelectMenuOptions{ListboxOptions: nui.ListboxOptions{SearchExecution: nui.SearchAuto, Label: "Languages", FilterInput: &nui.InputOptions{Label: "Search languages", Placeholder: "Search languages or cafe"}, OnChange: func() { s.Changes++ }, OnSelect: func(string) { s.Selections++ }, OnSearchTermChange: func(string) { s.Queries++ }, OnHighlight: func(string) { s.Highlights++ }}, Placeholder: "Type something…", Clearable: true, Avatar: &nui.AvatarOptions{Text: "UI", Alt: "Language choice"}, OnOpenChange: func(bool) { s.Opens++ }, OnClear: func() { s.Clears++ }})
-	nui.Button(c.Key("reorder"), t, "Reorder options", nui.ButtonOptions{Variant: nui.Outline}).KeepFocus().OnClick(func() {
-		s.Reversed = !s.Reversed
-		if len(s.Items) > 3 {
-			s.Items[1], s.Items[3] = s.Items[3], s.Items[1]
+func (app *model) view(theme nui.Theme) {
+	items := ui.NewMemoFunc(func() []nui.ListboxItem {
+		next := slices.Clone(app.Items.Get())
+		for i := range next {
+			if next[i].ID == "exact" {
+				io := nui.ListboxItemOptions{}
+				if next[i].Options != nil {
+					io = *next[i].Options
+				}
+				previous := io.OnSelect
+				io.OnSelect = func(e *nui.ListboxEvent) {
+					if previous != nil {
+						previous(e)
+					}
+					app.Attempts.Set(app.Attempts.Peek() + 1)
+					if ui.Untrack(func() bool { return true }) {
+						e.PreventDefault()
+					}
+				}
+				next[i].Options = &io
+			}
 		}
-		s.Menu.SetItems(s.Items)
+		return next
+	}, nil)
+	options := nui.SelectMenuOptions{ListboxOptions: nui.ListboxOptions{SearchExecution: nui.SearchAuto, Label: "Languages", SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Search languages", Placeholder: "Search languages or cafe"}, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnHighlight: func(string) { app.Highlights.Set(app.Highlights.Peek() + 1) }}, Open: app.Open, Placeholder: "Type something…", Clearable: true, Avatar: &nui.AvatarOptions{Text: "UI", Alt: "Language choice"}, OnOpenChange: func(bool) { app.Opens.Set(app.Opens.Peek() + 1) }, OnClear: func() { app.Clears.Set(app.Clears.Peek() + 1) }}
+	ui.DynamicOn(func() bool { return false }, func(multiple bool) {
+		if multiple {
+			nui.SelectMenuMultiple(theme, app.Many, items, options)
+		} else {
+			nui.SelectMenu(theme, app.Value, items, options)
+		}
 	})
-	ui.Textf(c, "Selected: %v · Changes: %d · Activations: %d", s.Values.Values(), s.Changes, s.Selections)
-	ui.Textf(c, "Queries: %d · Highlights: %d · Attempts: %d", s.Queries, s.Highlights, s.Attempts)
-
-	ui.Textf(c, "Open changes: %d · Clears: %d", s.Opens, s.Clears)
+	nui.Button(theme, "Reorder options", nui.ButtonOptions{Variant: nui.Outline}).KeepFocus().OnClick(func() {
+		items := slices.Clone(app.Items.Peek())
+		items[1], items[3] = items[3], items[1]
+		app.Items.Set(items)
+	})
+	ui.Text(func() string {
+		selected := []string{}
+		if v := app.Value.Get(); v != "" {
+			selected = append(selected, v)
+		}
+		return fmt.Sprintf("Selected: %v · Changes: %d · Activations: %d", selected, app.Changes.Get(), app.Selections.Get())
+	})
+	ui.Textf("Queries: %d · Highlights: %d · Attempts: %d", app.Queries, app.Highlights, app.Attempts)
+	ui.Textf("Open changes: %d · Clears: %d", app.Opens, app.Clears)
+	ui.Show(func() bool { return false }, func() {
+		ui.Text("Simulated remote search")
+		nui.SelectMenu(theme, app.RemoteValue, app.RemoteItems, func() nui.SelectMenuOptions {
+			return nui.SelectMenuOptions{ListboxOptions: nui.ListboxOptions{Label: "Remote options", SearchTerm: app.RemoteQuery, SearchExecution: nui.SearchAuto}, ExternalFilter: true, Loading: app.RemoteLoading.Get(), ResetSearchTermOnBlur: nui.Set(false), ResetSearchTermOnSelect: nui.Set(false), OnQuery: func(query string) {
+				app.Previous = app.Current
+				app.Current++
+				app.RequestQuery = query
+				app.RemoteLoading.Set(true)
+				app.Status.Set("Request pending: " + query)
+			}}
+		})
+		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+			nui.Button(theme, "Complete stale request", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+				if app.Previous != app.Current {
+					app.Status.Set("Stale result rejected")
+				}
+			})
+			nui.Button(theme, "Complete current request", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+				if app.RemoteLoading.Peek() {
+					app.RemoteItems.Set([]nui.ListboxItem{{ID: "result", Label: "Result: " + app.RequestQuery}})
+					app.RemoteLoading.Set(false)
+					app.Status.Set("Current result accepted")
+				}
+			})
+			nui.Button(theme, "Cancel request", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Current++; app.RemoteLoading.Set(false); app.Status.Set("Request cancelled") })
+		})
+		ui.Text(app.Status)
+		ui.Textf("Remote selection: %s", app.RemoteValue)
+	})
 }
 
 func main() {
-	s := &example{}
-
-	s.Status = "No request"
-	s.Items = []nui.ListboxItem{
+	app := &model{}
+	app.Value = ui.NewSignal("")
+	app.Many = ui.NewSet[string]()
+	app.Changes, app.Selections, app.Queries, app.Attempts, app.Highlights = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
+	app.Items = ui.NewSignalFunc([]nui.ListboxItem{
 		{ID: "languages", Label: "Languages", Kind: nui.ListboxLabel},
 		{ID: "go", Label: "Go", Description: "Native applications", Icon: lucide.Code()},
 		{ID: "rust", Label: "Rust", Description: "Systems programming", Chip: &nui.ChipOptions{Color: nui.Warning}},
@@ -333,28 +356,25 @@ func main() {
 		{ID: "separator", Kind: nui.ListboxSeparator},
 		{ID: "prefix", Label: "Cafeteria", Description: "Prefix match"},
 		{ID: "contains", Label: "A café", Description: "Contains the query"},
-		{ID: "exact", Label: "Café", Description: "Exact match; activation can be cancelled", Options: &nui.ListboxItemOptions{OnSelect: func(e *nui.ListboxEvent) {
-			s.Attempts++
-			if s.Protect {
-				e.PreventDefault()
-			}
-		}, Decoration: nui.Decoration{UI: nui.Styles{nui.ItemLabelSlot: {Weight: nui.Set(600)}}}}},
-	}
-	if s.Reversed && len(s.Items) > 3 {
-		s.Items[1], s.Items[3] = s.Items[3], s.Items[1]
-	}
-	s.Menu.SetItems(s.Items)
-	defer func() { s.Results.Cancel(); s.Menu.Close(); s.Remote.Close() }()
+		{ID: "exact", Label: "Café", Description: "Exact match; activation can be cancelled", Options: &nui.ListboxItemOptions{
+			Decoration: nui.Decoration{Slots: nui.Slots{nui.ItemLabelSlot: s.FontWeight(600)}},
+		}},
+	}, slices.Equal)
+	app.Query, app.RemoteValue, app.RemoteQuery, app.Status = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("No request")
+	app.Open, app.RemoteLoading = ui.NewSignal(false), ui.NewSignal(false)
+	app.Opens, app.Clears = ui.NewSignal(0), ui.NewSignal(0)
+	app.RemoteItems = ui.NewSignalFunc([]nui.ListboxItem{}, nil)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "SelectMenu · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "SelectMenu · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

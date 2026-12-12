@@ -1,121 +1,152 @@
 package nui
 
 import (
+	"cmp"
 	"slices"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
 type CollapsibleOptions struct {
 	Label                 string
-	Icon                  *ui.SVG
-	TrailingIcon          *ui.SVG
+	Icon, TrailingIcon    *ui.SVG
 	Disabled, KeepMounted bool
 	OnChange              func(bool)
 	Decoration
 }
-
-type disclosureMemory struct{ trigger, body ui.Handle }
-
-func disclosureProgress(c *ui.Context, t Theme, p ui.CollapsibleParts, open bool) float32 {
-	if !t.moves(c) {
-		v := float32(0)
-		if open {
-			v = 1
-		}
-		p.Trigger.Jump("open", v)
-		return v
-	}
-	return p.Progress()
+type CollapsibleProps interface {
+	CollapsibleOptions | func() CollapsibleOptions
 }
 
-// Keep the same panel scopes when mounting policy or motion preferences change.
-func disclosureBody(c *ui.Context, t Theme, open, keep bool, progress float32, id Component, d Decoration, base PartStyle, bottom Optional[float32], handle *ui.Handle, build func()) ui.Element {
-	if !keep && !open && progress == 0 {
-		return ui.Element{}
-	}
-	clip := ui.Column(c.Key("panel")).Shrink(0)
-	var body ui.Element
-	clip.Children(func() {
-		body = ui.Column(c.Key("body")).Shrink(0).Disabled(!open).Bind(handle)
-		if bottom.Set {
-			body.Padding(0, 0, bottom.Value, 0)
-		}
-		finish(t, id, Body, body, base, d)
-		body.Children(build)
-	})
-	if keep {
-		clip.Hidden(!open)
-	} else {
-		revealHeight(clip, body, progress)
-	}
-	return body
-}
-
-// revealHeight shows progress of body's height through clip, as a disclosure
-// opens and closes: body keeps its layout, clipped.
-func revealHeight(clip, body ui.Element, progress float32) {
-	if progress < 1 {
-		clip.ClipY().Height(progress * body.Bounds().H)
-	}
-}
-
-func Collapsible(c *ui.Context, t Theme, open *bool, o CollapsibleOptions, content func(Theme)) ui.Element {
+// Collapsible binds expansion to open. Content runs once per mounting; keep
+// durable values in signals, or use KeepMounted to retain hidden local editors.
+func Collapsible[P CollapsibleProps](t Theme, open *ui.Signal[bool], props P, content func(Theme)) ui.Element {
 	if open == nil {
-		panic("nui: Collapsible requires open state")
+		panic("nui: Collapsible requires an open signal")
 	}
-	root := ui.Column(c).MinWidth(0)
-	memory := ui.Local(root, "disclosure", func() disclosureMemory { return disclosureMemory{} })
-	finish(t, ComponentCollapsible, Root, root, PartStyle{Gap: Set(t.spacing(8)), Font: Set(t.Font), FontSize: Set(t.text(14)), Foreground: Set(t.Text)}, o.Decoration)
+	opts := options[CollapsibleOptions](props)
+	slots := func() Slots { return opts().Slots }
+	root := ui.Column().Style(disclosureRootStyle(t, ComponentCollapsible, slots))
+	root.OnChange(func() {
+		if fn := ui.Untrack(opts).OnChange; fn != nil {
+			fn(open.Peek())
+		}
+	})
 	root.Children(func() {
-		p := ui.CollapsibleBase(c.Key("trigger"), open)
-		p.Trigger.Bind(&memory.trigger)
-		progress := disclosureProgress(c, t, p, *open)
-		disclosureTrigger(c, t, p.Trigger, progress, o, ComponentCollapsible)
-		if !*open && memory.body.FocusWithin(c) && !p.Trigger.IsDisabled() {
-			memory.trigger.Focus()
+		p := ui.CollapsibleBase(open)
+		p.Trigger.OnChange(func() { root.SetChanged() })
+		disclosureTrigger(t, p.Trigger, open.Get, opts, ComponentCollapsible)
+		if content != nil {
+			disclosureBody(t, p.Trigger, open, func() bool { return opts().KeepMounted }, ComponentCollapsible, slots, func() { content(t) })
 		}
-		if p.Trigger.Changed() {
-			root.SetChanged()
-		}
-		if o.OnChange != nil {
-			root.OnChange(func() { o.OnChange(*open) })
-		}
-		build := func() {
-			if content != nil {
-				content(t)
-			}
-		}
-		disclosureBody(c, t, *open, o.KeepMounted, progress, ComponentCollapsible, o.Decoration, PartStyle{Gap: Set(t.spacing(12)), PaddingY: Set(t.spacing(8))}, Optional[float32]{}, &memory.body, build)
 	})
 	return root
 }
-func disclosureTrigger(c *ui.Context, t Theme, e ui.Element, progress float32, o CollapsibleOptions, id Component) {
-	e.Label(o.Label).Disabled(o.Disabled).MinWidth(0).AlignItems(ui.Center).FocusRing(true)
-	// Nuxt's accordion trigger: no surface or side padding, py-3.5, gap-1.5,
-	// and 20 DIP icons in the text color.
-	finish(t, id, Trigger, e, PartStyle{Background: Set(ui.Transparent), PaddingY: Set(t.spacing(14)), PaddingX: Set(float32(0)), Gap: Set(t.spacing(6)), Radius: Set(t.radius(6)), Foreground: Set(t.Text), Font: Set(t.Font), FontSize: Set(t.text(14)), LineHeight: Set(float32(20.0 / 14))}, o.Decoration)
+
+func disclosureRootStyle(t Theme, id Component, slots func() Slots) s.Attr {
+	return partStyle(t, id, Root, slots, func() (look, s.Attr) {
+		tk := t.Get()
+		p := part{Font: Set(tk.Font), FontSize: Set(tk.text(14)), Foreground: Set(tk.Text)}
+		if id == ComponentCollapsible {
+			p.Gap = Set(tk.spacing(8))
+		}
+		return look{base: p}, s.MinWidth(0)
+	})
+}
+
+// Native Collapse transitions manage only transient visuals. The owner is
+// released at close; no retained live exit tree or frame-driven height model.
+func disclosureMotion(t Tokens) s.Attr {
+	if !t.moves() {
+		return ui.Animate(nil)
+	}
+	const duration = 200 * time.Millisecond
+	tr := cachedTransition(transitionKey{duration, transitionDisclosure})
+	return s.Of(ui.Animate(tr), s.Enter(s.Collapse(true)), s.Exit(s.Collapse(true)))
+}
+
+func disclosureBody(t Theme, trigger ui.Element, open *ui.Signal[bool], keep func() bool, id Component, slots func() Slots, build func()) {
+	var panel ui.Element
+	var pointer func() bool
+	mounted := false
+	// Register before Show/Hidden so focus returns while the editor still exists.
+	ui.Watch(open.Get, func(on, was bool) {
+		if !on && was && mounted && panel.FocusWithin() {
+			trigger.FocusRing(!pointer()).Focus()
+		}
+	})
+	ui.Show(func() bool { return open.Get() || keep() }, func() {
+		panel = ui.Column().Style(s.NoShrink(true), s.MinWidth(0), partStyle(t, id, Body, slots, func() (look, s.Attr) {
+			tk := t.Get()
+			p := part{Gap: Set(tk.spacing(12)), Foreground: Set(tk.Text)}
+			extra := s.Attr{}
+			if id == ComponentCollapsible {
+				p.PaddingY = Set(tk.spacing(8))
+			} else {
+				extra = s.PaddingBottom(tk.spacing(14))
+			}
+			if keep() {
+				extra = s.Of(extra, ui.Animate(nil))
+			} else {
+				extra = s.Of(extra, disclosureMotion(tk))
+			}
+			return look{base: p}, extra
+		}))
+		mounted = true
+		ui.OnCleanup(func() { mounted = false })
+		pointer = panelPointer(panel)
+		panel.Hidden(func() bool { return keep() && !open.Get() }).Children(build)
+	})
+}
+
+func disclosureTrigger(t Theme, e ui.Element, open func() bool, opts func() CollapsibleOptions, id Component) {
+	slots := func() Slots { return opts().Slots }
+	focusOnKeys(e, ui.KeyEnter, ui.KeySpace).Label(func() string { return opts().Label }).Disabled(func() bool { return opts().Disabled }).FocusRing(true)
+	restoreNativeRing(e)
+	if id == ComponentAccordion {
+		e.Style(s.Grow(1))
+	}
+	e.Style(partStyle(t, id, Trigger, slots, func() (look, s.Attr) {
+		tk := t.Get()
+		return look{base: part{Background: Set(s.Transparent), PaddingY: Set(tk.spacing(14)), PaddingX: Set(float32(0)), Gap: Set(tk.spacing(6)), Radius: Set(tk.radius(6)), Foreground: Set(tk.Text), Font: Set(tk.Font), FontSize: Set(tk.text(14)), LineHeight: Set(float32(20.0 / 14))}}, s.Of(s.MinWidth(0), s.Align(s.Center))
+	}))
+	iconStyle := func(slot Slot, rotate bool) s.Attr {
+		return partStyle(t, id, slot, slots, func() (look, s.Attr) {
+			tk := t.Get()
+			a := s.Of(s.Width(tk.text(20)), s.Height(tk.text(20)), s.NoShrink(true))
+			if rotate {
+				angle := float32(0)
+				if open() {
+					angle = 180
+				}
+				a = s.Of(a, s.Rotate(angle), ui.Animate(nil))
+				if d := tk.Motion.Transition; tk.moves() && d > 0 {
+					a = s.Of(a, ui.Animate(cachedTransition(transitionKey{d, transitionPose})))
+				}
+			}
+			return look{}, a
+		})
+	}
 	e.Children(func() {
-		if o.Icon != nil {
-			finish(t, id, Leading, ui.Icon(c.Key("leading"), o.Icon).Size(t.text(20), t.text(20)).Shrink(0), PartStyle{}, o.Decoration)
-		}
-		finish(t, id, Label, ui.Text(c.Key("label"), o.Label).Grow(1).MinWidth(0), PartStyle{Weight: Set(500)}, o.Decoration)
-		icon := o.TrailingIcon
-		if icon == nil {
-			icon = lucide.ChevronDown()
-		}
-		finish(t, id, Trailing, ui.Icon(c.Key("trailing"), icon).Size(t.text(20), t.text(20)).Rotate(180*progress).Shrink(0), PartStyle{}, o.Decoration)
+		ui.DynamicOn(func() *ui.SVG { return opts().Icon }, func(icon *ui.SVG) {
+			if icon != nil {
+				ui.Icon(icon).Style(iconStyle(Leading, false))
+			}
+		})
+		ui.Text(func() string { return opts().Label }).Style(partStyle(t, id, Label, slots, func() (look, s.Attr) { return look{base: part{Weight: Set(500)}}, s.Of(s.Grow(1), s.MinWidth(0)) }))
+		ui.DynamicOn(func() *ui.SVG { return cmp.Or(opts().TrailingIcon, lucide.ChevronDown()) }, func(icon *ui.SVG) { ui.Icon(icon).Style(iconStyle(Trailing, true)) })
 	})
 }
 
 type AccordionItem struct {
-	ID, Label    string
-	Icon         *ui.SVG
-	TrailingIcon *ui.SVG
-	Disabled     bool
-	Content      func(*ui.Context, Theme)
-	UI           Styles
+	ID, Label          string
+	Icon, TrailingIcon *ui.SVG
+	Disabled           bool
+	Content            func(Theme)
+	Decoration
 }
 type AccordionOptions struct {
 	Multiple, Disabled, KeepMounted bool
@@ -124,139 +155,144 @@ type AccordionOptions struct {
 	OnChange                        func()
 	Decoration
 }
-type accordionMemory struct{ handles, bodies map[string]*ui.Handle }
+type AccordionProps interface {
+	AccordionOptions | func() AccordionOptions
+}
+type accordionEntries struct {
+	keys      []string
+	items     map[string]AccordionItem
+	positions map[string]int
+}
+type accordionElements struct {
+	row, trigger ui.Element
+	pointer      func() bool
+}
 
-func Accordion(c *ui.Context, t Theme, open *[]string, items []AccordionItem, o AccordionOptions) ui.Element {
+// Accordion takes immutable item snapshots with unique business IDs. Missing
+// IDs stay in open; single mode displays only its first ID without rewriting it.
+// Item Content is a builder run when mounted, not a reactive rendering callback.
+func Accordion[I ui.ListValue[AccordionItem], P AccordionProps](t Theme, open *ui.Signal[[]string], items I, props P) ui.Element {
 	if open == nil {
-		panic("nui: Accordion requires open IDs")
+		panic("nui: Accordion requires an open-IDs signal")
 	}
-	ids := make([]string, 0, len(items))
-	seen := make(map[string]bool, len(items))
-	positions := make(map[string]int, len(items))
-	for _, it := range items {
-		checkID(seen, it.ID, "Accordion")
-		if !it.Disabled {
-			positions[it.ID] = len(ids)
-			ids = append(ids, it.ID)
+	opts := options[AccordionOptions](props)
+	listOfItems := listOf[AccordionItem](items)
+	data := ui.NewMemoFunc(func() *accordionEntries {
+		list := listOfItems()
+		v := &accordionEntries{items: make(map[string]AccordionItem, len(list)), positions: make(map[string]int, len(list))}
+		seen := map[string]bool{}
+		for i, item := range list {
+			checkID(seen, item.ID, "Accordion")
+			v.keys = append(v.keys, item.ID)
+			v.items[item.ID] = item
+			v.positions[item.ID] = i
 		}
-	}
-	root := ui.Column(c).MinWidth(0)
-	memory := ui.Local(root, "accordion", func() accordionMemory {
-		return accordionMemory{handles: map[string]*ui.Handle{}, bodies: map[string]*ui.Handle{}}
+		return v
+	}, nil)
+	keys := ui.NewMemoFunc(func() []string { return data.Get().keys }, slices.Equal)
+	acc := ui.AccordionBase()
+	root := acc.Root
+	root.Style(disclosureRootStyle(t, ComponentAccordion, func() Slots { return opts().Slots }))
+	root.OnChange(func() {
+		if fn := ui.Untrack(opts).OnChange; fn != nil {
+			fn()
+		}
 	})
-	restore := false
-	for id := range memory.handles {
-		if _, enabled := positions[id]; !enabled && memory.handles[id].Focused(c) {
-			restore = true
-		}
-		if !seen[id] {
-			restore = restore || memory.bodies[id].FocusWithin(c)
-			memory.handles[id].CancelFocus(c)
-			memory.bodies[id].CancelFocus(c)
-			delete(memory.handles, id)
-			delete(memory.bodies, id)
-		}
-	}
-	for id := range seen {
-		if memory.handles[id] == nil {
-			memory.handles[id] = &ui.Handle{}
-			memory.bodies[id] = &ui.Handle{}
-		}
-	}
-	if !o.Multiple && len(*open) > 1 {
-		*open = append([]string(nil), (*open)[:1]...)
-	}
-	opened := make(map[string]bool, len(*open))
-	for _, id := range *open {
-		opened[id] = true
-	}
-	finish(t, ComponentAccordion, Root, root, PartStyle{Font: Set(t.Font), FontSize: Set(t.text(14)), Foreground: Set(t.Text)}, o.Decoration)
-	root.Children(func() {
-		for i, it := range items {
-			d := o.Decoration
-			d.UI = mergeStyles(o.UI, it.UI)
-			row := ui.Column(c.Key(it.ID)).MinWidth(0)
-			if i < len(items)-1 {
-				row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+	elements := map[string]accordionElements{}
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	ui.Watch(func() *accordionEntries { return data.Get() }, func(v, _ *accordionEntries) {
+		restore, pointer := false, false
+		for key, el := range elements {
+			it, exists := v.items[key]
+			if exists && it.Content == nil && el.row.FocusWithin() && !el.trigger.Focused() {
+				pointer = el.pointer()
+				if !it.Disabled && !ui.Untrack(opts).Disabled {
+					el.trigger.FocusRing(!pointer).Focus()
+				} else {
+					restore = true
+				}
+				break
 			}
-			finish(t, ComponentAccordion, Item, row, PartStyle{}, d)
-			row.Children(func() {
-				expanded := opened[it.ID]
-				var p ui.CollapsibleParts
-				header := ui.Row(c.Key("header")).MinWidth(0)
-				finish(t, ComponentAccordion, Header, header, PartStyle{}, d)
-				header.Children(func() { p = ui.CollapsibleBase(c.Key("trigger"), &expanded); p.Trigger.Grow(1) })
-				icon := it.TrailingIcon
-				if icon == nil {
-					icon = o.TrailingIcon
+			if (!exists && el.row.FocusWithin()) || (exists && it.Disabled && el.trigger.Focused()) {
+				pointer = el.pointer()
+				restore = true
+				break
+			}
+		}
+		if restore {
+			c.Post(func() {
+				if !alive || ui.Untrack(opts).Disabled {
+					return
 				}
-				opts := CollapsibleOptions{Label: it.Label, Icon: it.Icon, TrailingIcon: icon, Disabled: o.Disabled || it.Disabled, Decoration: d}
-				progress := disclosureProgress(c, t, p, expanded)
-				disclosureTrigger(c, t, p.Trigger, progress, opts, ComponentAccordion)
-				p.Trigger.Bind(memory.handles[it.ID])
-				if !it.Disabled {
-					index := positions[it.ID]
-					for _, key := range []ui.Key{ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd} {
-						target := index
-						switch key {
-						case ui.KeyUp:
-							target = (index - 1 + len(ids)) % len(ids)
-						case ui.KeyDown:
-							target = (index + 1) % len(ids)
-						case ui.KeyHome:
-							target = 0
-						case ui.KeyEnd:
-							target = len(ids) - 1
+				current := ui.Untrack(data.Get)
+				for _, key := range current.keys {
+					if !current.items[key].Disabled {
+						if el, ok := elements[key]; ok {
+							el.trigger.FocusRing(!pointer).Focus()
 						}
-						handle := memory.handles[ids[target]]
-						p.Trigger.OnShortcut(0, key, func() { handle.Focus() })
+						return
 					}
-				}
-				if p.Trigger.Changed() {
-					if !o.Multiple && !valueOr(o.Collapsible, true) && !expanded && opened[it.ID] {
-						expanded = true
-						p.Trigger.Jump("open", 1)
-						progress = 1
-					} else {
-						next := slices.Clone(*open)
-						next = slices.DeleteFunc(next, func(id string) bool { return id == it.ID })
-						if expanded {
-							if !o.Multiple {
-								next = nil
-								clear(opened)
-							}
-							next = append(next, it.ID)
-						}
-						*open = next
-						if expanded {
-							opened[it.ID] = true
-						} else {
-							delete(opened, it.ID)
-						}
-						root.SetChanged()
-					}
-				}
-				p.Trigger.Expanded(expanded)
-				if (!expanded || it.Content == nil) && memory.bodies[it.ID].FocusWithin(c) && !p.Trigger.IsDisabled() {
-					memory.handles[it.ID].Focus()
-				}
-				build := func() {
-					if it.Content != nil {
-						it.Content(c, t)
-					}
-				}
-				if it.Content != nil {
-					disclosureBody(c, t, expanded, o.KeepMounted, progress, ComponentAccordion, d, PartStyle{Gap: Set(t.spacing(12)), Foreground: Set(t.Text)}, Set(t.spacing(14)), memory.bodies[it.ID], build)
 				}
 			})
 		}
 	})
-	if restore && !o.Disabled && len(ids) > 0 {
-		memory.handles[ids[0]].Focus()
-	}
-	if o.OnChange != nil {
-		root.OnChange(o.OnChange)
-	}
+	root.Children(func() {
+		ui.For(keys, func(key string) string { return key }, func(key string) {
+			item := func() AccordionItem { return data.Get().items[key] }
+			slots := func() Slots { return mergeSlots(opts().Slots, item().Slots) }
+			expanded := ui.NewSignal(false)
+			ui.Watch(func() bool {
+				ids := open.Get()
+				if !opts().Multiple && len(ids) > 1 {
+					ids = ids[:1]
+				}
+				return slices.Contains(ids, key)
+			}, func(on, _ bool) { expanded.Set(on) })
+			row := ui.Column().Style(partStyle(t, ComponentAccordion, Item, slots, func() (look, s.Attr) {
+				tk, v := t.Get(), data.Get()
+				a := s.MinWidth(0)
+				if v.positions[key] < len(v.keys)-1 {
+					a = s.Of(a, s.BorderWidth(0, 0, 1, 0), s.BorderColor(tk.Border))
+				}
+				return look{}, a
+			}))
+			row.Children(func() {
+				var p *ui.CollapsibleParts
+				ui.Row().Style(partStyle(t, ComponentAccordion, Header, slots, func() (look, s.Attr) { return look{}, s.MinWidth(0) })).Children(func() { p = acc.Item(expanded) })
+				elements[key] = accordionElements{row: row, trigger: p.Trigger, pointer: panelPointer(row)}
+				ui.OnCleanup(func() { delete(elements, key) })
+				disclosureTrigger(t, p.Trigger, expanded.Get, func() CollapsibleOptions {
+					o, it := opts(), item()
+					return CollapsibleOptions{Label: it.Label, Icon: it.Icon, TrailingIcon: cmp.Or(it.TrailingIcon, o.TrailingIcon), Disabled: o.Disabled || it.Disabled, Slots: slots()}
+				}, ComponentAccordion)
+				p.Trigger.OnChange(func() {
+					o := ui.Untrack(opts)
+					on := expanded.Peek()
+					previous := open.Peek()
+					if !o.Multiple && !valueOr(o.Collapsible, true) && !on {
+						expanded.Set(true)
+						return
+					}
+					next := slices.DeleteFunc(slices.Clone(previous), func(id string) bool { return id == key })
+					if on {
+						if !o.Multiple {
+							next = nil
+						}
+						next = append(next, key)
+					}
+					if !slices.Equal(next, previous) {
+						open.Set(next)
+						root.SetChanged()
+					}
+				})
+				ui.Show(func() bool { return item().Content != nil }, func() {
+					disclosureBody(t, p.Trigger, expanded, func() bool { return opts().KeepMounted }, ComponentAccordion, slots, func() { ui.Untrack(item).Content(t) })
+				})
+			})
+		})
+	})
 	return root
 }
 func checkID(seen map[string]bool, id, component string) {

@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"flag"
 	"fmt"
@@ -33,7 +34,7 @@ func generate(root string) error {
 		return fmt.Errorf("source hash mismatch for Tailwind v4.3.3")
 	}
 	var out strings.Builder
-	out.WriteString("// Code generated from Tailwind CSS v4.3.3 theme.css (MIT). DO NOT EDIT.\n// Source: https://github.com/tailwindlabs/tailwindcss/blob/v4.3.3/packages/tailwindcss/theme.css\npackage nui\nimport \"github.com/egoist/mygo/ui\"\n")
+	out.WriteString("// Code generated from Tailwind CSS v4.3.3 theme.css (MIT). DO NOT EDIT.\n// Source: https://github.com/tailwindlabs/tailwindcss/blob/v4.3.3/packages/tailwindcss/theme.css\npackage nui\nimport s \"github.com/egoist/mygo/style\"\n")
 	names := append(append([]string{}, primaryNames...), neutralNames...)
 	for _, name := range names {
 		fmt.Fprintf(&out, "func %sPalette() Palette { return Palette{", strings.ToUpper(name[:1])+name[1:])
@@ -52,7 +53,7 @@ func generate(root string) error {
 				// CSS uses a missing hue for achromatic shades.
 				hue = "0"
 			}
-			fmt.Fprintf(&out, "ui.Oklch(%.5f, %s, %s),", l/100, m[2], hue)
+			fmt.Fprintf(&out, "s.Oklch(%.5f, %s, %s),", l/100, m[2], hue)
 		}
 		out.WriteString("}}\n")
 	}
@@ -76,5 +77,9 @@ func generate(root string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(root, "ui", "palette_gen.go"), formatted, 0644)
+	target := filepath.Join(root, "ui", "palette_gen.go")
+	if current, err := os.ReadFile(target); err == nil && bytes.Equal(current, formatted) {
+		return nil
+	}
+	return os.WriteFile(target, formatted, 0644)
 }

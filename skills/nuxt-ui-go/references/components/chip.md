@@ -12,18 +12,23 @@ Overlay a status dot or count badge on the corner of another control.
 
 ## Usage
 
-Build the host control inside `Chip`'s callback and configure `Text`, `Color`, `Position`, and `Inset`. `Hidden` hides only the marker; a `nil` callback renders a standalone chip.
+Build the host control inside `Chip`'s callback, which runs once as the chip is made, and configure `Text`, `Color`, `Position`, and `Inset`.
 
 ## Things to know
 
 - Chips do not intercept clicks; include meaningful counts or status in the host's accessible name.
 - Left and right positions are physical and do not mirror in RTL.
-- Width is measured from `UI[Indicator]` font and padding; if you change font size in `Style`, adjust dimensions too.
+- The default MD marker is 8 DIP; for larger counts use a larger Size or set both font size and height in the Indicator slot.
+- The chip grows with its text and the `Indicator` slot's font and padding; set `s.Height` there too with a larger font.
 
 ## API
 
 ```go
-func Chip(c *ui.Context, t Theme, opts ChipOptions, content func()) ui.Element
+// Chip shows a small indicator in a corner of content, made once as the
+// chip is, or on its own without content. It is decorative: name what it
+// tells in its host's label. Its corners are physical, as in Nuxt UI, and
+// it never takes the host's input.
+func Chip[P ChipProps](t Theme, props P, content func()) ui.Element
 ```
 
 ### ChipOptions
@@ -40,6 +45,14 @@ type ChipOptions struct {
 ```
 
 ### Related types
+
+```go
+// ChipProps is what Chip takes for its options: options set once, or a
+// function giving them.
+type ChipProps interface {
+	ChipOptions | func() ChipOptions
+}
+```
 
 ```go
 type ChipPosition uint8
@@ -66,7 +79,7 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | Chip | A badge indicator in a corner of its host, with Inset, Hidden, colors, sizes, and text. Without a host it shows on its own | Root, Indicator |
 
-Chip is decorative too: include an important count or status in the host's `AccessibleLabel` or `Alt`. Its corner positions are physical and are not mirrored in RTL, and it never intercepts clicks on the host.
+Chip is decorative too: include an important count or status in the host's `AccessibleLabel` or `Alt`. Its content is a `func()` run once as the chip is made; `nil` shows the chip on its own. Its corner positions are physical and are not mirrored in RTL, and it never intercepts clicks on the host. It grows with its text and its `Indicator` slot's font and padding. The default MD marker is intentionally small at 8 DIP; for larger counts use a larger Size or set both font size and height in the Indicator slot.
 
 #### Components and parts › Images, avatars, and icons (excerpt)
 
@@ -76,11 +89,11 @@ Chip is decorative too: include an important count or status in the host's `Acce
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
-Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark. Each item can set UI, Style, and an OnSelect that can call PreventDefault to cancel the selection. Rows use the [option row style](select.md).
+Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](select.md).
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -89,39 +102,39 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{ Count int }
+type model struct {
+	Count *ui.Signal[int]
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	var content func()
-
-	content = func() {
-		nui.Button(c.Key("host"), t, "Notifications", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: "Notifications " + "3"}).OnClick(func() { s.Count++ })
-	}
-
-	var styles nui.Styles
-
-	nui.Chip(c.Key("chip"), t, nui.ChipOptions{Text: "3", Position: nui.TopRight, UI: styles, Style: func(slot nui.Slot, e ui.Element) {
-	}}, content).AlignSelf(ui.Start)
-	ui.Textf(c, "Host actions: %d", s.Count)
+func (app *model) view(theme nui.Theme) {
+	ui.Row().Style(s.Gap(24), s.Align(s.Center)).Children(func() {
+		nui.Chip(theme, nui.ChipOptions{Text: "3", Position: nui.TopRight}, func() {
+			nui.Button(theme, "Notifications", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: "Notifications " + "3"}).OnClick(func() { app.Count.Set(app.Count.Peek() + 1) })
+		})
+		nui.Chip(theme, nui.ChipOptions{Text: "3"}, nil)
+	})
+	ui.Textf("Host actions: %d", app.Count)
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Count = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Chip · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Chip · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -16,7 +17,11 @@ const (
 	// SearchAuto runs normalization and matching in the background above
 	// 2,048 submitted candidates, and immediately for smaller datasets.
 	SearchAuto SearchExecution = iota
+	// SearchImmediate matches on the main thread as the query changes,
+	// whatever the number of candidates.
 	SearchImmediate
+	// SearchBackground always matches on a goroutine: the choices show
+	// once its result lands, and until then none can be chosen.
 	SearchBackground
 )
 
@@ -27,114 +32,95 @@ func (execution SearchExecution) background(candidates int) bool {
 	return execution == SearchBackground || execution == SearchAuto && candidates > 2048
 }
 
+// choiceSearchKey is what one search answers: data matched for query in
+// fields. The zero key asks for no search, and all the choices show.
 type choiceSearchKey struct {
+	limit     int
+	delay     time.Duration
 	data      *choiceSearchData
 	fields    choiceSearchFields
 	query     string
 	execution SearchExecution
 }
 
+// Empty queries bypass search after validation. Listboxes keep surrounding
+// spaces, while menus and typed options trim them.
+func choiceSearchFor(data *choiceSearchData, query string, fields []string, execution SearchExecution) choiceSearchKey {
+	if execution > SearchBackground {
+		panic("nui: invalid search execution policy")
+	}
+	if data == nil {
+		return choiceSearchKey{}
+	}
+	mask := choiceFields(data.kind, fields)
+	query = choiceQuery(data.kind, query)
+	if query == "" {
+		return choiceSearchKey{}
+	}
+	return choiceSearchKey{data: data, fields: mask, query: query, execution: execution}
+}
+
 type choiceSearchJob struct {
-	key      choiceSearchKey
-	ticket   uint64
-	ctx      context.Context
-	cancel   context.CancelFunc
-	services ui.Services
+	key    choiceSearchKey
+	ticket uint64
+	ctx    context.Context
+	cancel context.CancelFunc
+	// post hands a finished result to the window of the component that
+	// asked (Context.Post), whose main thread drops it unless ticket is
+	// still the component's.
+	post func(choiceSearchResult)
 }
 
+// Indices refer to the immutable records in key.data. Each component
+// applies its own selection and disabled rules when building the rows.
 type choiceSearchResult struct {
-	ticket     uint64
-	index      *choiceSearchIndex
-	indices    []int
-	listbox    listboxItems
-	options    optionMetadata[string]
-	membership map[int]bool
-	menu       menuMetadata
+	key          choiceSearchKey
+	commandMarks map[int]commandMarks
+	ticket       uint64
+	index        *choiceSearchIndex
+	indices      []int
 }
 
-// Metadata contains only logical IDs/indices. Preparing it alongside matching
-// avoids a second full candidate/result walk when the UI receives a result.
 func runChoiceSearch(job choiceSearchJob, index *choiceSearchIndex) choiceSearchResult {
 	key := job.key
 	if index == nil || index.data != key.data || index.fields != key.fields {
 		index = normalizeChoices(job.ctx, key.data, key.fields)
 	}
-	out := choiceSearchResult{ticket: job.ticket, index: index}
+	out := choiceSearchResult{key: key, ticket: job.ticket, index: index}
 	if index == nil || job.ctx.Err() != nil {
 		return out
 	}
-	out.indices = index.indices(job.ctx, choiceQuery(key.data.kind, key.query))
-	if job.ctx.Err() != nil {
-		return out
-	}
-	count := len(out.indices)
-	switch key.data.kind {
-	case searchOptions:
-		out.options = optionMetadata[string]{identities: make([]optionIdentity[string], count), index: make(map[string]int, count), keys: make([]any, count)}
-		out.membership = make(map[int]bool, count)
-	case searchListbox:
-		out.listbox = listboxItems{order: out.indices, index: make(map[string]int, count), positions: make([]int, count), rows: make([]listboxRow, 0, count)}
-	case searchMenu:
-		out.menu.index = make(map[string]int, count)
-	}
-	previousGroup, groupNumber := "", 0
-	for i, source := range out.indices {
-		if choiceSearchCancelled(job.ctx, i) {
-			return choiceSearchResult{index: index}
-		}
-		record := key.data.records[source]
-		switch key.data.kind {
-		case searchOptions:
-			out.options.identities[i] = optionIdentity[string]{record.id, record.label, record.description, record.disabled}
-			out.options.index[record.id], out.options.keys[i] = i, optionKey[string]{record.id}
-			out.membership[source] = true
-			if record.description != "" {
-				out.options.descriptions++
-			}
-			if !record.disabled {
-				out.options.enabledCount++
-			}
-		case searchListbox:
-			if record.group != "" && record.group != previousGroup {
-				groupNumber++
-				out.listbox.rows = append(out.listbox.rows, listboxRow{item: -1, group: record.group, key: struct {
-					Group  string
-					Number int
-				}{record.group, groupNumber}})
-			}
-			out.listbox.index[record.id], out.listbox.positions[i] = i, len(out.listbox.rows)
-			out.listbox.rows = append(out.listbox.rows, listboxRow{item: i, key: record.id})
-			if !record.structural && !record.disabled {
-				out.listbox.enabled = append(out.listbox.enabled, i)
-			}
-			previousGroup = record.group
-		case searchMenu:
-			out.menu.index[record.id] = i
-			if !record.structural && !record.disabled {
-				out.menu.enabled = append(out.menu.enabled, i)
-			}
-		}
+	if key.data.kind == searchCommands {
+		out.indices, out.commandMarks = index.commandMatches(job.ctx, key.query, key.limit)
+	} else {
+		out.indices = index.indices(job.ctx, key.query)
 	}
 	return out
 }
 
-// The mutex protects scheduling only. There is at most one running worker and
-// one replacement request, including across close/remount transitions. Workers
-// publish into a bounded mailbox; only the owning UI build updates the model.
+// choiceSearchWorker is a component's search goroutine. The mutex guards
+// scheduling only: there is at most one search running and one waiting to
+// replace it, so typing into a large list never piles up work. A result
+// leaves through its job's post, unless the job was canceled first.
 type choiceSearchWorker struct {
 	mu      sync.Mutex
 	running bool
 	active  context.CancelFunc
 	pending *choiceSearchJob
 	index   *choiceSearchIndex
-	mailbox chan choiceSearchResult
 	work    func(choiceSearchJob, *choiceSearchIndex) choiceSearchResult
 }
 
 func newChoiceSearchWorker() *choiceSearchWorker {
-	return &choiceSearchWorker{mailbox: make(chan choiceSearchResult, 1), work: runChoiceSearch}
+	return &choiceSearchWorker{work: runChoiceSearch}
 }
 
+// makeChoiceSearchWorker makes a component's worker as its first
+// background search starts: tests hold its searches.
+var makeChoiceSearchWorker = newChoiceSearchWorker
+
+// submit cancels the search running and the one waiting, and has job
+// replace them.
 func (w *choiceSearchWorker) submit(job choiceSearchJob) {
 	w.mu.Lock()
 	if w.active != nil {
@@ -152,7 +138,12 @@ func (w *choiceSearchWorker) submit(job choiceSearchJob) {
 	}
 }
 
-func (w *choiceSearchWorker) cancel() {
+// cancel cancels the search running and the one waiting, and forgets the
+// normalized choices, as the data may change before the next.
+func (w *choiceSearchWorker) cancel() { w.cancelWork(true) }
+
+// cancelWork optionally retains the last normalized snapshot during a debounce.
+func (w *choiceSearchWorker) cancelWork(forget bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.active != nil {
@@ -161,10 +152,9 @@ func (w *choiceSearchWorker) cancel() {
 	if w.pending != nil {
 		w.pending.cancel()
 	}
-	w.pending, w.index = nil, nil
-	select {
-	case <-w.mailbox:
-	default:
+	w.pending = nil
+	if forget {
+		w.index = nil
 	}
 }
 
@@ -187,100 +177,129 @@ func (w *choiceSearchWorker) run() {
 
 		w.mu.Lock()
 		valid := job.ctx.Err() == nil
-		// Reuse completed normalization when only the query was superseded.
+		// Keep the normalized choices when only the query was superseded.
 		if result.index != nil && (valid || w.pending != nil && w.pending.key.data == job.key.data && w.pending.key.fields == job.key.fields) {
 			w.index = result.index
-		}
-		if valid {
-			select {
-			case <-w.mailbox:
-			default:
-			}
-			w.mailbox <- result
 		}
 		job.cancel()
 		w.active = nil
 		w.mu.Unlock()
 		if valid {
-			job.services.Invalidate()
+			job.post(result)
 		}
 	}
 }
 
-func (s *choiceSearchCache) bind(c *ui.Context, host ui.Element, unmount func()) {
-	mount := ui.Local(host, "nui-choice-search-mount", func() byte { return 0 })
-	if s.mount != mount {
-		s.reset()
-		s.mount = mount
-	}
-	s.services = c.Services()
-	host.OnUnmount(func() {
-		if s.mount == mount {
-			s.reset()
-			s.mount = nil
-			if unmount != nil {
-				unmount()
+// choiceSearch matches a component's choices against its query as either
+// changes, on the main thread or on the instance's
+// worker goroutine, whose result the window's main thread takes through
+// Context.Post. A ticket per search drops a result that a newer search, or
+// the component going (OnCleanup), superseded.
+type choiceSearch struct {
+	c       *ui.Context
+	delayed func()
+	shown   *ui.Signal[choiceSearchState]
+	ticket  uint64
+	index   *choiceSearchIndex
+	worker  *choiceSearchWorker
+	post    func(choiceSearchResult)
+}
+
+// choiceSearchState is what a component shows of its search: without
+// active, no query filters, and every choice shows; while pending, a
+// background search runs, and none can be chosen until its result lands.
+type choiceSearchState struct {
+	active, pending bool
+	result          *choiceSearchResult
+}
+
+// newChoiceSearch makes the search of the component being made, which
+// follows key: a binding's function, reading the choices, the query and
+// the options (choiceSearchFor).
+func newChoiceSearch(key func() choiceSearchKey) *choiceSearch {
+	c := ui.Current()
+	s := &choiceSearch{c: c, shown: ui.NewSignal(choiceSearchState{})}
+	s.post = func(r choiceSearchResult) {
+		c.Post(func() {
+			if r.ticket == s.ticket {
+				s.publish(r)
 			}
+		})
+	}
+	ui.OnCleanup(s.stop)
+	first := true
+	ui.Watch(key, func(k, old choiceSearchKey) {
+		if first || old.data != nil && (old.data != k.data || old.fields != k.fields || old.limit != k.limit) {
+			k.delay = 0
 		}
+		first = false
+		s.search(k)
 	})
+	return s
 }
 
-func (s *choiceSearchCache) pause() {
-	if s.requested {
-		s.ticket++
-		if s.worker != nil {
-			s.worker.cancel()
-		}
+// state returns what the search shows, tracked.
+func (s *choiceSearch) state() choiceSearchState { return s.shown.Get() }
+
+func (s *choiceSearch) search(key choiceSearchKey) {
+	s.ticket++
+	if s.delayed != nil {
+		s.delayed()
+		s.delayed = nil
 	}
-	s.requested, s.pending, s.known = false, false, false
-}
-
-func (s *choiceSearchCache) reset() {
-	s.pause()
-	s.request = choiceSearchKey{}
-	s.index, s.indices, s.result = nil, nil, choiceSearchResult{}
-}
-
-func (s *choiceSearchCache) ready(query string) bool {
-	return !s.pending && (!s.requested || choiceQuery(s.request.data.kind, query) == choiceQuery(s.request.data.kind, s.request.query))
-}
-
-func (s *choiceSearchCache) publish(result choiceSearchResult) {
-	s.result, s.index, s.indices = result, result.index, result.indices
-	s.query, s.known, s.pending = choiceQuery(s.request.data.kind, s.request.query), true, false
-	s.revision++
-}
-
-func (s *choiceSearchCache) execute(data *choiceSearchData, query string, fields []string, execution SearchExecution) bool {
-	background := execution.background(data.candidates)
-	key := choiceSearchKey{data: data, fields: choiceFields(data.kind, fields), query: query, execution: execution}
-	before := s.revision
-	if !s.requested || s.request != key {
-		s.ticket++
-		s.request, s.requested, s.pending, s.known = key, true, background, false
-		ctx, cancel := context.WithCancel(context.Background())
-		job := choiceSearchJob{key: key, ticket: s.ticket, ctx: ctx, cancel: cancel, services: s.services}
-		if background {
-			if s.worker == nil {
-				s.worker = newChoiceSearchWorker()
-			}
-			s.worker.submit(job)
-		} else {
-			if s.worker != nil {
-				s.worker.cancel()
-			}
-			s.publish(runChoiceSearch(job, s.index))
-			cancel()
+	if key.data != nil && key.delay > 0 {
+		if s.worker != nil {
+			s.worker.cancelWork(false)
 		}
+		s.shown.Set(choiceSearchState{active: true, pending: true})
+		ticket := s.ticket
+		s.delayed = s.c.After(key.delay, func() {
+			s.delayed = nil
+			if ticket == s.ticket {
+				s.run(key)
+			}
+		})
+		return
+	}
+	s.run(key)
+}
+func (s *choiceSearch) run(key choiceSearchKey) {
+	if key.data == nil {
+		s.stop()
+		s.shown.Set(choiceSearchState{})
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	job := choiceSearchJob{key: key, ticket: s.ticket, ctx: ctx, cancel: cancel, post: s.post}
+	if key.execution.background(key.data.candidates) {
+		if s.worker == nil {
+			s.worker = makeChoiceSearchWorker()
+		}
+		s.worker.submit(job)
+		s.shown.Set(choiceSearchState{active: true, pending: true})
+		return
 	}
 	if s.worker != nil {
-		select {
-		case result := <-s.worker.mailbox:
-			if s.pending && result.ticket == s.ticket {
-				s.publish(result)
-			}
-		default:
-		}
+		s.worker.cancel()
 	}
-	return before != s.revision
+	s.publish(runChoiceSearch(job, s.index))
+	cancel()
+}
+
+func (s *choiceSearch) publish(r choiceSearchResult) {
+	s.index = r.index
+	s.shown.Set(choiceSearchState{active: true, result: &r})
+}
+
+// stop drops the search in flight: its result, should it land, no longer
+// matches the ticket.
+func (s *choiceSearch) stop() {
+	s.ticket++
+	if s.delayed != nil {
+		s.delayed()
+		s.delayed = nil
+	}
+	if s.worker != nil {
+		s.worker.cancel()
+	}
 }

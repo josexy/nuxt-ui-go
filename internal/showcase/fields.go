@@ -3,12 +3,9 @@ package showcase
 //go:generate go run ../cmd/genshowcase -root ../..
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"go/ast"
-	"go/format"
-	"go/parser"
 	"go/token"
 	"reflect"
 	"slices"
@@ -16,9 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
 type enumValue struct {
@@ -26,7 +21,7 @@ type enumValue struct {
 	Value reflect.Value
 }
 
-// ValueSchema describes a public Go value without exposing private widget state.
+// ValueSchema describes a public Go value for the All fields editors.
 type ValueSchema struct {
 	Type      string       `json:"type"`
 	Kind      string       `json:"kind"`
@@ -56,24 +51,49 @@ type FieldCondition struct {
 	Label Text   `json:"label"`
 }
 
+// Binding is a value All fields edits: an Options literal a template passes
+// to one of its components, a collection its Data makes, or the example's
+// AppConfig or Tokens.
 type Binding struct {
-	ID         string       `json:"id"`
-	Name       string       `json:"name"`
-	Type       string       `json:"type"`
-	Fields     []ValueField `json:"fields,omitempty"`
-	Defaults   any          `json:"defaults"`
-	typ        reflect.Type
-	start, end int
-	literal    ast.Expr
+	ID       string       `json:"id"`
+	Name     string       `json:"name"`
+	Type     string       `json:"type"`
+	Fields   []ValueField `json:"fields,omitempty"`
+	Defaults any          `json:"defaults"`
+	typ      reflect.Type
+	literal  *ast.CompositeLit
+	// component is the component a ComponentTheme literal is given for.
+	component string
+	// within is the call a value-only literal is an argument of.
+	within *ast.CallExpr
+	// reads are where a function given to a component reads the list
+	// literal, held in a variable, as the list it returns.
+	reads []*ast.Ident
+	data  bool
 }
 
+const (
+	nuiPackagePath   = "github.com/josexy/nuxt-ui-go/ui"
+	stylePackagePath = "github.com/egoist/mygo/style"
+	mygoUIPath       = "github.com/egoist/mygo/ui"
+	// reactivePath is where ui.Signal, an alias, is declared.
+	reactivePath = "github.com/egoist/mygo/internal/reactive"
+)
+
+var packageNames = strings.NewReplacer(nuiPackagePath+".", "nui.", mygoUIPath+".", "ui.", stylePackagePath+".", "s.")
+
 func goType(t reflect.Type) string {
-	// Preserve existing option-editor IDs and copyable code for the string alias.
-	if t == reflect.TypeFor[nui.TableOptions]() {
-		return "nui.TableOptions"
-	}
-	if t.PkgPath() == nuiPackagePath {
-		return "nui." + strings.NewReplacer(nuiPackagePath+".", "nui.", "github.com/egoist/mygo/ui.", "ui.").Replace(t.Name())
+	switch t.PkgPath() {
+	case reactivePath, mygoUIPath:
+		return "ui." + packageNames.Replace(t.Name())
+	case nuiPackagePath:
+		// Keep the editor ID and copyable code of the string alias.
+		if t.Name() == "KeyedTableOptions[string]" {
+			return "nui.TableOptions"
+		}
+		return "nui." + packageNames.Replace(t.Name())
+	case stylePackagePath:
+		return "s." + t.Name()
 	}
 	if t.Name() != "" {
 		return t.String()
@@ -89,11 +109,11 @@ func goType(t reflect.Type) string {
 		return "map[" + goType(t.Key()) + "]" + goType(t.Elem())
 	case reflect.Func:
 		var in, out []string
-		for in0 := range t.Ins() {
-			in = append(in, goType(in0))
+		for i := range t.Ins() {
+			in = append(in, goType(i))
 		}
-		for out0 := range t.Outs() {
-			out = append(out, goType(out0))
+		for o := range t.Outs() {
+			out = append(out, goType(o))
 		}
 		result := "func(" + strings.Join(in, ", ") + ")"
 		if len(out) == 1 {
@@ -124,7 +144,9 @@ func publicFields(t reflect.Type) []reflect.StructField {
 }
 
 func fieldSchemas(t reflect.Type) []ValueField {
-	notes := APINotes()
+	notes := apiNotes()
+	name := strings.TrimPrefix(goType(t), "nui.")
+	owner, _, _ := strings.Cut(name, "[")
 	var fields []ValueField
 	for _, field := range publicFields(t) {
 		choices := enumNames(field.Type, t.Name(), field.Name)
@@ -142,26 +164,20 @@ func fieldSchemas(t reflect.Type) []ValueField {
 			choices = fieldFunctionModes(field.Type, field.Name)
 		}
 		description := notes[field.Name]
-		owner, _, _ := strings.Cut(strings.TrimPrefix(goType(t), "nui."), "[")
 		if specific, ok := notes[owner+"."+field.Name]; ok {
 			description = specific
 		}
 		editor := ValueField{Name: field.Name, Type: goType(field.Type), Description: description, Choices: choices}
-		if t == reflect.TypeFor[nui.CalendarOptions]() {
-			switch field.Name {
-			case "UI", "Style":
-				editor.Slots = []string{"root", "header", "heading", "body", "grid", "gridRow", "weekDay", "weekNumber", "item"}
-			case "MaximumDays", "FixedDate", "AllowNonContiguousRanges", "IsDateHighlightable":
-				editor.When = &FieldCondition{Field: "Range", Value: "true", Label: Text{ZH: "仅范围选择", EN: "Range selection only"}}
-			case "ViewControlOptions":
-				editor.Hint = &Text{ZH: "开启 ViewControl 时显示", EN: "Shown when ViewControl is enabled"}
-			case "YearsPerPage", "IsYearDisabled", "IsYearUnavailable":
-				editor.Hint = &Text{ZH: "用于年份视图", EN: "Used in year view"}
-			case "IsMonthDisabled", "IsMonthUnavailable":
-				editor.Hint = &Text{ZH: "用于月份视图", EN: "Used in month view"}
+		if referenceOnly(field.Type) {
+			editor.Hint = &Text{ZH: "仅供 Go 代码配置：示例持有挂载时绑定的状态，替换它会使控制按钮和状态显示失去关联。", EN: "Configured in Go: the example owns the mounted binding. Replacing it would disconnect its controls and state display."}
+			if field.Type.Kind() == reflect.Func {
+				editor.Hint = &Text{ZH: "仅供 Go 代码配置：内容构建器在挂载时运行，请在构建器内使用响应式绑定。", EN: "Configured in Go: the content builder runs at mount; use reactive bindings inside it."}
 			}
 		}
-		if t == reflect.TypeFor[nui.TextareaOptions]() {
+		if field.Type == slotsType {
+			editor.Slots = slotsOf(name, "")
+		}
+		if name == "TextareaOptions" {
 			switch field.Name {
 			case "Password":
 				editor.Hint = &Text{ZH: "多行输入不支持", EN: "Not used in multiline input"}
@@ -171,203 +187,43 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Hint = &Text{ZH: "开启 AutoResize 时生效", EN: "Requires AutoResize=true"}
 			}
 		}
-		if t == reflect.TypeFor[nui.InputDateOptions]() || t == reflect.TypeFor[nui.InputTimeOptions]() {
-			switch field.Name {
-			case "Placeholder", "Password", "MaxLength":
-				editor.Hint = &Text{ZH: "分段输入不支持", EN: "Not used by segmented input"}
-			case "UI":
-				editor.Slots = []string{"root", "editor", "segment", "leading", "trailing"}
-				if t == reflect.TypeFor[nui.InputDateOptions]() {
-					editor.Slots = append(editor.Slots, "separator")
-				}
-			case "Style":
-				editor.Slots = []string{"root", "editor", "leading", "trailing"}
-			}
-		}
-		if t == reflect.TypeFor[nui.InputDateOptions]() {
-			switch field.Name {
-			case "OnRangeChange", "SeparatorIcon", "BuildSeparator":
-				editor.Hint = &Text{ZH: "仅 InputDateRange 生效", EN: "InputDateRange only"}
-			case "OnValueChange":
-				editor.Hint = &Text{ZH: "仅 InputDate 生效；日期范围请用 OnRangeChange", EN: "InputDate only; use OnRangeChange for ranges"}
-			}
-		}
-		if t == reflect.TypeFor[nui.InputTimeOptions]() && field.Name == "Seconds" {
-			editor.Hint = &Text{ZH: "未设置 Granularity 时生效", EN: "Applies when Granularity is unset"}
-		}
-		if t == reflect.TypeFor[nui.PopoverOptions]() {
+		if name == "PopoverOptions" {
 			switch field.Name {
 			case "Label":
 				editor.Hint = &Text{ZH: "无障碍名称", EN: "Accessible name"}
 			case "OpenDelay", "CloseDelay":
 				editor.When = &FieldCondition{Field: "Mode", Value: "nui.PopoverHover", Label: Text{ZH: "仅悬停模式", EN: "Hover mode only"}}
-			case "UI", "Style":
-				editor.Slots = []string{"panel"}
 			}
 		}
-		if t == reflect.TypeFor[nui.TooltipOptions]() {
+		if name == "InputDateOptions" {
 			switch field.Name {
-			case "UI", "Style":
-				editor.Slots = []string{"panel", "label", "trailing"}
-			case "DelayDuration":
-				editor.Hint = &Text{ZH: "单位为毫秒，0 表示立即显示", EN: "In milliseconds; 0 shows immediately"}
+			case "OnRangeChange":
+				editor.Hint = &Text{ZH: "仅 InputDateRange 生效", EN: "InputDateRange only"}
+			case "OnValueChange":
+				editor.Hint = &Text{ZH: "仅 InputDate 生效；日期范围请用 OnRangeChange", EN: "InputDate only; use OnRangeChange for ranges"}
 			}
 		}
-		if t == reflect.TypeFor[nui.ModalOptions]() || t == reflect.TypeFor[nui.SlideoverOptions]() {
+		if name == "ModalOptions" || name == "SlideoverOptions" {
 			switch field.Name {
-			case "UI", "Style":
-				editor.Slots = []string{"backdrop", "panel", "header", "label", "description", "close", "body", "footer"}
 			case "Close", "CloseIcon", "CloseLabel":
 				editor.Hint = &Text{ZH: "开启 CloseButton 时生效", EN: "Applies when CloseButton is enabled"}
 			case "OnClosePrevent":
 				editor.When = &FieldCondition{Field: "Dismissible", Value: "false", Label: Text{ZH: "仅禁止关闭时", EN: "When dismissal is blocked"}}
 			}
 		}
-		if t == reflect.TypeFor[nui.SlideoverOptions]() {
+		if name == "SlideoverOptions" {
 			switch field.Name {
 			case "Width", "MaxHeight", "Fullscreen":
 				editor.Hint = &Text{ZH: "不生效；Slideover 请用 Side / Extent / Inset 控制布局", EN: "Unused by Slideover; use Side / Extent / Inset instead"}
 			}
 		}
-		if t == reflect.TypeFor[nui.ToastOptions]() {
+		if name == "MenuOptions" || name == "MenuContentOptions" {
 			switch field.Name {
-			case "UI":
-				editor.Slots = []string{"panel", "body", "leading", "label", "description", "actions", "close"}
-			case "Avatar":
-				editor.Hint = &Text{ZH: "优先于 Icon 显示", EN: "Overrides Icon"}
-			case "CloseOptions", "CloseIcon":
-				editor.Hint = &Text{ZH: "开启 Close 时生效", EN: "Applies when Close is enabled"}
-			case "ProgressOptions":
-				editor.Hint = &Text{ZH: "开启 Progress 且自动关闭时生效", EN: "Applies when Progress is on with auto-dismiss"}
-			}
-		}
-		if t == reflect.TypeFor[nui.ToastViewportOptions]() {
-			switch field.Name {
-			case "UI", "Style":
-				editor.Slots = []string{"root"}
-			case "Limit":
-				editor.Hint = &Text{ZH: "MyGo 最多同时显示 3 条通知", EN: "MyGo displays at most 3 notices at once"}
-			}
-		}
-		if t == reflect.TypeFor[nui.ToastProgressOptions]() && field.Name == "UI" {
-			editor.Slots = []string{"root", "indicator"}
-		}
-		if t == reflect.TypeFor[nui.MenuOptions]() || t == reflect.TypeFor[nui.MenuContentOptions]() {
-			switch field.Name {
-			case "UI", "Style":
-				editor.Slots = []string{"panel", "header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator", "editor", "empty"}
 			case "FilterFields", "IgnoreFilter", "FilterInput", "SearchTerm", "OnSearchTermChange":
 				editor.Hint = &Text{ZH: "开启 Filter 时生效", EN: "Requires Filter=true"}
 			}
 		}
-		if t == reflect.TypeFor[nui.MenuItem]() && field.Name == "UI" {
-			editor.Slots = []string{"header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator"}
-		}
-		if t == reflect.TypeFor[nui.TabsOptions]() && (field.Name == "UI" || field.Name == "Style") {
-			editor.Slots = []string{"root", "list", "trigger", "leading", "label", "trailing", "indicator", "body"}
-		}
-		if t == reflect.TypeFor[nui.TabItem]() && field.Name == "UI" {
-			editor.Slots = []string{"trigger", "leading", "label", "trailing", "indicator", "body"}
-		}
-		if t == reflect.TypeFor[nui.CollapsibleOptions]() && (field.Name == "UI" || field.Name == "Style") {
-			editor.Slots = []string{"root", "trigger", "leading", "label", "trailing", "body"}
-		}
-		if t == reflect.TypeFor[nui.AccordionOptions]() && (field.Name == "UI" || field.Name == "Style") {
-			editor.Slots = []string{"root", "item", "header", "trigger", "leading", "label", "trailing", "body"}
-		}
-		if t == reflect.TypeFor[nui.AccordionItem]() && field.Name == "UI" {
-			editor.Slots = []string{"item", "header", "trigger", "leading", "label", "trailing", "body"}
-		}
-		if field.Name == "UI" || field.Name == "Style" {
-			if strings.HasPrefix(t.Name(), "TableColumn[") {
-				editor.Slots = []string{"item", "label"}
-			}
-			switch t {
-			case reflect.TypeFor[nui.SidebarOptions]():
-				editor.Slots = []string{"root", "header", "label", "description", "actions", "trigger", "body", "footer", "separator", "panel", "backdrop", "close"}
-			case reflect.TypeFor[nui.HeaderOptions]():
-				editor.Slots = []string{"root", "leading", "body", "label", "description", "actions"}
-			case reflect.TypeFor[nui.FooterOptions]():
-				editor.Slots = []string{"root", "label", "actions"}
-			case reflect.TypeFor[nui.FooterColumnsOptions]():
-				editor.Slots = []string{"root", "body", "label", "list", "item", "itemLeading", "itemLabel"}
-			case reflect.TypeFor[nui.MarqueeOptions]():
-				editor.Slots = []string{"root", "body"}
-			case reflect.TypeFor[nui.SplitterOptions]():
-				editor.Slots = []string{"root", "leading", "trailing", "separator", "indicator"}
-			case reflect.TypeFor[nui.CarouselOptions]():
-				editor.Slots = []string{"root", "body", "item", "previous", "next", "actions", "list", "indicator", "trigger", "empty"}
-			case reflect.TypeFor[nui.CarouselItem]():
-				editor.Slots = []string{"item"}
-			case reflect.TypeFor[nui.ChartOptions]():
-				editor.Slots = []string{"root", "body", "description", "empty", "list", "item", "label", "indicator", "xAxis", "yAxis", "center"}
-			case reflect.TypeFor[nui.FileUploadOptions]():
-				editor.Slots = []string{"root", "body", "leading", "label", "description", "trigger", "list", "item", "itemLeading", "itemLabel", "status", "error", "itemTrailing"}
-			case reflect.TypeFor[nui.DrawerOptions]():
-				editor.Slots = []string{"backdrop", "panel", "container", "thumb", "indicator", "header", "label", "description", "body", "footer", "close"}
-			case reflect.TypeFor[nui.NavigationOptions]():
-				editor.Slots = []string{"root", "list", "label", "body", "item", "itemLeading", "itemLabel", "description", "itemTrailing", "indicator", "panel"}
-			case reflect.TypeFor[nui.NavigationItem]():
-				editor.Slots = []string{"list", "label", "body", "item", "itemLeading", "itemLabel", "description", "itemTrailing", "indicator", "panel"}
-			case reflect.TypeFor[nui.CommandPaletteOptions]():
-				editor.Slots = []string{"root", "editor", "back", "panel", "list", "label", "item", "body", "itemLeading", "itemLabel", "itemLabelPrefix", "itemLabelSuffix", "description", "itemTrailing", "indicator", "empty", "loading", "loadingIcon"}
-			case reflect.TypeFor[nui.CommandAction]():
-				editor.Slots = []string{"item", "body", "itemLeading", "itemLabel", "itemLabelPrefix", "itemLabelSuffix", "description", "itemTrailing", "indicator"}
-			case reflect.TypeFor[nui.ToggleButtonOptions](), reflect.TypeFor[nui.ToggleGroupItem[string]]():
-				editor.Slots = []string{"root", "label", "leading", "trailing"}
-			case reflect.TypeFor[nui.ToggleGroupOptions]():
-				editor.Slots = []string{"root", "item", "label", "leading", "trailing"}
-			case reflect.TypeFor[nui.TreeOptions]():
-				editor.Slots = []string{"root", "list", "item", "leading", "label", "trailing", "indicator", "empty"}
-			case reflect.TypeFor[nui.TreeNode]():
-				editor.Slots = []string{"item", "leading", "label", "trailing"}
-			case reflect.TypeFor[nui.TableOptions]():
-				editor.Slots = []string{"root", "caption", "body", "panel", "item", "label", "empty", "loading", "indicator"}
-			case reflect.TypeFor[nui.ColorPickerOptions]():
-				editor.Slots = []string{"root", "panel", "body", "item", "label"}
-			case reflect.TypeFor[nui.FormOptions]():
-				editor.Slots = []string{"root"}
-			case reflect.TypeFor[nui.InputNumberOptions]():
-				editor.Slots = []string{"root", "editor", "leading", "trailing"}
-				if field.Name == "UI" {
-					editor.Slots = append(editor.Slots, "increment", "decrement")
-				}
-			case reflect.TypeFor[nui.InputTagsOptions]():
-				editor.Slots = []string{"root", "editor", "leading", "trailing"}
-				if field.Name == "UI" {
-					editor.Slots = append(editor.Slots, "body", "item", "label", "close", "indicator")
-				}
-			case reflect.TypeFor[nui.PinInputOptions]():
-				editor.Slots = []string{"root", "item", "label", "separator"}
-			case reflect.TypeFor[nui.InputRatingOptions]():
-				editor.Slots = []string{"root", "item", "indicator", "icon", "emptyIcon"}
-			case reflect.TypeFor[nui.ListboxOptions]():
-				editor.Slots = []string{"root", "list", "editor", "loading", "loadingIcon", "label", "separator", "item", "leading", "body", "itemLabel", "description", "trailing", "indicator", "empty"}
-			case reflect.TypeFor[nui.ListboxItemOptions]():
-				editor.Slots = []string{"label", "separator", "item", "leading", "body", "itemLabel", "description", "trailing", "indicator"}
-			case reflect.TypeFor[nui.SelectMenuOptions]():
-				editor.Slots = []string{"root", "trigger", "leading", "label", "trailing", "close", "editor", "list", "header", "separator", "item", "itemLeading", "body", "itemLabel", "description", "itemTrailing", "indicator", "empty"}
-			case reflect.TypeFor[nui.BreadcrumbOptions]():
-				editor.Slots = []string{"root", "list", "item", "trigger", "leading", "label", "separator", "ellipsis"}
-			case reflect.TypeFor[nui.BreadcrumbItem]():
-				editor.Slots = []string{"item", "trigger", "leading", "label", "separator"}
-			case reflect.TypeFor[nui.PaginationOptions]():
-				editor.Slots = []string{"root", "list", "item", "first", "previous", "next", "last", "ellipsis", "leading", "label"}
-			case reflect.TypeFor[nui.StepperOptions]():
-				editor.Slots = []string{"root", "list", "item", "header", "trigger", "indicator", "leading", "separator", "body", "label", "description", "panel"}
-			case reflect.TypeFor[nui.StepItem]():
-				editor.Slots = []string{"item", "header", "trigger", "indicator", "leading", "separator", "body", "label", "description"}
-			case reflect.TypeFor[nui.TimelineOptions]():
-				editor.Slots = []string{"root", "item", "header", "indicator", "separator", "body", "date", "label", "description"}
-			case reflect.TypeFor[nui.TimelineItem]():
-				editor.Slots = []string{"item", "header", "indicator", "separator", "body", "date", "label", "description"}
-			case reflect.TypeFor[nui.BannerOptions]():
-				editor.Slots = []string{"root", "body", "header", "leading", "label", "description", "actions", "trailing", "close"}
-			case reflect.TypeFor[nui.ErrorOptions]():
-				editor.Slots = []string{"root", "leading", "status", "label", "description", "actions"}
-			}
-		}
-		if t == reflect.TypeFor[nui.SelectMenuOptions]() {
+		if name == "SelectMenuOptions" {
 			switch field.Name {
 			case "Filter":
 				editor.Hint = &Text{ZH: "不生效；请用 SearchInput 控制搜索框", EN: "Unused; use SearchInput for the popup search box"}
@@ -379,16 +235,16 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Hint = &Text{ZH: "原生扩展；单选模式下直接替换选中项", EN: "Native extension; single-select replaces selection"}
 			}
 		}
-		if t == reflect.TypeFor[nui.ListboxOptions]() && field.Name == "FilterInput" {
+		if name == "ListboxOptions" && field.Name == "FilterInput" {
 			editor.Hint = &Text{ZH: "需同时开启 Filter，单独设置不会显示筛选框", EN: "Requires Filter=true; does not show the box on its own"}
 		}
-		if t == reflect.TypeFor[nui.DrawerOptions]() {
+		if name == "DrawerOptions" {
 			switch field.Name {
 			case "Width", "MaxHeight", "Fullscreen":
-				editor.Hint = &Text{ZH: "不生效；宽度随窗口，高度由 SnapPoints / Snap 控制", EN: "Unused; width fits window, height uses SnapPoints / Snap"}
+				editor.Hint = &Text{ZH: "不生效；宽度随窗口，高度和边距由 Extent / Inset 控制", EN: "Unused; width fits window, height and margins use Extent / Inset"}
 			}
 		}
-		if t == reflect.TypeFor[nui.ChartOptions]() {
+		if name == "ChartOptions" {
 			switch field.Name {
 			case "Thickness", "DonutInnerRadius":
 				editor.When = &FieldCondition{Field: "Kind", Value: "nui.ChartDonut", Label: Text{ZH: "仅圆环图", EN: "Donut only"}}
@@ -402,7 +258,7 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Hint = &Text{ZH: "开启 Tooltip 时生效（原生文本提示）", EN: "Applies when Tooltip is enabled (native text)"}
 			}
 		}
-		if t == reflect.TypeFor[nui.CarouselOptions]() {
+		if name == "CarouselOptions" {
 			switch field.Name {
 			case "Prev", "Next", "PrevIcon", "NextIcon":
 				editor.When = &FieldCondition{Field: "Arrows", Value: "true", Label: Text{ZH: "显示箭头时生效", EN: "When arrows are enabled"}}
@@ -412,7 +268,7 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Hint = &Text{ZH: "Autoplay > 0 时生效，默认 true", EN: "Applies when Autoplay > 0; defaults to true"}
 			}
 		}
-		if t == reflect.TypeFor[nui.FileUploadOptions]() {
+		if name == "FileUploadOptions" {
 			switch field.Name {
 			case "Position":
 				editor.Hint = &Text{ZH: "仅 UploadArea / UploadList 生效；网格和按钮模式列表始终在外", EN: "UploadArea / UploadList only; grid and button keep list outside"}
@@ -422,7 +278,7 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Hint = &Text{ZH: "仅控制文件选择框；队列上限请用 Rules.MaxFiles", EN: "Native picker only; use Rules.MaxFiles to limit total files"}
 			}
 		}
-		if t == reflect.TypeFor[nui.NavigationOptions]() {
+		if name == "NavigationOptions" {
 			switch field.Name {
 			case "Compact", "Single", "Collapsible", "OnExpandedChange":
 				editor.When = &FieldCondition{Field: "Vertical", Value: "true", Label: Text{ZH: "仅纵向导航", EN: "Vertical navigation only"}}
@@ -432,15 +288,15 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Hint = &Text{ZH: "收起后的纵向导航用此开关；横向提示请在单项设置 Tooltip", EN: "Global switch for collapsed vertical mode; set item Tooltip for horizontal"}
 			}
 		}
-		if t == reflect.TypeFor[nui.NavigationItem]() && !slices.Contains([]string{"ID", "Label", "Icon", "Disabled", "Active", "OnSelect", "UI", "Style"}, field.Name) {
+		if name == "NavigationItem" && !slices.Contains([]string{"ID", "Label", "Icon", "Disabled", "Active", "OnSelect", "Slots"}, field.Name) {
 			editor.Hint = &Text{ZH: "仅用于 NavigationMenu，FooterColumns 不使用", EN: "NavigationMenu only; unused by FooterColumns"}
 		}
-		if t == reflect.TypeFor[nui.NavigationItem]() && (field.Name == "UI" || field.Name == "Style") {
+		if name == "NavigationItem" && field.Name == "Slots" {
 			editor.Hint = &Text{ZH: "FooterColumns 仅用 Item、ItemLeadingSlot、ItemLabelSlot，其余用于 NavigationMenu", EN: "FooterColumns uses Item, ItemLeadingSlot, and ItemLabelSlot; others are for NavigationMenu"}
 		}
-		if t == reflect.TypeFor[nui.InputMenuOptions]() {
+		if name == "InputMenuOptions" {
 			switch field.Name {
-			case "Multiple", "SelectedIcon", "ResetSearchTermOnSelect", "ResetModelValueOnClear":
+			case "SelectedIcon", "ResetSearchTermOnSelect", "ResetModelValueOnClear":
 				editor.When = &FieldCondition{Field: "Mode", Value: "nui.InputMenuCombobox", Label: Text{ZH: "仅组合框模式", EN: "Combobox only"}}
 			case "DeleteIcon", "OnValuesChange":
 				editor.Hint = &Text{ZH: "仅多选组合框生效", EN: "Multi-select combobox only"}
@@ -455,12 +311,10 @@ func fieldSchemas(t reflect.Type) []ValueField {
 	return fields
 }
 
-// componentFields describes a binding in the context of its actual call. Type
-// aliases retain their shared reflect.Type and configuration ID, but not every
-// field of that type is meaningful to every control using it.
 func componentFields(t reflect.Type, component string) []ValueField {
 	fields := fieldSchemas(t)
-	if t == reflect.TypeFor[nui.ToggleGroupOptions]() {
+	name := strings.TrimPrefix(goType(t), "nui.")
+	if name == "ToggleGroupOptions" {
 		for i := range fields {
 			if fields[i].Name == "PreventDeselect" {
 				fields[i].Hint = &Text{ZH: "仅单选生效；原生扩展", EN: "Single selection only; native extension"}
@@ -470,7 +324,7 @@ func componentFields(t reflect.Type, component string) []ValueField {
 			}
 		}
 	}
-	if component == "ContextMenu" && t == reflect.TypeFor[nui.MenuOptions]() {
+	if component == "ContextMenu" && name == "MenuOptions" {
 		for i := range fields {
 			if slices.Contains([]string{"Filter", "FilterFields", "IgnoreFilter", "SearchTerm", "FilterInput", "OnSearchTermChange"}, fields[i].Name) {
 				fields[i].Hint = &Text{ZH: "原生扩展；Nuxt ContextMenu 无筛选框", EN: "Native extension; Nuxt ContextMenu has no filter input"}
@@ -479,25 +333,25 @@ func componentFields(t reflect.Type, component string) []ValueField {
 			case "Disabled":
 				fields[i].Description = Text{ZH: "禁用并关闭右键菜单，保留目标元素自身的点击、输入和焦点。", EN: "Disables and closes the context menu while keeping the target's click, input, and focus."}
 			case "Placement", "Offset":
-				fields[i].Hint = &Text{ZH: "原生扩展；根菜单默认 RightStart、2 DIP", EN: "Native extension; root defaults to RightStart and 2 DIP"}
+				fields[i].Hint = &Text{ZH: "根菜单默认从请求位置向下展开，偏移 2 DIP，起始边随书写方向变化", EN: "Opens below the request point by default, offset 2 DIP and aligned to the writing direction"}
 			}
 		}
 	}
 	owner := ""
 	switch {
-	case (component == "Checkbox" || component == "CheckboxTri") && (t == reflect.TypeFor[nui.CheckboxOptions]() || t == reflect.TypeFor[nui.CheckboxTriOptions]()):
+	case (component == "Checkbox" || component == "CheckboxTri") && (name == "ToggleOptions" || name == "CheckboxTriOptions"):
 		owner = "CheckboxOptions"
-	case component == "Switch" && t == reflect.TypeFor[nui.SwitchOptions]():
+	case component == "Switch" && name == "ToggleOptions":
 		owner = "SwitchOptions"
-	case component == "CheckboxGroup" && t == reflect.TypeFor[nui.CheckboxGroupOptions]():
+	case component == "CheckboxGroup" && name == "ChoiceGroupOptions":
 		owner = "CheckboxGroupOptions"
-	case component == "RadioGroup" && t == reflect.TypeFor[nui.RadioGroupOptions]():
+	case component == "RadioGroup" && name == "ChoiceGroupOptions":
 		owner = "RadioGroupOptions"
 	}
 	if owner == "" {
 		return fields
 	}
-	notes := APINotes()
+	notes := apiNotes()
 	for i := range fields {
 		field := &fields[i]
 		if description, ok := notes[owner+"."+field.Name]; ok {
@@ -516,21 +370,21 @@ func componentFields(t reflect.Type, component string) []ValueField {
 }
 
 func enumNames(t reflect.Type, owner, field string) []string {
-	if t == reflect.TypeFor[nui.Side]() && owner == "SidebarOptions" {
+	if goType(t) == "nui.Side" && owner == "SidebarOptions" {
 		return []string{"nui.SideLeft", "nui.SideRight"}
 	}
 	var values []string
 	for _, v := range enumValues[t] {
 		values = append(values, v.Name)
 	}
-	if t == reflect.TypeFor[nui.Variant]() {
+	if goType(t) == "nui.Variant" {
 		var allowed []string
 		switch owner {
 		case "NavigationOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Soft", "nui.LinkVariant"}
 		case "InputOptions", "TextareaOptions", "SelectOptions", "InputMenuOptions", "InputNumberOptions", "InputTagsOptions", "PinInputOptions", "SelectMenuOptions", "InputDateOptions", "InputTimeOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Outline", "nui.Soft", "nui.Subtle", "nui.Ghost", "nui.None"}
-		case "BadgeOptions", "AlertOptions", "CardOptions", "KbdOptions", "CalendarOptions":
+		case "BadgeOptions", "AlertOptions", "CardOptions", "KbdOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle"}
 		case "EmptyOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle", "nui.None"}
@@ -544,8 +398,9 @@ func enumNames(t reflect.Type, owner, field string) []string {
 	return values
 }
 
-// Schemas uses reflection only for exported configuration values. Handles,
-// bitmaps and callbacks have dedicated editors instead of arbitrary Go code.
+// Schemas describes every value an All fields editor may show: exported
+// configuration values by reflection, and icons, images, colours, callbacks
+// and part slots by their dedicated editors.
 func Schemas() map[string]ValueSchema {
 	out := map[string]ValueSchema{}
 	var visit func(reflect.Type)
@@ -554,119 +409,110 @@ func Schemas() map[string]ValueSchema {
 		if _, ok := out[name]; ok {
 			return
 		}
-		s := ValueSchema{Type: name, Kind: "object", Sample: map[string]any{}}
-		out[name] = s
+		sc := ValueSchema{Type: name, Kind: "object", Sample: map[string]any{}}
+		out[name] = sc
 		switch {
-		case t == reflect.TypeFor[*mygo.Window]():
-			s.Kind = "window"
-			s.Sample = "current"
-		case t == reflect.TypeFor[ui.Color]():
-			s.Kind = "color"
-			s.Sample = "#22c55e"
+		case referenceOnly(t):
+			sc.Kind = "reference"
+			sc.Sample = nil
+		case t == windowType:
+			sc.Kind = "window"
+			sc.Sample = "current"
+		case t == colorType:
+			sc.Kind = "color"
+			sc.Sample = "#22c55e"
+		case t == slotsType:
+			slotSchemas(out)
+			return
 		case t == reflect.TypeFor[*ui.SVG]():
-			s.Kind = "icon"
-			s.Choices = iconNames()
-			s.Sample = "check"
+			sc.Kind = "icon"
+			sc.Choices = iconNames()
+			sc.Sample = "check"
 		case t == reflect.TypeFor[*ui.Bitmap]():
-			s.Kind = "image"
-			s.Sample = nil
-		case t == reflect.TypeFor[*ui.Handle]():
-			s.Kind = "handle"
-			s.Sample = "target"
-		case t == reflect.TypeFor[*ui.ScrollState]():
-			s.Kind = "scroll"
-			s.Sample = map[string]any{"X": float64(0), "Y": float64(0)}
-		case t == reflect.TypeFor[nui.Date]():
-			s.Kind = "date"
-			s.Sample = "2026-11-02"
+			sc.Kind = "image"
+			sc.Sample = nil
 		case t == reflect.TypeFor[time.Duration]():
-			s.Kind = "duration"
-			s.Sample = float64(150)
+			sc.Kind = "duration"
+			sc.Sample = float64(150)
 		case t == reflect.TypeFor[ui.Modifiers]():
-			s.Kind = "flags"
-			s.Choices = []string{"ui.Ctrl", "ui.Shift", "ui.Alt", "ui.Super"}
-			s.Sample = []any{}
+			sc.Kind = "flags"
+			sc.Choices = []string{"ui.Ctrl", "ui.Shift", "ui.Alt", "ui.Super"}
+			sc.Sample = []any{}
 		case optional(t):
-			s.Kind = "optional"
-			s.Item = goType(t.Field(0).Type)
-			s.Sample = nil
+			sc.Kind = "optional"
+			sc.Item = goType(t.Field(0).Type)
+			sc.Sample = nil
 			visit(t.Field(0).Type)
 		case len(enumValues[t]) > 0:
-			s.Kind = "enum"
-			s.Choices = enumNames(t, "", "")
-			s.Sample = s.Choices[0]
+			sc.Kind = "enum"
+			sc.Choices = enumNames(t, "", "")
+			sc.Sample = sc.Choices[0]
 		default:
 			switch t.Kind() {
 			case reflect.String:
-				s.Kind = "text"
-				s.Sample = ""
+				sc.Kind = "text"
+				sc.Sample = ""
 			case reflect.Bool:
-				s.Kind = "boolean"
-				s.Sample = false
+				sc.Kind = "boolean"
+				sc.Sample = false
 			case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-				s.Kind = "integer"
-				s.Sample = float64(0)
+				sc.Kind = "integer"
+				sc.Sample = float64(0)
 			case reflect.Float32, reflect.Float64:
-				s.Kind = "number"
-				s.Sample = float64(0)
+				sc.Kind = "number"
+				sc.Sample = float64(0)
 			case reflect.Struct:
-				s.Fields = fieldSchemas(t)
+				sc.Fields = fieldSchemas(t)
 				for _, field := range publicFields(t) {
 					visit(field.Type)
 				}
 			case reflect.Pointer:
-				s.Kind = "pointer"
-				s.Item = goType(t.Elem())
-				s.Sample = nil
+				sc.Kind = "pointer"
+				sc.Item = goType(t.Elem())
+				sc.Sample = nil
 				visit(t.Elem())
 			case reflect.Array, reflect.Slice:
-				s.Kind = "array"
-				s.Item = goType(t.Elem())
-				s.Sample = []any{}
+				sc.Kind = "array"
+				sc.Item = goType(t.Elem())
+				sc.Sample = []any{}
 				if t.Kind() == reflect.Array {
-					s.Length = t.Len()
+					sc.Length = t.Len()
 				}
 				visit(t.Elem())
 			case reflect.Map:
-				s.Kind = "map"
-				s.Item = goType(t.Elem())
+				sc.Kind = "map"
+				sc.Item = goType(t.Elem())
 				for _, v := range enumValues[t.Key()] {
-					s.Choices = append(s.Choices, fmt.Sprint(v.Value.Interface()))
+					sc.Choices = append(sc.Choices, fmt.Sprint(v.Value.Interface()))
 				}
 				visit(t.Elem())
 			case reflect.Func:
-				s.Kind = "function"
-				s.Choices = functionModes(t)
-				s.Sample = map[string]any{"mode": s.Choices[0], "text": "Example"}
+				sc.Kind = "function"
+				sc.Choices = functionModes(t)
+				sc.Sample = map[string]any{"mode": sc.Choices[0], "text": "Example"}
 				for in := range t.Ins() {
-					s.Arguments = append(s.Arguments, goType(in))
+					sc.Arguments = append(sc.Arguments, goType(in))
 				}
-				for out := range t.Outs() {
-					if out != reflect.TypeFor[ui.Element]() {
-						visit(out)
-						s.Returns = append(s.Returns, goType(out))
+				for o := range t.Outs() {
+					if o != elementType {
+						visit(o)
+						sc.Returns = append(sc.Returns, goType(o))
 					}
 				}
 			case reflect.Interface:
-				s.Kind = "text"
-				s.Sample = ""
+				sc.Kind = "text"
+				sc.Sample = ""
 			default:
 				panic("missing field editor for " + name)
 			}
 		}
-		out[name] = s
+		out[name] = sc
 	}
 	for _, typ := range optionTypes {
 		visit(typ)
 		visit(reflect.SliceOf(typ))
 	}
 	return out
-}
-
-func nodeText(n ast.Node) string {
-	var b bytes.Buffer
-	_ = format.Node(&b, token.NewFileSet(), n)
-	return b.String()
 }
 
 func expressionType(expr ast.Expr) reflect.Type {
@@ -684,153 +530,10 @@ func expressionType(expr ast.Expr) reflect.Type {
 	return nil
 }
 
-func (d Demo) Bindings() []Binding {
-	return append(d.bindingsFor(d.RenderBody(Config{}, true)), d.dataBindings()...)
-}
-
-func (d Demo) bindingsFor(body string) []Binding {
-	prefix := "package main\nfunc example(){\n"
-	set := token.NewFileSet()
-	f, err := parser.ParseFile(set, "example.go", prefix+body+"\n}", 0)
-	if err != nil {
-		panic(err)
-	}
-	// Options can be shared with a trigger callback through a local variable.
-	// Resolve only names with one definition/assignment in this example, so a
-	// shadowed or reassigned name cannot patch an unrelated initializer.
-	assignments := map[string]int{}
-	literals := map[string]*ast.CompositeLit{}
-	remember := func(name string, expr ast.Expr) {
-		assignments[name]++
-		literal, _ := expr.(*ast.CompositeLit)
-		literals[name] = literal
-	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch v := n.(type) {
-		case *ast.AssignStmt:
-			for i, left := range v.Lhs {
-				if name, ok := left.(*ast.Ident); ok {
-					var right ast.Expr
-					if i < len(v.Rhs) {
-						right = v.Rhs[i]
-					}
-					remember(name.Name, right)
-				}
-			}
-		case *ast.ValueSpec:
-			for i, name := range v.Names {
-				var right ast.Expr
-				if i < len(v.Values) {
-					right = v.Values[i]
-				}
-				remember(name.Name, right)
-			}
-		case *ast.Field:
-			for _, name := range v.Names {
-				remember(name.Name, nil)
-			}
-		case *ast.RangeStmt:
-			for _, expr := range []ast.Expr{v.Key, v.Value} {
-				if name, ok := expr.(*ast.Ident); ok {
-					remember(name.Name, nil)
-				}
-			}
-		}
-		return true
-	})
-	literalOf := func(expr ast.Expr) *ast.CompositeLit {
-		if name, ok := expr.(*ast.Ident); ok && assignments[name.Name] == 1 {
-			return literals[name.Name]
-		}
-		literal, _ := expr.(*ast.CompositeLit)
-		return literal
-	}
-	var result []Binding
-	counts := map[string]int{}
-	bound := map[ast.Expr]bool{}
-	add := func(expr ast.Expr, name, component string) {
-		if bound[expr] {
-			return
-		}
-		literal, ok := expr.(*ast.CompositeLit)
-		if !ok {
-			return
-		}
-		typ := expressionType(literal.Type)
-		if typ == nil {
-			return
-		}
-		bound[expr] = true
-		counts[name]++
-		id := name
-		if counts[name] > 1 {
-			id += strconv.Itoa(counts[name])
-		}
-		fields := componentFields(typ, component)
-		for i := range fields {
-			expr := literalField(literal, typ, fields[i].Name)
-			key := expressionControl(expr)
-			if key != "" && fields[i].Name != "AccessibleLabel" {
-				fields[i].Control = key
-			}
-		}
-		cfg, _ := d.normalizeValues(Config{})
-		defaults := literalDefaults(literal, typ, cfg)
-		result = append(result, Binding{ID: id, Name: name, Type: goType(typ), Fields: fields, Defaults: defaults, typ: typ, start: set.Position(expr.Pos()).Offset - len(prefix), end: set.Position(expr.End()).Offset - len(prefix), literal: expr})
-	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		callee := call.Fun
-		if generic, ok := callee.(*ast.IndexExpr); ok {
-			callee = generic.X
-		}
-		if generic, ok := callee.(*ast.IndexListExpr); ok {
-			callee = generic.X
-		}
-		fun, ok := callee.(*ast.SelectorExpr)
-		if !ok {
-			return true
-		}
-		pkg, ok := fun.X.(*ast.Ident)
-		if !ok || pkg.Name != "nui" || !slices.Contains(d.Symbols, fun.Sel.Name) {
-			return true
-		}
-		for _, arg := range call.Args {
-			if lit := literalOf(arg); lit != nil {
-				if typ := expressionType(lit.Type); typ != nil {
-					name := ""
-					if typ.Name() != "" {
-						name = strings.TrimPrefix(goType(typ), "nui.")
-					}
-					if name == "" {
-						name = fun.Sel.Name + "Items"
-					}
-					add(lit, name, fun.Sel.Name)
-				}
-			}
-		}
-		return true
-	})
-	if d.ID == "theme" {
-		ast.Inspect(f, func(n ast.Node) bool {
-			if lit, ok := n.(*ast.CompositeLit); ok && nodeText(lit.Type) == "nui.ComponentTheme" {
-				add(lit, "ComponentTheme", "")
-			}
-			return true
-		})
-		result = append(result, Binding{ID: "Theme", Name: "Theme", Type: "nui.Theme", Fields: fieldSchemas(reflect.TypeFor[nui.Theme]()), Defaults: map[string]any{}, typ: reflect.TypeFor[nui.Theme](), start: -1, end: -1})
-	}
-	if d.ID == "app" {
-		result = append(result, Binding{ID: "AppConfig", Name: "AppConfig", Type: "nui.AppConfig", Fields: fieldSchemas(reflect.TypeFor[nui.AppConfig]()), Defaults: map[string]any{}, typ: reflect.TypeFor[nui.AppConfig](), start: -1, end: -1})
-	}
-	return result
-}
-
+// literalField returns the expression lit gives the field name, looking into
+// embedded struct literals for promoted fields.
 func literalField(lit *ast.CompositeLit, typ reflect.Type, name string) ast.Expr {
-	if typ.Kind() != reflect.Struct {
+	if lit == nil || typ.Kind() != reflect.Struct {
 		return nil
 	}
 	for _, e := range lit.Elts {
@@ -852,36 +555,16 @@ func literalField(lit *ast.CompositeLit, typ reflect.Type, name string) ast.Expr
 	return nil
 }
 
-func expressionControl(expr ast.Expr) string {
+// placeholderIn returns the one quick parameter expr uses, or "".
+func placeholderIn(expr ast.Expr) string {
 	if expr == nil {
 		return ""
 	}
-	key := ""
-	count := 0
+	key, count := "", 0
 	ast.Inspect(expr, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		fn, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok {
-			return true
-		}
-		pkg, ok := fn.X.(*ast.Ident)
-		if !ok {
-			return true
-		}
-		index := 0
-		if pkg.Name == "showcase" && fn.Sel.Name == "Select" {
-			index = 1
-		} else if pkg.Name != "cfg" {
-			return true
-		}
-		if len(call.Args) > index {
-			if lit, ok := call.Args[index].(*ast.BasicLit); ok && lit.Kind == token.STRING {
-				key, _ = strconv.Unquote(lit.Value)
-				count++
-			}
+		if id, ok := n.(*ast.Ident); ok && strings.HasPrefix(id.Name, placeholderPrefix) {
+			key = strings.TrimPrefix(id.Name, placeholderPrefix)
+			count++
 		}
 		return true
 	})
@@ -891,14 +574,51 @@ func expressionControl(expr ast.Expr) string {
 	return ""
 }
 
-func literalDefaults(expr ast.Expr, typ reflect.Type, cfg Config) any {
+// literalDefaults is the JSON form of the value expr gives a field of typ,
+// with each placeholder at its quick parameter's default, for the editors to
+// show what an unedited field holds. It is nil where it cannot tell.
+func (d Demo) literalDefaults(expr ast.Expr, typ reflect.Type) any {
 	if expr == nil {
 		return nil
 	}
+	if id, ok := expr.(*ast.Ident); ok && strings.HasPrefix(id.Name, placeholderPrefix) {
+		key := strings.TrimPrefix(id.Name, placeholderPrefix)
+		for _, c := range d.Controls {
+			if c.Key != key {
+				continue
+			}
+			if len(c.Choices) > 0 {
+				for _, choice := range c.Choices {
+					if choice.Value == fmt.Sprint(c.Default) {
+						if e, err := parseExpr(choice.Go); err == nil {
+							return d.literalDefaults(e, typ)
+						}
+					}
+				}
+				return nil
+			}
+			if optional(typ) && c.Default != nil {
+				return c.Default
+			}
+			return c.Default
+		}
+		return nil
+	}
+	if typ.Kind() == reflect.Func {
+		switch v := expr.(type) {
+		case *ast.Ident:
+			if v.Name == "nil" {
+				return nil
+			}
+			return map[string]any{"mode": "example"}
+		case *ast.FuncLit, *ast.SelectorExpr:
+			return map[string]any{"mode": "example"}
+		}
+	}
 	if lit, ok := expr.(*ast.BasicLit); ok {
 		if lit.Kind == token.STRING {
-			s, _ := strconv.Unquote(lit.Value)
-			return s
+			str, _ := strconv.Unquote(lit.Value)
+			return str
 		}
 		n, err := strconv.ParseFloat(lit.Value, 64)
 		if err == nil {
@@ -906,10 +626,10 @@ func literalDefaults(expr ast.Expr, typ reflect.Type, cfg Config) any {
 		}
 	}
 	if id, ok := expr.(*ast.Ident); ok {
-		if id.Name == "true" {
+		switch id.Name {
+		case "true":
 			return true
-		}
-		if id.Name == "false" {
+		case "false":
 			return false
 		}
 		return nil
@@ -922,33 +642,17 @@ func literalDefaults(expr ast.Expr, typ reflect.Type, cfg Config) any {
 		}
 		return nil
 	}
-	if optional(typ) {
-		if call, ok := expr.(*ast.CallExpr); ok && nodeText(call.Fun) == "nui.Set" && len(call.Args) == 1 {
-			return literalDefaults(call.Args[0], typ.Field(0).Type, cfg)
-		}
+	if unary, ok := expr.(*ast.UnaryExpr); ok && unary.Op == token.AND && typ.Kind() == reflect.Pointer {
+		return d.literalDefaults(unary.X, typ.Elem())
 	}
 	if call, ok := expr.(*ast.CallExpr); ok {
 		name := nodeText(call.Fun)
-		if strings.HasPrefix(name, "cfg.") && len(call.Args) > 0 {
-			if s, ok := literalDefaults(call.Args[0], reflect.TypeFor[string](), cfg).(string); ok {
-				return cfg.Values[s]
-			}
-		}
-		if name == "showcase.Select" && len(call.Args) == 3 {
-			key, _ := literalDefaults(call.Args[1], reflect.TypeFor[string](), cfg).(string)
-			if m, ok := call.Args[2].(*ast.CompositeLit); ok {
-				for _, e := range m.Elts {
-					if kv, ok := e.(*ast.KeyValueExpr); ok {
-						if literalDefaults(kv.Key, reflect.TypeFor[string](), cfg) == cfg.Values[key] {
-							return literalDefaults(kv.Value, typ, cfg)
-						}
-					}
-				}
-			}
+		if optional(typ) && name == "nui.Set" && len(call.Args) == 1 {
+			return d.literalDefaults(call.Args[0], typ.Field(0).Type)
 		}
 		if name == "cmp.Or" && len(call.Args) > 0 {
 			for _, arg := range call.Args {
-				v := literalDefaults(arg, typ, cfg)
+				v := d.literalDefaults(arg, typ)
 				if v != nil && v != "" && v != false && v != float64(0) {
 					return v
 				}
@@ -956,7 +660,10 @@ func literalDefaults(expr ast.Expr, typ reflect.Type, cfg Config) any {
 			return nil
 		}
 		if len(call.Args) == 1 && (name == "float32" || name == "float64" || name == "int") {
-			return literalDefaults(call.Args[0], typ, cfg)
+			return d.literalDefaults(call.Args[0], typ)
+		}
+		if typ == colorType && name == "s.Hex" && len(call.Args) == 1 {
+			return d.literalDefaults(call.Args[0], reflect.TypeFor[string]())
 		}
 		if strings.HasPrefix(name, "lucide.") {
 			for _, icon := range iconNames() {
@@ -973,8 +680,14 @@ func literalDefaults(expr ast.Expr, typ reflect.Type, cfg Config) any {
 		if typ.Kind() == reflect.Struct {
 			out := map[string]any{}
 			for _, field := range publicFields(typ) {
+				// Collection edits inherit these bindings from the authored Go
+				// item by ID. Sending their placeholder as JSON would attempt to
+				// detach a mount-time signal or replace a content builder.
+				if referenceOnly(field.Type) {
+					continue
+				}
 				if e := literalField(lit, typ, field.Name); e != nil {
-					out[field.Name] = literalDefaults(e, field.Type, cfg)
+					out[field.Name] = d.literalDefaults(e, field.Type)
 				}
 			}
 			return out
@@ -982,13 +695,10 @@ func literalDefaults(expr ast.Expr, typ reflect.Type, cfg Config) any {
 		if typ.Kind() == reflect.Slice || typ.Kind() == reflect.Array {
 			out := []any{}
 			for _, e := range lit.Elts {
-				out = append(out, literalDefaults(e, typ.Elem(), cfg))
+				out = append(out, d.literalDefaults(e, typ.Elem()))
 			}
 			return out
 		}
-	}
-	if _, ok := expr.(*ast.FuncLit); ok {
-		return map[string]any{"mode": "example"}
 	}
 	return nil
 }

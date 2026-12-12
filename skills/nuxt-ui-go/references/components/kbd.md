@@ -12,7 +12,7 @@ Display keyboard shortcuts as key caps.
 
 ## Usage
 
-Pass key names in order, such as `[]string{"CmdOrCtrl", "K"}`. `CmdOrCtrl` renders `⌘` on macOS and `Ctrl` elsewhere; `command` and `win` always render `⌘` and `⊞`.
+Pass key names in order, as a slice or a function or signal giving one, such as `[]string{"CmdOrCtrl", "K"}`. `CmdOrCtrl` renders `⌘` on macOS and `Ctrl` elsewhere; `command` and `win` always render `⌘` and `⊞`.
 
 ## Things to know
 
@@ -21,7 +21,10 @@ Pass key names in order, such as `[]string{"CmdOrCtrl", "K"}`. `CmdOrCtrl` rende
 ## API
 
 ```go
-func Kbd(c *ui.Context, t Theme, keys []string, opts KbdOptions) ui.Element
+// Kbd shows keys as keyboard keys, for the platform of KbdOptions or the
+// running one. keys is a slice, or a function, signal or memo giving one.
+// It shows a shortcut and registers none.
+func Kbd[K ui.ListValue[string], P KbdProps](t Theme, keys K, props P) ui.Element
 
 // FormatKey formats familiar key tokens for a target GOOS without registering a shortcut.
 func FormatKey(key, goos string) string
@@ -36,6 +39,16 @@ type KbdOptions struct {
 	Variant  Variant
 	Platform string
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// KbdProps is what Kbd takes for its options: options set once, or a
+// function giving them.
+type KbdProps interface {
+	KbdOptions | func() KbdOptions
 }
 ```
 
@@ -57,11 +70,19 @@ Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inver
 | --- | --- | --- |
 | Kbd / FormatKey | Displays shortcut keys and platform modifiers. Does not register shortcuts | Root, Label |
 
-Kbd shows ordinary keys in uppercase and special keys such as Tab, Backspace, the arrows, and PageUp as symbols. `CmdOrCtrl` and `primary` show ⌘ on macOS and Ctrl elsewhere; `command` and `win` always show ⌘ and ⊞. Platform defaults to the current GOOS. The sizes are SM, MD, and LG; XS and XL are aliases for SM and LG.
+`nui.Kbd(theme, keys, props)` takes the keys as a slice, or a function, signal or memo giving one, and makes anew only a key that changed. It shows ordinary keys in uppercase and special keys such as Tab, Backspace, the arrows, and PageUp as symbols. `CmdOrCtrl` and `primary` show ⌘ on macOS and Ctrl elsewhere; `command` and `win` always show ⌘ and ⊞. Platform defaults to the current GOOS. The sizes are SM, MD, and LG; XS and XL are aliases for SM and LG.
+
+### Overlays, menus, and navigation
+
+#### Tooltip (excerpt)
+
+| Option | Supported behavior |
+| --- | --- |
+| Kbds | Displays formatted shortcut labels; does not install shortcuts |
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -70,29 +91,31 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{}
+type model struct {
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Kbd(c.Key("shortcut"), t, []string{"CmdOrCtrl", "K"}, nui.KbdOptions{}).AlignSelf(ui.Start)
+func (app *model) view(theme nui.Theme) {
+	nui.Kbd(theme, []string{"CmdOrCtrl", "K"}, nui.KbdOptions{}).Style(s.AlignSelf(s.Start))
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Kbd · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Kbd · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

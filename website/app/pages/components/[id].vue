@@ -4,6 +4,7 @@ const { locale, t } = useI18n()
 const localePath = useLocalePath()
 const { components, local } = useCatalog()
 const { surround } = useNavigation()
+const tocOpen = ref(false)
 const demo = computed(() => components.find(c => c.id === route.params.id))
 if (!demo.value) throw createError({ statusCode: 404, statusMessage: 'Component not found' })
 const usageMarkdown = computed(() => {
@@ -181,10 +182,14 @@ useSeoMeta({
       </div>
 
       <template #right>
+        <!-- Collapse before the router measures the heading for a hash jump. -->
         <UContentToc
+          v-model:open="tocOpen"
           :title="t('onThisPage')"
           :links="toc"
+          :ui="{ content: 'data-[state=closed]:animate-none' }"
           highlight
+          @move="tocOpen = false"
         />
       </template>
     </UPage>

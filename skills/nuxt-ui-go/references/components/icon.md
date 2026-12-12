@@ -12,7 +12,7 @@ Display a built-in Lucide vector icon.
 
 ## Usage
 
-Pick an icon from `icons/lucide` (such as `lucide.Check()`) and pass its SVG to `nui.Icon`. Use `Size` to set dimensions, and provide a `Label` for standalone icons that convey meaning to screen readers.
+Pick an icon from `icons/lucide` (such as `lucide.Check()`) and pass its SVG, or a function or signal returning one, to `nui.Icon`. Use `Size` to set dimensions, and provide a `Label` for standalone icons that convey meaning to screen readers.
 
 ## Things to know
 
@@ -21,7 +21,8 @@ Icon sizes are in DIP. Functions in `icons/lucide` return shared SVGs, so custom
 ## API
 
 ```go
-func Icon(c *ui.Context, t Theme, svg *ui.SVG, opts IconOptions) ui.Element
+// Icon shows svg, a 20 DIP icon by default in the text's colour.
+func Icon[V ui.SVGValue, P IconProps](t Theme, svg V, props P) ui.Element
 ```
 
 ### IconOptions
@@ -29,9 +30,19 @@ func Icon(c *ui.Context, t Theme, svg *ui.SVG, opts IconOptions) ui.Element
 ```go
 type IconOptions struct {
 	Size  Optional[float32]
-	Color Optional[ui.Color]
+	Color Optional[s.Color]
 	Label string
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// IconProps is what Icon takes for its options: options set once, or a
+// function giving them.
+type IconProps interface {
+	IconOptions | func() IconOptions
 }
 ```
 
@@ -51,11 +62,13 @@ From the library documentation. Links point to other component references in thi
 
 #### Components and parts › Displaying information (excerpt)
 
-Alert's Avatar takes precedence over Icon. Actions sit below the body; `Orientation: nui.Set(nui.Horizontal)` places them beside it. A close button appears when OnClose or Close is set. OnClose runs once per activation, but **the alert does not hide itself**; your app updates its visibility.
+Alert prefers Avatar over Icon. Actions sit below the body or alongside it with `Orientation: nui.Set(nui.Horizontal)`. Changing orientation preserves action focus and drafts. The close button appears for OnClose or Close. Bind visibility with `ui.Show` and hide the alert in OnClose. A changed title or description is announced once.
+
+Empty's Header replaces the whole header, Leading replaces the icon area and Body replaces Actions. The default leading content uses Avatar.Image, Avatar.Icon, a loading spinner, Icon or avatar text, in that order. Set `s.TextColor` on Leading to color icons and spinners. Loading keeps actions enabled. Padding follows window width at 16, 24 or 32 DIP. The default title is a level-2 heading.
 
 #### Components and parts › Indicators, separators, and loading (excerpt)
 
-Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default. Set the stroke color with `UI[Indicator].Background`. The line is decorative: MyGo has no static separator role.
+Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixels. `Type` is Solid, Dashed, or Dotted, and `Position` is Center, Start, or End. Content precedence is `Content → Label → Icon → Avatar`. A vertical separator is 48 DIP tall by default; set its length with `.Style(s.Height(…))` or the parent's layout. Set the stroke color with `s.Background` in the `Indicator` slot. `Content` keeps its focus and selection as `Position` and `Orientation` change: only the lines around it come and go. The line is decorative: MyGo has no static separator role.
 
 #### Components and parts › Buttons and links (excerpt)
 
@@ -63,17 +76,17 @@ Separator's `Size` maps XS–XL to 1–5 DIP lines, aligned to whole device pixe
 
 #### Components and parts › Images, avatars, and icons
 
-Avatar shows the first available of `Bitmap → Icon → Text → initials from Alt`. Decode images outside the view with `ui.DecodeBitmap` and pass nil on failure; your app handles downloading, caching, and errors. The image fills the avatar and is center-cropped. Sizes XS–XL are 24–40 DIP.
+`nui.Avatar(theme, props)` takes `AvatarOptions` or a function returning them, and shows the first available of `Image → Icon → Text → initials from Alt`; a change of text restyles it in place, and a change between image, icon and text makes only its content anew. Decode images outside the view with `ui.DecodeBitmap` and pass nil on failure; your app handles downloading, caching, and errors. The image fills the avatar and is center-cropped. Sizes XS–XL are 24–40 DIP. `Alt`, or `Text` without it, names the avatar to assistive technology; with neither it is hidden from it.
 
 `Text` is shown as is, for example `+12`. Otherwise Avatar takes the first character of each of the first two words in Alt. The separate `Initials` helper uses different rules (first and last words, uppercase, two characters for a Chinese name); to use it, pass `Text: nui.Initials(name)`. To add a status badge, wrap the avatar in a Chip with `Inset: true`.
 
-Every AvatarGroup and ProgressGroup item needs a unique, non-empty ID. AvatarGroup's positive `Max` limits the visible avatars and adds a `+n` avatar for the rest. `Overlap: nui.Set(0)` turns the overlap off, and Item's BorderWidth and BorderColor control the separating ring.
+Every AvatarGroup and ProgressGroup item needs a unique, non-empty ID. `nui.AvatarGroup(theme, items, props)` takes the items as a slice, or a function, signal or memo giving one, and keeps each avatar by its ID as they change or reorder. Its positive `Max` limits the visible avatars and adds a `+n` avatar for the rest. `Overlap: nui.Set(0)` turns the overlap off. The separating ring is an outer shadow in the background color: the `Item` slot changes it with `s.Shadow`, and `s.Shadow(s.BoxShadow{})` removes it.
 
 Lucide icons are functions such as `lucide.House()` and `lucide.FileJson2()`. Each returns a shared, read-only SVG; set color and size through the component. Icons are embedded separately, so the linker drops the ones you do not use.
 
 #### Components and parts › Progress and animation (excerpt)
 
-**ProgressGroup** shows several segments on one track. Each value is clamped to 0–Max, and segments are shortened proportionally if their total exceeds Max. A legend appears once any item has a Label, Icon, or Build; Build replaces that item's whole legend row, and HideLegend removes the legend. Each item's UI overrides the group's parts of the same name. There is no per-segment role or click event.
+**ProgressGroup** shows several segments on one track. `nui.ProgressGroup(theme, segments, props)` takes the segments as a slice, or a function, signal or memo giving one, and keeps each segment and its legend row by its ID as values change and segments move. Each value is clamped to 0–Max, and segments are shortened proportionally if their total exceeds Max. A legend appears once any item has a Label, Icon, or Build; Build replaces that item's whole legend row and runs once each time the row is made, and HideLegend removes the legend. Each item's Slots style its Segment, Item, Leading, Label and Trailing over the group's. There is no per-segment role or click event.
 
 ### Advanced interaction, charts, and layout
 
@@ -85,17 +98,17 @@ Lucide icons are functions such as `lucide.House()` and `lucide.FileJson2()`. Ea
 
 #### Splitter, HeaderLayout, FooterLayout, and FooterColumns › FooterColumns (excerpt)
 
-FooterColumns takes columns with stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is a level-3 heading. Links use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration; other NavigationItem fields are ignored.
+FooterColumns accepts immutable column snapshots, a signal or getter plus Options or a getter. Columns have stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is a level-3 heading. Links use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration; other NavigationItem fields are ignored.
 
 ### Forms, dates, and data components
 
+#### Numbers, tags, PINs, and ratings › InputNumber (excerpt)
+
+Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. With `FocusOnChange: nui.Set(false)`, clicking a step button leaves focus there without a ring. Tab or Space shows keyboard focus. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
+
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 
-Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark. Each item can set UI, Style, and an OnSelect that can call PreventDefault to cancel the selection. Rows use the [option row style](select.md).
-
-#### Tree › Lazy loading (excerpt)
-
-Each node's UI and Style override the tree's Item, Leading, Label, and Trailing parts. BuildLeading, BuildTrailing, and Build replace the icons and the content and should build display content only; they receive Indeterminate only with BubbleSelect or PropagateSelect. A loaded empty branch gets no folder icon or arrow; set Icon for a folder look. There is no drag and drop.
+Leading content is Icon, then Avatar, then Chip; SelectedIcon replaces the check mark, and Build makes an option's content in place of its label and description. An item's Options give it Slots and an OnSelect that can call PreventDefault to cancel the choice. Rows use the [option row style](select.md).
 
 ### Inputs, selection, and fields
 
@@ -107,7 +120,7 @@ Each node's UI and Style override the tree's Item, Leading, Label, and Trailing 
 
 #### Select and InputMenu › Choose an interaction (excerpt)
 
-Select and InputMenu share `Option[T comparable]` with Value, Label, Description, Disabled, Icon, and Build. Value is the identity: it must be unique and equal to itself (so not NaN). Fill in Label even with a custom Build, for search and assistive technology. Lists are virtualized and call Build only for rows near the viewport, so never put business logic in it.
+`Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations.
 
 #### Select and InputMenu › Option row appearance (excerpt)
 
@@ -117,21 +130,15 @@ Select and InputMenu share `Option[T comparable]` with Value, Label, Description
 
 ### Overlays, menus, and navigation
 
-#### DropdownMenu and ContextMenu › Menu items (excerpt)
+#### DropdownMenu and ContextMenu › Items, style and size (excerpt)
 
-| MenuItem field | Behavior |
+| Field | Behavior |
 | --- | --- |
-| ID / Label / Description / Icon | Identity (unique across the tree), name, description, and icon |
-
-#### Toast › IDs, duration, and actions (excerpt)
-
-| Option | Behavior |
-| --- | --- |
-| Avatar / Icon | Avatar takes precedence. No status icon is added automatically |
+| ID / Label / Description / Icon | Stable identity, accessible name, supporting text and icon |
 
 #### Tabs, Collapsible, and Accordion › Choose a component and its state (excerpt)
 
-TabItem has ID, Label, Icon, Avatar, Badge, BadgeOptions, Disabled, Content, and UI. Icon takes precedence over Avatar. Badge is a string (`"0"` is shown) with an SM Neutral Outline badge by default.
+TabItem has ID, Label, Icon, Avatar, Badge, BadgeOptions, Disabled, Content, and Slots. Icon takes precedence over Avatar. Badge is a string (`"0"` is shown) with an SM Neutral Outline badge by default.
 
 #### Tabs, Collapsible, and Accordion › Appearance (excerpt)
 
@@ -139,25 +146,25 @@ Accordion and Collapsible triggers have no hover background. TrailingIcon defaul
 
 #### Breadcrumb, Pagination, Stepper, and Timeline › Breadcrumb: show the current location (excerpt)
 
-BreadcrumbItem has ID, Label, Icon, Avatar, Active, Disabled, OnSelect, and UI. Items with OnSelect are links, including the last one: the pointer and Enter activate them, Space does not. Items without it are static text. When Active is unset, only the last item is active.
+BreadcrumbItem has ID, Label, Icon, Avatar, Active, Disabled, OnSelect, and Slots. Items with OnSelect are links, including the last one: the pointer and Enter activate them, Space does not. Items without it are static text. When Active is unset, only the last item is active.
 
 #### Breadcrumb, Pagination, Stepper, and Timeline › Stepper: choose a step in a process (excerpt)
 
-Stepper binds the current step ID as a `*string`. StepItem has ID, Title, Description, Icon, Disabled, UI, and Content. An unknown ID means the process has not started. Content builds the current step's body; switching steps unmounts the old one, so keep drafts in your model.
+Stepper binds the current step ID as a `*ui.Signal[string]`. StepItem has ID, Title, Description, Icon, Disabled, Slots, and Content. An unknown ID means the process has not started. Content builds the current step's body; switching steps unmounts the old one, so keep drafts in your model.
 
 #### Breadcrumb, Pagination, Stepper, and Timeline › Timeline: display a timeline (excerpt)
 
-TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, UI, and Content. Timelines are vertical by default; Horizontal places the markers above the text. Time is a string your app formats.
+TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, Slots, and Content. Timelines are vertical by default; Horizontal places the markers above the text. Time is a string your app formats.
 
 #### Banner and ErrorView › ErrorView: an error page (excerpt)
 
 `nui.Error` is a color, so the error page is `ErrorView`. ErrorOptions has Status, Title, Description, RetryLabel, Icon, Clear, Retry, OnRetry, Actions, and Decoration.
 
-An icon shows only when you pass Icon. The default retry button (LG Primary Solid, "Retry") appears only with OnRetry; `Clear: nui.Set(false)` hides it, and Actions replaces the whole action area. The title is a level-2 heading. To embed an ErrorView in part of a page, reduce its font sizes through parts such as `UI[Label]`. Your app handles the error, navigation, and recovery.
+An icon shows only when you pass Icon. The default retry button (LG Primary Solid, "Retry") appears only with OnRetry; `Clear: nui.Set(false)` hides it, and Actions replaces the whole action area. The title is a level-2 heading. To embed an ErrorView in part of a page, reduce its font sizes through parts such as `Slots[Label]`. Your app handles the error, navigation, and recovery.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -166,30 +173,32 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{}
+type model struct {
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Icon(c.Key("icon"), t, lucide.Check(), nui.IconOptions{Size: nui.Set(float32(40)), Label: "Example icon"}).AlignSelf(ui.Start)
+func (app *model) view(theme nui.Theme) {
+	nui.Icon(theme, lucide.Check(), nui.IconOptions{Size: nui.Set(float32(40)), Label: "Example icon"}).Style(s.AlignSelf(s.Start))
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Icon · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Icon · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

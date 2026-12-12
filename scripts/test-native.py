@@ -2,7 +2,7 @@
 """Run the native Gallery interaction tests in a desktop session.
 
 Runs on Windows, Linux and macOS with Python 3.9 or later and only the
-standard library. Use `task test:native` or `task test:native:smoke`, or run
+standard library. Use `task test:native` or `task test:native -- --hidden-smoke`, or run
 it directly from any directory:
 
     python3 scripts/test-native.py [--hidden-smoke]
@@ -90,6 +90,8 @@ def make_socket_dir() -> Path:
 
 
 def stop(process: subprocess.Popen[bytes]) -> None:
+    if process.poll() is not None:
+        return
     process.terminate()
     try:
         process.wait(timeout=5)
@@ -133,7 +135,7 @@ def run_suite(hidden: bool) -> int:
             os.environ["NUI_NATIVE_ARTIFACTS"] = str(run_dir)
             process = start_gallery(gallery, run_dir, width, hidden)
             probe = subprocess.run(
-                [go, "test", "./internal/nativeprobe", "-run", "^TestNativeGallery$", "-v", "-count=1"],
+                [go, "test", "./internal/nativeprobe", "-run", "^TestNativeGallery$", "-v", "-count=1", "-timeout=5m"],
                 cwd=ROOT,
             )
             if probe.returncode != 0:

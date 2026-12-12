@@ -15,9 +15,7 @@ For a runnable example that combines these components, run `go run ./examples/se
 
 ## State, themes, and events
 
-### Storing values and control state
-
-Keep input values, selected IDs, component states, open flags, and Handles in your app model, separately for each window. Do not keep Elements, Contexts, or parts across builds. Call `c.Key(stableID)` before each dynamic control.
+Keep one set of signals per window and use stable business IDs for lists. See the [component guide](README.md) for state and callback conventions.
 
 ### Sizes, variants, and disabled state
 
@@ -38,95 +36,86 @@ Size comes from the instance, then the enclosing FormField or FieldGroup, then t
 
 ### Focus and callbacks
 
-Fields show an accent border and focus ring while focused. Read-only fields can still be focused, selected, and copied. An open Select panel inherits its trigger's disabled state.
+Editable fields show focus for both pointer and keyboard input. Read-only fields still allow focus, selection and copying. Buttons, sliders and popup triggers show a ring on Tab or keyboard interaction, including after a click. An open Select panel inherits its trigger’s disabled state.
 
-`Changed` and `Submitted` report the input notifications of the current build, and `OnClick`, `OnChange`, and `OnSubmit` run after the build. Put business logic in these callbacks; `Build` and `Style` only describe the current UI.
+`OnClick`, `OnChange` and `OnSubmit` report user actions. Input writes its signal and calls `OnChange` once per effective edit. [Native undo and redo](compatibility.md#undo-and-redo-notifications) and app writes update the value silently.
 
-Focus moved by the keyboard or by a component scrolls the surrounding scroll containers as little as needed to show the target and its focus ring. If the viewport cannot fit the full ring, showing the control takes priority. This covers roving focus in Tabs and menus, Form focusing its first invalid field, and focus returning to a trigger when an overlay closes. A pointer press focuses a control without scrolling, and unchanged rebuilds preserve the user's scroll position. To move focus from app code without scrolling, pass `ui.FocusOptions` to the element's Focus:
+`Focus()` and `AutoFocus()` preserve the current ring state. By default, moving focus scrolls just enough to reveal the control and its ring, prioritizing the control in a small viewport. Pointer presses and unrelated theme or signal changes leave scrolling alone.
 
-```go
-cell := ui.Box(c.Key(id)).Focusable()
-if app.restoreFocus == id {
-	cell.Focus(ui.FocusOptions{PreventScroll: true})
-}
-```
-
-For deferred actions, keep a `ui.Handle` in app state and bind it during each build. Call `FocusWith` on that persistent handle to preserve scrolling:
+Use `PreventScroll` to focus the Input without scrolling and `FocusVisible` to show a keyboard ring on the Button. You can set either or both on any focusable element.
 
 ```go
-// app.Target is a persistent ui.Handle.
-ui.Box(c.Key("target")).Focusable().Bind(&app.Target)
-nui.Button(c.Key("restore"), theme, "Restore focus", nui.ButtonOptions{}).
-	OnClick(func() { app.Target.FocusWith(ui.FocusOptions{PreventScroll: true}) })
+field := nui.Input(theme, app.Name, nui.InputOptions{Label: "Name"})
+restore := nui.Button(theme, "Restore focus", nui.ButtonOptions{}).
+	OnClick(func() { field.Focus(ui.FocusOptions{PreventScroll: true}) })
+ui.Shortcut(ui.Cmd, ui.KeyJ, func() {
+	restore.Focus(ui.FocusOptions{FocusVisible: true})
+})
 ```
 
-Ordinary `ui.Handle.Focus` and component `ReturnFocus` options still reveal their target; the explicit app request above does not change those defaults. For Input or Textarea, bind the editor in `InputOptions.Style`, rather than the returned outer container. See [Compatibility](compatibility.md#accessibility-and-motion).
+Input and Textarea return the focusable field. Use `.Ref` to capture an element for the lifetime of its component. See [dialog focus return](overlays-navigation.md#modal-and-slideover).
 
 ## Input and Textarea
 
 ### Bind a string
 
-Here `app.Name`, `app.Bio`, and `app.NameError` are string fields in the window's model:
+Here `app.Name` and `app.Bio` are `*ui.Signal[string]` fields of the window's model, made with `ui.NewSignal("")`:
 
 ```go
-nui.FormField(c, theme, nui.FormFieldOptions{
+nui.Input(theme, app.Name, nui.InputOptions{
     Label: "Name",
-    Required: true,
-    Error: app.NameError,
-}, func(field nui.Theme) {
-    nui.Input(c, field, &app.Name, nui.InputOptions{
-        Placeholder: "Enter your name",
-        Clearable: true,
-        ClearLabel: "Clear name",
-        OnChange: func(value string) { app.NameError = "" },
-    }).FillWidth()
+    Placeholder: "Enter your name",
+    Clearable: true,
+    OnChange: func(value string) { app.NameError.Set("") },
 })
-nui.Textarea(c, theme, &app.Bio, nui.TextareaOptions{
+nui.Textarea(theme, app.Bio, nui.TextareaOptions{
     InputOptions: nui.InputOptions{Label: "Bio", Placeholder: "Tell us about yourself"},
     Rows: 3,
     MaxRows: 6,
     AutoResize: true,
-}).FillWidth()
+})
 ```
 
-The value must be a non-nil `*string`; an empty string is a valid value.
+Typing writes the signal, and the app's writes show in the field without running OnChange. The signal must not be nil; an empty string is a valid value. Options are an `InputOptions` (a `TextareaOptions` for Textarea) or a function returning one, which the field follows in place: a new color, size, invalid flag, placeholder or icon keeps the focus, the caret, the selection and what an input method is composing.
 
 ### Common options
 
 | Option | Purpose |
 | --- | --- |
 | Label / Placeholder | The accessible name and the placeholder text (Dimmed by default) |
-| Invalid / ErrorMessage | Mark the control invalid. To show error text below it, use FormField.Error |
+| Invalid / ErrorMessage | Mark the control invalid; ErrorMessage is read as the reason. To show error text below it, use FormField.Error |
 | Disabled / ReadOnly | ReadOnly allows selecting and copying but not editing, and turns IME off |
-| Password | Hides the text in single-line Input; assistive technology gets no plain-text value |
+| Password | Hides the text in single-line Input. Assistive technology gets no plain-text value. Windows disables IME composition in secure fields. |
 | Leading / Trailing / Avatar | Icons on either side, and a leading avatar when there is no leading icon or spinner |
 | Loading / LoadingIcon / LoadingTrailing | A spinner; the input stays editable. LoadingTrailing moves it to the end unless Leading is set |
 | Clearable / ClearLabel | A clear button and its name |
 | MaxLength | The most UTF-16 code units the user can insert; 0 or less means no limit |
 | Highlight / Color / Variant / Size | Appearance. Highlight keeps the accent border when unfocused; an error takes precedence |
-| OnChange / OnSubmit / OnClear | Input changes, Enter, and clearing |
+| OnChange / OnSubmit / OnClear | User changes, submitting, and clearing |
 
 ### Editing and clearing
 
-MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app assigns are not truncated and fire no notifications.
+MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app writes are not truncated and fire no notifications.
 
-The clear button appears only when there is text and the input is not read-only. Each clear updates the value, calls OnChange and OnClear once, and returns focus to the editor. A clear is not guaranteed to be one undoable edit.
+The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo restore text without OnChange and do not repeat OnClear; see [the native notification limitation](compatibility.md#undo-and-redo-notifications). As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
 
 **Known IME issue:** if you select text, start an IME composition, and cancel it, the selection is lost; undo restores it. See [Canceling IME composition](compatibility.md#canceling-ime-composition).
 
 ### Textarea rows
 
-Rows defaults to 3. With AutoResize, the textarea grows with its content up to MaxRows (0 or less means no limit) and then scrolls. Enter inserts a newline and does not fire OnSubmit. Textarea has no password mode, resize handle, character counter, or rich text.
+Rows defaults to 3. With AutoResize, the textarea grows with its content up to MaxRows (0 or less means no limit) and then scrolls. Enter and Shift+Enter insert a newline; Cmd+Enter (Ctrl+Enter on Windows and Linux) calls OnSubmit, as MyGo's TextArea does. Textarea has no password mode, resize handle, character counter, or rich text.
 
-### Styles and the editor Handle
+### The field element and its parts
 
-Input and Textarea have the parts Root, Editor, Leading, and Trailing, and `Style(root, editor, leading, trailing)` runs last. The returned element is the outer container, not the editor: to bind focus or run editing commands, bind a persistent Handle to the editor in Style.
+Input returns the `*ui.TextInputElement` and Textarea the `*ui.TextAreaElement` that edits the text: the field itself. Style it (`.Style(s.Width(s.Fill))`), focus it (`.Focus()`), keep it with `.Ref`, or use MyGo's editing calls on it, such as `SetTextSelection`, `ReplaceText` or `OnTextKey`. Its icons, avatar, loading icon and clear button sit inside it, over its padding, as in Nuxt UI's input and MyGo's SearchField.
+
+The parts are Root and Editor, which both style the field (Root its frame, Editor its text, after Root), and Leading and Trailing, the icon, avatar or loading icon at either end. Set them in `Decoration.Slots`, or theme-wide in `ComponentTheme.Slots` for `ComponentInput` and `ComponentTextarea`.
 
 ## FormField and FieldGroup
 
 ### FormField: labels, descriptions, and errors
 
-FormField associates its Label, Description, Help, Hint, Error, and Handle with the first control inside it that supports field binding. Clicking the label activates that control. Use one FormField per input, and associate labels with custom MyGo controls yourself.
+FormField associates its Label, Description, Help, Hint and Error with the first mounted control inside it that supports field binding. Clicking the label activates that control. When it unmounts, the label targets the next mounted control. The content callback runs once; changing orientation, copy, errors or theme leaves editing state intact. Use one FormField per input, and associate labels with custom MyGo controls yourself.
 
 `Required` shows an asterisk and adds a "required" description to the control. **It does not validate**; your app or Form does.
 
@@ -136,22 +125,22 @@ The parts are Root, Header (the label area), Body (control plus help or error), 
 
 ### FieldGroup: join several controls
 
-FieldGroup joins controls into one continuous row:
+FieldGroup joins controls into one continuous row. Here `app.Name` is a `*ui.Signal[string]`:
 
 ```go
-nui.FieldGroup(c, theme, nui.FieldGroupOptions{Size: nui.MD}, []nui.FieldGroupItem{
-    {ID: "name", Build: func(c *ui.Context, inner nui.Theme) ui.Element {
-        return nui.Input(c, inner, &app.Name, nui.InputOptions{Label: "Name"}).Grow(1)
+nui.FieldGroup(theme, nui.FieldGroupOptions{Size: nui.MD}, []nui.FieldGroupItem{
+    {ID: "name", Build: func(inner nui.Theme) ui.Element {
+        return nui.Input(inner, app.Name, nui.InputOptions{Label: "Name"}).Style(s.Grow(1))
     }},
-    {ID: "check", Build: func(c *ui.Context, inner nui.Theme) ui.Element {
-        return nui.Button(c, inner, "Check", nui.ButtonOptions{
+    {ID: "check", Build: func(inner nui.Theme) ui.Element {
+        return nui.Button(inner, "Check", nui.ButtonOptions{
             Variant: nui.Outline,
         }).OnClick(app.Check)
     }},
-}).FillWidth()
+}).Style(s.Width(s.Fill))
 ```
 
-Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
+Build runs once for each mounted ID. Pass a new slice, signal or getter to reorder items without losing focus or drafts; bindings inside Build update its content. Change an ID to replace its builder. Each item needs a unique, non-empty ID and a non-nil Build, or FieldGroup panics. The group rounds the outer corners of Input, Textarea, InputMenu, InputTags, Select, SelectMultiple, SelectMenu, Button, and Badge, following the writing direction. Vertical stacks the items.
 
 Disabled passes down to the items. Size comes from the instance, then the ComponentFieldGroup default, then the enclosing FormField. Each control keeps its own Tab stop. MyGo has no public z-index, so a neighbor drawn later can cover part of a focus ring along a shared edge.
 
@@ -161,11 +150,11 @@ Disabled passes down to the items. Size comes from the instance, then the Compon
 
 | Component | Bound value | Use for |
 | --- | --- | --- |
-| Checkbox / Switch | Non-nil `*bool` | A single on/off state |
-| CheckboxGroup | Non-nil `*[]T`, T comparable | Several selectable items; nil means none |
-| RadioGroup | Non-nil `*T` | Mutually exclusive items; for "none", use Optional[T] or an explicit option |
+| Checkbox / Switch | Non-nil `*ui.Signal[bool]` | A single on/off state |
+| CheckboxGroup | Non-nil `*ui.Set[T]`, T comparable | Several selectable items; an empty set means none |
+| RadioGroup | Non-nil `*ui.Signal[T]` | Mutually exclusive items; for "none", use Optional[T] or an explicit option |
 
-Option values must be unique; labels can repeat. Selected values missing from the options are kept until your app removes them, and RadioGroup never resets a missing value to the first item. For a tri-state checkbox, use [CheckboxTri](forms-data.md#checkboxtri).
+Options are slices, signals or getters of immutable snapshots. Their unique, reflexive Value is the stable row identity, so label, icon and order edits preserve focus. Option values must be unique; labels can repeat. Selected values missing from the options are kept until your app removes them, and RadioGroup never resets a missing value to the first item. For a tri-state checkbox, use [CheckboxTri](forms-data.md#checkboxtri).
 
 ### Options and keyboard
 
@@ -182,18 +171,18 @@ ChoiceTable on a single Checkbox and Variant/Indicator on Switch are native exte
 
 Checkbox and Switch toggle on click or Space. Each group is one Tab stop: Left/Right (horizontal) or Up/Down (vertical) move between items, Home and End go to the ends, and disabled items are skipped. In CheckboxGroup the arrows only move focus and Space toggles; in RadioGroup moving also selects. Loop defaults to false for checkbox groups and true for radio groups. At CheckboxGroup's Max, unchecked items stay focusable but refuse to be checked.
 
-OnChange runs once per toggle. At Full motion the Switch thumb slides over 200 ms while the track fades; under reduced motion only the track fades.
+OnChange runs once per effective user toggle; application signal/set assignments and presentation changes remain silent. At Full motion the Switch thumb slides while the track fades using the theme transition; under reduced motion only the track fades. Off settles immediately.
 
 | Component | Parts |
 | --- | --- |
 | Checkbox | Root, Indicator, Leading, Label, Description |
-| Switch | Root, Indicator, Thumb, Label, Description |
-| CheckboxGroup | Root and Item style the group and rows; other parts and Style pass to each Checkbox |
+| Switch | Root, Indicator, Thumb, Leading, Label, Description |
+| CheckboxGroup | Root and Item style the group and rows; other slots style each Checkbox |
 | RadioGroup | Root, Item, Indicator, Leading (the icon in hidden mode), Label, Description |
 
 ## Slider
 
-Slider binds a non-nil `*float64`. The range defaults to 0–100 with Step 1 (Step 0 means 1). Min and Max are `Optional[float64]` and must be finite with Max > Min. Values set from outside are clamped, and non-finite values count as 0.
+Slider binds a non-nil `*ui.Signal[float64]`. The range defaults to 0–100 with Step 1 (Step 0 means 1). Min and Max are `Optional[float64]` and must be finite with Max > Min. Application values remain unchanged and cause no callback. The displayed position is clamped to the range (non-finite values display as 0); only user editing clamps and snaps the signal. Keep application assignments within the desired range when the model itself must always be valid.
 
 The accessible name is Label, then the FormField label, then a localized "Slider". The label is not drawn. User actions snap to multiples of Step from Min without floating-point noise, so 0.2 + 0.1 shows 0.3.
 
@@ -204,116 +193,99 @@ The accessible name is Label, then the FormField label, then a localized "Slider
 | Home/End | The bounds |
 | OnChange / OnCommit | Live changes / the end of a key press or drag that changed the value |
 
-Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, hovering or focusing the thumb shows the value. `UI[Indicator].Background` sets the filled track and thumb border and `UI[Thumb].Background` the thumb fill; other Indicator and Thumb fields have no effect, and Style receives only Root. For vertical sliders and their accessibility limits, see [Sliders, tabs, and accordions](options.md#sliders-tabs-and-accordions).
+Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip: true`, the native tooltip shows the value beside the slider on hover or keyboard focus, using native placement and timing. `Slots[Indicator]` styles the filled track and `Slots[Thumb]` styles the thumb. Set the thumb border explicitly to match a custom track color. `Slots[Root]` padding also adjusts the pointer track area. The same signal can drive several sliders; only the one edited notifies its callbacks. For vertical sliders and their accessibility limits, see [accessibility and motion](compatibility.md#accessibility-and-motion).
 
 ## Select and InputMenu
 
 ### Choose an interaction
 
-| What you need | Use |
+| What you need | Component and selection |
 | --- | --- |
-| Pick one item from a list | `Select`, bound to `*T` |
-| Pick several items | `SelectMultiple`, bound to `*SelectionState[T]` |
-| Suggestions while typing | `InputMenu`, bound to `*SearchState` |
-| A trigger with a search field in the popup | [SelectMenu](forms-data.md#selectmenu-searchable-popup) |
+| Pick one typed value | `Select`, `*ui.Signal[T]` |
+| Pick several typed values in order | `SelectMultiple`, `*ui.Signal[[]T]` |
+| Suggestions while typing | `InputMenu`, `*ui.Signal[string]` |
+| Suggestions with selected tags | `InputMenuMultiple`, `*ui.Signal[[]string]` |
+| A trigger with search inside the popup | [SelectMenu / SelectMenuMultiple](forms-data.md#selectmenu-searchable-popup), signal / set |
 
-Select and InputMenu share `Option[T comparable]` with Value, Label, Description, Disabled, Icon, and Build. Value is the identity: it must be unique and equal to itself (so not NaN). Fill in Label even with a custom Build, for search and assistive technology. Lists are virtualized and call Build only for rows near the viewport, so never put business logic in it.
+`Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations.
 
-### Submitted data and SelectionState
+### Reactive items and selection
 
-Choice controls read their data from persistent state instead of a slice on every build:
-
-| Component | Submit data with | Selection |
-| --- | --- | --- |
-| Select | `SelectState[T].SetOptions` | `*T` |
-| SelectMultiple | `SelectState[T].SetOptions` | `*SelectionState[T]` |
-| InputMenu, SearchSelect | `SearchState.SetOptions` | `SearchState.Selected`, or `SelectedValues` with Multiple |
-| [Listbox, SelectMenu](forms-data.md#listbox-selectmenu-and-async-search) | `SetItems` on their state | `*SelectionState[string]` |
-| [DropdownMenu, ContextMenu](overlays-navigation.md#dropdownmenu-and-contextmenu) | `MenuState.SetItems` | None |
-
-Call the setter during setup or in the action that changes the data, **never unconditionally in the view**. It copies what you pass, so later edits to your slice need another call. Callbacks and icons are kept by reference and run later, so capture app state in them, never an Element or Context. Invalid data (a duplicate ID, a NaN value, or an empty string ID) panics and keeps the previous data. Passing nil clears the data but keeps the selection and query. Keep one state per control and window, and do not copy a state after use.
-
-`SelectionState[K]` is an ordered set of keys; its zero value is empty. Set, Add, Remove, and Clear report whether the selection changed; Has and Len read it without copying; Values returns a copy. Selected keys missing from the data stay selected with their last known labels. Code changes never fire callbacks; a user change fires the parameterless OnChange (OnValuesChange for InputMenu) once.
+Pass immutable items as a slice, getter, signal or memo. Publish a replacement slice when labels, callbacks or disabled flags change; do not mutate a published slice. Duplicate keys, non-reflexive values and empty IDs where forbidden are programming errors.
 
 ```go
-// Persistent app state: Status nui.SelectionState[int], StatusOptions nui.SelectState[int].
-// In app setup, or an action that replaces the options:
-app.StatusOptions.SetOptions([]nui.Option[int]{{Value: 0, Label: "Draft"}, {Value: 1, Label: "Published"}})
+// Application setup; retain these signals in the app model.
+status := ui.NewSignal(0)
+choices := ui.NewSignalFunc([]nui.Option[int]{
+    {Value: 0, Label: "Draft"}, {Value: 1, Label: "Published"},
+}, nil)
 
-// In the view:
-nui.SelectMultiple(c, theme, &app.Status, &app.StatusOptions, nui.SelectOptions{
-    Label: "Status",
-    OnChange: func() { app.SaveStatus(app.Status.Values()) },
-})
+// In the component:
+nui.Select(theme, status, choices, nui.SelectOptions{Label: "Status"})
 ```
+
+SelectMultiple and InputMenuMultiple deduplicate their ordered slice projection, preserving the first occurrence without rewriting app-owned values. Publish a new slice from handlers. Selected values missing from the current options retain their last known labels. App writes and presentation changes are silent; effective user changes notify once. Each component owns its local highlight, scroll and search state.
+
+ToggleGroupMultiple retains `SelectionState[T]`, an ordered selection backed by a signal. Its Values/Has/Len methods track reads; PeekValues/PeekHas/PeekLen are for handlers. Set/Add/Remove/Toggle/Clear change it silently, and Values returns an owned snapshot. This helper is distinct from the slice signals used by SelectMultiple/InputMenuMultiple.
+
+Unchanged collections are not rescanned on unrelated style changes. Data publication, searching, bulk selection and explicit selected-key snapshots remain data-dependent operations; virtualized construction is bounded by visible rows plus overscan. See [performance](performance.md).
 
 ### Search in large lists
 
-Listbox, SelectMenu, InputMenu, DropdownMenu, and ContextMenu filter their submitted data locally. SearchExecution chooses where:
+Listbox, InputMenu and SelectMenu share local search over immutable item snapshots:
 
-| Value | Behavior |
+| SearchExecution | Behavior |
 | --- | --- |
-| `SearchAuto` (default) | In the background for more than 2,048 items, otherwise immediately |
-| `SearchImmediate` | Always during the build, on the UI thread |
-| `SearchBackground` | Always in the background |
+| SearchAuto | Background above 2,048 candidates; immediate otherwise |
+| SearchImmediate | UI-thread matching |
+| SearchBackground | Background matching |
 
-While a background search runs, the list shows a loading message and the query stays editable, but Enter, clicks, and creation are ignored so a stale result cannot be chosen. A new query cancels the previous search, and `Searching()` reports pending work. Closing the popup, removing the control, or closing the window cancels it; call the state's `Close()` when you dispose of a state yourself. On the browser backend, background search runs in short slices on the JavaScript event loop.
-
-FilterFields nil means the default (label only); an explicit empty list matches nothing for a non-empty query.
+A pending search keeps the query editable and blocks activation of obsolete rows. New queries/data cancel preceding work; closing the popup or unmounting cancels its worker. WASM background work yields in short batches. ExternalFilter bypasses local matching; [remote requests](forms-data.md#remote-search-reject-stale-results) belong to the app. FilterFields nil means label only; an explicit empty list matches no nonempty query.
 
 ### Select: single selection and empty values
 
-Select reserves no zero value. To represent "nothing selected", wrap the value in an Optional:
+Select accepts zero as an ordinary identity. Model absence explicitly, for example:
 
 ```go
-// Persistent fields: Region nui.Optional[string], RegionOptions nui.SelectState[nui.Optional[string]].
-// In app setup, or an action that replaces the options:
-app.RegionOptions.SetOptions([]nui.Option[nui.Optional[string]]{
+region := ui.NewSignal(nui.Optional[string]{})
+nui.Select(theme, region, []nui.Option[nui.Optional[string]]{
     {Value: nui.Optional[string]{}, Label: "No region"},
-    {Value: nui.Set("ap"), Label: "Asia Pacific", Description: "Singapore"},
-    {Value: nui.Set("us"), Label: "United States", Disabled: true},
-})
-
-// In the view:
-nui.Select(c, theme, &app.Region, &app.RegionOptions, nui.SelectOptions{
-    Label: "Region",
-    Placeholder: "Choose a region",
-}).FillWidth()
+    {Value: nui.Set("ap"), Label: "Asia Pacific"},
+}, nui.SelectOptions{Label: "Region"})
 ```
 
-A value with no matching option is kept and Placeholder is shown; with no options, the built-in "No data" message is shown.
+An unknown value without a cached label shows Placeholder. Leading, Trailing (default ChevronDown), Avatar, SelectedIcon, Loading and Highlight style the trigger and rows. Loading displays a waiting status and blocks choosing. `Open *ui.Signal[bool]` is borrowed at mount; nil keeps opening local. Native dismissal returns focus where appropriate. `Popup.Dismissible: Set(false)` refuses native dismissal, while app closing and explicit disabling still work.
 
-SelectOptions adds Leading and Trailing (ChevronDown by default), Avatar, SelectedIcon (the check mark on the selected row), Loading, Highlight, Popup, and Open to the usual field options. Loading shows a spinner but does not disable selection. Open is an optional persistent `*bool`; without it, `SelectState.Open` is used, and focus returns to the trigger after closing. `Popup.Dismissible: nui.Set(false)` blocks Escape and outside clicks, but setting Open to false still closes it.
-
-When open, the arrow keys, Home, End, and typed prefixes move the highlight, Enter or Space selects, and Escape closes. When a single Select is closed, typing a prefix changes the selection directly. Only a user change fires OnChange, once.
-
-Select and InputMenu popups are at most 240 DIP tall and never taller than the room between the trigger and the window edge; the list scrolls, so every option stays reachable in a short window.
-
-The parts are Root (the trigger), Label, Leading, Trailing, Panel, Item, and EmptySlot. There are no label or separator rows, no nested groups, and no item-aligned positioning. Select ignores Popup.Mode, OpenDelay, and CloseDelay; SelectMultiple supports them.
+Arrows, Home/End and typed prefixes move the highlight. Enter or Space chooses, and Escape dismisses. Typing a prefix on a closed single Select changes its selection. The popup matches the trigger width and fits its rows up to `Popup.MaxHeight` (240 DIP by default) or the available space. Placement and Offset take effect on each opening. See [popup disabling](compatibility.md#popover-native-boundaries).
 
 ### SelectMultiple: several values
 
-SelectMultiple takes the same SelectOptions. Enter, Space, or a click toggles an option and keeps the popup open, and Ctrl/Cmd+A selects every enabled option. The trigger joins the selected labels with commas. See the example in [Submitted data and SelectionState](#submitted-data-and-selectionstate).
+SelectMultiple takes the same options. Choosing toggles a value and keeps the popup open. Ctrl/Cmd+A chooses all enabled options. The trigger joins selected labels in selection order; OnChange reports effective user edits only.
 
 ### InputMenu: drafts versus selected values
 
-`SearchState.Query` holds the text being edited and `Selected` the selected ID, so InputMenu IDs cannot be empty strings. With Multiple, `SelectedValues` holds the selection and the values show as tags above the editor. Submit options with `SearchState.SetOptions`, then call `InputMenu(c, theme, &state, options)`. A draft being edited is kept until the menu closes or loses focus; otherwise an outside change to Selected updates the display.
+`InputMenu(theme, selected, items, props)` binds a string ID; empty means no selection and option IDs must be nonempty. `InputMenuMultiple` instead binds an ordered string slice signal. SearchTerm and Open optionally borrow app signals at mount; nil uses local state. The returned `InputMenuElement` exposes the native editor as Input; style its embedded Element to constrain the compound field's width. Mounted elements must not be stored in long-lived app models.
 
-InputMenuOptions embeds InputOptions and adds EmptyText, Popup, Open, AllowCustom, OnSelect, and the options below. By default clicking only focuses the input; typing, the arrow keys, or the trailing button open the panel (`OpenOnClick: nui.Set(true)` opens it on click). The input keeps focus throughout.
+Clicking focuses by default. Typing, arrows or the trailing button open suggestions; OpenOnClick/OpenOnFocus opt into opening on those events. The editor retains focus while choosing. Changing items updates the open list without discarding the draft. Disabled/read-only blocks edits and closes the popup.
 
-| Action | Callbacks and state |
+The popup fits its measured suggestions, including descriptions and custom rows, up to `Popup.MaxHeight` (240 DIP by default). Filtering to fewer matches or an empty status shrinks it in place. Longer results scroll within that limit and the available window space. This also applies to InputMenuMultiple and SearchSelect.
+
+| Action | Notification and state |
 | --- | --- |
-| Editing the draft | OnChange reports the text |
-| Choosing a suggestion | OnSelect once; no free text is submitted |
-| Enter with AllowCustom and no suggestion chosen | `InputOptions.OnSubmit(Query)`; Selected and OnSelect are untouched |
-| Clear button | Clears Query, clears the selection unless `ResetModelValueOnClear` is false, and calls OnClear |
-| Removing a tag | Its ×, Delete or Backspace on the tag, or Backspace in an empty draft. OnValuesChange reports the change |
+| Ordinary native text edit | OnChange(text) once; [undo/redo](compatibility.md#undo-and-redo-notifications) updates text without this callback |
+| Choose a suggestion | OnSelect(ID); multiple edits also call OnValuesChange once |
+| Enter without a chosen suggestion, AllowCustom true | OnSubmit(query), without selecting a business ID |
+| Clear | Clears query; resets selection unless ResetModelValueOnClear is false; OnClear once |
+| Remove a tag | OnValuesChange once; focus returns to the editor |
+| App updates query or selection | No user callback |
 
-Tags scroll once they are taller than 96 DIP; Tab, Shift+Tab, the arrow keys, Home, and End move between them. Submitting new options while the panel is open closes it, so a stale suggestion cannot be accepted. The component does not cancel network requests itself. For multiple selection, creating options, autocomplete, and reset policies, see [InputMenu values and search](options.md#inputmenu-values-and-search).
+Selected tags use a bounded, virtualized viewport, capped at 96 text-scaled DIP, with the query editor outside. Shift+Tab from the editor reaches the last tag; arrows, Tab/Shift+Tab, Home and End move between tags. Shift+Tab from the first tag leaves the field. Delete, Backspace or the removal action removes a tag. Backspace in an empty query removes the last value. Programmatic removal of a focused tag returns focus to the editor.
 
-InputMenu has Input's four parts plus Panel, Item, and EmptySlot; style the panel through `Popup.Decoration`. `SearchSelect(c, theme, &state, label)` is an older shortcut that searches label and description and opens on click; new code should use InputMenu.
+OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See [reset policies](options.md#inputmenu-values-and-search). `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
 
 ### Option row appearance
+
+Select and InputMenu expose `Root`, `Editor`, `Leading`, `Trailing`, `Panel`, `List`, `Item`, `ItemLeadingSlot`, `ItemLabelSlot`, `Description`, `Indicator`, `LoadingSlot` and `EmptySlot`. Select also exposes `Label` for the trigger text.
 
 Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:
 
@@ -329,44 +301,56 @@ A highlighted row uses Elevated at 50% with Highlighted text, and the background
 
 ### Popover: show content next to a control
 
+Keep `app.Help` and `app.Disabled` as `*ui.Signal[bool]` in the app model:
+
 ```go
-anchor := nui.Button(c, theme, "Help", nui.ButtonOptions{Variant: nui.Outline}).
-    OnClick(func() { app.Help = !app.Help })
-nui.Popover(c, theme, anchor, &app.Help, nui.PopoverOptions{
-    Label: "Help panel",
-    Width: nui.Set(float32(300)),
-    Placement: nui.BottomStart,
-}, func(inner nui.Theme) {
-    ui.Text(c, "Explanation").TextColor(inner.Muted)
-    nui.Button(c, inner, "Close", nui.ButtonOptions{}).
-        OnClick(func() { app.Help = false })
+anchor := nui.Button(theme, "Help", func() nui.ButtonOptions {
+    return nui.ButtonOptions{Variant: nui.Outline, Disabled: app.Disabled.Get()}
+}).OnClick(func() { app.Help.Set(!app.Help.Peek()) })
+nui.Popover(theme, anchor, app.Help, func() nui.PopoverOptions {
+    return nui.PopoverOptions{
+        Label: "Help panel", Width: nui.Set(float32(300)),
+        Disabled: app.Disabled.Get(),
+    }
+}, func() {
+    ui.Text("Explanation")
+    nui.Button(theme, "Close", nui.ButtonOptions{}).
+        OnClick(func() { app.Help.Set(false) })
 })
 ```
 
-The anchor must be an element from the current build, and `open` a non-nil pointer you keep. The popover closes if the anchor is invalid or disabled. It returns this build's panel, or a zero Element when closed. Build the content with the Theme passed to the callback.
+The anchor must remain mounted for the Popover's lifetime. Open is a non-nil signal, and content runs once per opening. Popover returns no panel element; style its Panel slot and build the content with the app's captured theme. When called from inside a FormField or FieldGroup, capture the outer theme for independent popup controls.
 
-Popover is non-modal: an outside click closes it and still reaches its target, Escape closes it and returns focus, and Tab is not trapped.
+Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
 
-| Option | Default behavior |
+Popover is non-modal. Native outside presses dismiss it and continue to their target; Escape outside IME composition dismisses it. Tab follows native order after the anchor. Native dismissal returns focus to a still-valid previous target when appropriate; an outside action can focus its own target. Dismissible false refuses native closing while keeping the mounted content; explicit app close still works.
+
+| Option | Default and update behavior |
 | --- | --- |
-| Placement | BottomStart; start, center, or end on each side (12 positions) |
-| Width / MatchAnchor | Follows the content; set a width or match the anchor |
-| MaxHeight | 320 DIP. Limits the height but does not add scrolling |
-| Offset | 8 DIP from the anchor |
-| Mode | PopoverClick, or PopoverHover with OpenDelay and CloseDelay |
-| Decoration | Style the panel through the Panel part |
+| Placement | BottomStart; 12 positions. Chosen on each opening |
+| Offset | 8 DIP scaled by density. Chosen on each opening |
+| MatchAnchor | False; true matches the anchor width. Chosen on each opening |
+| Width | Fits content; explicit DIP width updates in place unless MatchAnchor controls it |
+| MaxHeight | 320 DIP, updates in place; compose ScrollArea for overflowing content |
+| Mode | PopoverClick, or PopoverHover with cancellable OpenDelay/CloseDelay |
+| Disabled / Dismissible | Reactive; disabled takes priority over refusal to close |
+| Slots | Panel styles the surface, inherited typography and spacing |
 
-For top and bottom placements, start and end follow the text direction; side placements are physical. The panel stays inside the window and never covers its anchor, so content taller than the available room is cut off. The panel has 16 DIP of padding; set `UI[Panel]` padding to 0 for edge-to-edge content. Changing the anchor or panel size keeps the content's identity, drafts, selection, and keyboard focus. Closing returns focus to the current anchor under the existing dismissal policy; an outside click keeps focus on its target.
+The same anchor moving/resizing, panel width/height changes and theme/style changes retain the open editor's draft, selection and focus. Different anchor identity uses close/reopen or a keyed remount. Changes to native Placement, Offset or MatchAnchor take effect at the next opening; they do not silently replace the focused editor. Local state can start fresh after closing; preserve durable drafts in app signals.
 
-As in Nuxt UI, it fades in from 95% scale over 100 ms, scaling from the side nearest the anchor, and closes with the reverse through a copy that takes no input, so focus returns and clicks reach what is underneath at once. Under reduced motion it only fades; at Off it appears and disappears at once. Switching motion Off during exit removes that popup's departing copy on the next frame, including accessible content, without cancelling unrelated motion. Restoring motion and reopening creates one interactive panel.
+Native positioning flips or shifts at the window edge; top/bottom start and end follow writing direction. The panel has 16 DIP padding; override `Slots[Panel]` for custom spacing. Use ScrollArea for content beyond the native available height. Hover mode owns the anchor's native OnHover slot; use one hover behavior per anchor and a close delay to cross the gap. Click mode leaves custom hover handlers intact.
+
+Full uses a basic native fade/scale transition, Reduced only fades and Off starts no transition. Departing visuals are inert and absent from accessibility. An exit already underway when motion turns Off may finish naturally; it cannot hold a live editor or intercept input. Reopening creates at most one interactive panel. See [native boundaries](compatibility.md#popover-native-boundaries).
 
 ### ScrollArea: give content a scrolling region
 
-ScrollArea scrolls ScrollVertical (default), ScrollHorizontal, or ScrollBoth. Pass a persistent `*ui.ScrollState` to read or set the offsets X and Y in DIP (or call ScrollTo); out-of-range values are clamped, and in RTL X is measured from the right.
+ScrollArea scrolls ScrollVertical (default), ScrollHorizontal, or ScrollBoth. Pass a persistent `State: ui.NewScrollState()` to inspect offsets through `X()` and `Y()` in bindings, and call `ScrollTo(x, y)` in handlers; out-of-range values are clamped, and in RTL X is measured from the right.
 
-**Set Height, Fill, or Grow on the returned element** to constrain its size, and put padding and gaps on the Body part. Root's radius clips the content, and Root draws the theme background unless you set `Root.Background`. ScrollbarColor defaults to BorderAccented and ScrollbarWidth to 6 DIP; a transparent color hides the bar but not its hit area. When an inner area reaches its bound, leftover wheel input scrolls the outer one.
+**Constrain the returned element with `Style(s.Height(...))`, fill or grow attributes** to constrain its size, and put padding and gaps on the Body part. Root's radius clips the content, and Root draws the theme background unless you set a `Root` slot background. ScrollbarColor defaults to BorderAccented and ScrollbarWidth to 6 DIP; a transparent color hides the bar but not its hit area. When an inner area reaches its bound, leftover wheel input scrolls the outer one.
 
-ScrollArea builds all of its content every time and has no virtualization, edge shadows, or infinite loading. For long lists, use [Listbox or Table](forms-data.md).
+The state binding is chosen at mount. Keyboard navigation reveals the focused caret; theme, palette and scrollbar changes preserve the user's position.
+
+ScrollArea builds its content once and has no virtualization, edge shadows, or infinite loading. For long lists, use [Listbox or Table](forms-data.md).
 
 ## Related components
 

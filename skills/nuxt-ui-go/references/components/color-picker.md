@@ -2,7 +2,7 @@
 
 # ColorPicker
 
-Pick a color using a spectrum panel, sliders, swatches, or RGBA inputs.
+Choose a color with a native panel, HEX text, swatches and RGBA fields.
 
 - Category: Forms and data
 - Functions: `ColorPicker`
@@ -12,34 +12,37 @@ Pick a color using a spectrum panel, sliders, swatches, or RGBA inputs.
 
 ## Usage
 
-Bind `*ui.Color` and a persistent `ColorPickerState`. The spectrum area, hue/opacity sliders, HEX/HEXA input, swatches, and RGBA fields stay in sync. All five `Size` options scale the picker and inputs (`MD` defaults to 168 DIP).
+ColorPicker binds a concrete s.Color signal. The native panel provides saturation/brightness, hue, opacity, HEX and swatches; nui adds R/G/B/A number fields. The value changes immediately, with OnChange throttled to 50 ms by default. An explicit zero interval reports every effective edit.
 
 ## Things to know
 
-- `Throttle` coalesces `OnChange` callbacks only—the bound `ui.Color` updates immediately, and external assignments are silent.
-- `UI` exposes `Root`, `Panel`, `Body`, `Item`, and `Label`; internal spectrum, slider, and HEX parts are not individually styled.
-- Uses sRGB `ui.Color` without wide-gamut, HSL/CMYK/Lab text input, or eyedropper. In RTL, the color panel stays LTR so pointer positions match gradients.
+- Use ui.NewSignal(s.Color); colors should be concrete sRGB values, not palette tokens. An unset zero color is shown as transparent without changing the model. Wide-gamut application values remain unchanged and silent; the panel displays their sRGB representation, and user edits produce sRGB.
+- Size changes the width from 152–184 DIP and text size; the native saturation area retains its 160-DIP height. Root, Panel, Body, Item and Label are supported; native inner cells/tracks/HEX/swatches have no independent styling API.
+- Pending notifications are cancelled on app overwrite, explicit/nui-scope disabling or unmount. Channel undo/redo restores the color silently; native HEX history follows the picker’s own change notifications and may notify. Invalid HEX keeps the last valid color and normalizes on blur.
+- Native saturation/HEX/swatches and nui numeric controls follow locale. Native Hue and Opacity labels currently remain English. The native text composition-cancel limitation also affects HEX.
+- FormField treats the color as one control and includes invalid channel drafts in validation.
 
 ## API
 
 ```go
-// ColorPicker reuses the native SV square, hue/alpha sliders and HEX editor.
-// RGBA fields are library inputs. Internal SV, track and HEX parts use the
-// scoped native theme; the panel and RGBA containers accept slot overrides.
-func ColorPicker(c *ui.Context, t Theme, value *ui.Color, s *ColorPickerState, o ColorPickerOptions) ui.Element
+// ColorPicker combines the native SV, hue/opacity, HEX and swatch controls
+// with RGBA number fields. Values are concrete colors, not palette tokens.
+// Native internal geometry remains native; Size adjusts width and text.
+func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P) ui.Element
 ```
 
 ### ColorPickerOptions
 
 ```go
+// ColorPickerOptions configure the native color panel and nui RGBA fields.
 type ColorPickerOptions struct {
 	Label    string
 	Disabled bool
 	Size     Size
-	// Throttle limits OnChange notifications, not the bound color's immediate
-	// updates. Unset uses 50 ms; an explicit zero reports every actual change.
+	// Throttle limits notifications, not value updates. Unset uses 50ms;
+	// explicit zero reports every effective change. Unmount drops pending work.
 	Throttle Optional[time.Duration]
-	OnChange func(ui.Color)
+	OnChange func(s.Color)
 	Decoration
 }
 ```
@@ -47,8 +50,8 @@ type ColorPickerOptions struct {
 ### Related types
 
 ```go
-type ColorPickerState struct {
-	// contains filtered or unexported fields
+type ColorPickerProps interface {
+	ColorPickerOptions | func() ColorPickerOptions
 }
 ```
 
@@ -62,13 +65,19 @@ From the library documentation. Links point to other component references in thi
 
 #### ColorPicker
 
-ColorPicker binds a `*ui.Color` with a ColorPickerState. The saturation/value area, hue and alpha sliders, HEX field, swatches, and R/G/B/A inputs (0–255) all edit it. Your app initializes the color; the zero value is not replaced with white.
+ColorPicker binds a `*ui.Signal[s.Color]`; local channel drafts and notification timers belong to each mounted instance. The native saturation/value area, hue/opacity sliders, HEX field and swatches share the value with nui's R/G/B/A number fields (0–255). Use concrete colors such as `s.Hex("#22c55e")`, not palette tokens. An unset zero color is displayed as transparent without changing the model. Native controls use a separate sRGB display signal so application assignments, including wide-gamut colors, keep their exact value and remain silent.
 
-Size (MD by default) sets the selection area from 152 to 184 DIP. The bound color updates immediately, while OnChange is throttled to every 50 ms; `Throttle: nui.Set(time.Duration(0))` disables throttling. App assignments are silent.
+Tab outlines each native color control. After a click, keyboard adjustments to the color area, sliders or swatches outline the native panel. The HEX and channel fields retain their editing feedback.
 
-HEX accepts 3, 4, 6, or 8 digits; an invalid value keeps the last valid color. A form tracks the picker as one field, and its label focuses the first channel input. In RTL the color panel stays LTR so pointer and keys agree.
+Size defaults to MD. XS–XL widths are 152, 160, 168, 176 and 184 DIP, and text follows the field size. The native saturation area keeps a 160-DIP height. Theme, size and supported part changes retain editing state and do not change sibling native themes.
 
-The parts are Root, Panel, Body (the RGBA inputs), Item (a channel row), and Label; the internal area, tracks, HEX field, and swatches are not styleable. There is no HSL/CMYK/Lab editing, wide-gamut editing, or screen color picking. Serializing the color is up to your app.
+The value updates immediately. OnChange defaults to a 50 ms leading/trailing throttle; `Throttle: nui.Set(time.Duration(0))` reports every effective change. Application writes are silent and cancel a pending notification. Explicit/nui-scope disabling and unmount also cancel it. A callback may rewrite the color; its new value takes precedence over queued channel changes.
+
+HEX accepts 3, 4, 6 or 8 digits; invalid text retains the last valid color and normalizes on blur. Native HEX undo/redo can notify through the picker's own change path. RGBA number undo/redo keeps the color synchronized without notifications, following InputNumber's native-history boundary. A channel edit produces sRGB and discards stale wide-gamut metadata.
+
+A FormField tracks the channel drafts together. Validation focuses the first invalid channel, or the red channel for a field-level error. Clicking the caption focuses the native saturation control. The native panel stays LTR inside an RTL form so its pointer, keys, gradients and thumbs agree. Saturation/brightness, HEX, swatches and nui numeric controls follow locale; native Hue and Opacity labels currently remain English.
+
+Styles are Root, Panel, Body (RGBA fields), Item (channel row) and Label. Native internal axes, tracks, HEX and swatches are not independently styleable. There is no HSL/CMYK/Lab, wide-gamut editing or screen color picking. The app owns color serialization.
 
 #### Style part index (excerpt)
 
@@ -78,11 +87,11 @@ The parts are Root, Panel, Body (the RGBA inputs), Item (a channel row), and Lab
 
 #### Examples (excerpt)
 
-InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the IME cancel issue.
+InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX field are affected by the IME cancel issue.
 
 ### Options and defaults
 
-#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+#### Frequently checked defaults (excerpt)
 
 | Component | Defaults |
 | --- | --- |
@@ -92,7 +101,12 @@ InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, and Colo
 
 #### Canceling IME composition (excerpt)
 
-Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+**Canceling composition over selected text loses the selection’s contents.** Undo restores the text. This affects Input, Textarea, InputMenu, InputTags, PinInput, Listbox and SelectMenu filters, ColorPicker’s HEX field and CommandPalette. Test this flow with the IMEs you support.
+
+#### Undo and redo notifications (excerpt)
+
+- InputNumber restores the draft and valid numeric value without `OnChange` or `OnValueChange`.
+- ColorPicker’s RGBA fields sync silently. Its HEX editor tracks the draft separately, so undo or redo can trigger a color change notification.
 
 #### Feature scope › Appearance, input, and overlays (excerpt)
 
@@ -102,54 +116,67 @@ Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the List
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Value, Last ui.Color
-	Picker      nui.ColorPickerState
-	Changes     int
+type model struct {
+	Value, Last *ui.Signal[s.Color]
+	Changes     *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	direction := ui.LeftToRight
-
-	var styles nui.Styles
-
-	ui.Column(c.Key("direction")).Direction(direction).Children(func() {
-		nui.ColorPicker(c.Key("color"), t, &s.Value, &s.Picker, nui.ColorPickerOptions{Label: "Accent color", Size: nui.MD, Throttle: nui.Set(50 * time.Millisecond), Decoration: nui.Decoration{UI: styles}, OnChange: func(v ui.Color) { s.Last = v; s.Changes++ }})
+func (app *model) view(theme nui.Theme) {
+	ui.DynamicOn(func() bool { return false }, func(rtl bool) {
+		direction := ui.LeftToRight
+		if rtl {
+			direction = ui.RightToLeft
+		}
+		ui.Column().Direction(direction).Children(func() {
+			nui.ColorPicker(theme, app.Value, func() nui.ColorPickerOptions {
+				var parts nui.Slots
+				return nui.ColorPickerOptions{Label: "Accent color", Size: nui.MD, Throttle: nui.Set(50 * time.Millisecond), Decoration: nui.Decoration{Slots: parts}, OnChange: func(v s.Color) { app.Last.Set(v); app.Changes.Set(app.Changes.Peek() + 1) }}
+			})
+		})
 	})
-	nui.Button(c.Key("external"), t, "Set translucent blue", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Value = ui.Hex("#11223344") })
-	ui.Textf(c, "Color: #%02X%02X%02X%02X", s.Value.R, s.Value.G, s.Value.B, s.Value.A)
-	ui.Textf(c, "Last notification: #%02X%02X%02X%02X · Changes: %d", s.Last.R, s.Last.G, s.Last.B, s.Last.A, s.Changes)
+	nui.Button(theme, "Set translucent blue", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Value.Set(s.Hex("#11223344")) })
+	ui.Text(func() string {
+		v := app.Value.Get()
+		return fmt.Sprintf("Color: #%02X%02X%02X%02X", v.R, v.G, v.B, v.A)
+	})
+	ui.Text(func() string {
+		v := app.Last.Get()
+		return fmt.Sprintf("Last: #%02X%02X%02X%02X · Changes: %d", v.R, v.G, v.B, v.A, app.Changes.Get())
+	})
 }
 
 func main() {
-	s := &example{}
-
-	s.Value = ui.Hex("#11223344")
-	s.Last = s.Value
+	app := &model{}
+	app.Value = ui.NewSignal(s.Hex("#11223344"))
+	app.Last = ui.NewSignal(app.Value.Peek())
+	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "ColorPicker · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "ColorPicker · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

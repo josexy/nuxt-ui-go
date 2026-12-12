@@ -6,24 +6,30 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/internal/showcase"
 	"github.com/josexy/nuxt-ui-go/internal/showcase/preview"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
+// app is the preview window's model. The example's view follows config; a
+// reset makes a new example, which run's change shows in place of the old.
 type app struct {
 	demo    showcase.Demo
 	config  showcase.Config
 	example preview.Example
+	run     *ui.Signal[int]
 	window  *mygo.Window
 	closed  bool
 }
 
-func (a *app) view(c *ui.Context) {
-	t := nui.App(c, a.config.Theme())
-	ui.Column(c.Key("preview")).Fill().Background(t.Background).Padding(24).Gap(16).Children(func() {
-		a.example.View(c, t, a.config)
+func (a *app) view() {
+	theme := nui.App(a.config.Theme)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16), theme.Style(func(t nui.Tokens) s.Attr {
+		return s.Background(t.Background)
+	})).Children(func() {
+		ui.DynamicOn(a.run.Get, func(int) { a.example.View(theme, a.config) })
 	})
 }
 
@@ -36,7 +42,7 @@ func main() {
 	if !ok {
 		log.Fatalf("unknown component %q", id)
 	}
-	cfg, err := demo.Normalize(showcase.Config{})
+	settings, err := demo.Normalize(showcase.Settings{})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -44,10 +50,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	a := &app{demo: demo, config: cfg, example: example}
+	a := &app{demo: demo, config: demo.NewConfig(settings), example: example, run: ui.NewSignal(0)}
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
-		mygo.App.SetLocale(a.config.Locale)
+		mygo.App.SetLocale(settings.Locale)
 		a.window = mygo.NewWindow(mygo.WindowOptions{Title: demo.Name + " · NuxtUI Go", Width: 760, Height: demo.Height, Content: ui.View(a.view)})
 		a.example.SetWindow(a.window)
 		a.window.OnClosed(func() { a.closed = true; a.example.Dispose() })

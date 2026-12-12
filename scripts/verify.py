@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Check formatting, tests, lifecycle rules, generated sources and cross builds.
+"""Check formatting, tests, lifecycle rules and generated sources.
 
 Runs on Windows, Linux and macOS with Python 3.9 or later and only the
 standard library. Use `task verify`, or run it directly from any directory:
 
-    python3 scripts/verify.py
+    python3 scripts/verify.py [--full]
 """
 
 from __future__ import annotations
@@ -21,8 +21,6 @@ from pathlib import Path
 MIN_PYTHON = (3, 9)
 ROOT = Path(__file__).resolve().parent.parent
 CROSS_TARGETS = (("windows", "amd64"), ("linux", "amd64"), ("darwin", "arm64"))
-# The full Lucide set exceeds the Windows command-line length limit in one call.
-GOFMT_BATCH = 100
 
 
 class CheckFailed(Exception):
@@ -61,25 +59,20 @@ def check_python_scripts() -> None:
 
 
 def check_gofmt() -> None:
-    files = [p for p in ROOT.glob("*.go") if p.is_file()]
-    for directory in ("ui", "icons", "internal", "examples"):
-        files.extend(p for p in (ROOT / directory).rglob("*.go") if p.is_file())
-    names = sorted(str(p.relative_to(ROOT)) for p in files)
-    for offset in range(0, len(names), GOFMT_BATCH):
-        unformatted = run("gofmt", "-l", *names[offset : offset + GOFMT_BATCH], capture=True)
-        if unformatted.strip():
-            raise CheckFailed(f"gofmt required:\n{unformatted.rstrip()}")
+    # gofmt walks directories itself. Passing 2,000+ icon paths exceeds Windows' limit.
+    names = sorted(p.name for p in ROOT.glob("*.go") if p.is_file())
+    unformatted = run("gofmt", "-l", *names, "ui", "icons", "internal", "examples", capture=True)
+    if unformatted.strip():
+        raise CheckFailed(f"gofmt required:\n{unformatted.rstrip()}")
 
 
 def generated_fingerprint() -> dict[str, str]:
     # Key by file name as well as content, so additions and removals also fail.
     files = [p for p in (ROOT / "icons" / "lucide").glob("*.go") if p.is_file()]
-    palette = ROOT / "ui" / "palette_gen.go"
-    if palette.is_file():
-        files.append(palette)
+    files.extend([ROOT / "ui/palette_gen.go", ROOT / "internal/showcase/field_types_gen.go"])
     return {
         p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in files
+        for p in files if p.is_file()
     }
 
 
@@ -100,7 +93,9 @@ def cross_build() -> None:
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--full", action="store_true", help="rerun all tests and build every CI target")
+    args = parser.parse_args()
     if sys.version_info < MIN_PYTHON:
         print("Python {}.{} or later is required.".format(*MIN_PYTHON), file=sys.stderr)
         return 1
@@ -110,11 +105,12 @@ def main() -> int:
     try:
         check_python_scripts()
         check_gofmt()
-        run("go", "test", "./...", "-count=1")
-        run("go", "vet", "./...")
+        flags = ["-count=1"] if args.full else []
+        run("go", "test", "-vet=all", *flags, "./...")
         run("go", "tool", "mygo", "vet", ".")
         check_generated()
-        cross_build()
+        if args.full:
+            cross_build()
     except CheckFailed as err:
         print(err, file=sys.stderr)
         return 1

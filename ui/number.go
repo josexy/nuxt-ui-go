@@ -6,18 +6,11 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
-// NumberState keeps incomplete text independent of the optional numeric value.
-type NumberState struct {
-	Text, Error          string
-	seen                 Optional[float64]
-	initialized          bool
-	Handle               ui.Handle
-	increment, decrement ui.Handle
-}
 type InputNumberOptions struct {
 	InputOptions
 	// Horizontal (the default) places minus/plus around centered text.
@@ -35,11 +28,6 @@ type InputNumberOptions struct {
 	IncrementIcon, DecrementIcon          *ui.SVG
 	IncrementDisabled, DecrementDisabled  bool
 	OnValueChange                         func(Optional[float64])
-}
-
-type numberPress struct {
-	pressed, handled bool
-	next             time.Time
 }
 
 func numberBounds(o InputNumberOptions) (float64, float64, float64) {
@@ -160,251 +148,386 @@ func numberStep(value Optional[float64], delta float64, o InputNumberOptions) Op
 	}
 	return Set(next)
 }
-func InputNumber(c *ui.Context, t Theme, value *Optional[float64], s *NumberState, o InputNumberOptions) ui.Element {
-	if value == nil || s == nil {
-		panic("nui: InputNumber requires value and state")
+
+type InputNumberProps interface {
+	InputNumberOptions | func() InputNumberOptions
+}
+
+// NumberValue permits a required number shared with Slider, or an optional one
+// whose empty draft clears its value.
+type NumberValue interface {
+	float64 | Optional[float64]
+}
+
+func numberValue[V NumberValue](v V) Optional[float64] {
+	if n, ok := any(v).(float64); ok {
+		return Set(n)
 	}
-	if o.Orientation > Vertical {
-		panic("nui: invalid InputNumber orientation")
+	return any(v).(Optional[float64])
+}
+
+// InputNumber edits a number through a native text editor. Its draft and repeat
+// timer belong to this mounted instance; application writes replace the draft
+// silently. The returned editor provides focus, selection and text operations.
+func InputNumber[V NumberValue, P InputNumberProps](t Theme, value *ui.Signal[V], props P) *ui.TextInputElement {
+	e, _ := inputNumber(t, value, props)
+	return e
+}
+
+func inputNumber[V NumberValue, P InputNumberProps](t Theme, value *ui.Signal[V], props P) (*ui.TextInputElement, func() formEdit) {
+	if value == nil {
+		panic("nui: InputNumber requires a value signal")
 	}
-	config := inputDefaults(t, ComponentInputNumber, o.InputOptions)
-	m := buttonMetrics(t, config.Size)
-	buttonWidth, inset := m.Icon+2*m.Y, t.spacing(4)
-	vertical := o.Orientation == Vertical
-	lo, hi, _ := numberBounds(o)
-	showIncrement, showDecrement := valueOr(o.Increment, true), valueOr(o.Decrement, true)
-	if value.Set && (math.IsNaN(value.Value) || math.IsInf(value.Value, 0)) {
-		panic("nui: number value must be finite")
+	get := func() Optional[float64] {
+		v := numberValue(value.Get())
+		if v.Set && (math.IsNaN(v.Value) || math.IsInf(v.Value, 0)) {
+			panic("nui: number value must be finite")
+		}
+		return v
 	}
-	if !s.initialized || s.seen != *value {
-		s.Text = numberText(*value)
-		s.seen = *value
-		s.initialized = true
+	peek := func() Optional[float64] { return numberValue(value.Peek()) }
+	_, required := any(value.Peek()).(float64)
+	original := options[InputNumberOptions](props)
+	opts := func() InputNumberOptions {
+		o := original()
+		numberBounds(o)
+		if o.Orientation > Vertical {
+			panic("nui: invalid InputNumber orientation")
+		}
+		return o
 	}
-	changed := func(v Optional[float64]) {
-		if v != *value {
-			*value = v
-			s.seen = v
-			if o.OnValueChange != nil {
-				o.OnValueChange(v)
+	seen := peek()
+	draft := ui.NewSignal(numberText(seen))
+	e := ui.TextInputBase(draft).Keyboard(ui.KeyboardDecimal)
+	c := ui.Current()
+	invalid := message("invalidNumber")
+	parse := func(text string, o InputNumberOptions) (Optional[float64], bool) {
+		v, ok := ParseNumber(text, o)
+		return v, ok && (!required || v.Set)
+	}
+	write := func(v Optional[float64], notify bool) {
+		if v == peek() || required && !v.Set {
+			return
+		}
+		seen = v
+		if required {
+			value.Set(any(v.Value).(V))
+		} else {
+			value.Set(any(v).(V))
+		}
+		if notify {
+			if fn := ui.Untrack(opts).OnValueChange; fn != nil {
+				fn(v)
 			}
 		}
 	}
-	s.Error = ""
-	if _, ok := ParseNumber(s.Text, o); !ok {
-		s.Error = message(c, "invalidNumber")
-	}
-	in := o.InputOptions
-	if s.Error != "" {
-		in.ErrorMessage = s.Error
-		in.errorKey = "invalidNumber"
-	}
-	priorChange, priorSubmit := in.OnChange, in.OnSubmit
-	in.OnChange = func(text string) {
-		if v, ok := ParseNumber(text, o); ok {
-			changed(v)
+	ui.Watch(get, func(v, _ Optional[float64]) {
+		if v != seen {
+			seen = v
+			draft.Set(numberText(v))
 		}
-		if priorChange != nil {
-			priorChange(text)
-		}
-	}
-	in.OnSubmit = func(text string) {
-		if v, ok := ParseNumber(text, o); ok {
-			if v.Set && !o.AllowInvalid {
-				v.Value = normalizeNumber(v.Value, o)
+	})
+	// Native undo/redo writes the editor's signal without OnChange. Keep the
+	// numeric model current too, without manufacturing user callbacks. An app
+	// write takes precedence over an old draft awaiting publication.
+	ui.Watch(draft.Get, func(text, _ string) {
+		if peek() == seen {
+			if v, ok := parse(text, ui.Untrack(opts)); ok {
+				write(v, false)
 			}
-			changed(v)
 		}
-		s.Text = numberText(*value)
-		if priorSubmit != nil {
-			priorSubmit(s.Text)
+	})
+	input := func() InputOptions {
+		o := opts()
+		in := o.InputOptions
+		if _, ok := parse(draft.Get(), o); !ok {
+			in.ErrorMessage = invalid()
 		}
+		in.OnChange = func(text string) {
+			current := ui.Untrack(opts)
+			if v, ok := parse(text, current); ok {
+				write(v, true)
+			}
+			if fn := current.OnChange; fn != nil {
+				fn(text)
+			}
+		}
+		return in
 	}
+	metrics := func() controlMetrics {
+		o := opts()
+		v := configure(t.Get(), ComponentInputNumber, ComponentTheme{Size: MD}, ComponentTheme{Size: t.sizeIn(o.Size)})
+		return buttonMetrics(t.Get(), v.Size)
+	}
+	pointerStep := ui.NewSignal(Slot(""))
+	field := textField{t: t, value: draft, opts: input, id: ComponentInputNumber, e: e.Element, pointerStep: pointerStep,
+		placeholder: func(v func() string) { e.Placeholder(v) }, readOnly: func(v func() bool) { e.ReadOnly(v) },
+		maxLength: func(n int) { e.MaxLength(n) }, clear: func() { e.ReplaceText(0, math.MaxInt, "") },
+		padding: func() (start, end float32) {
+			o, m := opts(), metrics()
+			width := m.Icon + 2*m.Y
+			if o.Orientation == Vertical {
+				if valueOr(o.Increment, true) || valueOr(o.Decrement, true) {
+					end = width
+				}
+			} else {
+				if valueOr(o.Increment, true) {
+					end = width
+				}
+				if valueOr(o.Decrement, true) {
+					start = width
+				}
+			}
+			return
+		},
+		attrs: func() s.Attr {
+			if opts().Orientation == Horizontal {
+				return s.TextAlign(s.Center)
+			}
+			return s.TextAlign(s.Start)
+		},
+		edit: func() formEdit {
+			o := opts()
+			v := formEdit{draft: draft.Get(), error: o.ErrorMessage}
+			if _, ok := parse(v.draft, o); !ok {
+				v.error, v.key = invalid(), "invalidNumber"
+			}
+			if v.error == "" && o.Invalid {
+				v.error, v.key = invalid(), "invalidNumber"
+			}
+			return v
+		},
+	}
+	field.make(input)
+	e.Password(func() bool { return opts().Password })
+	e.OnSubmit(func() {
+		o := ui.Untrack(opts)
+		if !o.ReadOnly {
+			if v, ok := parse(draft.Peek(), o); ok {
+				if v.Set && !o.AllowInvalid {
+					v.Value = normalizeNumber(v.Value, o)
+				}
+				write(v, true)
+			}
+			draft.Set(numberText(peek()))
+		}
+		if fn := o.OnSubmit; fn != nil {
+			fn(draft.Peek())
+		}
+	})
 	adjust := func(delta float64) {
-		if o.ReadOnly || o.Disabled || t.field.Disabled {
+		o := ui.Untrack(opts)
+		if o.ReadOnly || o.Disabled {
 			return
 		}
 		if valueOr(o.FocusOnChange, true) {
-			s.Handle.Focus(c)
+			e.Focus()
 		}
-		v, _ := parseNumberText(s.Text)
+		v, _ := parseNumberText(draft.Peek())
 		next := numberStep(v, delta, o)
-		if v.Set && next == v && v != *value {
-			return // A bound must not move an invalid draft in the opposite direction.
+		if v.Set && next == v && v != peek() {
+			return
 		}
-		changed(next)
-		s.Text = numberText(*value)
+		write(next, true)
+		draft.Set(numberText(peek()))
 	}
-	style := in.Style
-	in.Style = func(root, editor, leading, trailing ui.Element) {
-		editor.Bind(&s.Handle).InputMethod(false).HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind != ui.InputScroll || o.DisableWheelChange || o.ReadOnly || !s.Handle.Focused(c) || math.Abs(float64(ev.DY)) <= math.Abs(float64(ev.DX)) {
+	e.OnTextKey(func(k ui.TextKey) bool {
+		o := ui.Untrack(opts)
+		if k.Mods != 0 || o.ReadOnly {
+			return false
+		}
+		switch k.Key {
+		case ui.KeyUp:
+			adjust(1)
+		case ui.KeyDown:
+			adjust(-1)
+		case ui.KeyPageUp:
+			adjust(10)
+		case ui.KeyPageDown:
+			adjust(-10)
+		case ui.KeyHome, ui.KeyEnd:
+			bound := o.Min
+			if k.Key == ui.KeyEnd {
+				bound = o.Max
+			}
+			if !bound.Set {
 				return false
 			}
-			delta := float64(1)
-			if (ev.DY < 0) != o.InvertWheelChange {
-				delta = -1
-			}
-			adjust(delta)
-			return true
-		})
-		if showIncrement || vertical && showDecrement {
-			root.PaddingEnd(buttonWidth + inset)
+			write(Set(normalizeNumber(bound.Value, o)), true)
+			draft.Set(numberText(peek()))
+		default:
+			return false
 		}
-		if !vertical && showDecrement {
-			root.PaddingStart(buttonWidth + inset)
-			editor.TextAlign(ui.Center)
-		} else {
-			editor.TextAlign(ui.Start)
+		k.SetText(draft.Peek())
+		return true
+	})
+	e.OnScroll(func(ev ui.ScrollEvent) bool {
+		o := ui.Untrack(opts)
+		if o.DisableWheelChange || o.ReadOnly || !e.Focused() || math.Abs(float64(ev.DY)) <= math.Abs(float64(ev.DX)) {
+			return false
 		}
-		if style != nil {
-			style(root, editor, leading, trailing)
+		delta := 1.0
+		if (ev.DY < 0) != o.InvertWheelChange {
+			delta = -1
 		}
-	}
-	return inputShell(c, t, &s.Text, in, ComponentInputNumber, 0, 0, func() ui.Element {
-		return ui.TextInputBase(c.Key("number"), &s.Text).OnTextKey(func(k ui.TextKey) bool {
-			if k.Mods != 0 || o.ReadOnly {
-				return false
-			}
-			step := func(delta float64) { s.Text = k.Text(); adjust(delta) }
-			switch k.Key {
-			case ui.KeyUp:
-				step(1)
-			case ui.KeyDown:
-				step(-1)
-			case ui.KeyPageUp:
-				step(10)
-			case ui.KeyPageDown:
-				step(-10)
-			case ui.KeyHome:
-				if !o.Min.Set {
-					return false
-				}
-				changed(Set(normalizeNumber(lo, o)))
-				s.Text = numberText(*value)
-			case ui.KeyEnd:
-				if !o.Max.Set {
-					return false
-				}
-				changed(Set(normalizeNumber(hi, o)))
-				s.Text = numberText(*value)
-			default:
-				return false
-			}
-			k.SetText(s.Text)
-			return true
-		})
-	}, func(root ui.Element) {
-		// Absolute siblings keep the editor and both buttons at stable keys and
-		// parents when orientation changes. Their space is reserved above.
+		adjust(delta)
+		return true
+	})
+	e.Children(func() {
 		for _, increase := range []bool{false, true} {
-			key, label, icon, delta := "decrease", "decreaseNamed", lucide.Minus(), -1.0
-			shown, disabled, custom, explicit, handle, slot := showDecrement, o.DecrementDisabled, o.DecrementOptions, o.DecrementIcon, &s.decrement, DecrementSlot
-			if increase {
-				key, label, icon, delta = "increase", "increaseNamed", lucide.Plus(), 1
-				shown, disabled, custom, explicit, handle, slot = showIncrement, o.IncrementDisabled, o.IncrementOptions, o.IncrementIcon, &s.increment, IncrementSlot
-			}
-			if vertical {
+			numberButton(t, e, get, opts, metrics, increase, adjust, c, pointerStep)
+		}
+	})
+	return e, field.edit
+}
+
+func numberButton(t Theme, editor *ui.TextInputElement, value func() Optional[float64], opts func() InputNumberOptions, metrics func() controlMetrics, increase bool, adjust func(float64), c *ui.Context, pointerStep *ui.Signal[Slot]) {
+	delta, slot, key := -1.0, DecrementSlot, "decreaseNamed"
+	if increase {
+		delta, slot, key = 1, IncrementSlot, "increaseNamed"
+	}
+	name := namedMessage(key, func() string { return opts().Label })
+	part := partAttrs(t, ComponentInputNumber, slot, func() Slots { return opts().Slots }, func() (look, s.Attr) { return look{}, s.Attr{} })
+	shown := func() bool {
+		o := opts()
+		if increase {
+			return valueOr(o.Increment, true)
+		}
+		return valueOr(o.Decrement, true)
+	}
+	buttonOpts := func() ButtonOptions {
+		o := opts()
+		config := configure(t.Get(), ComponentInputNumber, ComponentTheme{Color: Primary, Size: MD}, ComponentTheme{Color: o.Color, Size: t.sizeIn(o.Size)})
+		custom, icon, disabled := o.DecrementOptions, o.DecrementIcon, o.DecrementDisabled
+		if increase {
+			custom, icon, disabled = o.IncrementOptions, o.IncrementIcon, o.IncrementDisabled
+		}
+		b := ButtonOptions{}
+		if custom != nil {
+			b = *custom
+		}
+		if b.AccessibleLabel == "" {
+			b.AccessibleLabel = name()
+		}
+		if icon == nil {
+			if o.Orientation == Vertical {
 				icon = lucide.ChevronDown()
 				if increase {
 					icon = lucide.ChevronUp()
 				}
-			}
-			if explicit != nil {
-				icon = explicit
-			}
-			opts := ButtonOptions{}
-			if custom != nil {
-				opts = *custom
-			}
-			if opts.AccessibleLabel == "" {
-				opts.AccessibleLabel = namedMessage(c, label, o.Label)
-			}
-			if opts.Leading == nil {
-				opts.Leading = icon
-			}
-			if opts.Color == ColorDefault {
-				opts.Color = config.Color
-			}
-			if opts.Size == SizeDefault {
-				opts.Size = config.Size
-			}
-			if opts.Variant == VariantDefault {
-				opts.Variant = LinkVariant
-			}
-			atBound := false
-			if value.Set {
-				next := numberStep(*value, delta, o)
-				atBound = increase && next.Value <= value.Value || !increase && next.Value >= value.Value
-			}
-			opts.Disabled = opts.Disabled || o.ReadOnly || disabled || atBound
-			if !shown || opts.Disabled || opts.Loading {
-				if !root.IsDisabled() && handle.Focused(c) {
-					s.Handle.Focus(c)
-				}
-				handle.CancelFocus(c)
-			}
-			if !shown {
-				continue
-			}
-			buttonStyle := opts.Style
-			opts.Style = func(button, label, leading, trailing ui.Element) {
-				button.Bind(handle)
-				button.Absolute().Width(buttonWidth).Padding(0).Center()
-				// Nuxt uses logical start/end: mirror placement in RTL.
-				atEnd := vertical || increase
-				if atEnd != (c.Direction() == ui.RightToLeft) {
-					button.Right(inset)
-				} else {
-					button.Left(inset)
-				}
-				if vertical {
-					button.HeightPercent(50)
-					if increase {
-						button.Top(0)
-					} else {
-						button.Bottom(0)
-					}
-					size := min(m.Icon*.8, (m.Line+2*m.Y)/2)
-					leading.Size(size, size)
-				} else {
-					button.Top(0).Bottom(0)
-				}
-				finish(t, ComponentInputNumber, slot, button, PartStyle{}, Decoration{UI: o.UI})
-				if buttonStyle != nil {
-					buttonStyle(button, label, leading, trailing)
-				}
-			}
-			button := Button(c.Key(key), t, "", opts)
-			if valueOr(o.FocusOnChange, true) {
-				button.KeepFocus()
-			}
-			press := ui.Local(button, "repeat", func() numberPress { return numberPress{} })
-			if button.Pressed() && !button.IsDisabled() {
-				if !press.pressed {
-					press.pressed, press.handled = true, true
-					press.next = c.Now().Add(400 * time.Millisecond)
-					adjust(delta)
-					c.Services().Invalidate()
-				} else if !c.Now().Before(press.next) {
-					press.next = c.Now().Add(60 * time.Millisecond)
-					adjust(delta)
-					c.Services().Invalidate()
-				}
-				c.After(press.next.Sub(c.Now()))
 			} else {
-				press.pressed = false
-				if !button.Clicked() {
-					press.handled = false
+				icon = lucide.Minus()
+				if increase {
+					icon = lucide.Plus()
 				}
 			}
-			button.OnClick(func() {
-				if press.handled {
-					press.handled = false
-					return
-				}
-				adjust(delta)
-			})
+		}
+		if b.Leading == nil {
+			b.Leading = icon
+		}
+		if b.Color == ColorDefault {
+			b.Color = config.Color
+		}
+		if b.Size == SizeDefault {
+			b.Size = config.Size
+		}
+		if b.Variant == VariantDefault {
+			b.Variant = LinkVariant
+		}
+		v := value()
+		atBound := v.Set && numberStep(v, delta, o) == v
+		b.Disabled = b.Disabled || o.ReadOnly || disabled || atBound
+		m := metrics()
+		position := s.Of(s.Position(s.Absolute), s.Width(m.Icon+2*m.Y), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
+		atEnd := o.Orientation == Vertical || increase
+		inset := s.InsetStart(t.Get().spacing(4))
+		if atEnd {
+			inset = s.InsetEnd(t.Get().spacing(4))
+		}
+		position = s.Of(position, inset)
+		if o.Orientation == Vertical {
+			position = s.Of(position, s.Height(s.Percent(50)))
+			if increase {
+				position = s.Of(position, s.Top(0), s.Bottom(s.Auto))
+			} else {
+				position = s.Of(position, s.Top(s.Auto), s.Bottom(0))
+			}
+		} else {
+			position = s.Of(position, s.Top(0), s.Bottom(0), s.Height(s.Auto))
+		}
+		// Put number and custom button slots in the same binding as Button's
+		// recipe; separate dynamic Style calls would overwrite each other.
+		numberSlot := part()
+		b.Slots = mergeSlots(Slots{Root: s.Of(position, numberSlot)}, b.Slots)
+		return b
+	}
+	button := makeButton(t, "", buttonOpts, func() bool { return pointerStep.Get() == slot }).KeepFocus().Hidden(func() bool { return !shown() })
+	// KeepFocus preserves an editor draft during a press. With FocusOnChange
+	// off we explicitly focus the step button, including on a held Space.
+	// Distinguish a pointer press before the shared OnPress callback runs.
+	button.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 && !valueOr(ui.Untrack(opts).FocusOnChange, true) {
+				pointerStep.Set(slot)
+			}
+		case ui.InputKeyDown:
+			pointerStep.Set("")
 		}
 	})
+	button.OnFocus(func(focused bool) {
+		if !focused {
+			if pointerStep.Peek() == slot {
+				pointerStep.Set("")
+			}
+			b := ui.Untrack(buttonOpts)
+			if !ui.Untrack(shown) || b.Disabled || b.Loading {
+				editor.Focus()
+			}
+		}
+	})
+	var cancel func()
+	handled := false
+	stop := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	}
+	var repeat func()
+	repeat = func() { adjust(delta); cancel = c.After(60*time.Millisecond, repeat) }
+	button.OnPress(func(down bool) {
+		stop()
+		if down {
+			handled = true
+			if !valueOr(ui.Untrack(opts).FocusOnChange, true) {
+				button.Focus()
+			}
+			adjust(delta)
+			cancel = c.After(400*time.Millisecond, repeat)
+		} else {
+			c.Post(func() { handled = false })
+		}
+	}).OnClick(func() {
+		if !handled {
+			// A subtree can become disabled between its press and release.
+			// Native focus refuses that activation; do not edit on the late click.
+			button.Focus()
+			if button.Focused() {
+				adjust(delta)
+			}
+		}
+	})
+	ui.Watch(func() bool {
+		b := buttonOpts()
+		return shown() && !opts().Disabled && !b.Disabled && !b.Loading && editor.FocusWithin()
+	}, func(enabled, _ bool) {
+		if !enabled {
+			stop()
+			if button.Focused() {
+				editor.Focus()
+			}
+		}
+	})
+	ui.OnCleanup(stop)
 }

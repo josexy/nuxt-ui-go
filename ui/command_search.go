@@ -1,100 +1,121 @@
 package nui
 
-import "strings"
+import (
+	"container/heap"
+	"context"
+	"slices"
+	"unicode"
+)
 
-type commandFields uint8
+// commandMarks are rune positions within the displayed fields. They are plain
+// immutable data shared with the existing choice-search worker.
+type commandMarks struct{ label, description, suffix []int }
+type commandHit struct {
+	index, score int
+	marks        commandMarks
+}
+type commandHeap []commandHit
 
-const commandDefaultFields commandFields = 15
-
-func commandFieldMask(fields []string) commandFields {
-	if len(fields) == 0 {
-		return commandDefaultFields
+func (h commandHeap) Len() int { return len(h) }
+func (h commandHeap) Less(i, j int) bool {
+	if h[i].score == h[j].score {
+		return h[i].index > h[j].index
 	}
-	var mask commandFields
-	for _, field := range fields {
-		switch field {
-		case "label":
-			mask |= 1
-		case "description":
-			mask |= 2
-		case "suffix":
-			mask |= 4
-		case "keywords":
-			mask |= 8
-		default:
-			panic("nui: unsupported CommandPalette filter field")
+	return h[i].score < h[j].score
+}
+func (h commandHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
+func (h *commandHeap) Push(v any)   { *h = append(*h, v.(commandHit)) }
+func (h *commandHeap) Pop() any     { a := *h; v := a[len(a)-1]; *h = a[:len(a)-1]; return v }
+
+func fuzzy(label, query []rune, scratch []int) ([]int, int, bool) {
+	positions := scratch[:0]
+	at, score, previous := 0, 0, -2
+	for _, q := range query {
+		found := false
+		for at < len(label) {
+			i := at
+			at++
+			if label[i] != q {
+				continue
+			}
+			score += 10
+			if i == previous+1 {
+				score += 8
+			}
+			if i == 0 || unicode.IsSpace(label[i-1]) || label[i-1] == '-' {
+				score += 12
+			}
+			score -= i / 4
+			positions = append(positions, i)
+			previous = i
+			found = true
+			break
+		}
+		if !found {
+			return nil, 0, false
 		}
 	}
-	return mask
+	return positions, score, true
 }
 
-func matchCommand(it indexedCommand, query []rune, scratch [4][]int, fields commandFields, ignore bool) ([4][]int, int, bool) {
-	var marks [4][]int
-	if ignore || len(query) == 0 {
-		return marks, 0, true
+// commandMatches keeps at most limit hits, with the previous fuzzy ordering,
+// using the same normalized immutable records and cancellation as other choices.
+func (x *choiceSearchIndex) commandMatches(ctx context.Context, query string, limit int) ([]int, map[int]commandMarks) {
+	limit = commandLimit(limit)
+	q := []rune(query)
+	var scratch [4][]int
+	for i := range scratch {
+		scratch[i] = make([]int, 0, len(q))
 	}
-	texts := [4][]rune{it.label, it.description, it.suffix, it.keywords}
-	penalty := [4]int{0, 10, 5, 20}
-	best, found := 0, false
-	for i, text := range texts {
-		if fields&(1<<i) == 0 {
-			continue
+	hits := commandHeap{}
+	for i, texts := range x.commandRunes {
+		if choiceSearchCancelled(ctx, i) {
+			return nil, nil
 		}
-		positions, score, ok := fuzzy(text, query, scratch[i])
-		if !ok {
-			continue
-		}
-		marks[i] = positions
-		score -= penalty[i]
-		if !found || score > best {
-			best, found = score, true
-		}
-	}
-	return marks, best, found
-}
-
-// Group ranked results contiguously, preserving the first group's appearance
-// unless the caller asks for the index's original group order.
-func groupCommands(matches []CommandMatch, index *CommandIndex, parent string, preserve bool) []CommandMatch {
-	groups := map[string][]CommandMatch{}
-	order := []string{}
-	for _, match := range matches {
-		id := match.Action.Group
-		if _, ok := groups[id]; !ok {
-			order = append(order, id)
-		}
-		groups[id] = append(groups[id], match)
-	}
-	if preserve && index != nil {
-		original := []string{}
-		seen := map[string]bool{}
-		for _, item := range index.levels[parent] {
-			id := item.action.Group
-			if !seen[id] && len(groups[id]) > 0 {
-				original = append(original, id)
-				seen[id] = true
+		var marks [4][]int
+		score, found := 0, false
+		for field, text := range texts {
+			if x.fields&(1<<field) == 0 {
+				continue
+			}
+			positions, points, ok := fuzzy(text, q, scratch[field])
+			if !ok {
+				continue
+			}
+			marks[field] = positions
+			points -= [4]int{0, 10, 5, 20}[field]
+			if !found || points > score {
+				score, found = points, true
 			}
 		}
-		for _, id := range order {
-			if !seen[id] {
-				original = append(original, id)
-			}
+		if !found || len(hits) >= limit && score <= hits[0].score {
+			continue
 		}
-		order = original
+		hit := commandHit{i, score, commandMarks{slices.Clone(marks[0]), slices.Clone(marks[1]), slices.Clone(marks[2])}}
+		if len(hits) < limit {
+			heap.Push(&hits, hit)
+		} else {
+			hits[0] = hit
+			heap.Fix(&hits, 0)
+		}
 	}
-	out := make([]CommandMatch, 0, len(matches))
-	for _, id := range order {
-		out = append(out, groups[id]...)
+	slices.SortFunc(hits, func(a, b commandHit) int {
+		if a.score != b.score {
+			return b.score - a.score
+		}
+		return a.index - b.index
+	})
+	indices := make([]int, len(hits))
+	marks := make(map[int]commandMarks, len(hits))
+	for i, hit := range hits {
+		indices[i] = hit.index
+		marks[hit.index] = hit.marks
 	}
-	return out
+	return indices, marks
 }
-
-func commandLabel(a CommandAction) string {
-	parts := []string{}
-	for _, value := range []string{a.Prefix, a.Label, a.Suffix} {
-		if value != "" {
-			parts = append(parts, value)
-		}
+func commandLimit(n int) int {
+	if n <= 0 {
+		return 200
 	}
-	return strings.Join(parts, " ")
+	return min(n, 1000)
 }

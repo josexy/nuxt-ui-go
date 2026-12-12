@@ -12,11 +12,11 @@ import (
 )
 
 type request struct {
-	Type      string          `json:"type"`
-	ID        int             `json:"id"`
-	Component string          `json:"component"`
-	Reset     bool            `json:"reset"`
-	Config    showcase.Config `json:"config"`
+	Type      string            `json:"type"`
+	ID        int               `json:"id"`
+	Component string            `json:"component"`
+	Reset     bool              `json:"reset"`
+	Config    showcase.Settings `json:"config"`
 }
 
 func send(value map[string]any) {
@@ -51,12 +51,12 @@ func connect(a *app) {
 		if req.Type != "configure" || req.Component != a.demo.ID {
 			return nil
 		}
-		cfg, err := a.demo.Normalize(req.Config)
+		settings, err := a.demo.Normalize(req.Config)
 		if err != nil {
 			send(map[string]any{"type": "error", "id": req.ID, "message": err.Error()})
 			return nil
 		}
-		snippet, source, err := a.demo.Source(cfg)
+		snippet, source, err := a.demo.Source(settings)
 		if err != nil {
 			send(map[string]any{"type": "error", "id": req.ID, "message": err.Error()})
 			return nil
@@ -75,13 +75,12 @@ func connect(a *app) {
 				a.example = next
 				a.example.SetWindow(a.window)
 				a.example.SetReport(report)
+				a.run.Set(a.run.Peek() + 1)
 			}
-			if err := a.example.Configure(cfg); err != nil {
-				send(map[string]any{"type": "error", "id": req.ID, "message": err.Error()})
-				return
-			}
-			a.config = cfg
-			mygo.App.SetLocale(cfg.Locale)
+			// The preview follows the settings in place: only what changed
+			// is restyled or remade, keeping input, focus and selection.
+			a.config.Set(settings)
+			mygo.App.SetLocale(settings.Locale)
 			send(map[string]any{"type": "applied", "id": req.ID, "snippet": snippet, "source": source})
 		})
 		return nil

@@ -12,18 +12,23 @@ Show task completion progress or ongoing activity.
 
 ## Usage
 
-Pass the completed amount (`Max` defaults to `100`; values are clamped to `0–Max`). Enable `Indeterminate` when progress is unknown. Compose a separate `Text` widget if you want an on-screen percentage.
+Pass the completed amount: a constant, or a `*ui.Signal[float64]`, `*ui.Memo[float64]` or function the bar follows (`Max` defaults to `100`; values are clamped to `0–Max`). Enable `Indeterminate` when progress is unknown. Compose a separate `Text` widget if you want an on-screen percentage.
 
 ## Things to know
 
 - An explicit `Max` must be finite and positive (otherwise it panics); non-finite values clamp to `0`.
 - Indeterminate mode supports 4 presets (`Animation`, shared with `Table`); reduced motion pulses the full track, and animations off stays centered.
-- Set `UI[Indicator].Background` for custom fill colors. Step arrays from Nuxt UI are not supported.
+- Set a constant `s.Background` in the `Indicator` slot for a custom fill color: the fill is painted, so give the options as a function to follow the theme. Step arrays from Nuxt UI are not supported.
 
 ## API
 
 ```go
-func Progress(c *ui.Context, t Theme, value float64, opts ProgressOptions) ui.Element
+// Progress shows value, from 0 to Max, as a bar. A new value slides there
+// over 200 ms at Full, and shows at once otherwise. Indeterminate, it plays
+// Animation at Full, pulses across the track at Reduced, and shows a
+// still, centred half at Off. The indicator is painted: its frames run no
+// binding.
+func Progress[V ui.FloatValue, P ProgressProps](t Theme, value V, props P) ui.Element
 ```
 
 ### ProgressOptions
@@ -46,6 +51,14 @@ type ProgressOptions struct {
 ```
 
 ### Related types
+
+```go
+// ProgressProps is what Progress takes for its options: options set once,
+// or a function giving them.
+type ProgressProps interface {
+	ProgressOptions | func() ProgressOptions
+}
+```
 
 ```go
 // LoadingAnimation is how an indeterminate bar moves, as Nuxt UI's Progress
@@ -80,44 +93,36 @@ From the library documentation. Links point to other component references in thi
 
 #### Components and parts › Progress and animation
 
-**Skeleton**'s default height follows the text scale; explicit sizes do not. Call FillWidth on the returned element to fill the parent. The pulse fades its background once per `Motion.Pulse`, continues under reduced motion, and stops with `Animate: nui.Set(false)` or at Off. Set its color with `UI[Root].Background`. Your app decides when to show and hide placeholders.
+**Skeleton**'s default height follows the text scale; explicit sizes do not. Add `.Style(s.Width(s.Fill))` to the returned element to fill the parent. The pulse fades the whole placeholder once per `Motion.Pulse`, at paint, running no binding; it continues under reduced motion, and stops with `Animate: nui.Set(false)` or at Off. Set its color with `s.Background` in the `Root` slot, or on the returned element. Your app decides when to show and hide placeholders.
 
-**Progress**'s Max defaults to 100; a non-positive or non-finite Max panics, and a non-finite value counts as 0. Label is the accessible name; compose visible percentage text yourself. Progress only displays the value you pass and has no change callback.
+`nui.Progress(theme, value, props)` takes the value as a number, or a function, signal or memo giving one, and `ProgressOptions` or a function returning them. **Progress**'s Max defaults to 100; a non-positive or non-finite Max panics, and a non-finite value counts as 0. Label is the accessible name; compose visible percentage text yourself. Progress only displays the value you pass and has no change callback. Its indicator is painted: a new value, a preset's frames and the pulse run no binding and make nothing.
 
 | Option | Behavior |
 | --- | --- |
 | `Indeterminate` / `Animation` | A two-second cycle along one of Nuxt UI's presets: `LoadingCarousel` (default), `LoadingCarouselInverse`, `LoadingSwing`, or `LoadingElastic`. An out-of-range value panics. Under reduced motion the bar spans the track and pulses; at Off it stays still at half length |
 | Determinate value | Moves to the new amount over 200 ms at Full; otherwise changes at once |
 | `Orientation` / `Inverted` | Horizontal progress fills from the start of the text direction; vertical is 160 DIP tall and fills from the top. Inverted reverses it |
-| `UI[Indicator].Background` | The fill color; other Indicator fields have no effect |
+| `s.Background` in the `Indicator` slot | The fill color; other Indicator attributes have no effect. The fill is painted, so it takes only a constant background, not `theme.Style`: give the options as a function to follow the theme |
 
-**ProgressGroup** shows several segments on one track. Each value is clamped to 0–Max, and segments are shortened proportionally if their total exceeds Max. A legend appears once any item has a Label, Icon, or Build; Build replaces that item's whole legend row, and HideLegend removes the legend. Each item's UI overrides the group's parts of the same name. There is no per-segment role or click event.
+**ProgressGroup** shows several segments on one track. `nui.ProgressGroup(theme, segments, props)` takes the segments as a slice, or a function, signal or memo giving one, and keeps each segment and its legend row by its ID as values change and segments move. Each value is clamped to 0–Max, and segments are shortened proportionally if their total exceeds Max. A legend appears once any item has a Label, Icon, or Build; Build replaces that item's whole legend row and runs once each time the row is made, and HideLegend removes the legend. Each item's Slots style its Segment, Item, Leading, Label and Trailing over the group's. There is no per-segment role or click event.
 
-**When animations stop:** a continuous animation requests frames only while it is visible. It stops when it scrolls out of view, unmounts, has Animate turned off, or the level is Off. A color transition rebuilds the view on each frame it runs (about ten builds over 150 ms), so an app with an expensive view can set `Motion.Transition` to 0. No component uses timer goroutines.
+**When animations stop:** color transitions, spinners, the Skeleton pulse and Progress's indicator run at paint and run no binding. Progress's indeterminate indicator is painted, so it asks for no frames while it is out of view, unless it sits in a `ui.Show`, `ui.For` or `ui.DynamicOn`: MyGo paints what those hold out of view too. Spinners and the Skeleton pulse are MyGo animated values: they ask for frames while they play, in view or not, until they unmount, their Loading or Animate is turned off, or the level is Off. No component uses timer goroutines.
 
 ### Advanced interaction, charts, and layout
 
 #### FileUpload and resource ownership › The component handles selection and state; your app handles transfer (excerpt)
 
-`FileUploadState.Files` holds metadata, not open files: Path, Name, MIME, Size, status, Progress (0–1), Error, and an optional Avatar. Add assigns stable IDs and ignores duplicate paths; if you assign Files directly, provide unique IDs yourself. The component does not load preview images.
+`FileUpload(theme, state, options)` takes a state created outside the view by `NewFileUploadState()` and Options as a value or getter. `FileUploadState.Files` is a `*ui.Signal[[]UploadFile]`, and Error is a string signal. Files holds metadata, not open files: Path, Name, MIME, Size, status, Progress (0–1), Error, and an optional Avatar. Add assigns stable IDs and ignores duplicate paths; when publishing an immutable snapshot with Files.Set, provide unique, non-empty IDs yourself. Keep one State per mounted instance/window; it contains no Context or Element. The component does not load preview images.
 
 ### Forms, dates, and data components
 
 #### Table › Filtering and scope (excerpt)
 
-EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over the existing data (LoadingColor, and LoadingAnimation with Progress's presets); with no data, BuildLoading replaces the empty content. Caption describes the table to assistive technology, and BuildCaption shows a visible title. Height defaults to 320 DIP; the header stays fixed while the body scrolls.
-
-### Overlays, menus, and navigation
-
-#### Toast › IDs, duration, and actions (excerpt)
-
-| Option | Behavior |
-| --- | --- |
-| Progress / ProgressOptions | The countdown bar; `Progress: nui.Set(false)` hides it |
+EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over existing data; LoadingColor and LoadingAnimation configure it using Progress's presets. With no data, BuildLoading replaces the empty content. Caption supplies an accessible description and BuildCaption makes a visible title. Content callbacks run once per mount. Height defaults to 320 DIP; the header stays above the scrolling body and is unaffected by RowHeight changes.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -126,29 +131,31 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{}
+type model struct {
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Progress(c.Key("progress"), t, 60, nui.ProgressOptions{Label: "Progress", Max: nui.Set(float64(100)), Orientation: nui.Horizontal, Animation: nui.LoadingCarousel})
+func (app *model) view(theme nui.Theme) {
+	nui.Progress(theme, 60, nui.ProgressOptions{Label: "Progress", Max: nui.Set(float64(100)), Animation: nui.LoadingCarousel})
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Progress · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Progress · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

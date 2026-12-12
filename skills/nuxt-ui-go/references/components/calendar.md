@@ -2,71 +2,65 @@
 
 # Calendar
 
-Pick a single date or a date range from a calendar grid.
+Choose one date or a date range using the native calendar.
 
 - Category: Forms and data
-- Functions: `Calendar`
-- Types: `CalendarOptions`
+- Functions: `Calendar`, `RangeCalendar`
+- Types: `CalendarOptions`, `RangeCalendarOptions`
 - Theme key: `nui.ComponentCalendar` (for `Theme.WithComponent`)
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
 ## Usage
 
-`Calendar` binds `DateSelection`, while `CalendarState` tracks the visible month, active date, navigation view, and focus. Clicking the selected date again clears it by default (disable via `PreventDeselect`); `ReadOnly` allows browsing without editing.
+Calendar binds a time.Time signal; RangeCalendar binds ui.DateRange. The single calendar browses without committing until a click, Enter or Space. A range commits after two choices.
 
 ## Things to know
 
-- This demo pins today and the initial date to Feb 15, 2024 with Monday as week start; the component defaults to Sunday (`WeekStart`), and week numbers follow it.
-- Unavailable dates can be focused but not chosen as endpoints; `AllowNonContiguousRanges` allows crossing unavailable dates, not disabled ones.
-- Month/year views are for navigation only—values are always Gregorian dates or ranges, and external updates do not fire `OnChange`.
+- Native regional formats determine the first weekday and localized names. Root is the only style part; Size changes inherited text sizing, while native cells retain fixed geometry.
+- RangeCalendar shows one to three months; Months applies only to the range example, which scrolls horizontally in a narrow window. The two native calendars have separate value signals.
+- Validate date limits in the app or Form. Use Disabled to block selection.
+- Native dates preserve time of day and location. Single values always have a date, including Go’s zero time; initialize the intended date. An empty ui.DateRange is supported.
 
 ## API
 
 ```go
-func Calendar(c *ui.Context, t Theme, value *DateSelection, s *CalendarState, o CalendarOptions) ui.Element
+// Calendar browses with the native cursor and chooses with a click, Enter
+// or Space. App assignments follow silently. Dates retain their time of day
+// and location; business limits belong to application/Form validation.
+func Calendar[P CalendarProps](t Theme, value *ui.Signal[time.Time], props P) *ui.CalendarElement
+
+// RangeCalendar chooses a native range in either direction. Escape cancels
+// an unfinished choice. An empty range is ui.DateRange{}.
+func RangeCalendar[P RangeCalendarProps](t Theme, value *ui.Signal[ui.DateRange], props P) *ui.RangeCalendarElement
 ```
 
 ### CalendarOptions
 
 ```go
+// CalendarOptions configure native single-date selection. Regional formats
+// own week starts and date names. Root is the only style part.
 type CalendarOptions struct {
-	Label                                                            string
-	Range, Disabled                                                  bool
-	ReadOnly                                                         bool
-	Color                                                            Color
-	Variant                                                          Variant
-	Size                                                             Size
-	Min, Max                                                         Optional[Date]
-	IsDateDisabled                                                   func(Date) bool
-	IsDateUnavailable                                                func(Date) bool
-	IsDateHighlightable                                              func(Date) bool
-	AllowNonContiguousRanges                                         bool
-	PreventDeselect                                                  bool
-	MaximumDays                                                      int // Inclusive range length; 0 is unlimited.
-	FixedDate                                                        CalendarFixedDate
-	WeekStart                                                        time.Weekday
-	WeekdayFormat                                                    CalendarWeekdayFormat
-	WeekNumbers                                                      bool
-	FixedWeeks                                                       Optional[bool]
-	NumberOfMonths                                                   int // 0 uses one month; at most 12.
-	PagedNavigation                                                  bool
-	PreviousPage, NextPage                                           func(Date) Date
-	DisableOutsideDays                                               bool
-	MonthControls, YearControls                                      Optional[bool]
-	ViewControl                                                      Optional[bool]
-	ViewControlOptions                                               *ButtonOptions
-	YearsPerPage                                                     int // 0 uses 12; at most 120.
-	IsMonthDisabled, IsMonthUnavailable                              func(Date) bool
-	IsYearDisabled, IsYearUnavailable                                func(Date) bool
-	PreviousMonth, NextMonth, PreviousYear, NextYear                 *ButtonOptions
-	PreviousMonthIcon, NextMonthIcon, PreviousYearIcon, NextYearIcon *ui.SVG
-	Today                                                            Optional[Date]
-	OnChange                                                         func(DateSelection)
-	OnMonthChange                                                    func(Date)
-	OnViewChange                                                     func(CalendarView)
-	BuildDay, BuildMonth, BuildYear                                  func(*ui.Context, Theme, Date)
-	BuildWeekday                                                     func(*ui.Context, Theme, time.Weekday)
-	BuildHeading                                                     func(*ui.Context, Theme, Date, CalendarView)
+	Label    string
+	Disabled bool
+	Color    Color
+	Size     Size
+	OnChange func(time.Time)
+	Decoration
+}
+```
+
+### RangeCalendarOptions
+
+```go
+// RangeCalendarOptions configure native range selection. Months is 1..3;
+// zero means one. A range publishes only when both ends are chosen.
+type RangeCalendarOptions struct {
+	Label    string
+	Disabled bool
+	Color    Color
+	Size     Size
+	Months   int
+	OnChange func(ui.DateRange)
 	Decoration
 }
 ```
@@ -74,73 +68,18 @@ type CalendarOptions struct {
 ### Related types
 
 ```go
-type DateSelection struct{ Start, End Optional[Date] }
-
-// SelectDate rejects ranges crossing a disabled day; reverse selection is normalized.
-func SelectDate(value DateSelection, date Date, o CalendarOptions) (DateSelection, bool)
-```
-
-```go
-type CalendarState struct {
-	Month, Active Date
-	View          CalendarView
-	Handle        ui.Handle
-	// contains filtered or unexported fields
+type CalendarProps interface {
+	CalendarOptions | func() CalendarOptions
 }
 ```
 
 ```go
-// Date is a civil Gregorian date; it has no timezone or time of day.
-type Date struct {
-	Year  int
-	Month time.Month
-	Day   int
+type RangeCalendarProps interface {
+	RangeCalendarOptions | func() RangeCalendarOptions
 }
-
-func DateFromTime(v time.Time) Date
-
-func (d Date) AddDays(n int) Date
-
-func (d Date) AddMonths(n int) Date
-
-func (d Date) Compare(other Date) int
-
-func (d Date) String() string
-
-func (d Date) Valid() bool
 ```
 
-```go
-type CalendarFixedDate uint8
-
-const (
-	CalendarNoFixedDate CalendarFixedDate = iota
-	CalendarFixedStart
-	CalendarFixedEnd
-)
-```
-
-```go
-type CalendarWeekdayFormat uint8
-
-const (
-	CalendarWeekdayNarrow CalendarWeekdayFormat = iota
-	CalendarWeekdayShort
-	CalendarWeekdayLong
-)
-```
-
-```go
-type CalendarView uint8
-
-const (
-	CalendarDayView CalendarView = iota
-	CalendarMonthView
-	CalendarYearView
-)
-```
-
-Types documented in other references: `ButtonOptions` → [button.md](button.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md), `Variant` → [theme.md](theme.md).
+Types documented in other references: `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -150,64 +89,59 @@ From the library documentation. Links point to other component references in thi
 
 #### Calendar, InputDate, and InputTime
 
-##### Choose a value type
+These controls use native calendars and time segments. They bind application-owned signals and accept Options values or getters. Application writes are silent; effective user changes notify once.
 
-| Type | Represents |
-| --- | --- |
-| `Date{Year, Month, Day}` | A Gregorian date (years 1–9999) without time zone or time of day |
-| `Optional[Date]` | A date that can be empty |
-| `DateSelection{Start, End}` | A single date or a range; both ends are Optional[Date] |
-| `ClockTime{Hour, Minute, Second}` | A time of day without date or time zone; Hour is 0–23 |
+| Component | Value signal | Interaction |
+| --- | --- | --- |
+| Calendar | `*ui.Signal[time.Time]` | Browse with keys; click, Enter or Space chooses |
+| RangeCalendar | `*ui.Signal[ui.DateRange]` | Two choices complete a range in either direction; Escape cancels an unfinished choice |
+| InputDate | `*ui.Signal[time.Time]` | A field button opens a single-month native calendar |
+| InputDateRange | `*ui.Signal[ui.DateRange]` | A field button opens a single-month native range calendar |
+| InputTime | `*ui.Signal[time.Time]` | Native hours/minutes and, with a 12-hour clock, an AM/PM segment |
 
-Date has Valid, Compare, AddDays, AddMonths, String, and ParseDate. AddMonths clamps to the last day of a shorter month. `DateFromTime` reads the date in the time's own Location. Your app chooses time zones and handles daylight saving time.
+Initialize single-date/time signals to the intended value. They always have a value; Go's zero time is a real date, not an empty field. An empty range is `ui.DateRange{}`. Native choices preserve the existing time of day and location; time editing also retains seconds and subseconds. The application owns time-zone and business rules.
 
-##### Calendar: pick a date by clicking
+##### Calendar and RangeCalendar
 
-Calendar binds a `*DateSelection`, and CalendarState holds the displayed month, the active date, the view (day, month, or year), and a Handle. With Range, the user picks a start and an end, in either order. Selecting the same date again deselects it unless PreventDeselect is set (enable it to allow one-day ranges).
+Tab indicates the focused control. After a click, arrow keys show focus on the date grid. Activating a month button with Enter or Space after clicking it outlines the calendar panel.
 
-ReadOnly allows browsing but not changing the value. OnChange, OnMonthChange, and OnViewChange report user changes only.
+Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year; Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. Its first choice previews a range; its second publishes the completed value and calls OnChange once.
 
-| Option | Behavior |
-| --- | --- |
-| Min / Max / IsDateDisabled | Restrict dates; the keyboard skips disabled dates |
-| IsDateUnavailable | Struck through; reachable by keyboard but not a valid range end |
-| AllowNonContiguousRanges / IsDateHighlightable | Allow a range to span unavailable dates |
-| MaximumDays / FixedDate | Limit a range's length (inclusive); fix its start or end |
-| Color / Variant / Size | Primary / Solid / MD by default |
-| WeekStart / WeekdayFormat / WeekNumbers | Sunday by default; narrow weekday names; optional week numbers |
-| FixedWeeks | Default true, always six weeks |
-| NumberOfMonths / PagedNavigation | Up to 12 months, wrapping to fit; paging by the number shown |
-| MonthControls / YearControls / ViewControl | Month and year buttons and the heading's view switch, all on by default. Month and year views only navigate |
-| Today | Pins today's date for examples and tests |
+Color scopes the native accent palette; Size adjusts inherited text sizing while native cells keep their geometry. Root is the sole style slot. Native calendar roles, cell geometry, cursor and feedback remain native; this is not a claim of verified screen-reader output on every platform.
 
-| Key | Behavior in the day view |
-| --- | --- |
-| ←→ / ↑↓ | By day / by week, following RTL and skipping disabled dates |
-| PageUp / PageDown, with Shift | Previous or next month, or year |
-| Home / End | Start and end of the week |
-| Enter / Space | Select or deselect the active date |
+##### Date and time scope
 
-The views are grids for assistive technology, with the active date as the grid's active descendant; real screen reader output is unverified. Week numbers follow the explicit WeekStart: with Sunday, week 1 contains January 1, otherwise January 4 (ISO weeks with Monday). Nuxt UI derives these from the locale instead.
+Use `time.Parse` and `time.Time` methods to import dates. Initialize single values explicitly and validate business limits in the app or Form.
 
-BuildDay, BuildMonth, BuildYear, BuildWeekday, and BuildHeading customize cell and heading content; keep cells non-interactive and never perform I/O in builders or predicates, which run many times. There is no multi-date model, no separate month or year value, and no other calendar systems.
+Native Calendar and TimeInput treat Element.ReadOnly as accessibility metadata, not an editing lock. Use Disabled to prevent editing. For selectable, copyable read-only text, format the value and use ordinary Input with ReadOnly.
 
-##### Date and time styles and limits
+Business restrictions are validation rules, not disabled calendar cells. For example, serialize a booking date into a FormField and reject an earlier date from Form's Validate callback:
 
-The date and time inputs support Input's avatar, icons, loading, Highlight, and Clearable. Each segment is a stepper for assistive technology, named by field and unit. Root styles the frame, Editor the segment text, and Segment the placeholder and focus background. Segmented input has no text selection API, Placeholder, Password, MaxLength, or undo. For a time range, combine two InputTimes.
+```go
+nui.FormField(theme, func() nui.FormFieldOptions {
+    return nui.FormFieldOptions{
+        Name: "date", Label: "Booking date", Value: date.Get().Format("2006-01-02"),
+    }
+}, func(field nui.Theme) {
+    nui.InputDate(field, date, nui.InputDateOptions{})
+})
+```
+
+In the enclosing Form's Validate callback, compare the parsed date (or a fixed-width ISO date in the same calendar/time-zone policy) and return `nui.FormErrors{"date": "Choose a later date"}`.
 
 #### Style part index (excerpt)
 
 | Component | Parts |
 | --- | --- |
-| Calendar | Root, Header, HeadingSlot, Body, GridSlot, GridRowSlot, WeekDaySlot, WeekNumberSlot, Item |
+| Calendar / RangeCalendar | Root |
 
 ### Options and defaults
 
-#### Unset, zero, and default values › Frequently checked defaults (excerpt)
+#### Frequently checked defaults (excerpt)
 
 | Component | Defaults |
 | --- | --- |
-| Calendar | Primary, Solid, MD. FixedWeeks, MonthControls, YearControls, ViewControl true. NumberOfMonths=1, YearsPerPage=12 |
+| Calendar / RangeCalendar | Primary, MD; native cell geometry and regional week starts. RangeCalendar Months=1 (maximum 3) |
 
 ### Compatibility and known limitations
 
@@ -215,17 +149,23 @@ The date and time inputs support Input's avatar, icons, loading, Highlight, and 
 
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
-| Calendar | Gregorian dates and ranges, day/month/year views, multi-month layout, range limits | No multi-date selection or separate year-month value. WeekStart defaults to Sunday; week numbers follow it, not locale rules |
+| Calendar | Native single-date and range calendars; native keys and regional week starts; 1–3 months for ranges | Native cells/feedback/roles; no month/year picker views, week numbers, custom cells, ReadOnly or date/range restrictions |
+
+#### Accessibility and motion › Native date and time boundaries (excerpt)
+
+Native Calendar and TimeInput expose `Element.ReadOnly` as metadata only. Use Disabled to block edits. InputTime accepts numeric keys and touch input. It has no text composition, clipboard editing or undo. Regional formats can rebuild time segments. Appearance changes preserve them.
+
+Date popups restore focus and close when disabled directly or by their enclosing nui field. Validate business rules in the app or Form. See Calendar, InputDate and InputTime.
 
 ### Internationalization
 
 #### Formats and language coverage › Dates and times (excerpt)
 
-Calendar uses MyGo's date formatting. InputDate and InputTime use MyGo's CLDR formats for segment order, separators, and AM/PM text. Digits are always ASCII.
+Calendar and date popup fields use MyGo's regional date formatting and week starts. InputTime uses native regional hour/minute formatting, AM/PM order and localized numerals. Time segments accept hardware digit keys or the native touch numeric keyboard; text composition and date/time paste are not supported.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -235,49 +175,52 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Value                  nui.DateSelection
-	Calendar               nui.CalendarState
-	Changes, Months, Views int
+type model struct {
+	Date    *ui.Signal[time.Time]
+	Range   *ui.Signal[ui.DateRange]
+	Changes *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	o := nui.CalendarOptions{Label: "Date", WeekStart: time.Monday, NumberOfMonths: 1, Today: nui.Set(nui.Date{Year: 2024, Month: time.February, Day: 15}), OnChange: func(nui.DateSelection) { s.Changes++ }, OnMonthChange: func(nui.Date) { s.Months++ }, OnViewChange: func(nui.CalendarView) { s.Views++ }}
-
-	o.IsDateUnavailable = func(date nui.Date) bool { return date.Day == 20 }
-
-	nui.Calendar(c.Key("calendar"), t, &s.Value, &s.Calendar, o)
-	ui.Row(c).Wrap().Gap(8).Children(func() {
-		nui.Button(c.Key("reset"), t, "Reset example date", nui.ButtonOptions{Variant: nui.Outline}).KeepFocus().OnClick(func() {
-			s.Value = nui.DateSelection{Start: nui.Set(nui.Date{Year: 2024, Month: time.February, Day: 15})}
-			s.Calendar.Month = nui.Date{Year: 2024, Month: time.February, Day: 1}
-			s.Calendar.View = nui.CalendarDayView
-		})
-		nui.Button(c.Key("clear"), t, "Clear example date", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Value = nui.DateSelection{} })
+func (app *model) view(theme nui.Theme) {
+	ui.Show(func() bool { return true }, func() {
+		nui.Calendar(theme, app.Date, nui.CalendarOptions{Label: "Date", OnChange: func(time.Time) { app.Changes.Set(app.Changes.Peek() + 1) }})
 	})
-	ui.Textf(c, "Date: %s to %s · Changes: %d", s.Value.Start.Value.String(), s.Value.End.Value.String(), s.Changes)
-	ui.Textf(c, "Month: %s · Month changes: %d · View changes: %d", s.Calendar.Month, s.Months, s.Views)
+	ui.Show(func() bool { return false }, func() {
+		nui.ScrollArea(theme, nui.ScrollAreaOptions{Direction: nui.ScrollHorizontal}, func() {
+			nui.RangeCalendar(theme, app.Range, nui.RangeCalendarOptions{Label: "Date range", Months: 1, OnChange: func(ui.DateRange) { app.Changes.Set(app.Changes.Peek() + 1) }})
+		}).Style(s.Width(s.Fill), s.Height(232))
+	})
+	ui.Text(func() string {
+		return "Date: " + app.Date.Get().Format("2006-01-02")
+	})
+	ui.Textf("Changes: %d", app.Changes)
+	nui.Button(theme, "Reset example dates", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+		app.Date.Set(time.Date(2024, time.February, 15, 11, 55, 42, 0, time.UTC))
+		app.Range.Set(ui.DateRange{Start: time.Date(2024, time.February, 10, 0, 0, 0, 0, time.UTC), End: time.Date(2024, time.February, 12, 0, 0, 0, 0, time.UTC)})
+	})
 }
 
 func main() {
-	s := &example{}
-
-	s.Value.Start = nui.Set(nui.Date{Year: 2024, Month: time.February, Day: 15})
-	s.Calendar.Month = nui.Date{Year: 2024, Month: time.February, Day: 1}
+	app := &model{}
+	app.Date = ui.NewSignal(time.Date(2024, time.February, 15, 11, 55, 42, 0, time.UTC))
+	app.Range = ui.NewSignal(ui.DateRange{Start: time.Date(2024, time.February, 10, 0, 0, 0, 0, time.UTC), End: time.Date(2024, time.February, 12, 0, 0, 0, 0, time.UTC)})
+	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Calendar · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Calendar · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

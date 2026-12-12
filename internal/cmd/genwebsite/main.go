@@ -17,7 +17,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
+	"github.com/josexy/nuxt-ui-go/internal/apisource"
 	"github.com/josexy/nuxt-ui-go/internal/showcase"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
@@ -49,6 +50,8 @@ type extractor struct {
 	parameters   map[string][]string
 	declarations map[string]api
 	notes        map[string]showcase.Text
+	// props maps each XProps union to its XOptions.
+	props map[string]string
 }
 
 func (e *extractor) print(n any) string {
@@ -65,16 +68,32 @@ func (e *extractor) fields(expr ast.Expr, seen map[string]bool, owner string) []
 	case *ast.IndexListExpr:
 		return e.instantiatedFields(v.X, v.Indices, seen, owner)
 	case *ast.Ident:
+		// A Props union, interface{ XOptions | func() XOptions }, lists the
+		// fields of the XOptions behind it.
+		if options := e.props[v.Name]; options != "" {
+			return e.fields(&ast.Ident{Name: options}, seen, options)
+		}
 		if seen[v.Name] {
 			return nil
 		}
 		seen[v.Name] = true
 		return e.fields(e.types[v.Name], seen, owner)
 	case *ast.StructType:
+		// Direct fields shadow promoted fields regardless of declaration order.
+		declared := make(map[string]bool)
+		for _, f := range v.Fields.List {
+			for _, name := range f.Names {
+				declared[name.Name] = true
+			}
+		}
 		var result []field
 		for _, f := range v.Fields.List {
 			if len(f.Names) == 0 {
-				result = append(result, e.fields(f.Type, seen, owner)...)
+				for _, promoted := range e.fields(f.Type, seen, owner) {
+					if !declared[promoted.Name] {
+						result = append(result, promoted)
+					}
+				}
 				continue
 			}
 			for _, name := range f.Names {
@@ -141,25 +160,47 @@ func (e *extractor) instantiatedFields(base ast.Expr, arguments []ast.Expr, seen
 	return fields
 }
 
+// unionOptions returns the XOptions type a Props constraint such as
+// interface{ ButtonOptions | func() ButtonOptions } admits, or "".
+func unionOptions(iface *ast.InterfaceType) string {
+	if iface.Methods == nil {
+		return ""
+	}
+	found := ""
+	for _, m := range iface.Methods.List {
+		ast.Inspect(m.Type, func(n ast.Node) bool {
+			if _, ok := n.(*ast.FuncType); ok {
+				return false
+			}
+			if id, ok := n.(*ast.Ident); ok && found == "" && strings.HasSuffix(id.Name, "Options") {
+				found = id.Name
+			}
+			return true
+		})
+	}
+	return found
+}
+
+// extract reads the public API of the files included by the current build.
 func extract(root string) *extractor {
-	e := &extractor{set: token.NewFileSet(), types: map[string]ast.Expr{}, parameters: map[string][]string{}, declarations: map[string]api{}, notes: showcase.APINotes()}
-	files, err := filepath.Glob(filepath.Join(root, "ui", "*.go"))
+	pkg, err := apisource.Load(root, parser.ParseComments)
 	if err != nil {
 		log.Fatal(err)
 	}
-	for _, path := range files {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(e.set, path, nil, parser.ParseComments)
-		if err != nil {
-			log.Fatal(err)
-		}
-		relativePath, err := filepath.Rel(root, path)
-		if err != nil {
-			log.Fatal(err)
-		}
-		file := filepath.ToSlash(relativePath)
+	e := &extractor{set: pkg.Fset, types: map[string]ast.Expr{}, parameters: map[string][]string{}, declarations: map[string]api{}, notes: showcase.APINotes(), props: map[string]string{}}
+	for _, file := range pkg.Paths {
+		f := pkg.Files[file]
+		// FileExports drops a union's terms, so read Props unions first.
+		ast.Inspect(f, func(n ast.Node) bool {
+			if spec, ok := n.(*ast.TypeSpec); ok {
+				if iface, ok := spec.Type.(*ast.InterfaceType); ok {
+					if options := unionOptions(iface); options != "" {
+						e.props[spec.Name.Name] = options
+					}
+				}
+			}
+			return true
+		})
 		ast.FileExports(f)
 		for _, decl := range f.Decls {
 			switch d := decl.(type) {
@@ -209,9 +250,9 @@ func mygoVersion(root string) (string, error) {
 // swatches maps every palette name the preview offers to a CSS color, so the
 // site's palette pickers show the color the preview paints: the 500 shade of
 // the Go palette, and for "black" the light-mode primary of
-// nui.Theme.WithBlackPrimary, which the preview applies for that name.
+// nui.Tokens.WithBlackPrimary, which the preview applies for that name.
 func swatches(names ...[]string) (map[string]string, error) {
-	css := func(c ui.Color) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
+	css := func(c s.Color) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
 	out := map[string]string{}
 	for _, name := range slices.Concat(names...) {
 		if name == "black" {
@@ -241,26 +282,11 @@ func write(path string, data []byte) {
 
 func main() {
 	root := flag.String("root", ".", "repository root")
-	snippets := flag.String("snippets", "", "also write standalone examples into this directory")
 	flag.Parse()
-	invalid := false
-	for _, demo := range showcase.Catalog() {
-		if _, _, err := demo.Source(showcase.Config{}); err != nil {
-			log.Printf("%s: %v", demo.ID, err)
-			invalid = true
-		}
-	}
-	if invalid {
-		log.Fatal("invalid example templates")
-	}
 	e := extract(*root)
 	var pages []page
 	for _, demo := range showcase.Catalog() {
-		cfg, err := demo.Normalize(showcase.Config{})
-		if err != nil {
-			log.Fatal(demo.ID, ": ", err)
-		}
-		snippet, source, err := demo.Source(cfg)
+		snippet, source, err := demo.Source(showcase.Settings{})
 		if err != nil {
 			log.Fatal(demo.ID, ": ", err)
 		}
@@ -270,7 +296,7 @@ func main() {
 			if !ok {
 				log.Fatalf("%s: missing public API %s", demo.ID, name)
 			}
-			a.Fields = e.fields(e.types[name], map[string]bool{}, name)
+			a.Fields = e.fields(&ast.Ident{Name: name}, map[string]bool{}, name)
 			for i := range a.Fields {
 				if description, ok := e.notes[name+"."+a.Fields[i].Name]; ok {
 					a.Fields[i].Description = description
@@ -279,9 +305,9 @@ func main() {
 			p.API = append(p.API, a)
 		}
 		pages = append(pages, p)
-		if *snippets != "" {
-			write(filepath.Join(*snippets, demo.ID, "main.go"), []byte(source))
-		}
+	}
+	// Validate the whole catalog before replacing any pages.
+	for _, demo := range pages {
 		for _, language := range []string{"zh", "en"} {
 			description, guide, note := demo.Description.ZH, demo.Guide.ZH, demo.Note.ZH
 			noteTitle := "注意事项"

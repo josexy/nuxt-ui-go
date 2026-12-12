@@ -1,1133 +1,674 @@
 package nui_test
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
-	"image/png"
-	"math"
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-func TestTimelineAndMarquee(t *testing.T) {
-	current := nui.Set(1)
-	reverse, horizontal := false, false
-	chosen := ""
-	markers, connectors := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		markers, connectors = 0, 0
-		nui.Timeline(c, th, []nui.TimelineItem{{ID: "a", Title: "Start"}, {ID: "b", Title: "Build"}, {ID: "c", Title: "Finish"}}, nui.TimelineOptions{Current: current, Reverse: reverse, Horizontal: horizontal, Size: nui.LG, OnSelect: func(id string) { chosen = id }, Style: func(slot nui.Slot, e ui.Element) {
-			if slot == nui.Indicator {
-				markers++
-				e.Label(fmt.Sprintf("Marker %d", markers))
-			}
-			if slot == nui.SeparatorSlot {
-				connectors++
-				e.Label(fmt.Sprintf("Connector %d", connectors))
-			}
-		}}).Width(480)
-	}, 600, 400)
-	pixel := func(name string) [4]uint32 {
-		r := bounds(t, tt, name)
-		a, b, c, d := tt.Image().At(int(r.X+r.W/2), int(r.Y+r.H/2)).RGBA()
-		return [4]uint32{a, b, c, d}
+func TestBreadcrumbReactiveKeysActionsAndEllipsis(t *testing.T) {
+	calls := 0
+	limit := ui.NewSignal(0)
+	items := ui.NewSignalFunc([]nui.BreadcrumbItem{{ID: "home", Label: "Home", OnSelect: func() { calls++ }}, {ID: "team", Label: "Team"}, {ID: "project", Label: "Project"}, {ID: "page", Label: "Current", OnSelect: func() { calls++ }}}, nil)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Breadcrumb(th, items, func() nui.BreadcrumbOptions { return nui.BreadcrumbOptions{MaxItems: limit.Get()} }).Style(s.Width(450))
+	}, 500, 120)
+	click(t, tt, "Home")
+	tt.Key(0, ui.KeySpace)
+	if calls != 1 {
+		t.Fatal("Space activated a native link")
 	}
-	if markers != 3 || connectors != 2 || bounds(t, tt, "Marker 1").W != 36 {
-		t.Fatal("timeline size or connectors")
+	tt.Key(0, ui.KeyEnter)
+	if calls != 2 {
+		t.Fatal("link Enter did not activate once")
 	}
-	if pixel("Marker 1") != pixel("Marker 2") || pixel("Marker 1") == pixel("Marker 3") {
-		t.Fatal("timeline progress colors")
-	}
-	reverse = true
+	next := slices.Clone(items.Peek())
+	next[0].Label = "Start"
+	items.Set(next)
+	tt.SetDark(true)
 	tt.Frame()
-	if pixel("Marker 2") != pixel("Marker 3") || pixel("Marker 1") == pixel("Marker 3") {
-		t.Fatal("reverse timeline progress")
+	if !tt.Focused("Start") {
+		t.Fatal("breadcrumb rename/theme lost focus")
 	}
-	click(t, tt, "Build")
-	if chosen != "b" || current.Value != 1 {
-		t.Fatal("timeline selection callback changed controlled progress")
-	}
-	horizontal = true
+	limit.Set(2)
 	tt.Frame()
-	if bounds(t, tt, "Marker 1").Y != bounds(t, tt, "Marker 2").Y || bounds(t, tt, "Connector 1").H != 2 {
-		t.Fatal("horizontal timeline geometry")
+	if tt.HasText("Team") || tt.HasText("Project") || !tt.HasText("Current") {
+		t.Fatal("bounded breadcrumb did not collapse middle items")
 	}
-	var marquee nui.MarqueeState
-	pause := false
-	tt = ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		nui.Marquee(c, th, &marquee, nui.MarqueeOptions{Label: "News", PauseOnHover: pause}, func() { ui.Text(c, strings.Repeat("Update ", 50)).NoWrap() }).Width(300)
-	}, 400, 100)
-	tt.Move(20, 20)
-	tt.Advance(time.Second)
-	tt.Frame() // Offset is the phase as of the last build.
-	if marquee.Offset == 0 {
-		t.Fatal("marquee default unexpectedly pauses on hover")
+	if a, _ := tt.AccessByRole(ui.RoleLink, "Current"); a.Description != "Current page" {
+		t.Fatalf("current-page description %q", a.Description)
 	}
-	pause = true
-	tt.Frame()
-	before := marquee.Offset
-	tt.Advance(time.Second)
-	if marquee.Offset != before {
-		t.Fatal("pauseOnHover ignored")
+	click(t, tt, "Current")
+	if calls != 3 {
+		t.Fatal("last link did not remain actionable")
 	}
+	clean(t, tt)
 }
 
-func TestTabsOnlyNavigateTheirOrientation(t *testing.T) {
-	for _, vertical := range []bool{false, true} {
-		for _, manual := range []bool{false, true} {
-			t.Run(fmt.Sprintf("vertical=%v/manual=%v", vertical, manual), func(t *testing.T) {
-				value, calls := "a", 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					th := nui.App(c, nui.AppConfig{})
-					mode := nui.ActivationAutomatic
-					if manual {
-						mode = nui.ActivationManual
-					}
-					nui.Tabs(c, th, &value, []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nui.TabsOptions{Vertical: vertical, ActivationMode: mode, OnChange: func(string) { calls++ }})
-				}, 500, 300)
-				click(t, tt, "First")
-				wrong, right := ui.KeyDown, ui.KeyRight
-				if vertical {
-					wrong, right = right, wrong
-				}
-				tt.Key(0, wrong)
-				if value != "a" || calls != 0 || !tt.Focused("First") {
-					t.Fatal("the inactive arrow axis changed tabs")
-				}
-				tt.Key(0, right)
-				if manual {
-					if value != "a" || calls != 0 || !tt.Focused("Second") {
-						t.Fatal("manual navigation activated content")
-					}
-					tt.Key(0, ui.KeySpace)
-				}
-				if value != "b" || calls != 1 {
-					t.Fatalf("navigation value/callback=%q/%d", value, calls)
-				}
-			})
+func TestBreadcrumbColorAndThemeRestyleTheLink(t *testing.T) {
+	ink := ui.NewSignal(nui.Primary)
+	tt := tester(t, func() {
+		nui.Breadcrumb(nui.App(nui.AppConfig{DisableAnimations: true}), []nui.BreadcrumbItem{{ID: "page", Label: "Current", OnSelect: func() {}}}, func() nui.BreadcrumbOptions { return nui.BreadcrumbOptions{Color: ink.Get()} })
+	}, 300, 100)
+	ink.Set(nui.Info)
+	tt.Frame()
+	for _, dark := range []bool{false, true} {
+		tt.SetDark(dark)
+		tt.Frame()
+		want := nui.Light().Info
+		if dark {
+			want = nui.Dark().Info
+		}
+		if countWhere(tt.Image(), bounds(t, tt, "Current"), func(c color.RGBA) bool { return shows(c, want) }) < 4 {
+			t.Fatal("shared Item/Trigger binding froze the link color")
 		}
 	}
+	clean(t, tt)
 }
 
-func TestTabsPlainTriggerMetrics(t *testing.T) {
-	for i, size := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL} {
-		t.Run(fmt.Sprint(size), func(t *testing.T) {
-			value := "a"
-			tt := ui.NewTester(func(c *ui.Context) {
-				th := nui.App(c, nui.AppConfig{})
-				nui.Tabs(c, th, &value, []nui.TabItem{{ID: "a", Label: "First"}}, nui.TabsOptions{Size: size, Underline: true, Style: func(slot nui.Slot, e ui.Element) {
-					if slot == nui.Label {
-						e.Label("Tab text")
+func TestPaginationSlotsOverrideButtonStates(t *testing.T) {
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true}).WithComponent(nui.ComponentPagination, nui.ComponentTheme{Slots: nui.Slots{nui.Item: s.Background(nui.Light().Warning)}})
+		nui.Pagination(th, ui.NewSignal(1), nui.PaginationOptions{Total: 40, Slots: nui.Slots{nui.Next: s.Background(magenta)}})
+	}, 500, 100)
+	for _, tc := range []struct {
+		name  string
+		color s.Color
+	}{{"Page 1", nui.Light().Warning}, {"Next page", magenta}} {
+		p := edge(t, tt, tc.name)
+		tt.MoveTo(p)
+		if got := pixel(tt, p); !shows(got, tc.color) {
+			t.Errorf("%s lost hover override: %v", tc.name, got)
+		}
+		tt.Press(p, 0)
+		if got := pixel(tt, p); !shows(got, tc.color) {
+			t.Errorf("%s lost pressed override: %v", tc.name, got)
+		}
+		tt.Release(p)
+	}
+	clean(t, tt)
+}
+
+func TestPaginationNativeCallbacksLocaleAndBounds(t *testing.T) {
+	page, total := ui.NewSignal(0), ui.NewSignal(100)
+	disabled, edges := ui.NewSignal(false), ui.NewSignal(false)
+	changes := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Pagination(th, page, func() nui.PaginationOptions {
+			return nui.PaginationOptions{Total: total.Get(), SiblingCount: nui.Set(0), ShowEdges: nui.Set(edges.Get()), Disabled: disabled.Get(), OnChange: func(int) { changes++ }}
+		})
+	}, 600, 160)
+	if page.Peek() != 1 || changes != 0 {
+		t.Fatal("initial page correction notified")
+	}
+	click(t, tt, "Next page")
+	if page.Peek() != 2 || changes != 1 {
+		t.Fatal("next page did not change once")
+	}
+	disabled.Set(true)
+	tt.Frame()
+	if a, _ := tt.AccessByRole(ui.RoleButton, "Next page"); !a.Disabled {
+		t.Fatal("pagination did not inherit disabled")
+	}
+	disabled.Set(false)
+	page.Set(50)
+	tt.Frame()
+	if page.Peek() != 10 || changes != 1 {
+		t.Fatal("external page correction notified")
+	}
+	total.Set(20)
+	tt.Frame()
+	if page.Peek() != 2 || changes != 1 {
+		t.Fatal("reduced total correction")
+	}
+	edges.Set(true)
+	tt.Frame()
+	click(t, tt, "Page 1")
+	if page.Peek() != 1 || changes != 2 {
+		t.Fatal("numbered page callback")
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if a, _ := tt.AccessByRole(ui.RoleButton, "下一页"); a.Disabled {
+		t.Fatal("translated next page unavailable")
+	}
+	clean(t, tt)
+}
+
+func TestStepperKeysRulesContentIdentityAndFocus(t *testing.T) {
+	value, draft := ui.NewSignal("one"), ui.NewSignal("Draft")
+	vertical, linear, allow := ui.NewSignal(false), ui.NewSignal(true), ui.NewSignal(false)
+	changes, builds := 0, 0
+	items := ui.NewSignalFunc([]nui.StepItem{{ID: "one", Title: "One", Content: func(th nui.Theme) { nui.Input(th, draft, nui.InputOptions{Label: "First editor"}) }}, {ID: "two", Title: "Two", Content: func(th nui.Theme) { builds++; nui.Input(th, draft, nui.InputOptions{Label: "Second editor"}) }}, {ID: "three", Title: "Three"}}, nil)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Stepper(th, value, items, func() nui.StepperOptions {
+			return nui.StepperOptions{Vertical: vertical.Get(), Linear: nui.Set(linear.Get()), CanSelect: func(id string) bool { return id != "three" || allow.Peek() }, OnChange: func(string) { changes++ }}
+		}).Style(s.Width(450))
+	}, 600, 400)
+	if a, _ := tt.AccessByRole(ui.RoleButton, "Three"); !a.Disabled {
+		t.Fatal("linear future step enabled")
+	}
+	click(t, tt, "Two")
+	click(t, tt, "Second editor")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	vertical.Set(true)
+	tt.SetDark(true)
+	tt.Frame()
+	if !tt.Focused("Second editor") || builds != 1 {
+		t.Fatal("step layout remounted body")
+	}
+	tt.Type("Kept")
+	value.Set("one")
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("One") || changes != 1 {
+		t.Fatalf("external step change: changes=%d focus=%v", changes, tt.AccessAll())
+	}
+	linear.Set(false)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnd)
+	if !tt.Focused("Three") || value.Peek() != "one" {
+		t.Fatal("roving focus activated step")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != "one" || changes != 1 {
+		t.Fatal("CanSelect refusal ignored")
+	}
+	allow.Set(true)
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != "three" || changes != 2 {
+		t.Fatal("accepted step callback")
+	}
+	next := slices.Clone(items.Peek())
+	slices.Reverse(next)
+	items.Set(next)
+	tt.Frame()
+	if !tt.Focused("Three") || changes != 2 {
+		t.Fatal("step reorder lost focus or notified")
+	}
+	clean(t, tt)
+}
+
+func TestPanelActionReturnsFocus(t *testing.T) {
+	for _, kind := range []string{"tabs", "stepper", "collapsible", "accordion", "carousel"} {
+		t.Run(kind, func(t *testing.T) {
+			for _, keyboard := range []bool{false, true} {
+				target := "Second"
+				calls := 0
+				tt := tester(t, func() {
+					th := nui.App(nui.AppConfig{DisableAnimations: true})
+					ui.Column().Style(s.Padding(18), s.Width(400)).Children(func() {
+						id := ui.NewSignal("one")
+						open := ui.NewSignal(true)
+						expanded := ui.NewSignalFunc([]string{"one"}, slices.Equal)
+						index := ui.NewSignal(0)
+						action := func(t nui.Theme) {
+							nui.Button(t, "Continue", nui.ButtonOptions{}).OnClick(func() {
+								calls++
+								switch kind {
+								case "tabs", "stepper":
+									id.Set("two")
+								case "collapsible":
+									open.Set(false)
+								case "accordion":
+									expanded.Set(nil)
+								case "carousel":
+									index.Set(1)
+								}
+							})
+						}
+						switch kind {
+						case "tabs":
+							nui.Tabs(th, id, []nui.TabItem{{ID: "one", Label: "First", Content: action}, {ID: "two", Label: target}}, nui.TabsOptions{})
+						case "stepper":
+							nui.Stepper(th, id, []nui.StepItem{{ID: "one", Title: "First", Content: action}, {ID: "two", Title: target}}, nui.StepperOptions{})
+						case "collapsible":
+							target = "Details"
+							nui.Collapsible(th, open, nui.CollapsibleOptions{Label: target}, action)
+						case "accordion":
+							target = "Details"
+							nui.Accordion(th, expanded, []nui.AccordionItem{{ID: "one", Label: target, Content: action}}, nui.AccordionOptions{})
+						case "carousel":
+							target = "Guide slides"
+							nui.Carousel(th, index, []nui.CarouselItem{{ID: "one", Build: action}, {ID: "two", Label: "Second"}}, nui.CarouselOptions{Label: "Guide"})
+						}
+					})
+				}, 500, 320)
+				if keyboard {
+					if err := tt.Focus("Continue"); err != nil {
+						t.Fatal(err)
 					}
-				}})
-			}, 500, 300)
-			row, text := bounds(t, tt, "First"), bounds(t, tt, "Tab text")
-			if row.H != []float32{24, 28, 32, 36, 40}[i] || text.X-row.X != []float32{8, 10, 12, 12, 12}[i] {
-				t.Fatalf("size %v row=%v text=%v", size, row, text)
+					tt.Key(0, ui.KeySpace)
+				} else {
+					click(t, tt, "Continue")
+				}
+				if calls != 1 || !tt.Focused(target) {
+					t.Fatalf("keyboard=%v calls=%d, expected focus on %q", keyboard, calls, target)
+				}
+				away := ui.Point{X: 470, Y: 280}
+				tt.MoveTo(away)
+				got := tt.Image()
+				tt.ClickAt(away)
+				if bytes.Equal(got.Pix, tt.Image().Pix) == keyboard {
+					t.Errorf("incorrect focus indicator after keyboard=%v", keyboard)
+				}
+				if err := tt.Focus(target); err != nil {
+					t.Fatal(err)
+				}
+				if bytes.Equal(got.Pix, tt.Image().Pix) != keyboard {
+					t.Errorf("keyboard focus did not recover after blur, keyboard=%v", keyboard)
+				}
+				clean(t, tt)
 			}
 		})
 	}
 }
 
+func TestStepperPanelAutofocusAfterSelection(t *testing.T) {
+	step := ui.NewSignal("one")
+	tt := tester(t, func() {
+		nui.Stepper(nui.App(nui.AppConfig{DisableAnimations: true}), step, []nui.StepItem{
+			{ID: "one", Title: "First", Content: func(nui.Theme) { ui.Button("Continue") }},
+			{ID: "two", Title: "Second", Content: func(nui.Theme) { ui.TextInput(ui.NewSignal("")).Label("Draft").AutoFocus() }},
+		}, nui.StepperOptions{})
+	}, 420, 260)
+	click(t, tt, "Continue")
+	step.Set("two")
+	tt.Frame()
+	tt.Frame()
+	if !tt.Focused("Draft") {
+		t.Fatal("stepper took focus back from the new panel")
+	}
+	clean(t, tt)
+}
+
+func TestTimelineSelectionPresentationAndStableContent(t *testing.T) {
+	horizontal, reverse := ui.NewSignal(false), ui.NewSignal(false)
+	current := ui.NewSignal("design")
+	draft := ui.NewSignal("Draft")
+	selected := ""
+	calls, builds := 0, 0
+	items := ui.NewSignalFunc([]nui.TimelineItem{{ID: "plan", Title: "Plan", Time: "Monday", Description: "Prepare"}, {ID: "design", Title: "Design", Time: "Tuesday", Content: func(th nui.Theme) { builds++; nui.Input(th, draft, nui.InputOptions{Label: "Timeline editor"}) }}, {ID: "ship", Title: "Ship", Time: "Friday"}}, nil)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Timeline(th, items, func() nui.TimelineOptions {
+			return nui.TimelineOptions{Horizontal: horizontal.Get(), Reverse: reverse.Get(), CurrentID: current.Get(), OnSelect: func(id string) { selected = id; calls++ }}
+		}).Style(s.Width(550))
+	}, 600, 450)
+	click(t, tt, "Timeline editor")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	horizontal.Set(true)
+	reverse.Set(true)
+	tt.SetDark(true)
+	tt.Frame()
+	if !tt.Focused("Timeline editor") || builds != 1 {
+		t.Fatal("timeline presentation replaced content")
+	}
+	tt.Type("Kept")
+	next := slices.Clone(items.Peek())
+	slices.Reverse(next)
+	items.Set(next)
+	tt.Frame()
+	if builds != 1 || !tt.Focused("Timeline editor") {
+		t.Fatal("timeline reorder lost local editor")
+	}
+	if err := tt.Focus("Plan"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if selected != "plan" || calls != 1 || current.Peek() != "design" {
+		t.Fatal("timeline activation changed progress or fired twice")
+	}
+	clean(t, tt)
+}
+
+func TestTimelineNestedControlsKeepTheirActivation(t *testing.T) {
+	selections, clicks := 0, 0
+	checked, draft := ui.NewSignal(false), ui.NewSignal("")
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Timeline(th, []nui.TimelineItem{{ID: "row", Title: "Stage", Content: func(th nui.Theme) {
+			nui.Button(th, "Action", nui.ButtonOptions{}).OnClick(func() { clicks++ })
+			nui.Checkbox(th, checked, nui.CheckboxOptions{Label: "Confirm"})
+			nui.Input(th, draft, nui.InputOptions{Label: "Notes"})
+		}}}, nui.TimelineOptions{OnSelect: func(string) { selections++ }})
+	}, 400, 260)
+	for _, label := range []string{"Action", "Confirm", "Notes"} {
+		if err := tt.Focus(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeySpace)
+		if selections != 0 {
+			t.Fatalf("Space in %s selected the timeline row", label)
+		}
+	}
+	if clicks != 1 || !checked.Peek() {
+		t.Fatal("nested button or checkbox did not activate")
+	}
+	if err := tt.Focus("Stage"); err != nil {
+		t.Fatal(err)
+	}
+	tt.KeyPress(0, ui.KeySpace)
+	tt.KeyRepeat(0, ui.KeySpace)
+	if selections != 0 {
+		t.Fatal("row selected before Space release")
+	}
+	tt.KeyRelease(0, ui.KeySpace)
+	if selections != 1 {
+		t.Fatal("row did not select once on Space release")
+	}
+	clean(t, tt)
+}
+
+func TestTabsBindingsKeysPanelsAndKeptEditor(t *testing.T) {
+	value, draft := ui.NewSignal("a"), ui.NewSignal("Original")
+	keep, vertical, manual := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	changes, builds := 0, 0
+	items := ui.NewSignalFunc([]nui.TabItem{{ID: "a", Label: "Account", Content: func(th nui.Theme) { builds++; nui.Input(th, draft, nui.InputOptions{Label: "Draft"}) }}, {ID: "b", Label: "Disabled", Disabled: true}, {ID: "c", Label: "Password", Content: func(nui.Theme) { ui.Text("Password content") }}}, nil)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Tabs(th, value, items, func() nui.TabsOptions {
+			mode := nui.ActivationAutomatic
+			if manual.Get() {
+				mode = nui.ActivationManual
+			}
+			return nui.TabsOptions{Label: "Settings", KeepMounted: keep.Get(), Vertical: vertical.Get(), ActivationMode: mode, OnChange: func(string) { changes++ }}
+		}).Style(s.Width(400))
+	}, 500, 400)
+	panel, ok := tt.AccessByRole(ui.RoleTabPanel, "Account")
+	if !ok {
+		t.Fatal("missing named tab panel")
+	}
+	tab, _ := tt.AccessByRole(ui.RoleTab, "Account")
+	if len(tab.Controls) != 1 || tab.Controls[0] != panel.Name {
+		t.Fatalf("tab/panel relationship %#v -> %#v", tab, panel)
+	}
+	click(t, tt, "Draft")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	keep.Set(true)
+	vertical.Set(true)
+	tt.SetDark(true)
+	tt.Frame()
+	if !tt.Focused("Draft") || builds != 1 {
+		t.Fatal("presentation replaced the editor")
+	}
+	tt.Type("Kept")
+	value.Set("c")
+	tt.Frame()
+	if !tt.Focused("Password") || changes != 0 {
+		t.Fatal("external selection lost focus or notified")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTabPanel, "Account"); ok {
+		t.Fatal("hidden kept panel accessible")
+	}
+	tt.Key(0, ui.KeyUp)
+	if value.Peek() != "a" || !tt.Focused("Account") || changes != 1 {
+		t.Fatal("vertical keys did not skip disabled tab")
+	}
+	click(t, tt, "Draft")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if draft.Peek() != "Original" || builds != 1 {
+		t.Fatal("kept tab lost native undo")
+	}
+	manual.Set(true)
+	tt.Frame()
+	click(t, tt, "Account")
+	tt.Key(0, ui.KeyEnd)
+	if value.Peek() != "a" || !tt.Focused("Password") || changes != 1 {
+		t.Fatal("manual arrow activated a tab")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != "c" || changes != 2 {
+		t.Fatal("manual activation count")
+	}
+	copy := slices.Clone(items.Peek())
+	slices.Reverse(copy)
+	copy[2].Label = "Profile"
+	items.Set(copy)
+	tt.Frame()
+	if !tt.Focused("Password") || changes != 2 {
+		t.Fatal("reorder changed current tab")
+	}
+	value.Set("a")
+	tt.Frame()
+	click(t, tt, "Draft")
+	items.Set(copy[:2])
+	tt.Frame()
+	tt.Frame()
+	if value.Peek() != "c" || !tt.Focused("Password") || changes != 2 {
+		t.Fatal("removal correction did not restore focus silently")
+	}
+	clean(t, tt)
+}
+
+func TestTabsWithoutContentRelationship(t *testing.T) {
+	value, content := ui.NewSignal("a"), ui.NewSignal(true)
+	items := ui.NewSignalFunc([]nui.TabItem{{ID: "a", Label: "Account", Content: func(nui.Theme) { ui.Text("Body") }}}, nil)
+	tt := tester(t, func() {
+		nui.Tabs(nui.App(nui.AppConfig{}), value, items, func() nui.TabsOptions {
+			return nui.TabsOptions{Content: nui.Set(content.Get())}
+		})
+	}, 400, 200)
+	check := func() {
+		t.Helper()
+		if _, ok := tt.AccessByRole(ui.RoleTabPanel, "Account"); ok {
+			t.Fatal("absent content exposed a panel")
+		}
+		if a, _ := tt.AccessByRole(ui.RoleTab, "Account"); len(a.Controls) != 0 {
+			t.Fatal("tab controls an absent panel")
+		}
+	}
+	content.Set(false)
+	tt.Frame()
+	check()
+	items.Set([]nui.TabItem{{ID: "a", Label: "Account"}})
+	content.Set(true)
+	tt.Frame()
+	check()
+	clean(t, tt)
+}
+
+func TestTabsIndicatorMovesOnlyAtFull(t *testing.T) {
+	for _, l := range motionLevels {
+		t.Run(l.name, func(t *testing.T) {
+			value := ui.NewSignal("a")
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: l.off}).Derive(func(tk nui.Tokens) nui.Tokens { tk.Motion.Reduce = tk.Motion.Reduce || l.reduce; return tk })
+				nui.Tabs(th, value, []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}, {ID: "c", Label: "Third"}}, nui.TabsOptions{Slots: nui.Slots{nui.Indicator: s.Background(s.RGB(255, 0, 255))}}).Style(s.Width(450))
+			}, 500, 120, ui.TesterOptions{ReduceMotion: l.desktop})
+			left := func(im *image.RGBA) int {
+				at := im.Bounds().Max.X
+				for y := 0; y < im.Bounds().Max.Y; y++ {
+					for x := 0; x < at; x++ {
+						if shows(im.RGBAAt(x, y), s.RGB(255, 0, 255)) {
+							at = x
+							break
+						}
+					}
+				}
+				return at
+			}
+			before := left(tt.Image())
+			click(t, tt, "Third")
+			tt.Advance(40 * time.Millisecond)
+			during := left(tt.Image())
+			tt.Advance(time.Second)
+			after := left(tt.Image())
+			if after <= before {
+				t.Fatalf("indicator did not reach third tab: %d -> %d", before, after)
+			}
+			if l.name == "full" && (during <= before || during >= after) {
+				t.Fatalf("Full indicator did not travel: %d %d %d", before, during, after)
+			}
+			if (l.off || l.reduced()) && during != after {
+				t.Fatal("Reduced/Off indicator moved")
+			}
+			clean(t, tt)
+		})
+	}
+}
+
+func TestTabsRovingFocusRevealsItsTrigger(t *testing.T) {
+	value := ui.NewSignal("first")
+	state := ui.NewScrollState()
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.ScrollArea(th, nui.ScrollAreaOptions{Direction: nui.ScrollHorizontal, State: state}, func() {
+			nui.Tabs(th, value, []nui.TabItem{{ID: "first", Label: "First"}, {ID: "second", Label: "Second"}, {ID: "last", Label: "Last"}}, nui.TabsOptions{ActivationMode: nui.ActivationManual}).Style(s.Width(600))
+		}).Style(s.Width(220), s.Height(80))
+	}, 300, 120)
+	if err := tt.Focus("First"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	a, _ := tt.AccessByRole(ui.RoleTab, "Last")
+	if !a.Focused || a.Offscreen || a.Bounds.W < 190 || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > 220 || value.Peek() != "first" {
+		t.Fatalf("roving focus did not reveal the whole trigger: %#v", a)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if value.Peek() != "last" {
+		t.Fatal("revealed trigger did not activate")
+	}
+	clean(t, tt)
+}
+
+func TestTabsConstantTriggerAndIndicatorPrecedence(t *testing.T) {
+	blue, pink := s.RGB(0, 120, 220), s.RGB(255, 0, 255)
+	for _, tc := range []struct {
+		name          string
+		global, local nui.Slots
+		want          s.Color
+	}{
+		{"trigger", nui.Slots{nui.Trigger: s.Background(blue)}, nil, blue},
+		{"indicator", nui.Slots{nui.Indicator: s.Background(blue)}, nil, blue},
+		{"instance", nui.Slots{nui.Trigger: s.Background(blue)}, nui.Slots{nui.Indicator: s.Background(pink)}, pink},
+	} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/dark=%v", tc.name, dark), func(t *testing.T) {
+				tt := tester(t, func() {
+					th := nui.App(nui.AppConfig{DisableAnimations: true}).WithComponent(nui.ComponentTabs, nui.ComponentTheme{Slots: tc.global})
+					nui.Tabs(th, ui.NewSignal("a"), []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nui.TabsOptions{Slots: tc.local}).Style(s.Width(400))
+				}, 450, 100)
+				tt.SetDark(dark)
+				click(t, tt, "Second")
+				if countWhere(tt.Image(), bounds(t, tt, "Second"), func(c color.RGBA) bool { return shows(c, tc.want) }) < 100 {
+					t.Fatalf("selected pill did not show %v", tc.want)
+				}
+				clean(t, tt)
+			})
+		}
+	}
+}
+
+func TestTabsOrientationAndRTLKeys(t *testing.T) {
+	for _, vertical := range []bool{false, true} {
+		for _, rtl := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%v/%v", vertical, rtl), func(t *testing.T) {
+				value := ui.NewSignal("a")
+				tt := tester(t, func() {
+					nui.Tabs(nui.App(nui.AppConfig{DisableAnimations: true}), value, []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nui.TabsOptions{Vertical: vertical}).Style(s.Width(300))
+				}, 400, 150)
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				click(t, tt, "First")
+				wrong, next := ui.KeyDown, ui.KeyRight
+				if rtl {
+					next = ui.KeyLeft
+				}
+				if vertical {
+					wrong, next = ui.KeyRight, ui.KeyDown
+				}
+				tt.Key(0, wrong)
+				if value.Peek() != "a" || !tt.Focused("First") {
+					t.Fatal("wrong-axis arrow moved the tab")
+				}
+				tt.Key(0, next)
+				if value.Peek() != "b" || !tt.Focused("Second") {
+					t.Fatal("direction-aware arrow did not choose the next tab")
+				}
+				clean(t, tt)
+			})
+		}
+	}
+}
+
+func TestTabsBadgeOptionsFollowPublishedMetadata(t *testing.T) {
+	custom := ui.NewSignal(false)
+	value := ui.NewSignal("tab")
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Tabs(th, value, func() []nui.TabItem {
+			var badge *nui.BadgeOptions
+			if custom.Get() {
+				badge = &nui.BadgeOptions{Color: nui.Info, Variant: nui.Soft}
+			}
+			return []nui.TabItem{{ID: "tab", Label: "Tab", Badge: "42", BadgeOptions: badge}}
+		}, nui.TabsOptions{}).Style(s.Width(300))
+	}, 400, 100)
+	custom.Set(true)
+	tt.Frame()
+	r := bounds(t, tt, "42")
+	if countWhere(tt.Image(), r, func(c color.RGBA) bool { return shows(c, nui.Light().Info) }) < 3 {
+		t.Fatal("badge ignored updated color/variant metadata")
+	}
+	clean(t, tt)
+}
+
 func TestTabsLongLabelsStayInsideTheList(t *testing.T) {
-	value := "a"
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		nui.Tabs(c, th, &value, []nui.TabItem{{ID: "a", Label: "Very long first project settings"}, {ID: "b", Label: "Very long second account settings"}}, nui.TabsOptions{Label: "List"}).Width(260)
-	}, 300, 200)
+	tt := tester(t, func() {
+		nui.Tabs(nui.App(nui.AppConfig{DisableAnimations: true}), ui.NewSignal("a"), []nui.TabItem{{ID: "a", Label: "Very long first project settings"}, {ID: "b", Label: "Very long second account settings"}}, nui.TabsOptions{Label: "List"}).Style(s.Width(260))
+	}, 350, 120)
 	list := bounds(t, tt, "List")
 	for _, name := range []string{"Very long first project settings", "Very long second account settings"} {
 		r := bounds(t, tt, name)
 		if r.X < list.X || r.X+r.W > list.X+list.W {
-			t.Fatalf("tab %q exceeds list: tab=%v list=%v", name, r, list)
+			t.Fatalf("tab exceeds list: tab=%v list=%v", r, list)
 		}
 	}
+	clean(t, tt)
 }
 
-func TestTabsAvatarBadgeItemStylesAndContentSwitch(t *testing.T) {
-	value, draft := "a", "Draft"
-	content, icon := true, false
-	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		th.Motion.Reduce = true
-		var leading *ui.SVG
-		if icon {
-			leading = lucide.Info()
-		}
-		nui.Tabs(c, th, &value, []nui.TabItem{{ID: "a", Label: "First", Icon: leading, Avatar: &nui.AvatarOptions{Alt: "Tab avatar", Text: "TA"}, Badge: "0", BadgeOptions: &nui.BadgeOptions{Color: nui.Success, Variant: nui.Soft}, UI: nui.Styles{nui.Trigger: {Background: nui.Set(ui.RGB(255, 0, 255))}}, Content: func(c *ui.Context, th nui.Theme) { nui.Input(c, th, &draft, nui.InputOptions{Label: "Tab draft"}) }}, {ID: "b", Label: "Second", Content: func(c *ui.Context, th nui.Theme) { ui.Text(c, "Second panel") }}}, nui.TabsOptions{Content: nui.Set(content), KeepMounted: true, OnChange: func(string) { changes++ }, Style: func(slot nui.Slot, e ui.Element) {
-			if slot == nui.Trailing {
-				e.Label("Tab badge")
-			}
-		}}).Width(460)
-		nui.Badge(c, th, "0", nui.BadgeOptions{Size: nui.SM, Color: nui.Success, Variant: nui.Soft}).Label("Standalone badge")
-	}, 500, 320)
-	if bounds(t, tt, "Tab avatar").W != 20 || !tt.HasText("0") || bounds(t, tt, "Tab badge").H != bounds(t, tt, "Standalone badge").H {
-		t.Fatalf("avatar=%v badge=%v texts=%v", bounds(t, tt, "Tab avatar"), bounds(t, tt, "Tab badge"), tt.Texts())
-	}
-	r := bounds(t, tt, "First")
-	if p := tt.Image().RGBAAt(int(r.X+8), int(r.Y+r.H-4)); p.R != 255 || p.G != 0 || p.B != 255 {
-		t.Fatalf("item trigger background=%v", p)
-	}
-	click(t, tt, "Tab draft")
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("Edited")
-	icon = true
-	tt.Frame()
-	if tt.HasText("Tab avatar") || !tt.Focused("Tab draft") {
-		t.Fatal("icon priority update lost content focus")
-	}
-	content = false
-	tt.Frame()
-	if tt.HasText("Tab draft") || !tt.Focused("First") || value != "a" || draft != "Edited" || changes != 0 {
-		t.Fatal("content switch did not unmount panels and repair focus without changing value")
-	}
-	content = true
-	tt.Frame()
-	if !tt.HasText("Tab draft") || draft != "Edited" {
-		t.Fatal("content recreation lost application data")
-	}
-}
-
-func TestTabsPanelFocusControlledSelectionAndRemoval(t *testing.T) {
-	value, draft := "a", "Draft"
-	remove, disabled, vertical := false, false, false
-	changes, notices := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		items := []nui.TabItem{{ID: "a", Label: "First", Disabled: disabled, Content: func(c *ui.Context, th nui.Theme) { nui.Input(c, th, &draft, nui.InputOptions{Label: "Draft"}) }}, {ID: "b", Label: "Second", Content: func(c *ui.Context, th nui.Theme) { ui.Text(c, "Static panel") }}}
-		if remove {
-			items = items[1:]
-		}
-		nui.Tabs(c, th, &value, items, nui.TabsOptions{Vertical: vertical, KeepMounted: true, OnChange: func(string) { changes++ }}).OnChange(func() { notices++ })
-	}, 500, 300)
-	click(t, tt, "First")
-	tt.Key(0, ui.KeyTab)
-	// The panel is named after its tab, so find it by role, not by name alone.
-	if panel, ok := tt.AccessByRole(ui.RoleTabPanel, "First"); !ok || !panel.Focused {
-		t.Fatalf("Tab did not reach the content panel: %+v", panel)
-	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Draft") {
-		t.Fatal("panel input was not the next focus stop")
-	}
-	value = "b"
-	tt.Frame()
-	if !tt.Focused("Second") || changes != 0 || notices != 0 {
-		t.Fatal("external switch did not restore trigger focus silently")
-	}
-	click(t, tt, "First")
-	if changes != 1 || notices != 1 {
-		t.Fatalf("click notifications=%d/%d", changes, notices)
-	}
-	disabled = true
-	tt.Frame()
-	if value != "b" || !tt.Focused("Second") || changes != 1 {
-		t.Fatal("disabled selection was not normalized with focus repair")
-	}
-	disabled = false
-	tt.Frame()
-	click(t, tt, "First")
-	remove = true
-	tt.Frame()
-	if value != "b" || !tt.Focused("Second") {
-		t.Fatal("removed trigger did not restore focus")
-	}
-	vertical = true
-	tt.Frame()
-	if !tt.Focused("Second") {
-		t.Fatal("orientation changed trigger identity")
-	}
-}
-
-func TestTabsNeutralIndicatorAndPartOverride(t *testing.T) {
-	for _, underline := range []bool{false, true} {
-		t.Run(fmt.Sprint(underline), func(t *testing.T) {
-			value := "a"
-			override := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				th := nui.App(c, nui.AppConfig{})
-				th.InvertedBackground = ui.RGB(255, 0, 255)
-				styles := nui.Styles{}
-				if override {
-					styles[nui.Indicator] = nui.PartStyle{Background: nui.Set(ui.RGB(0, 190, 255))}
-				}
-				nui.Tabs(c, th, &value, []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nui.TabsOptions{Color: nui.Neutral, Underline: underline, UI: styles, Style: func(slot nui.Slot, e ui.Element) {
-					if slot == nui.Indicator {
-						e.Label("Indicator")
+func TestTabsMotionIndicatorAndInstanceIsolation(t *testing.T) {
+	for _, l := range motionLevels {
+		for _, vertical := range []bool{false, true} {
+			for _, underline := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%v/%v", l.name, vertical, underline), func(t *testing.T) {
+					a, b := ui.NewSignal("a"), ui.NewSignal("a")
+					tt := tester(t, func() {
+						th := nui.App(nui.AppConfig{DisableAnimations: l.off}).Derive(func(tk nui.Tokens) nui.Tokens { tk.Motion.Reduce = tk.Motion.Reduce || l.reduce; return tk })
+						for i, v := range []*ui.Signal[string]{a, b} {
+							nui.Tabs(th, v, []nui.TabItem{{ID: "a", Label: fmt.Sprintf("First %d", i)}, {ID: "b", Label: fmt.Sprintf("Second %d", i)}}, nui.TabsOptions{Vertical: vertical, Underline: underline, Slots: nui.Slots{nui.Indicator: s.Background(s.RGB(255, 0, 255))}}).Style(s.Width(300))
+						}
+					}, 600, 400, ui.TesterOptions{ReduceMotion: l.desktop})
+					click(t, tt, "Second 0")
+					tt.Advance(time.Second)
+					if a.Peek() != "b" || b.Peek() != "a" {
+						t.Fatal("tab state leaked across instances")
 					}
-				}}).Width(300)
-			}, 340, 200)
-			r := bounds(t, tt, "Indicator")
-			x, y := int(r.X+r.W/2), int(r.Y+r.H/2)
-			if !underline {
-				y = int(r.Y + r.H - 4)
-			}
-			if p := tt.Image().RGBAAt(x, y); p.R != 255 || p.G != 0 || p.B != 255 {
-				t.Fatalf("neutral indicator=%v bounds=%v", p, r)
-			}
-			if !underline && countColor(tt.Image(), bounds(t, tt, "First"), rgba(nui.Light().Inverted)) == 0 {
-				t.Fatal("pill indicator covers the active tab text")
-			}
-			override = true
-			tt.Frame()
-			if p := tt.Image().RGBAAt(x, y); p.R != 0 || p.G != 190 || p.B != 255 {
-				t.Fatalf("indicator override=%v", p)
-			}
-		})
-	}
-}
-
-func TestTabsBackgroundUpdatesDoNotActivateFocusedID(t *testing.T) {
-	value := "a"
-	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		nui.Tabs(c, th, &value, []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}, nui.TabsOptions{OnChange: func(string) { changes++ }})
-	}, 400, 240)
-	click(t, tt, "First")
-	tt.SetFocused(false)
-	value = "b"
-	tt.Frame()
-	tt.SetFocused(true)
-	if value != "b" || changes != 0 {
-		t.Fatal("window reactivation overwrote controlled selection")
-	}
-}
-
-func TestTabsVerticalCenterRTLAndRetainedDraftSelection(t *testing.T) {
-	value, draft := "a", "Selected text"
-	vertical := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.DarkMode})
-		nui.Tabs(c.Key("tabs"), th, &value, []nui.TabItem{{ID: "a", Label: "First", Content: func(c *ui.Context, th nui.Theme) {
-			nui.Input(c.Key("draft"), th, &draft, nui.InputOptions{Label: "Draft"})
-			ui.Box(c).Height(80)
-		}}, {ID: "b", Label: "Second"}}, nui.TabsOptions{Label: "List", Vertical: vertical, Underline: true, KeepMounted: true, UI: nui.Styles{nui.Indicator: {Background: nui.Set(ui.RGB(255, 0, 255))}}, Style: func(slot nui.Slot, e ui.Element) {
-			if slot == nui.Indicator {
-				e.Label("Indicator")
-			}
-		}}).Width(440)
-	}, 500, 360)
-	first, ok := tt.AccessByRole(ui.RoleTabPanel, "First")
-	if !ok {
-		t.Fatal("missing the First tab panel")
-	}
-	list, panel := bounds(t, tt, "List"), first.Bounds
-	if list.Y+list.H/2 != panel.Y+panel.H/2 {
-		t.Fatalf("vertical regions not centered: list=%v panel=%v", list, panel)
-	}
-	click(t, tt, "Draft")
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.SetDirection(ui.RightToLeft)
-	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
-	line := bounds(t, tt, "Indicator")
-	list = bounds(t, tt, "List")
-	if line.X+line.W != list.X+list.W {
-		t.Fatalf("RTL underline did not use start edge: line=%v list=%v", line, list)
-	}
-	vertical = false
-	tt.Frame()
-	tt.Type("Replacement")
-	if draft != "Replacement" || !tt.Focused("Draft") {
-		t.Fatalf("layout/scaling lost editor selection: %q", draft)
-	}
-}
-
-// Reference geometry: nuxt/ui src/theme/stepper.ts, default md.
-func TestStepperReferenceLayout(t *testing.T) {
-	for _, vertical := range []bool{false, true} {
-		for _, rtl := range []bool{false, true} {
-			for _, width := range []int{900, 330} {
-				name := fmt.Sprintf("vertical-%v-rtl-%v-width-%d", vertical, rtl, width)
-				t.Run(name, func(t *testing.T) {
-					value := "address"
-					items := []nui.StepItem{
-						{ID: "address", Title: "Address", Description: "Add your address here", Icon: lucide.House()},
-						{ID: "shipping", Title: "Shipping", Description: "Set your preferred shipping method", Icon: lucide.Truck()},
-						{ID: "checkout", Title: "Checkout", Description: "Confirm your order"},
+					area := bounds(t, tt, "Second 0")
+					area.X -= 6
+					area.Y -= 6
+					area.W += 12
+					area.H += 12
+					if countWhere(tt.Image(), area, func(c color.RGBA) bool { return shows(c, s.RGB(255, 0, 255)) }) < 4 {
+						t.Fatalf("indicator lost its slot color: %v", area)
 					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme := nui.Light()
-						nui.Window(c, theme)
-						root := ui.Column(c).Padding(24)
-						if rtl {
-							root.Direction(ui.RightToLeft)
-						}
-						root.Children(func() {
-							counts := map[nui.Slot]int{}
-							nui.Stepper(c, theme, &value, items, nui.StepperOptions{Vertical: vertical, Style: func(slot nui.Slot, e ui.Element) {
-								if slot != nui.Trigger {
-									e.Label(fmt.Sprintf("%s-%d", slot, counts[slot]))
-								}
-								counts[slot]++
-							}})
-						})
-					}, width, 420)
-					for _, scale := range []float32{1, 1.5} {
-						tt.SetScale(scale)
-						for i, item := range items {
-							circle := bounds(t, tt, item.Title)
-							body := bounds(t, tt, fmt.Sprintf("body-%d", i))
-							cell := bounds(t, tt, fmt.Sprintf("item-%d", i))
-							if circle.W != 40 || circle.H != 40 {
-								t.Fatalf("md indicator should be 40 DIP: %v", circle)
-							}
-							near := func(got, want float32) {
-								t.Helper()
-								if math.Abs(float64(got-want)) > .1 {
-									t.Fatalf("geometry: got %g, want %g (circle=%v, body=%v)", got, want, circle, body)
-								}
-							}
-							if vertical {
-								if rtl {
-									near(circle.X+circle.W, float32(width-24))
-								} else {
-									near(circle.X, 24)
-								}
-								near(body.Y, circle.Y+10)
-								if rtl {
-									near(body.X+body.W+10, circle.X)
-								} else {
-									near(body.X, circle.X+circle.W+10)
-								}
-							} else {
-								near(circle.Y, 24)
-								near(circle.X+20, cell.X+cell.W/2)
-								near(cell.W, float32(width-48)/3)
-								near(body.Y, circle.Y+50)
-							}
-							if i == len(items)-1 {
-								if _, ok := tt.Find("separator-2"); ok {
-									t.Fatal("last step must not have a connector")
-								}
-								continue
-							}
-							line := bounds(t, tt, fmt.Sprintf("separator-%d", i))
-							next := bounds(t, tt, items[i+1].Title)
-							if vertical {
-								near(line.X+1, circle.X+20)
-								near(line.Y, circle.Y+46)
-								near(line.Y+line.H, next.Y-6)
-							} else {
-								near(line.Y, circle.Y+18)
-								near(line.H, 2)
-								left, right := circle, next
-								if rtl {
-									left, right = next, circle
-								}
-								near(line.X, left.X+48)
-								near(line.X+line.W, right.X-8)
-							}
-						}
-					}
-					if dir := os.Getenv("NUI_ARTIFACTS"); dir != "" {
-						if err := os.MkdirAll(dir, 0755); err != nil {
-							t.Fatal(err)
-						}
-						f, err := os.Create(filepath.Join(dir, "stepper-"+name+".png"))
-						if err != nil {
-							t.Fatal(err)
-						}
-						defer func() {
-							if err := f.Close(); err != nil {
-								t.Errorf("close screenshot %s: %v", f.Name(), err)
-							}
-						}()
-						if err := png.Encode(f, tt.Image()); err != nil {
-							t.Fatal(err)
-						}
-					}
+					idle(t, tt, time.Second, "settled tabs")
+					clean(t, tt)
 				})
 			}
 		}
-	}
-}
-
-func TestStepperSizesAndCompletedIndicators(t *testing.T) {
-	for i, size := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL} {
-		t.Run(fmt.Sprint(size), func(t *testing.T) {
-			value := "last"
-			icons := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				icons = 0
-				theme := nui.Light().WithComponent(nui.ComponentStepper, nui.ComponentTheme{Size: size})
-				nui.Window(c, theme)
-				nui.Stepper(c, theme, &value, []nui.StepItem{{ID: "number", Title: "Number"}, {ID: "icon", Title: "Icon", Icon: lucide.House()}, {ID: "last", Title: "Last"}}, nui.StepperOptions{Style: func(slot nui.Slot, e ui.Element) {
-					if slot == nui.Leading {
-						icons++
-					}
-				}})
-			}, 600, 200)
-			if circle := bounds(t, tt, "Number"); circle.W != float32(24+i*8) || circle.W != circle.H {
-				t.Fatalf("theme size %v: %v", size, circle)
-			}
-			if !tt.HasText("1") || icons != 1 {
-				t.Fatal("completed steps should retain their number or icon")
-			}
-		})
-	}
-}
-
-func TestStepperKeyboardAndRemount(t *testing.T) {
-	for _, vertical := range []bool{false, true} {
-		t.Run(fmt.Sprint(vertical), func(t *testing.T) {
-			value, changes, shown := "one", 0, true
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme := nui.App(c, nui.AppConfig{})
-				if shown {
-					nui.Stepper(c.Key("steps"), theme, &value, []nui.StepItem{{ID: "one", Title: "One"}, {ID: "two", Title: "Two"}, {ID: "three", Title: "Three", Disabled: true}}, nui.StepperOptions{Vertical: vertical, OnChange: func(string) { changes++ }})
-				}
-			}, 600, 300)
-			tt.Key(0, ui.KeyTab)
-			key := ui.KeyRight
-			if vertical {
-				key = ui.KeyDown
-			}
-			tt.Key(0, key)
-			if !tt.Focused("Two") || value != "one" {
-				t.Fatal("arrow should move focus without selecting")
-			}
-			tt.Key(0, ui.KeyEnter)
-			if value != "two" || changes != 1 {
-				t.Fatal("Enter should select the focused step once")
-			}
-			click(t, tt, "Three")
-			if value != "two" {
-				t.Fatal("disabled step changed the selection")
-			}
-			shown = false
-			tt.Frame()
-			tt.Frame()
-			shown = true
-			tt.Frame()
-			click(t, tt, "One")
-			if value != "one" || changes != 2 {
-				t.Fatal("selection did not survive remount")
-			}
-		})
-	}
-}
-
-func TestStepperConnectorColors(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(fmt.Sprint(dark), func(t *testing.T) {
-			value := "one"
-			theme := nui.Light()
-			if dark {
-				theme = nui.Dark()
-			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				nui.Window(c, theme)
-				ui.Column(c).Padding(24).Children(func() {
-					nui.Stepper(c, theme, &value, []nui.StepItem{{ID: "one", Title: "One"}, {ID: "two", Title: "Two"}}, nui.StepperOptions{Color: nui.Secondary, Style: func(slot nui.Slot, e ui.Element) {
-						if slot == nui.SeparatorSlot {
-							e.Label("connector")
-						}
-					}})
-				})
-			}, 600, 150)
-			checkColor := func(want ui.Color) {
-				t.Helper()
-				r := bounds(t, tt, "connector")
-				got := tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y))
-				if got.R != want.R || got.G != want.G || got.B != want.B {
-					t.Fatalf("connector color=%v, want %v", got, want)
-				}
-			}
-			checkColor(theme.Accented)
-			click(t, tt, "Two")
-			checkColor(theme.Secondary)
-			click(t, tt, "One")
-			checkColor(theme.Accented)
-		})
-	}
-}
-
-func TestTabsAccordionAndRemount(t *testing.T) {
-	tab := "profile"
-	value := "Draft"
-	var expanded []string
-	collapse := false
-	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme := nui.App(c, nui.AppConfig{})
-		ui.Column(c).Padding(12).Gap(12).Children(func() {
-			nui.Tabs(c, theme, &tab, []nui.TabItem{{ID: "profile", Label: "Profile", Content: func(c *ui.Context, t nui.Theme) { nui.Input(c, t, &value, nui.InputOptions{Label: "Draft"}) }}, {ID: "blocked", Label: "Blocked", Disabled: true}, {ID: "activity", Label: "Activity", Content: func(c *ui.Context, t nui.Theme) { ui.Text(c, "Recent activity") }}}, nui.TabsOptions{Label: "Sections", KeepMounted: true, OnChange: func(string) { changes++ }})
-			nui.Accordion(c, theme, &expanded, []nui.AccordionItem{{ID: "general", Label: "General", Content: func(c *ui.Context, t nui.Theme) { ui.Text(c, "General details") }}, {ID: "blocked", Label: "Unavailable", Disabled: true}, {ID: "privacy", Label: "Privacy", Content: func(c *ui.Context, t nui.Theme) { ui.Text(c, "Privacy details") }}}, nui.AccordionOptions{})
-			nui.Collapsible(c, theme, &collapse, nui.CollapsibleOptions{Label: "Advanced"}, func(t nui.Theme) { nui.Input(c, t, &value, nui.InputOptions{Label: "Advanced draft"}) })
-		})
-	}, 600, 500)
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyRight)
-	if tab != "activity" || changes != 1 {
-		t.Fatalf("tabs skipped disabled: %s/%d", tab, changes)
-	}
-	click(t, tt, "Profile")
-	click(t, tt, "Draft")
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("Edited")
-	click(t, tt, "Activity")
-	click(t, tt, "Profile")
-	if value != "Edited" {
-		t.Fatal("hidden content value")
-	}
-	click(t, tt, "Draft")
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if value != "Draft" {
-		t.Fatal("KeepMounted lost editor undo history")
-	}
-	click(t, tt, "General")
-	tt.Advance(250 * time.Millisecond)
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyEnter)
-	tt.Advance(250 * time.Millisecond)
-	if len(expanded) != 1 || expanded[0] != "privacy" || tt.HasText("General details") {
-		t.Fatalf("accordion single open %v", expanded)
-	}
-	click(t, tt, "Advanced")
-	tt.Advance(250 * time.Millisecond)
-	click(t, tt, "Advanced")
-	tt.Advance(250 * time.Millisecond)
-	if tt.HasText("Advanced draft") || tt.FramePending() {
-		t.Fatal("collapsible did not unmount/settle")
-	}
-}
-
-func TestTabsReorderRemoveAndDisabled(t *testing.T) {
-	value := "b"
-	items := []nui.TabItem{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}, {ID: "c", Label: "Third"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme := nui.App(c, nui.AppConfig{})
-		nui.Tabs(c, theme, &value, items, nui.TabsOptions{})
-	}, 500, 300)
-	click(t, tt, "Second")
-	items[0], items[1] = items[1], items[0]
-	tt.Frame()
-	tt.Key(0, ui.KeyRight)
-	if value != "a" {
-		t.Fatalf("reordered focused identity: %s", value)
-	}
-	items = items[:1]
-	tt.Frame()
-	if value != "b" {
-		t.Fatal("removed selected ID did not normalize")
-	}
-	items[0].Disabled = true
-	tt.Frame()
-	tt.Key(0, ui.KeyRight)
-	if value != "b" {
-		t.Fatal("all-disabled list changed value")
-	}
-}
-
-func TestDisclosureMountedStateMotionAndDisabledContent(t *testing.T) {
-	for _, accordion := range []bool{false, true} {
-		t.Run(fmt.Sprint(accordion), func(t *testing.T) {
-			open, keep, reduce, disabled := true, false, true, true
-			ids := []string{"one"}
-			draft := "Draft"
-			actions, changes := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				th := nui.App(c, nui.AppConfig{})
-				th.Motion.Reduce = reduce
-				body := func(c *ui.Context, th nui.Theme) {
-					nui.Input(c.Key("draft"), th, &draft, nui.InputOptions{Label: "Disclosure draft"})
-					nui.Button(c.Key("action"), th, "Body action", nui.ButtonOptions{}).OnClick(func() { actions++ })
-				}
-				if accordion {
-					nui.Accordion(c, th, &ids, []nui.AccordionItem{{ID: "one", Label: "Header", Content: body}}, nui.AccordionOptions{Disabled: disabled, KeepMounted: keep, OnChange: func() { changes++ }})
-				} else {
-					nui.Collapsible(c, th, &open, nui.CollapsibleOptions{Label: "Header", Disabled: disabled, KeepMounted: keep, OnChange: func(bool) { changes++ }}, func(th nui.Theme) { body(c, th) })
-				}
-			}, 500, 350)
-			click(t, tt, "Body action")
-			if actions != 1 {
-				t.Fatal("disabled trigger also disabled open content")
-			}
-			click(t, tt, "Disclosure draft")
-			tt.Key(ui.Ctrl, ui.KeyA)
-			tt.Type("Edited")
-			keep = true
-			tt.Frame()
-			tt.Key(ui.Ctrl, ui.KeyZ)
-			if draft != "Draft" || !tt.Focused("Disclosure draft") {
-				t.Fatal("mounting-policy update discarded editor state")
-			}
-			disabled = false
-			open = false
-			ids = nil
-			tt.Frame()
-			if tt.HasText("Disclosure draft") || !tt.Focused("Header") || changes != 0 {
-				t.Fatal("reduced-motion external close did not hide and restore focus silently")
-			}
-			open = true
-			ids = []string{"one"}
-			tt.Frame()
-			reduce = false
-			keep = false
-			tt.Frame()
-			open = false
-			ids = nil
-			tt.Frame()
-			if !tt.HasText("Body action") {
-				t.Fatal("exit content was not retained for animation")
-			}
-			click(t, tt, "Body action")
-			if actions != 1 {
-				t.Fatal("closing content remained interactive")
-			}
-		})
-	}
-}
-
-func TestPaginationStepperAndRecovery(t *testing.T) {
-	page := 1
-	step := "one"
-	banner := true
-	retried, navigated := 0, 0
-	allow := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme := nui.App(c, nui.AppConfig{})
-		ui.Column(c).Padding(12).Gap(12).Children(func() {
-			nui.Pagination(c, theme, &page, nui.PaginationOptions{Total: 1000, PageSize: 10})
-			nui.Stepper(c, theme, &step, []nui.StepItem{{ID: "one", Title: "Details"}, {ID: "two", Title: "Review"}, {ID: "three", Title: "Finish"}}, nui.StepperOptions{CanSelect: func(string) bool { return allow }})
-			nui.Breadcrumb(c, theme, []nui.BreadcrumbItem{{ID: "home", Label: "Home", OnSelect: func() { navigated++ }}, {ID: "settings", Label: "Settings"}}, nui.BreadcrumbOptions{})
-			nui.Banner(c, theme, &banner, nui.BannerOptions{Title: "Pending changes"})
-			nui.ErrorView(c, theme, nui.ErrorOptions{Title: "Could not load", Description: "Try loading the local draft again.", OnRetry: func() { retried++ }})
-		})
-	}, 800, 620)
-	click(t, tt, "Last page")
-	if page != 100 {
-		t.Fatal("last page")
-	}
-	click(t, tt, "Next page")
-	if page != 100 {
-		t.Fatal("disabled next")
-	}
-	click(t, tt, "First page")
-	if page != 1 {
-		t.Fatal("first page")
-	}
-	click(t, tt, "Review")
-	if step != "one" {
-		t.Fatal("step policy")
-	}
-	allow = true
-	tt.Frame()
-	click(t, tt, "Finish")
-	if step != "one" {
-		t.Fatal("linear future step")
-	}
-	click(t, tt, "Review")
-	if step != "two" {
-		t.Fatal("step advance")
-	}
-	click(t, tt, "Home")
-	click(t, tt, "Dismiss banner")
-	click(t, tt, "Try again")
-	if banner || retried != 1 || navigated != 1 {
-		t.Fatal("navigation/recovery")
-	}
-}
-
-// Default values aligned with Nuxt UI v4.12 (fix plan section 1, D1–D15).
-
-func TestStepperIsLinearByDefault(t *testing.T) {
-	for _, tc := range []struct {
-		linear nui.Optional[bool]
-		jumps  bool
-	}{{nui.Optional[bool]{}, false}, {nui.Set(true), false}, {nui.Set(false), true}} {
-		step := "one"
-		tt := ui.NewTester(func(c *ui.Context) {
-			th := nui.App(c, nui.AppConfig{})
-			nui.Stepper(c, th, &step, []nui.StepItem{{ID: "one", Title: "One"}, {ID: "two", Title: "Two"}, {ID: "three", Title: "Three"}}, nui.StepperOptions{Linear: tc.linear})
-		}, 600, 200)
-		click(t, tt, "Three")
-		if (step == "three") != tc.jumps {
-			t.Fatalf("Linear=%+v: clicking the third step selected %q", tc.linear, step)
-		}
-		click(t, tt, "Two")
-		if step != "two" {
-			t.Fatalf("Linear=%+v: the next step is always reachable, got %q", tc.linear, step)
-		}
-	}
-}
-
-func TestErrorViewDefaults(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		nui.ErrorView(c, th, nui.ErrorOptions{Status: "404", Title: "Not found", OnRetry: func() {}, Style: func(slot nui.Slot, e ui.Element) {
-			if slot == nui.Root {
-				e.Label("Error region")
-			}
-		}})
-	}, 600, 500)
-	// Below the 640 DIP breakpoint Nuxt uses a 36/40 title. Native fonts
-	// retain their own ascent and descent when they exceed the CSS line box.
-	if title := bounds(t, tt, "Not found"); title.H < 40 || title.H > 50 {
-		t.Fatalf("title line %v, want a 36 DIP title at narrow width", title.H)
-	}
-	retry := bounds(t, tt, "Try again")
-	if retry.H != 36 || tt.Image().RGBAAt(int(retry.X)+3, int(retry.Y+retry.H/2)) != rgba(nui.Light().Primary) {
-		t.Fatalf("retry button %v is not a LG primary solid button", retry)
-	}
-	errorColor := func(c color.RGBA) bool { return near(c, rgba(nui.Light().Error), 12) }
-	if countWhere(tt.Image(), ui.Rect{W: 600, H: 500}, errorColor) != 0 {
-		t.Fatal("an error icon is drawn although none was given")
-	}
-}
-
-// chevronPointsRight reports whether the chevron drawn on a white background
-// in r points right: its open side, at the left, spreads wider than its tip.
-func chevronPointsRight(t *testing.T, im *image.RGBA, r ui.Rect) bool {
-	t.Helper()
-	ink := func(x, y int) bool { c := im.RGBAAt(x, y); return c.R < 235 || c.G < 235 || c.B < 235 }
-	x0, x1, y0, y1 := int(r.X), int(r.X+r.W), int(r.Y), int(r.Y+r.H)
-	minX, maxX := math.MaxInt, -1
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			if ink(x, y) {
-				minX, maxX = min(minX, x), max(maxX, x)
-			}
-		}
-	}
-	if maxX < 0 {
-		t.Fatal("no chevron drawn in", r)
-	}
-	spread := func(x int) int {
-		lo, hi := math.MaxInt, -1
-		for y := y0; y < y1; y++ {
-			if ink(x, y) {
-				lo, hi = min(lo, y), max(hi, y)
-			}
-		}
-		return hi - lo
-	}
-	return spread(minX) > spread(maxX)
-}
-
-func TestBreadcrumbAndFooterColumnsShowItemIcons(t *testing.T) {
-	icons := false
-	cancel := true
-	selected, navigated := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		var icon *ui.SVG
-		if icons {
-			icon = lucide.House()
-		}
-		ui.Column(c).Padding(16).Gap(16).AlignItems(ui.Start).Children(func() {
-			nui.Breadcrumb(c, th, []nui.BreadcrumbItem{{ID: "home", Label: "Home", OnSelect: func() {}}, {ID: "here", Label: "Here", Icon: icon}}, nui.BreadcrumbOptions{})
-			nui.FooterColumns(c, th, []nui.FooterColumn{{ID: "docs", Title: "Docs", Items: []nui.NavigationItem{{ID: "start", Label: "Start", Icon: icon, OnSelect: func(e *nui.NavigationEvent) {
-				selected++
-				if cancel {
-					e.PreventDefault()
-				}
-			}}}}}, nui.FooterColumnsOptions{OnNavigate: func(string) { navigated++ }})
-		})
-	}, 500, 200)
-	// Footer items fill their column, so compare the item's pixels instead of its width.
-	region := func(r ui.Rect) []color.RGBA {
-		var out []color.RGBA
-		for y := int(r.Y); y < int(r.Y+r.H); y++ {
-			for x := int(r.X); x < int(r.X+r.W); x++ {
-				out = append(out, tt.Image().RGBAAt(x, y))
-			}
-		}
-		return out
-	}
-	here, start := bounds(t, tt, "Here").X, region(bounds(t, tt, "Start"))
-	icons = true
-	tt.Frame()
-	if got := bounds(t, tt, "Here").X; got <= here {
-		t.Fatalf("current breadcrumb icon missing: label at %v, was %v", got, here)
-	}
-	if slices.Equal(region(bounds(t, tt, "Start")), start) {
-		t.Fatal("footer item icon missing")
-	}
-	click(t, tt, "Start")
-	if selected != 1 || navigated != 0 {
-		t.Fatalf("footer link cancellation: selects=%d navigations=%d", selected, navigated)
-	}
-	cancel = false
-	tt.Key(0, ui.KeyEnter)
-	if selected != 2 || navigated != 1 {
-		t.Fatalf("footer link activation: selects=%d navigations=%d", selected, navigated)
-	}
-}
-
-func TestDirectionalIconsMirrorRightToLeft(t *testing.T) {
-	collapsed := false
-	var value nui.DateSelection
-	var cal nui.CalendarState
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		ui.Row(c).Children(func() {
-			nui.Sidebar(c, th, &collapsed, nui.SidebarOptions{Title: "Files"}, nil)
-			ui.Column(c).Padding(12).Gap(12).Children(func() {
-				nui.Breadcrumb(c, th, []nui.BreadcrumbItem{{ID: "a", Label: "Root", OnSelect: func() {}}, {ID: "b", Label: "Leaf"}}, nui.BreadcrumbOptions{})
-				nui.Calendar(c, th, &value, &cal, nui.CalendarOptions{Label: "Due"})
-			})
-		})
-	}, 700, 500)
-	separator := func() ui.Rect {
-		root, leaf := bounds(t, tt, "Root"), bounds(t, tt, "Leaf")
-		start, end := root.X+root.W, leaf.X
-		if leaf.X < root.X {
-			start, end = leaf.X+leaf.W, root.X
-		}
-		return ui.Rect{X: start, Y: leaf.Y - 2, W: end - start, H: leaf.H + 4}
-	}
-	pixels := func(r ui.Rect) []color.RGBA {
-		var out []color.RGBA
-		for y := int(r.Y); y < int(r.Y+r.H); y++ {
-			for x := int(r.X); x < int(r.X+r.W); x++ {
-				out = append(out, tt.Image().RGBAAt(x, y))
-			}
-		}
-		return out
-	}
-	sidebar := map[ui.Direction][]color.RGBA{}
-	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		tt.SetDirection(dir)
-		tt.Frame()
-		im := tt.Image()
-		forward := dir == ui.LeftToRight
-		if chevronPointsRight(t, im, separator()) != forward {
-			t.Errorf("%v: breadcrumb separator should point toward the line's end", dir)
-		}
-		if chevronPointsRight(t, im, bounds(t, tt, "Previous month")) == forward || chevronPointsRight(t, im, bounds(t, tt, "Next month")) != forward {
-			t.Errorf("%v: calendar paging chevrons should point toward the earlier and later months", dir)
-		}
-		sidebar[dir] = pixels(bounds(t, tt, "Toggle sidebar"))
-	}
-	if slices.Equal(sidebar[ui.LeftToRight], sidebar[ui.RightToLeft]) {
-		t.Error("sidebar toggle icon does not mirror right to left")
-	}
-}
-
-func TestPaginationIconControlsAndSquares(t *testing.T) {
-	page := 5
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		ui.Column(c).Padding(20).AlignItems(ui.Start).Children(func() {
-			nui.Pagination(c, th, &page, nui.PaginationOptions{Total: 200, PageSize: 10, SiblingCount: nui.Set(1), ShowEdges: nui.Set(true)})
-		})
-	}, 700, 120)
-	for _, label := range []string{"First page", "Previous page", "Next page", "Last page", "Page 5"} {
-		if r := bounds(t, tt, label); r.W != 32 || r.H != 32 {
-			t.Errorf("%s is %v; want a 32 DIP square", label, r)
-		}
-	}
-	if texts := tt.Texts(); slices.Contains(texts, "First") || slices.Contains(texts, "Next") {
-		t.Fatalf("controls still show text labels: %v", tt.Texts())
-	}
-	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		tt.SetDirection(dir)
-		tt.Frame()
-		im := tt.Image()
-		inner := func(r ui.Rect) ui.Rect { return ui.Rect{X: r.X + 6, Y: r.Y + 6, W: r.W - 12, H: r.H - 12} }
-		if chevronPointsRight(t, im, inner(bounds(t, tt, "Next page"))) != (dir == ui.LeftToRight) {
-			t.Errorf("%v: the next page chevron should point toward the line's end", dir)
-		}
-	}
-}
-
-func TestBreadcrumbRecipe(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		ui.Column(c).Padding(20).AlignItems(ui.Start).Children(func() {
-			nui.Breadcrumb(c, th, []nui.BreadcrumbItem{{ID: "home", Label: "Home", OnSelect: func() {}}, {ID: "here", Label: "Here"}}, nui.BreadcrumbOptions{})
-		})
-	}, 400, 100)
-	home, here := bounds(t, tt, "Home"), bounds(t, tt, "Here")
-	if home.H != 20 {
-		t.Fatalf("ancestor link is %v DIPs tall; want an unpadded 14/20 line", home.H)
-	}
-	// A 20 DIP separator with 6 DIP gaps on either side.
-	if gap := here.X - (home.X + home.W); gap != 6+20+6 {
-		t.Fatalf("link to current item distance %v, want 32", gap)
-	}
-	green := func(c color.RGBA) bool { return int(c.G) > int(c.R)+60 && int(c.G) > int(c.B)+30 }
-	if countWhere(tt.Image(), here, green) == 0 {
-		t.Fatal("the current item is not drawn in the primary color")
-	}
-}
-
-func TestUnderlineTabsBaseline(t *testing.T) {
-	value := "one"
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		ui.Column(c).Padding(20).Children(func() {
-			nui.Tabs(c, th, &value, []nui.TabItem{{ID: "one", Label: "One"}, {ID: "two", Label: "Two"}}, nui.TabsOptions{Label: "Sections", Underline: true}).Width(300)
-		})
-	}, 400, 150)
-	th := nui.Light()
-	one, two := bounds(t, tt, "One"), bounds(t, tt, "Two")
-	im := tt.Image()
-	// Below the triggers and the list's 4 DIP padding, a baseline runs under
-	// every trigger, and the active one's indicator covers it.
-	y := -1
-	for row := int(one.Y + one.H); row < int(one.Y+one.H)+8; row++ {
-		if im.RGBAAt(int(two.X+two.W/2), row) == rgba(th.Border) {
-			y = row
-			break
-		}
-	}
-	if y < int(one.Y+one.H)+3 {
-		t.Fatalf("no baseline 4 DIPs under the inactive tab (row %d)", y)
-	}
-	if c := im.RGBAAt(int(one.X+one.W/2), y); !near(c, rgba(th.Primary), 8) {
-		t.Fatalf("active indicator %v is not on the list's border line", c)
-	}
-	if c := im.RGBAAt(int(two.X+two.W/2), int(two.Y+two.H)-1); c == rgba(th.Primary) {
-		t.Fatal("the indicator is still drawn at the trigger's own edge")
-	}
-}
-
-func TestAccordionTriggerAndBodyRecipe(t *testing.T) {
-	open := []string{"a"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		ui.Column(c).Padding(20).Children(func() {
-			nui.Accordion(c, th, &open, []nui.AccordionItem{{ID: "a", Label: "Shipping", Content: func(c *ui.Context, th nui.Theme) { ui.Text(c, "Ships in two days") }}, {ID: "b", Label: "Returns"}}, nui.AccordionOptions{}).Width(300)
-		})
-	}, 400, 300)
-	tt.Advance(time.Second)
-	trigger, text, next := bounds(t, tt, "Shipping"), bounds(t, tt, "Ships in two days"), bounds(t, tt, "Returns")
-	if trigger.H != 48 || trigger.X != 20 {
-		t.Fatalf("trigger %v; want py-3.5 (48 DIPs) without side padding", trigger)
-	}
-	if text.Y != trigger.Y+trigger.H || next.Y-(text.Y+text.H) != 14+1 {
-		t.Fatalf("body text %v between %v and %v; want no top padding and 14 below", text, trigger, next)
-	}
-	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
-	tt.Advance(time.Second)
-	if c := tt.Image().RGBAAt(int(trigger.X)+2, int(trigger.Y)+2); c != white {
-		t.Fatalf("hovered trigger has a surface: %v", c)
-	}
-}
-
-func TestBannerCentersOneLine(t *testing.T) {
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		ui.Column(c).Children(func() {
-			nui.Banner(c, th, &open, nui.BannerOptions{Title: "Maintenance tonight", CloseLabel: "Close banner", Style: func(slot nui.Slot, e ui.Element) {
-				if slot == nui.Root {
-					e.Label("Banner region")
-				}
-			}}).FillWidth()
-		})
-	}, 1200, 200)
-	banner, title := bounds(t, tt, "Banner region"), bounds(t, tt, "Maintenance tonight")
-	if banner.H != 48 || title.H != 20 {
-		t.Fatalf("banner %v with title %v; want a 48 DIP row with one 14/20 line", banner, title)
-	}
-	if center := title.X + title.W/2; center < 590 || center > 610 {
-		t.Fatalf("banner title %v is not centered above the 1024 DIP breakpoint", title)
-	}
-}
-
-func TestParityManualTabsInitialTabStop(t *testing.T) {
-	selected := "b"
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		ui.Column(c).Children(func() {
-			nui.Button(c, th, "Before", nui.ButtonOptions{})
-			nui.Tabs(c, th, &selected, []nui.TabItem{{ID: "a", Label: "Tab A"}, {ID: "b", Label: "Tab B"}}, nui.TabsOptions{ActivationMode: nui.ActivationManual})
-			nui.Button(c, th, "After", nui.ButtonOptions{})
-		})
-	}, 500, 300)
-	click(t, tt, "Before")
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Tab B") {
-		t.Fatalf("Tab entered A=%v B=%v selected=%s", tt.Focused("Tab A"), tt.Focused("Tab B"), selected)
-	}
-}
-
-func TestPaginationExplicitZeroAndControls(t *testing.T) {
-	page := 5
-	edges, controls := true, true
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme := nui.App(c, nui.AppConfig{})
-		nui.Pagination(c, theme, &page, nui.PaginationOptions{Total: 100, PageSize: 10, SiblingCount: nui.Set(0), ShowEdges: nui.Set(edges), ShowControls: nui.Set(controls)})
-	}, 1000, 150)
-	if tt.HasText("4") || tt.HasText("6") || !tt.HasText("5") || !tt.HasText("10") {
-		t.Fatal("zero neighbors / edges")
-	}
-	edges, controls = false, false
-	tt.Frame()
-	if tt.HasText("1") || tt.HasText("10") || tt.HasText("Next") || !tt.HasText("5") {
-		t.Fatal("hidden controls/edges")
-	}
-	page = 99
-	tt.Frame()
-	if page != 10 || !tt.HasText("10") {
-		t.Fatal("page clamping")
-	}
-}
-
-func TestPaginationEdgeWindowsAndActiveVariant(t *testing.T) {
-	page := 1
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{Mode: nui.LightMode})
-		nui.Pagination(c, th, &page, nui.PaginationOptions{Total: 100, PageSize: 10, SiblingCount: nui.Set(0), ShowEdges: nui.Set(true), ActiveColor: nui.Error, ActiveVariant: nui.Outline})
-	}, 1000, 150)
-	if !tt.HasText("3") || tt.HasText("4") {
-		t.Fatal("first edge window")
-	}
-	page = 10
-	tt.Frame()
-	if !tt.HasText("8") || tt.HasText("7") {
-		t.Fatal("last edge window")
-	}
-	r := bounds(t, tt, "Page 10")
-	red, green, blue, _ := tt.Image().At(int(r.X+6), int(r.Y+6)).RGBA()
-	if red < 60000 || green < 60000 || blue < 60000 {
-		t.Fatalf("active outline overridden by Selected fill: %d,%d,%d", red, green, blue)
-	}
-}
-
-func TestPropsManualTabsAndAccordion(t *testing.T) {
-	selected, changes := "a", 0
-	open := []string{"a"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		th := nui.App(c, nui.AppConfig{})
-		ui.Column(c).Children(func() {
-			nui.Tabs(c, th, &selected, []nui.TabItem{{ID: "a", Label: "Tab A"}, {ID: "disabled", Label: "Disabled", Disabled: true}, {ID: "b", Label: "Tab B"}}, nui.TabsOptions{ActivationMode: nui.ActivationManual, OnChange: func(string) { changes++ }})
-			nui.Accordion(c, th, &open, []nui.AccordionItem{{ID: "a", Label: "Section A", Content: func(c *ui.Context, _ nui.Theme) { ui.Text(c, "Body A") }}, {ID: "b", Label: "Section B", Content: func(c *ui.Context, _ nui.Theme) { ui.Text(c, "Body B") }}}, nui.AccordionOptions{Collapsible: nui.Set(false)})
-		})
-	}, 500, 400)
-	click(t, tt, "Tab A")
-	tt.Key(0, ui.KeyRight)
-	if selected != "a" || !tt.Focused("Tab B") || changes != 0 {
-		t.Fatal("manual arrows activated tab or failed to skip disabled")
-	}
-	tt.Key(0, ui.KeySpace)
-	if selected != "b" || changes != 1 {
-		t.Fatalf("manual Space activation value=%s calls=%d", selected, changes)
-	}
-	click(t, tt, "Section A")
-	tt.Advance(time.Second)
-	if !slices.Equal(open, []string{"a"}) || !tt.HasText("Body A") {
-		t.Fatal("non-collapsible section closed")
-	}
-	click(t, tt, "Section B")
-	tt.Advance(time.Second)
-	if !slices.Equal(open, []string{"b"}) || !tt.HasText("Body B") {
-		t.Fatal("non-collapsible accordion cannot switch")
 	}
 }

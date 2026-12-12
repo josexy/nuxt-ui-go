@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
@@ -16,483 +17,512 @@ const (
 	SidebarDrawer
 )
 
-// SidebarState belongs to one sidebar in one window. Width is the remembered
-// expanded width in DIP; unset uses SidebarOptions.Width. Applications may save
-// Width and their collapsed value and restore them before building the sidebar.
-// Open controls the narrow-window overlay independently of desktop collapse.
+// SidebarState contains application data only. Initialize it outside the view
+// with NewSidebarState when opening or remembered width must survive unmounts.
 type SidebarState struct {
-	Width Optional[float32]
-	Open  bool
+	Width *ui.Signal[Optional[float32]]
+	Open  *ui.Signal[bool]
 }
 
-// SidebarScope is supplied synchronously to custom regions. Its actions may be
-// used in input callbacks; never retain Context or Elements from a builder.
+func NewSidebarState() *SidebarState {
+	return &SidebarState{Width: ui.NewSignal(Optional[float32]{}), Open: ui.NewSignal(false)}
+}
+
+// SidebarScope exposes tracked getters for retained builders. Read them in
+// property bindings, Show or memos; handlers can use ui.Untrack.
 type SidebarScope struct {
-	Collapsed, Open, Mobile bool
-	Collapse                func(bool)
-	SetOpen                 func(bool)
+	Collapsed, Open, Mobile func() bool
+	Collapse, SetOpen       func(bool)
 }
-
 type SidebarOptions struct {
-	Title, ToggleLabel, ResizeLabel string
-	Description                     string
-	Width, CollapsedWidth           Optional[float32]
-	MinWidth, MaxWidth              Optional[float32]
-	// SideLeft (default) is the leading side; SideRight is trailing. Both mirror in RTL.
-	Side Optional[Side]
-	// Breakpoint enables the overlay below this window width in DIP. Unset/zero
-	// keeps the original desktop-only behavior. Mode defaults to SidebarSlideover.
-	Breakpoint          Optional[float32]
-	Mode                SidebarMode
-	State               *SidebarState
-	Resizable, Disabled bool
-	Collapsible, Toggle Optional[bool]
-	// Transition animates the width as the Sidebar collapses and expands,
-	// over 200 ms, as Nuxt's transition prop: on by default, at the Full
-	// motion level only. Resizing by dragging always follows the pointer.
-	Transition Optional[bool]
-	// NavigationKey is an application-owned route/selection ID. Changes close the
-	// overlay when AutoClose is true (the default), without coupling to a router.
-	NavigationKey  string
-	AutoClose      Optional[bool]
-	Header, Footer func(*ui.Context, Theme)
-	// HeaderContent replaces the default title; FooterContent replaces Footer.
-	// ToggleContent replaces the desktop collapse / narrow-window open button.
-	HeaderContent, FooterContent, ToggleContent func(*ui.Context, Theme, SidebarScope)
-	// Actions adds header actions while expanded or in the narrow-window menu.
-	Actions           func(*ui.Context, Theme, SidebarScope)
-	OnResize          func(float32)
-	OnCollapsedChange func(bool)
-	OnOpenChange      func(bool)
-	// ReturnFocus overrides the default built-in toggle when using an external opener.
-	ReturnFocus *ui.Handle
+	Title, ToggleLabel, ResizeLabel             string
+	Description                                 string
+	Width, CollapsedWidth                       Optional[float32]
+	MinWidth, MaxWidth                          Optional[float32]
+	Side                                        Optional[Side]
+	Breakpoint                                  Optional[float32]
+	Mode                                        SidebarMode
+	State                                       *SidebarState
+	Resizable, Disabled                         bool
+	Collapsible, Toggle                         Optional[bool]
+	Transition                                  Optional[bool]
+	NavigationKey                               string
+	AutoClose                                   Optional[bool]
+	Header, Footer                              func(Theme)
+	HeaderContent, FooterContent, ToggleContent func(Theme, SidebarScope)
+	Actions                                     func(Theme, SidebarScope)
+	OnResize                                    func(float32)
+	OnCollapsedChange, OnOpenChange             func(bool)
+	ReturnFocus                                 *ui.Element
 	Decoration
 }
-
-type sidebarMemory struct {
-	state               SidebarState
-	trigger, resize     ui.Handle
-	root                ui.Handle
-	drawer              DrawerState
-	dragging            bool
-	startX, startWidth  float32
-	navigation          string
-	initialized, mobile bool
-	right               bool
-	// collapsedShown is the collapsed state the last build showed, and
-	// widthMoving whether the width is on its way after it changed.
-	collapsedShown, widthMoving bool
+type SidebarProps interface {
+	SidebarOptions | func() SidebarOptions
 }
 
-// Sidebar preserves the original collapsed-pointer API. Supply State to control
-// the overlay externally or retain width across unmounts. Otherwise local widget
-// state remembers it for the lifetime of this keyed Sidebar. Call every build,
-// including while its overlay is closed, to finish exits and restore focus.
-func Sidebar(c *ui.Context, t Theme, collapsed *bool, o SidebarOptions, content func(*ui.Context, Theme, bool)) ui.Element {
+type sidebarSize struct {
+	initial, compact, minimum, maximum, expanded, breakpoint float32
+	right, mobile                                            bool
+}
+type sidebarView struct {
+	t                                   Theme
+	c                                   *ui.Context
+	opts                                func() SidebarOptions
+	state                               *SidebarState
+	collapsed                           *ui.Signal[bool]
+	dims                                *ui.Memo[sidebarSize]
+	compact                             *ui.Memo[bool]
+	root, trigger, rail                 ui.Element
+	triggerMounted, railMounted, closed bool
+	dragging                            *ui.Signal[bool]
+	width                               *ui.Animated
+	layer                               *ui.Signal[bool]
+	scope                               SidebarScope
+}
+
+// Sidebar keeps desktop content mounted as it collapses or resizes. A breakpoint
+// or overlay-mode change can remount content; application signals keep drafts.
+func Sidebar[P SidebarProps](t Theme, collapsed *ui.Signal[bool], props P, content func(Theme, func() bool)) ui.Element {
 	if collapsed == nil {
-		panic("nui: Sidebar requires collapsed state")
+		panic("nui: Sidebar requires a collapsed signal")
 	}
-	side := valueOr(o.Side, SideLeft)
-	if (side != SideLeft && side != SideRight) || o.Mode > SidebarDrawer {
-		panic("nui: invalid Sidebar side or mode")
+	opts := options[SidebarOptions](props)
+	state := ui.Untrack(opts).State
+	if state == nil {
+		state = NewSidebarState()
 	}
-	initial, compact := valueOr(o.Width, float32(256)), valueOr(o.CollapsedWidth, float32(64))
-	minimum, maximum := valueOr(o.MinWidth, float32(160)), valueOr(o.MaxWidth, float32(480))
-	breakpoint := valueOr(o.Breakpoint, float32(0))
-	for _, v := range []float32{initial, compact, minimum, maximum, breakpoint} {
-		if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v < 0 {
-			panic("nui: Sidebar dimensions must be finite and nonnegative")
+	if state.Width == nil || state.Open == nil {
+		panic("nui: initialize SidebarState with NewSidebarState")
+	}
+	c := ui.Current()
+	direction := *c
+	window := c.Size()
+	b := &sidebarView{t: t, c: c, opts: opts, state: state, collapsed: collapsed, dragging: ui.NewSignal(false), layer: ui.NewSignal(false)}
+	b.dims = ui.NewMemo(func() sidebarSize {
+		o := opts()
+		side := valueOr(o.Side, SideLeft)
+		if (side != SideLeft && side != SideRight) || o.Mode > SidebarDrawer {
+			panic("nui: invalid Sidebar side or mode")
 		}
-	}
-	if maximum < minimum || (o.Resizable && compact > minimum) {
-		panic("nui: invalid Sidebar width constraints")
-	}
-	root := ui.Column(c).AlignSelf(ui.Stretch).MinWidth(0).MinHeight(0).Shrink(0).Role(ui.RoleGroup).Label(o.Title).Disabled(o.Disabled)
-	m := ui.Local(root, "sidebar", func() sidebarMemory { return sidebarMemory{} })
-	root.Bind(&m.root)
-	containedFocus := m.root.FocusWithin(c)
-	s := o.State
-	if s == nil {
-		s = &m.state
-	}
-	expanded := valueOr(s.Width, initial)
-	if math.IsNaN(float64(expanded)) || math.IsInf(float64(expanded), 0) || expanded < 0 {
-		panic("nui: Sidebar state width must be finite and nonnegative")
-	}
-	if o.Resizable || o.MinWidth.Set || o.MaxWidth.Set {
-		expanded = max(minimum, min(maximum, expanded))
-	}
-	windowWidth, _ := c.Size()
-	mobile := breakpoint > 0 && windowWidth < breakpoint
-	wasMobile := m.mobile
-	disabled := root.IsDisabled()
-	collapsible := valueOr(o.Collapsible, true)
-	changeCollapse := func(v bool) {
-		if disabled || !collapsible || v == *collapsed {
-			return
-		}
-		*collapsed = v
-		if o.OnCollapsedChange != nil {
-			o.OnCollapsedChange(v)
-		}
-	}
-	changeOpen := func(v bool) {
-		if disabled || s.Open == v {
-			return
-		}
-		s.Open = v
-		if o.OnOpenChange != nil {
-			o.OnOpenChange(v)
-		}
-	}
-	// Route and breakpoint changes are actions, so callbacks run after building.
-	if m.initialized && ((valueOr(o.AutoClose, true) && m.navigation != o.NavigationKey) || (m.mobile && !mobile)) && s.Open {
-		root.SetChanged().OnChange(func() { changeOpen(false) })
-	}
-	m.navigation, m.mobile, m.initialized = o.NavigationKey, mobile, true
-	if disabled || mobile || !o.Resizable {
-		m.dragging = false
-	}
-	scope := SidebarScope{Collapsed: *collapsed && !mobile, Open: s.Open, Mobile: mobile, Collapse: changeCollapse, SetOpen: changeOpen}
-	physicalRight := (side == SideRight) != (c.Direction() == ui.RightToLeft)
-	if m.right != physicalRight {
-		m.dragging = false
-	}
-	m.right = physicalRight
-	w := expanded
-	if scope.Collapsed {
-		w = compact
-	}
-	restoreFocus := containedFocus && ((mobile && !wasMobile && !s.Open) || (!mobile && w == 0 && m.root.Bounds(c).W > 0))
-	// The width collapses and expands over 200 ms, which content beside it
-	// follows as it lays out. Resizing (a drag, the keyboard or State.Width),
-	// a change of mode at the breakpoint, reduced motion and Transition=false
-	// show the width at once.
-	toggled := scope.Collapsed != m.collapsedShown
-	m.collapsedShown = scope.Collapsed
-	if t.moves(c) && valueOr(o.Transition, true) && !m.dragging && mobile == wasMobile && (toggled || m.widthMoving) {
-		shown := root.AnimateWith(sidebarWidthKey{}, w, sidebarMotion, ui.EaseOut)
-		m.widthMoving = shown != w
-		root.Width(shown)
-	} else {
-		m.widthMoving = false
-		root.Width(root.Jump(sidebarWidthKey{}, w))
-	}
-	padding := t.spacing(16)
-	if scope.Collapsed {
-		padding = t.spacing(8)
-	}
-	if mobile {
-		root.Width(0).Height(0).AlignSelf(ui.Start)
-		// The external trigger can live in an application header instead.
-		if valueOr(o.Toggle, true) {
-			root.Width(t.spacing(48)).Height(t.spacing(48))
-		}
-	} else if w == 0 {
-		root.BorderWidth(0)
-	} else if side == SideRight {
-		root.BorderStartWidth(1).BorderColor(t.Border)
-	} else {
-		root.BorderEndWidth(1).BorderColor(t.Border)
-	}
-	finish(t, ComponentSidebar, Root, root, PartStyle{Background: Set(t.Background)}, o.Decoration)
-	root.Children(func() {
-		if mobile {
-			if valueOr(o.Toggle, true) {
-				sidebarToggle(c.Key("toggle"), t, m, o, scope, physicalRight)
+		d := sidebarSize{initial: valueOr(o.Width, float32(256)), compact: valueOr(o.CollapsedWidth, float32(64)), minimum: valueOr(o.MinWidth, float32(160)), maximum: valueOr(o.MaxWidth, float32(480)), breakpoint: valueOr(o.Breakpoint, float32(0))}
+		d.expanded = valueOr(state.Width.Get(), d.initial)
+		for _, v := range []float32{d.initial, d.compact, d.minimum, d.maximum, d.expanded, d.breakpoint} {
+			if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v < 0 {
+				panic("nui: Sidebar dimensions must be finite and non-negative")
 			}
-			return
 		}
-		if w == 0 {
-			if o.Resizable {
-				sidebarResize(c.Key("resize"), t, m, s, collapsed, o, physicalRight, w, initial, compact, minimum, maximum, changeCollapse)
+		if d.maximum < d.minimum || (o.Resizable && d.compact > d.minimum) {
+			panic("nui: invalid Sidebar width constraints")
+		}
+		if o.Resizable || o.MinWidth.Set || o.MaxWidth.Set {
+			d.expanded = max(d.minimum, min(d.maximum, d.expanded))
+		}
+		d.mobile = d.breakpoint > 0 && window.Get().Width < d.breakpoint
+		d.right = (side == SideRight) != (direction.Direction() == ui.RightToLeft)
+		return d
+	})
+	b.compact = ui.NewMemo(func() bool { return !b.dims.Get().mobile && collapsed.Get() })
+	b.scope = SidebarScope{Collapsed: b.compact.Get, Open: state.Open.Get, Mobile: func() bool { return b.dims.Get().mobile }, Collapse: b.collapse, SetOpen: b.open}
+	target := func() float32 {
+		d := b.dims.Get()
+		if d.mobile {
+			if valueOr(opts().Toggle, true) {
+				return t.Get().spacing(48)
 			}
-			return
+			return 0
 		}
-		hasHeading := o.HeaderContent != nil || (!scope.Collapsed && (o.Title != "" || o.Description != ""))
-		hasActions := o.Actions != nil && !scope.Collapsed
-		showToggle := valueOr(o.Toggle, true) && collapsible
-		if hasHeading || hasActions || showToggle {
-			header := ui.Row(c.Key("header")).MinWidth(0).MinHeight(t.spacing(64)).Shrink(0).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
-			finish(t, ComponentSidebar, Header, header, PartStyle{PaddingX: Set(padding), Gap: Set(t.spacing(6))}, o.Decoration)
-			header.Children(func() {
-				if hasHeading {
-					ui.Column(c.Key("heading")).Grow(1).MinWidth(0).Children(func() {
-						if o.HeaderContent != nil {
-							o.HeaderContent(c, t, scope)
-						} else {
-							sidebarHeading(c, t, o)
-						}
-					})
-				} else {
-					header.Justify(ui.Center)
-				}
-				if hasActions {
-					sidebarActions(c.Key("actions"), t, o, scope)
-				}
-				if showToggle {
-					sidebarToggle(c.Key("toggle"), t, m, o, scope, physicalRight)
-				}
-			})
+		if b.compact.Get() {
+			return d.compact
 		}
-		if o.Header != nil && o.HeaderContent == nil {
-			ui.Column(c.Key("legacy-header")).MinWidth(0).Padding(0, 8).Children(func() { o.Header(c, t) })
+		return d.expanded
+	}
+	b.width = ui.NewAnimated(ui.Untrack(target), ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut})
+	slots := func() Slots { return opts().Slots }
+	b.root = ui.Column().Role(ui.RoleComplementary).Label(func() string { return opts().Title }).Focusable().TabStop(false).Disabled(b.disabled).Style(partStyle(t, ComponentSidebar, Root, slots, func() (look, s.Attr) {
+		tk, d := t.Get(), b.dims.Get()
+		a := s.Of(s.Width(b.width.Get), s.MinWidth(0), s.MinHeight(0), s.NoShrink(true), s.AlignSelf(s.Stretch), s.BorderWidth(0))
+		if d.mobile {
+			a = s.Of(a, s.Height(target()), s.AlignSelf(s.Start))
+		} else if target() > 0 {
+			if d.right {
+				a = s.Of(a, s.BorderWidth(0, 0, 0, 1))
+			} else {
+				a = s.Of(a, s.BorderWidth(0, 1, 0, 0))
+			}
+			a = s.Of(a, s.BorderColor(tk.Border))
 		}
-		body := ui.Scroll(c.Key("body")).Grow(1).MinWidth(0).MinHeight(0)
-		finish(t, ComponentSidebar, Body, body, PartStyle{PaddingX: Set(padding), PaddingY: Set(t.spacing(16)), Gap: Set(t.spacing(16))}, o.Decoration)
-		if content != nil {
-			body.Children(func() { content(c, t, scope.Collapsed) })
-		}
-		if o.Footer != nil || o.FooterContent != nil {
-			footer := ui.Column(c.Key("footer")).MinWidth(0).Shrink(0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
-			finish(t, ComponentSidebar, Footer, footer, PartStyle{PaddingX: Set(padding), PaddingY: Set(t.spacing(16)), Gap: Set(t.spacing(6))}, o.Decoration)
-			footer.Children(func() { sidebarFooter(c, t, o, scope) })
-		}
-		if o.Resizable {
-			sidebarResize(c.Key("resize"), t, m, s, collapsed, o, physicalRight, w, initial, compact, minimum, maximum, changeCollapse)
+		return look{base: part{Background: Set(tk.Background)}}, a
+	}))
+	ui.OnCleanup(func() { b.closed = true })
+	type shape struct {
+		width                            float32
+		compact, mobile, dragging, moves bool
+	}
+	ui.Watch(func() shape {
+		return shape{target(), b.compact.Get(), b.dims.Get().mobile, b.dragging.Get(), t.Get().moves() && valueOr(opts().Transition, true)}
+	}, func(v, old shape) {
+		if v.moves && !v.dragging && v.mobile == old.mobile && v.compact != old.compact {
+			b.width.Set(v.width)
+		} else {
+			b.width.Jump(v.width)
 		}
 	})
-	// Overlay hosts remain under the same keyed root through open/close frames.
-	root.Children(func() {
-		sidebarOverlay(c.Key("overlay"), t, m, s, o, scope, expanded, physicalRight, disabled, content)
-	})
-	if restoreFocus && !disabled {
-		switch {
-		case o.ReturnFocus != nil:
-			o.ReturnFocus.Focus(c)
-		case valueOr(o.Toggle, true) && o.ToggleContent == nil && (mobile || (w > 0 && collapsible)):
-			m.trigger.Focus(c)
-		case !mobile && o.Resizable:
-			m.resize.Focus(c)
+	type location struct {
+		mobile, right, disabled, resizable bool
+		navigation                         string
+	}
+	started := false
+	ui.Watch(func() location {
+		d, o := b.dims.Get(), opts()
+		return location{d.mobile, d.right, b.disabled(), o.Resizable, o.NavigationKey}
+	}, func(v, old location) {
+		contained := b.root.FocusWithin() || b.layer.Peek()
+		b.dragging.Set(false)
+		if started && state.Open.Peek() && ((old.mobile && !v.mobile) || (valueOr(ui.Untrack(opts).AutoClose, true) && v.navigation != old.navigation)) {
+			state.Open.Set(false)
+			if fn := ui.Untrack(opts).OnOpenChange; fn != nil {
+				fn(false)
+			}
 		}
-	}
-	return root
+		if started && v.mobile != old.mobile && contained {
+			b.restoreLater()
+		}
+		started = true
+	})
+	// Reconcile visibility before desktop regions disappear or the dialog opens.
+	ui.Watch(func() bool { return b.dims.Get().mobile && state.Open.Get() && !b.disabled() }, func(on, _ bool) { b.layer.Set(on) })
+	ui.Watch(func() bool { return !b.dims.Get().mobile && target() == 0 }, func(zero, was bool) {
+		if zero && !was && b.root.FocusWithin() {
+			b.restoreLater()
+		}
+	})
+	b.root.Children(func() {
+		ui.Show(func() bool { return b.dims.Get().mobile }, func() { ui.Show(func() bool { return valueOr(opts().Toggle, true) }, func() { b.toggle() }) }, func() {
+			ui.Show(func() bool { return target() > 0 }, func() { b.desktop(content) })
+			ui.Show(func() bool { return opts().Resizable }, func() { b.resize() })
+		})
+		b.overlay(content)
+	})
+	return b.root
 }
-
-func sidebarHeading(c *ui.Context, t Theme, o SidebarOptions) {
-	if o.Title != "" {
-		finish(t, ComponentSidebar, Label, ui.Text(c.Key("title"), o.Title).SingleLine().MinWidth(0), PartStyle{Foreground: Set(t.Highlighted), FontSize: Set(t.text(16)), LineHeight: Set(float32(24.0 / 16)), Weight: Set(600)}, o.Decoration)
-	}
-	if o.Description != "" {
-		finish(t, ComponentSidebar, Description, ui.Text(c.Key("description"), o.Description).SingleLine().MinWidth(0), PartStyle{Foreground: Set(t.Muted), FontSize: Set(t.text(14)), LineHeight: Set(float32(20.0 / 14))}, o.Decoration)
-	}
-}
-
-func sidebarActions(c *ui.Context, t Theme, o SidebarOptions, scope SidebarScope) {
-	actions := ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Center)
-	finish(t, ComponentSidebar, Actions, actions, PartStyle{Gap: Set(t.spacing(6))}, o.Decoration)
-	actions.Children(func() { o.Actions(c, t, scope) })
-}
-
-func sidebarToggle(c *ui.Context, t Theme, m *sidebarMemory, o SidebarOptions, scope SidebarScope, right bool) {
-	if o.ToggleContent != nil {
-		o.ToggleContent(c, t, scope)
+func (b *sidebarView) disabled() bool { return b.opts().Disabled || b.t.disabledIn() }
+func (b *sidebarView) collapse(v bool) {
+	o := ui.Untrack(b.opts)
+	if b.closed || ui.Untrack(b.disabled) || !valueOr(o.Collapsible, true) || b.collapsed.Peek() == v {
 		return
 	}
-	label := o.ToggleLabel
-	if label == "" {
-		label = message(c, "toggleSidebar")
-	}
-	icon := lucide.PanelLeftClose()
-	switch {
-	case scope.Mobile:
-		icon = lucide.Menu()
-	case scope.Collapsed && right:
-		icon = lucide.PanelRightOpen()
-	case scope.Collapsed:
-		icon = lucide.PanelLeftOpen()
-	case right:
-		icon = lucide.PanelRightClose()
-	}
-	button := Button(c, t, "", ButtonOptions{Leading: icon, AccessibleLabel: label, Square: true, Variant: Ghost, Color: Neutral}).Bind(&m.trigger)
-	if scope.Mobile {
-		button.Expanded(scope.Open).OnClick(func() { scope.SetOpen(!scope.Open) })
-	} else {
-		button.Expanded(!scope.Collapsed).OnClick(func() { scope.Collapse(!scope.Collapsed) })
-	}
-	finish(t, ComponentSidebar, Trigger, button, PartStyle{}, o.Decoration)
-}
-
-func sidebarFooter(c *ui.Context, t Theme, o SidebarOptions, scope SidebarScope) {
-	if o.FooterContent != nil {
-		o.FooterContent(c, t, scope)
-	} else if o.Footer != nil {
-		o.Footer(c, t)
+	b.collapsed.Set(v)
+	if o.OnCollapsedChange != nil {
+		o.OnCollapsedChange(v)
 	}
 }
-
-func sidebarResize(c *ui.Context, t Theme, m *sidebarMemory, s *SidebarState, collapsed *bool, o SidebarOptions, right bool, shown, initial, compact, minimum, maximum float32, collapse func(bool)) {
-	label := o.ResizeLabel
-	if label == "" {
-		label = message(c, "resizeSidebar")
+func (b *sidebarView) open(v bool) {
+	if b.closed || ui.Untrack(b.disabled) || b.state.Open.Peek() == v {
+		return
 	}
-	handle := ui.Box(c).Absolute().Top(0).Bottom(0).Width(8).Focusable().FocusRing(true).Role(ui.RoleSplitter).Label(label).Cursor(ui.CursorResizeEW).Bind(&m.resize)
-	if right {
-		handle.Left(-4)
-	} else {
-		handle.Right(-4)
+	b.state.Open.Set(v)
+	if fn := ui.Untrack(b.opts).OnOpenChange; fn != nil {
+		fn(v)
 	}
-	low := minimum
-	if valueOr(o.Collapsible, true) {
-		low = compact
-	}
-	handle.Range(float64(low), float64(maximum), float64(shown)).Step(10)
-	set := func(v float32) {
-		if valueOr(o.Collapsible, true) && v < compact+4 {
-			collapse(true)
+}
+func (b *sidebarView) restoreLater() {
+	b.c.Post(func() {
+		if b.closed {
 			return
 		}
-		v = max(minimum, min(maximum, v))
-		collapse(false)
-		if valueOr(s.Width, initial) != v {
-			s.Width = Set(v)
-			if o.OnResize != nil {
-				o.OnResize(v)
-			}
-		}
-	}
-	direction := float32(1)
-	if right {
-		direction = -1
-	}
-	handle.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind == ui.InputPointerUp {
-			was := m.dragging
-			m.dragging = false
-			return was
-		}
-		if ev.Button != 0 || (ev.Kind != ui.InputPointerDown && ev.Kind != ui.InputPointerMove) {
-			return false
-		}
-		x := m.resize.Bounds(c).X + ev.X
-		if ev.Kind == ui.InputPointerDown {
-			m.resize.Focus(c)
-			if ev.Clicks == 2 {
-				m.dragging = false
-				set(initial)
-				return true
-			}
-			m.startX, m.startWidth, m.dragging = x, shown, true
-			return true
-		}
-		if !m.dragging {
-			return false
-		}
-		set(m.startWidth + direction*(x-m.startX))
-		return true
-	})
-	for _, mods := range []ui.Modifiers{0, ui.Shift} {
-		step := float32(10)
-		if mods == ui.Shift {
-			step = 50
-		}
-		handle.OnShortcut(mods, ui.KeyLeft, func() { set(shown - direction*step) }).OnShortcut(mods, ui.KeyRight, func() { set(shown + direction*step) })
-	}
-	handle.OnShortcut(0, ui.KeyHome, func() { set(low) }).OnShortcut(0, ui.KeyEnd, func() { set(maximum) }).OnShortcut(0, ui.KeyEnter, func() { collapse(!*collapsed) })
-	color := t.Border
-	if handle.Hovered() || handle.FocusVisible() || m.dragging {
-		color = t.Primary
-	}
-	handle.Children(func() {
-		// The handle is placed from inside the root's one-DIP edge border, so
-		// mirror the line with it to draw over that border, not beside it.
-		edge := 1
-		if right {
-			edge = -1
-		}
-		line := ui.Box(c.Key("line")).Absolute().Top(0).Bottom(0).Width(1).IgnoreInput(true)
-		// The rail draws through a material, which a colour transition does
-		// not reach: fade its colour as a value, as transition-colors would.
-		if t.fades(c) && t.Motion.Transition > 0 {
-			color = line.AnimateColor(sidebarRailColor{}, color, ui.Animation{Duration: t.Motion.Transition, Ease: ui.EaseOut})
-		}
-		line.Material(lineMaterial{color: color, vertical: true, edge: edge})
-		if right {
-			line.Left(3)
-		} else {
-			line.Right(3)
+		o := ui.Untrack(b.opts)
+		switch {
+		case o.ReturnFocus != nil:
+			o.ReturnFocus.Focus()
+		case b.triggerMounted:
+			b.trigger.Focus()
+		case b.railMounted:
+			b.rail.Focus()
+		default:
+			b.root.Focus()
 		}
 	})
-	finish(t, ComponentSidebar, SeparatorSlot, handle, PartStyle{}, o.Decoration)
 }
-
-func sidebarOverlay(c *ui.Context, t Theme, m *sidebarMemory, s *SidebarState, o SidebarOptions, scope SidebarScope, width float32, right, disabled bool, content func(*ui.Context, Theme, bool)) {
-	scope.Collapsed = false
-	if !scope.Mobile {
-		t.Motion.Disabled = true
+func (b *sidebarView) slots() Slots { return b.opts().Slots }
+func (b *sidebarView) padding() float32 {
+	if b.compact.Get() {
+		return b.t.Get().spacing(8)
 	}
-	// Keep the desktop content as the only active copy after a breakpoint change.
-	open := s.Open && scope.Mobile && !disabled
-	mo := ModalOptions{Title: o.Title, Description: o.Description, Fullscreen: true, CloseLabel: message(c, "closeSidebar"), CloseButton: Set(true), OnClose: func() { scope.SetOpen(false) }, plain: true}
-	if valueOr(o.Toggle, true) && o.ToggleContent == nil {
-		mo.ReturnFocus = &m.trigger
-	}
-	if o.ReturnFocus != nil {
-		mo.ReturnFocus = o.ReturnFocus
-	}
-	mo.Header = func(c *ui.Context, t Theme) {
-		ui.Row(c.Key("sidebar-header-content")).MinWidth(0).AlignItems(ui.Center).Gap(t.spacing(6)).Children(func() {
-			ui.Column(c.Key("heading")).Grow(1).MinWidth(0).Children(func() {
-				if o.HeaderContent != nil {
-					o.HeaderContent(c, t, scope)
-				} else if o.Header != nil {
-					o.Header(c, t)
-				} else {
-					sidebarHeading(c, t, o)
-				}
-			})
-			if o.Actions != nil {
-				sidebarActions(c.Key("actions"), t, o, scope)
+	return b.t.Get().spacing(16)
+}
+func (b *sidebarView) heading() {
+	ui.Show(func() bool { return b.opts().Title != "" }, func() {
+		ui.Text(func() string { return b.opts().Title }).Style(partStyle(b.t, ComponentSidebar, Label, b.slots, func() (look, s.Attr) {
+			tk := b.t.Get()
+			return look{base: part{Foreground: Set(tk.Highlighted), FontSize: Set(tk.text(16)), Weight: Set(600)}}, s.Of(s.MinWidth(0), s.NoWrap(true))
+		}))
+	})
+	ui.Show(func() bool { return b.opts().Description != "" }, func() {
+		ui.Text(func() string { return b.opts().Description }).Style(partStyle(b.t, ComponentSidebar, Description, b.slots, func() (look, s.Attr) {
+			tk := b.t.Get()
+			return look{base: part{Foreground: Set(tk.Muted), FontSize: Set(tk.text(14))}}, s.Of(s.MinWidth(0), s.NoWrap(true))
+		}))
+	})
+}
+func (b *sidebarView) actions() {
+	ui.Row().Style(partStyle(b.t, ComponentSidebar, Actions, b.slots, func() (look, s.Attr) {
+		return look{base: part{Gap: Set(b.t.Get().spacing(6))}}, s.Of(s.MinWidth(0), s.NoShrink(true), s.Align(s.Center))
+	})).Children(func() { ui.Untrack(b.opts).Actions(b.t, b.scope) })
+}
+func (b *sidebarView) toggle() {
+	ui.Show(func() bool { return b.opts().ToggleContent != nil }, func() { ui.Untrack(b.opts).ToggleContent(b.t, b.scope) }, func() {
+		fallback := message("toggleSidebar")
+		trigger := Button(b.t, "", func() ButtonOptions {
+			o, d := b.opts(), b.dims.Get()
+			icon := lucide.PanelLeftClose()
+			switch {
+			case d.mobile:
+				icon = lucide.Menu()
+			case b.compact.Get() && d.right:
+				icon = lucide.PanelRightOpen()
+			case b.compact.Get():
+				icon = lucide.PanelLeftOpen()
+			case d.right:
+				icon = lucide.PanelRightClose()
+			}
+			label := o.ToggleLabel
+			if label == "" {
+				label = fallback()
+			}
+			return ButtonOptions{Leading: icon, AccessibleLabel: label, Square: true, Variant: Ghost, Color: Neutral, Disabled: b.disabled()}
+		}).Expanded(func() bool {
+			if b.dims.Get().mobile {
+				return b.state.Open.Get()
+			}
+			return !b.compact.Get()
+		}).OnClick(func() {
+			if b.dims.Peek().mobile {
+				b.open(!b.state.Open.Peek())
+			} else {
+				b.collapse(!b.collapsed.Peek())
+			}
+		}).Style(partStyle(b.t, ComponentSidebar, Trigger, b.slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
+		b.trigger, b.triggerMounted = trigger, true
+		ui.OnCleanup(func() {
+			if b.trigger == trigger {
+				b.triggerMounted = false
 			}
 		})
-	}
-	if o.Footer != nil || o.FooterContent != nil {
-		mo.Footer = func(c *ui.Context, t Theme) { sidebarFooter(c, t, o, scope) }
-	}
-	mo.Style = func(slot Slot, e ui.Element) {
-		base := PartStyle{}
-		if slot == Panel {
-			e.Disabled(disabled)
-		}
-		switch slot {
-		case Header:
-			e.BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
-			base = PartStyle{PaddingX: Set(t.spacing(16)), PaddingY: Set(float32(0))}
-		case Body:
-			base = PartStyle{PaddingX: Set(t.spacing(16)), PaddingY: Set(t.spacing(16)), Gap: Set(t.spacing(16))}
-		case Footer:
-			e.Justify(ui.Start).BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
-			base = PartStyle{PaddingX: Set(t.spacing(16)), PaddingY: Set(t.spacing(16)), Gap: Set(t.spacing(6))}
-		}
-		finish(t, ComponentSidebar, slot, e, base, o.Decoration)
-	}
-	build := func(t Theme) {
-		if content != nil && scope.Mobile {
-			content(c, t, false)
-		}
-	}
-	// These components own their modal input scope, Escape/outside dismissal,
-	// scrolling and exit animation. Only their model is mirrored back here.
-	switch o.Mode {
-	case SidebarModal:
-		ModalWithOptions(c, t, &open, mo, build)
-	case SidebarDrawer:
-		m.drawer.Open = open
-		Drawer(c, t, &m.drawer, DrawerOptions{ModalOptions: mo, SnapPoints: []float32{.85}, pinnedRegions: true}, build)
-	default:
-		edge := SideLeft
-		if right {
-			edge = SideRight
-		}
-		Slideover(c, t, &open, SlideoverOptions{ModalOptions: mo, Side: edge, Extent: Set(width)}, build)
-	}
+	})
 }
-
-// sidebarRailColor keys the Sidebar rail's animated colour.
-type sidebarRailColor struct{}
-
-// sidebarWidthKey keys the Sidebar's animated width.
-type sidebarWidthKey struct{}
-
-// sidebarMotion is how long the Sidebar's width takes to collapse or expand.
-const sidebarMotion = 200 * time.Millisecond
+func (b *sidebarView) footer() {
+	ui.Show(func() bool { return b.opts().FooterContent != nil }, func() { ui.Untrack(b.opts).FooterContent(b.t, b.scope) }, func() {
+		ui.Show(func() bool { return b.opts().Footer != nil }, func() { ui.Untrack(b.opts).Footer(b.t) })
+	})
+}
+func (b *sidebarView) desktop(content func(Theme, func() bool)) {
+	hasHeading := func() bool {
+		o := b.opts()
+		return o.HeaderContent != nil || (!b.compact.Get() && (o.Title != "" || o.Description != ""))
+	}
+	hasActions := func() bool { return b.opts().Actions != nil && !b.compact.Get() }
+	hasToggle := func() bool { o := b.opts(); return valueOr(o.Toggle, true) && valueOr(o.Collapsible, true) }
+	ui.Show(func() bool { return hasHeading() || hasActions() || hasToggle() }, func() {
+		ui.Row().Style(partStyle(b.t, ComponentSidebar, Header, b.slots, func() (look, s.Attr) {
+			tk := b.t.Get()
+			justify := s.Start
+			if !hasHeading() {
+				justify = s.Center
+			}
+			return look{base: part{PaddingX: Set(b.padding()), Gap: Set(tk.spacing(6))}}, s.Of(s.MinWidth(0), s.MinHeight(tk.spacing(64)), s.NoShrink(true), s.Align(s.Center), s.Justify(justify), s.BorderWidth(0, 0, 1, 0), s.BorderColor(tk.Border))
+		})).Children(func() {
+			ui.Show(hasHeading, func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+					ui.Show(func() bool { return b.opts().HeaderContent != nil }, func() { ui.Untrack(b.opts).HeaderContent(b.t, b.scope) }, b.heading)
+				})
+			})
+			ui.Show(hasActions, b.actions)
+			ui.Show(hasToggle, b.toggle)
+		})
+	})
+	ui.Show(func() bool { o := b.opts(); return o.Header != nil && o.HeaderContent == nil }, func() {
+		ui.Column().Style(s.MinWidth(0), s.PaddingX(8)).Children(func() { ui.Untrack(b.opts).Header(b.t) })
+	})
+	ui.ScrollView().Style(partStyle(b.t, ComponentSidebar, Body, b.slots, func() (look, s.Attr) {
+		return look{base: part{PaddingX: Set(b.padding()), PaddingY: Set(b.t.Get().spacing(16)), Gap: Set(b.t.Get().spacing(16))}}, s.Of(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Direction(s.Vertical))
+	})).Children(func() {
+		if content != nil {
+			content(b.t, b.compact.Get)
+		}
+	})
+	ui.Show(func() bool { o := b.opts(); return o.Footer != nil || o.FooterContent != nil }, func() {
+		ui.Column().Style(partStyle(b.t, ComponentSidebar, Footer, b.slots, func() (look, s.Attr) {
+			tk := b.t.Get()
+			return look{base: part{PaddingX: Set(b.padding()), PaddingY: Set(tk.spacing(16)), Gap: Set(tk.spacing(6))}}, s.Of(s.MinWidth(0), s.NoShrink(true), s.BorderWidth(1, 0, 0, 0), s.BorderColor(tk.Border))
+		})).Children(b.footer)
+	})
+}
+func (b *sidebarView) resize() {
+	fallback := message("resizeSidebar")
+	hovered := ui.NewSignal(false)
+	handle := ui.Box().Role(ui.RoleSplitter).Label(func() string {
+		if v := b.opts().ResizeLabel; v != "" {
+			return v
+		}
+		return fallback()
+	}).Focusable().FocusRing(true).Disabled(b.disabled).OnHover(hovered.Set).Style(partStyle(b.t, ComponentSidebar, SeparatorSlot, b.slots, func() (look, s.Attr) {
+		a := s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Width(8), s.Cursor(s.CursorResizeEW))
+		if b.dims.Get().right {
+			a = s.Of(a, s.Left(-4))
+		} else {
+			a = s.Of(a, s.Right(-4))
+		}
+		return look{}, a
+	}))
+	b.rail, b.railMounted = handle, true
+	ui.OnCleanup(func() {
+		if b.rail == handle {
+			b.railMounted = false
+		}
+	})
+	set := func(v float32) {
+		if ui.Untrack(b.disabled) {
+			return
+		}
+		d, o := b.dims.Peek(), ui.Untrack(b.opts)
+		if valueOr(o.Collapsible, true) && v < d.compact+4 {
+			b.collapse(true)
+			return
+		}
+		v = max(d.minimum, min(d.maximum, v))
+		b.collapse(false)
+		if b.closed || v == d.expanded {
+			return
+		}
+		b.state.Width.Set(Set(v))
+		if o.OnResize != nil {
+			o.OnResize(v)
+		}
+	}
+	low := func() float32 {
+		d := b.dims.Get()
+		if valueOr(b.opts().Collapsible, true) {
+			return d.compact
+		}
+		return d.minimum
+	}
+	current := func() float32 {
+		if b.compact.Get() {
+			return b.dims.Get().compact
+		}
+		return b.dims.Get().expanded
+	}
+	ui.Watch(func() [3]float64 {
+		return [3]float64{float64(low()), float64(b.dims.Get().maximum), float64(current())}
+	}, func(v, _ [3]float64) { handle.Range(v[0], v[1], v[2]).Step(10).Orientation(ui.Horizontal) })
+	resizePointer(handle, b.dragging, func(e ui.PointerEvent) float32 {
+		if b.dims.Peek().right {
+			return -e.Window.X
+		}
+		return e.Window.X
+	}, func() float32 { return b.root.LayoutBounds().W }, set, func() { set(b.dims.Peek().initial) })
+	handle.OnKey(func(e ui.KeyEvent) bool {
+		if e.Mods != 0 && e.Mods != ui.Shift {
+			return false
+		}
+		step := float32(10)
+		if e.Mods == ui.Shift {
+			step = 50
+		}
+		if b.dims.Peek().right {
+			step = -step
+		}
+		at := ui.Untrack(current)
+		switch e.Key {
+		case ui.KeyLeft:
+			set(at - step)
+		case ui.KeyRight:
+			set(at + step)
+		case ui.KeyHome:
+			if e.Mods == 0 {
+				set(ui.Untrack(low))
+			}
+		case ui.KeyEnd:
+			if e.Mods == 0 {
+				set(b.dims.Peek().maximum)
+			}
+		case ui.KeyEnter:
+			if e.Mods == 0 {
+				b.collapse(!b.collapsed.Peek())
+			}
+		default:
+			return false
+		}
+		showKeyboardFocus(handle)
+		return true
+	})
+	handle.Children(func() {
+		ui.Box().IgnoreInput(true).Role(ui.RoleNone).Style(partStyle(b.t, ComponentSidebar, Indicator, b.slots, func() (look, s.Attr) {
+			tk := b.t.Get()
+			color := tk.Border
+			if !b.disabled() && (hovered.Get() || b.dragging.Get() || handle.FocusVisible()) {
+				color = tk.Primary
+			}
+			a := s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Width(1), tk.fadeColors())
+			if b.dims.Get().right {
+				a = s.Of(a, s.Left(3))
+			} else {
+				a = s.Of(a, s.Right(3))
+			}
+			return look{base: part{Background: Set(color)}}, a
+		}))
+	})
+}
+func (b *sidebarView) overlay(content func(Theme, func() bool)) {
+	closeName := message("closeSidebar")
+	window := b.c.Size()
+	ui.DynamicOn(func() SidebarMode { return b.opts().Mode }, func(mode SidebarMode) {
+		modal := func() ModalOptions {
+			o, tk := b.opts(), b.t.Get()
+			slots := mergeSlots(Slots{Header: s.Of(s.PaddingX(tk.spacing(16)), s.PaddingY(0)), Body: s.Of(s.Padding(tk.spacing(16)), s.Gap(tk.spacing(16))), Footer: s.Of(s.Padding(tk.spacing(16)), s.Justify(s.Start))}, o.Slots)
+			mo := ModalOptions{Title: o.Title, Description: o.Description, Fullscreen: true, CloseLabel: closeName(), CloseButton: Set(true), Transition: o.Transition, ReturnFocus: o.ReturnFocus, Slots: slots, OnClose: func() { b.open(false) }}
+			mo.Header = func(Theme) {
+				ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Show(func() bool { return b.opts().HeaderContent != nil }, func() { ui.Untrack(b.opts).HeaderContent(b.t, b.scope) }, func() {
+							ui.Show(func() bool { return b.opts().Header != nil }, func() { ui.Untrack(b.opts).Header(b.t) }, b.heading)
+						})
+					})
+					ui.Show(func() bool { return b.opts().Actions != nil }, b.actions)
+				})
+			}
+			if o.Footer != nil || o.FooterContent != nil {
+				mo.Footer = func(Theme) { b.footer() }
+			}
+			return mo
+		}
+		var sheet func() SlideoverOptions
+		if mode != SidebarModal {
+			sheet = func() SlideoverOptions {
+				d := b.dims.Get()
+				if mode == SidebarDrawer {
+					return SlideoverOptions{Side: SideBottom, Extent: Set(window.Get().Height * .85)}
+				}
+				side := SideLeft
+				if d.right {
+					side = SideRight
+				}
+				return SlideoverOptions{Side: side, Extent: Set(d.expanded)}
+			}
+		}
+		var before func(ui.Element)
+		if mode == SidebarDrawer {
+			before = func(ui.Element) {
+				ui.Box().Role(ui.RoleNone).IgnoreInput(true).Style(partStyle(b.t, ComponentSidebar, Thumb, b.slots, func() (look, s.Attr) {
+					tk := b.t.Get()
+					return look{base: part{Radius: Set(tk.radius(999)), Background: Set(tk.Accented)}}, s.Of(s.Width(tk.spacing(48)), s.Height(tk.spacing(6)), s.MarginY(tk.spacing(11)), s.AlignSelf(s.Center), s.NoShrink(true))
+				}))
+			}
+		}
+		dialog(b.t, b.layer, modal, sheet, ComponentSidebar, func(Theme) {
+			if content != nil {
+				content(b.t, func() bool { return false })
+			}
+		}, before)
+	})
+}

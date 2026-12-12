@@ -19,11 +19,12 @@ Store the active step as a stable `ID` and build its panel in `StepItem.Content`
 - Switching steps unmounts the previous body, so store form drafts in app state.
 - An unknown bound ID means not started and does not auto-select the first step.
 - There are no built-in `next`/`prev` methods; advance steps by updating the bound step ID.
+- Publish immutable item snapshots with unique IDs. Content builders take Theme and run once per mounting. Use Slots for styling; presentation edits preserve mounted content.
 
 ## API
 
 ```go
-func Stepper(c *ui.Context, t Theme, value *string, items []StepItem, o StepperOptions) ui.Element
+func Stepper[I ui.ListValue[StepItem], P StepperProps](t Theme, value *ui.Signal[string], items I, props P) ui.Element
 ```
 
 ### StepperOptions
@@ -32,13 +33,11 @@ func Stepper(c *ui.Context, t Theme, value *string, items []StepItem, o StepperO
 type StepperOptions struct {
 	Label              string
 	Vertical, Disabled bool
-	// Linear defaults to true, as Nuxt's: a step can be reached only after
-	// the one before it. Set(false) allows any available step.
-	Linear    Optional[bool]
-	Color     Color
-	Size      Size
-	CanSelect func(string) bool
-	OnChange  func(string)
+	Linear             Optional[bool]
+	Color              Color
+	Size               Size
+	CanSelect          func(string) bool
+	OnChange           func(string)
 	Decoration
 }
 ```
@@ -50,12 +49,20 @@ type StepItem struct {
 	ID, Title, Description string
 	Icon                   *ui.SVG
 	Disabled               bool
-	UI                     Styles
-	Content                func(*ui.Context, Theme)
+	Content                func(Theme)
+	Decoration
 }
 ```
 
-Types documented in other references: `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Styles` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+### Related types
+
+```go
+type StepperProps interface {
+	StepperOptions | func() StepperOptions
+}
+```
+
+Types documented in other references: `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -63,17 +70,17 @@ From the library documentation. Links point to other component references in thi
 
 ### Overlays, menus, and navigation
 
-#### Shared conventions › Open state and stable IDs (excerpt)
+#### Tabs, Collapsible, and Accordion › Choose a component and its state (excerpt)
 
-Item IDs must be non-empty and unique, or the component panics: within their list for Tabs, Accordion, Breadcrumb, Stepper, and Timeline, and across the whole tree for menus. Labels can repeat. Required state pointers must not be nil, except Banner's, where nil means "always shown".
+Tabs, Breadcrumb, Stepper and Timeline accept immutable item slices, signals, memos or getters. Their items use unique nonempty IDs; never key them by labels or display order. Content builders take Theme and run once per mounting.
 
 #### Breadcrumb, Pagination, Stepper, and Timeline
 
 ##### Stepper: choose a step in a process
 
-Stepper binds the current step ID as a `*string`. StepItem has ID, Title, Description, Icon, Disabled, UI, and Content. An unknown ID means the process has not started. Content builds the current step's body; switching steps unmounts the old one, so keep drafts in your model.
+Stepper binds the current step ID as a `*ui.Signal[string]`. StepItem has ID, Title, Description, Icon, Disabled, Slots, and Content. An unknown ID means the process has not started. Content builds the current step's body; switching steps unmounts the old one, so keep drafts in your model.
 
-`Linear` (Optional[bool], default true) allows moving only to an adjacent step; `nui.Set(false)` allows any available step, and CanSelect can veto a choice. Arrow keys move focus; Enter, Space, or a click activates. The component does not skip disabled steps automatically.
+`Linear` (Optional[bool], default true) allows returning to previous steps or advancing to the next step; `nui.Set(false)` allows any available step, and CanSelect can veto a choice. Arrow keys move focus; Enter, Space, or a click activates. Native arrow navigation skips disabled headers without activating them; application logic decides when to advance.
 
 Earlier steps use the completed color and keep their icon or number. Vertical places the text beside the dot. Disabled affects only the step headers. Nuxt UI's next/prev helpers are left to your app.
 
@@ -85,62 +92,67 @@ Earlier steps use the completed color and keep their icon or number. Vertical pl
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
 	"slices"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Step, Draft string
-	Reversed    bool
-	Changes     int
+type model struct {
+	Step, Draft *ui.Signal[string]
+	Reversed    *ui.Signal[bool]
+	Changes     *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	var styles nui.Styles
-
-	items := []nui.StepItem{
-		{ID: "details", Title: "Details", Description: "Project name", Icon: lucide.Folder(), UI: styles, Content: func(c *ui.Context, inner nui.Theme) {
-			nui.Input(c, inner, &s.Draft, nui.InputOptions{Label: "Step draft"}).FillWidth()
-		}},
-		{ID: "team", Title: "Team", Description: "Invite members", Content: func(c *ui.Context, inner nui.Theme) { ui.Text(c, "Choose the people who can access the project.") }},
-		{ID: "review", Title: "Review", Description: "Confirm changes", Content: func(c *ui.Context, inner nui.Theme) { ui.Text(c, "Review the project before continuing.") }},
-	}
-
-	if s.Reversed {
-		slices.Reverse(items)
-	}
-	nui.Stepper(c.Key("stepper"), t, &s.Step, items, nui.StepperOptions{Label: "Setup", CanSelect: func(id string) bool { return true }, OnChange: func(string) { s.Changes++ }})
-	nui.Button(c, t, "Reverse steps", nui.ButtonOptions{Variant: nui.Outline}).KeepFocus().OnClick(func() { s.Reversed = !s.Reversed })
-	nui.Button(c, t, "Select review externally", nui.ButtonOptions{Variant: nui.Outline}).KeepFocus().OnClick(func() { s.Step = "review" })
-	ui.Textf(c, "Step: %s · Changes: %d", s.Step, s.Changes)
+func (app *model) view(theme nui.Theme) {
+	stepItems := ui.NewMemoFunc(func() []nui.StepItem {
+		var styles nui.Slots
+		items := []nui.StepItem{
+			{ID: "details", Title: "Details", Description: "Project name", Icon: lucide.Folder(), Decoration: nui.Decoration{Slots: styles}, Content: func(inner nui.Theme) {
+				nui.Input(inner, app.Draft, nui.InputOptions{Label: "Step draft"}).Style(s.Width(s.Fill))
+			}},
+			{ID: "team", Title: "Team", Description: "Invite members", Content: func(nui.Theme) { ui.Text("Choose the people who can access the project.") }},
+			{ID: "review", Title: "Review", Description: "Confirm changes", Content: func(nui.Theme) { ui.Text("Review the project before continuing.") }},
+		}
+		if app.Reversed.Get() {
+			slices.Reverse(items)
+		}
+		return items
+	}, nil)
+	nui.Stepper(theme, app.Step, stepItems, nui.StepperOptions{Label: "Setup", CanSelect: func(id string) bool { return true }, OnChange: func(string) { app.Changes.Set(app.Changes.Peek() + 1) }})
+	nui.Button(theme, "Reverse steps", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reversed.Set(!app.Reversed.Peek()) })
+	nui.Button(theme, "Select review externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Step.Set("review") })
+	ui.Text(func() string { return fmt.Sprintf("Step: %s · Changes: %d", app.Step.Get(), app.Changes.Get()) })
 }
 
 func main() {
-	s := &example{}
-
-	s.Step = "details"
-	s.Draft = "Retained step draft"
+	app := &model{}
+	app.Step = ui.NewSignal("details")
+	app.Draft = ui.NewSignal("Retained step draft")
+	app.Reversed = ui.NewSignal(false)
+	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Stepper · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Stepper · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

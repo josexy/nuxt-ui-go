@@ -12,17 +12,23 @@ Continuously scroll display-only text, logos, or badges in a marquee.
 
 ## Usage
 
-`Repeat` sets how many copies are rendered (default 4; `0` builds nothing, and `1` may leave a gap). `Speed` defaults to 32 DIP/s and `Gap` to 64 DIP. Keep the content callback display-only.
+`Marquee(theme, offset, options, content)` accepts an optional phase signal and optional application Paused signal. Repeat defaults to 4; 0 builds nothing and 1 may leave a gap. Speed defaults to 32 DIP/s and Gap to 64 DIP. Content runs once per copy mount; changing ContentKey rebuilds copies and resets phase.
 
 ## Things to know
 
-- The callback runs `Repeat` times per build—do not put interactive controls or side effects inside it.
-- Motion pauses automatically on focus, manual pause, `Active: false`, disabled ancestors, offscreen clipping, reduced motion, or animations off.
+- Content is presentation-only: no inputs, buttons or business side effects. Copies are hidden from assistive technology; the root supplies the accessible name.
+- Native paint-time animation values move the content without per-frame rebuilding or style bindings. offset accepts normalized phase assignments and receives snapshots on pause/configuration changes; it is not a per-frame progress feed.
+- Paused, Active=false, Disabled, focus, optional hover pause and offscreen/inactive windows stop activity. Reduced/Off reset to the start. Ancestor Disabled alone does not stop independent native animation; share the same disabling signal.
+- RTL remounts this example; other presentation options retain copy identity.
 
 ## API
 
 ```go
-func Marquee(c *ui.Context, t Theme, s *MarqueeState, o MarqueeOptions, content func()) ui.Element
+// Marquee scrolls presentation-only content with native paint-time poses.
+// offset accepts phase assignments and receives a snapshot when the motion
+// configuration changes or pauses; it is not a per-frame progress feed. Nil
+// offset and Paused use instance-local signals. Content runs once per copy mount.
+func Marquee[P MarqueeProps](t Theme, offset *ui.Signal[float32], props P, content func()) ui.Element
 ```
 
 ### MarqueeOptions
@@ -35,11 +41,12 @@ type MarqueeOptions struct {
 	PauseOnHover       bool
 	Speed, Gap, Height float32
 	Active             Optional[bool]
-	// Repeat is the number of content copies. Unset uses four; explicit zero is empty.
-	Repeat Optional[int]
-	// Overlay fades the content in and out at both edges; defaults to true.
+	Disabled           bool
+	Paused             *ui.Signal[bool]
+	// Repeat defaults to four; explicit zero mounts no copies.
+	Repeat  Optional[int]
 	Overlay Optional[bool]
-	// ContentKey resets the phase when content changes. Children must be presentation-only.
+	// ContentKey remounts presentation copies and resets their phase.
 	ContentKey string
 	Decoration
 }
@@ -48,12 +55,8 @@ type MarqueeOptions struct {
 ### Related types
 
 ```go
-type MarqueeState struct {
-	// Offset is the content's phase within one period of it and its gap, as
-	// of the last build: between builds the content moves in frames that only
-	// paint. Set it to move the content there.
-	Offset float32
-	Paused bool
+type MarqueeProps interface {
+	MarqueeOptions | func() MarqueeOptions
 }
 ```
 
@@ -69,21 +72,23 @@ From the library documentation. Links point to other component references in thi
 
 ##### Marquee: continuously scrolling content
 
-Marquee scrolls decorative content. It supports Orientation, Reverse, Speed (32 DIP/s), Gap (64 DIP), Height (44 DIP), and Repeat (4 copies; `nui.Set(0)` builds none). Each copy is at least as long as the container, so short content scrolls too. The ends fade into the background unless `Overlay: nui.Set(false)`.
+`Marquee(theme, offset, options, content)` scrolls decorative content. The optional phase signal accepts assignments; the component normalizes them against measured content and publishes snapshots when paused or reconfigured. Native paint-time animation values carry motion between snapshots, without per-frame view or style-binding work. The phase signal is not a per-frame progress feed. Paused is another optional application signal borrowed at mount; nil bindings use instance-local state.
 
-Paused, `Active: false`, focus, a disabled parent, PauseOnHover while hovered, reduced motion, and Off stop it. Changing ContentKey restarts it. Motion follows RTL.
+Orientation, Reverse and writing direction control travel. Nonpositive Speed uses 32 DIP/s; Speed must be finite. Defaults are 32 DIP/s speed, a theme-scaled 64 DIP gap, 44 DIP height and four copies. `Repeat: nui.Set(0)` builds no copies; one copy may leave a gap. Each copy is at least as long as the viewport, so short content scrolls too. Overlay defaults to fading both outer thirds into the theme background. Slots style Root and each Body copy.
 
-The content moves in frames that only repaint, and Marquee rebuilds about once a second, so `MarqueeState.Offset` is the phase as of the last build. **The content callback runs Repeat times per build: put only display elements in it**, never inputs, buttons, or side effects. Root styles the container and Body each copy. Check how the repeated content is read with your target screen readers.
+Content runs once per copy mount. Use presentation-only elements, with no controls or business side effects. Copies are hidden from assistive technology and the root exposes its Label. ContentKey remounts copies and resets phase; ordinary appearance or orientation updates retain them. Paused, focus, optional PauseOnHover, Disabled and Active=false stop travel; Reduced/Off reset it to the start.
 
-##### Stopping animation when hidden
+##### Stopping activity when disabled or hidden
 
-Neither component uses timer goroutines or rebuilds on every frame. Both stop when what they show is scrolled out of view, clipped, or kept mounted in a hidden panel. A window out of sight draws no frames, so they stand still until it shows again. Which windows count as out of sight depends on the platform: a window covered by others on Windows or Linux, or any window under Wayland, keeps drawing. Set `Active: false` for content you hide by other means.
+Both components stop automatic activity outside the viewport or in a hidden/inactive window. Applications must set Active=false for content they cover by other means. No timer goroutine or per-frame component rebuild is needed, and cleanup cancels owned timers/animations.
+
+An ancestor's Disabled flag blocks input while independent animation values and timers continue. To stop both, share that flag with `CarouselOptions.Disabled` or `MarqueeOptions.Disabled`, or bind its inverse to Active. Both components observe nui form-scope disabling directly.
 
 #### State and part index (excerpt)
 
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
-| Marquee | MarqueeState | Root, Body |
+| Marquee | Optional phase and Paused signals | Root, Body |
 
 ### Compatibility and known limitations
 
@@ -91,11 +96,11 @@ Neither component uses timer goroutines or rebuilds on every frame. Both stop wh
 
 | Area | Current limitation |
 | --- | --- |
-| Marquee | How repeated content is read needs verification |
+| Marquee | Presentation copies are hidden from accessibility; the named root supports keyboard pause. Target OS screen-reader behavior still needs platform verification |
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -105,46 +110,56 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Marquee    nui.MarqueeState
-	Generation int
+type model struct {
+	Offset     *ui.Signal[float32]
+	Paused     *ui.Signal[bool]
+	Generation *ui.Signal[int]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	ui.Row(c).Wrap().Gap(8).Children(func() {
-		nui.Button(c, t, "Pause / resume", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Marquee.Paused = !s.Marquee.Paused })
-		nui.Button(c, t, "Replace content", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Generation++ })
+func (app *model) view(theme nui.Theme) {
+	ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+		nui.Button(theme, "Pause / resume", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Paused.Set(!app.Paused.Peek()) })
+		nui.Button(theme, "Replace content", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Generation.Set(app.Generation.Peek() + 1) })
 	})
-	direction := ui.LeftToRight
-
-	var styles nui.Styles
-
-	ui.Column(c.Key("direction")).Direction(direction).Disabled(false).Children(func() {
-		nui.Marquee(c.Key("marquee"), t, &s.Marquee, nui.MarqueeOptions{Label: "Technologies", Height: 160, Speed: float32(32), Repeat: nui.Set(int(4)), Orientation: nui.Horizontal, Overlay: nui.Set(true), Active: nui.Set(true), ContentKey: fmt.Sprint(s.Generation), Decoration: nui.Decoration{UI: styles}}, func() {
-			nui.Badge(c.Key("release"), t, fmt.Sprintf("Release %d", s.Generation), nui.BadgeOptions{Variant: nui.Soft, Size: nui.LG})
-			nui.Badge(c.Key("go"), t, "Go / MyGo", nui.BadgeOptions{Variant: nui.Outline, Size: nui.LG})
+	ui.DynamicOn(func() bool { return false }, func(rtl bool) {
+		direction := ui.LeftToRight
+		if rtl {
+			direction = ui.RightToLeft
+		}
+		ui.Column().Direction(direction).Disabled(func() bool { return false }).Children(func() {
+			nui.Marquee(theme, app.Offset, func() nui.MarqueeOptions {
+				var slots nui.Slots
+				return nui.MarqueeOptions{Label: "Technologies", Height: 160, Speed: float32(32), Repeat: nui.Set(int(4)), Overlay: nui.Set(true), Active: nui.Set(true), Paused: app.Paused, ContentKey: fmt.Sprint(app.Generation.Get()), Decoration: nui.Decoration{Slots: slots}}
+			}, func() {
+				nui.Badge(theme, func() string { return fmt.Sprintf("Release %d", app.Generation.Get()) }, nui.BadgeOptions{Variant: nui.Soft, Size: nui.LG})
+				nui.Badge(theme, "Go / MyGo", nui.BadgeOptions{Variant: nui.Outline, Size: nui.LG})
+			})
 		})
 	})
-	ui.Textf(c, "Paused: %t · Content: %d", s.Marquee.Paused, s.Generation)
+	ui.Textf("Paused: %t · Content: %d", app.Paused, app.Generation)
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Offset = ui.NewSignal(float32(0))
+	app.Paused = ui.NewSignal(false)
+	app.Generation = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Marquee · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Marquee · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

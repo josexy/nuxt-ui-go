@@ -6,7 +6,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Repeated characters cycle, while a longer prefix can keep the current match.
+// typeaheadIndex returns the position of the enabled choice whose label
+// starts with prefix, searching from current: repeating one character
+// cycles through the labels starting with it, while a longer prefix can
+// keep the current match. It returns -1 when none matches.
 func typeaheadIndex(prefix string, current, count int, label func(int) (string, bool)) int {
 	chars := []rune(prefix)
 	if len(chars) == 0 {
@@ -34,144 +37,96 @@ func typeaheadIndex(prefix string, current, count int, label func(int) (string, 
 	return -1
 }
 
-// A popup's keyboard candidates belong to its data, independently of the rows
-// built by ui.List. Native SelectBase/ComboboxBase derive them from Item calls
-// and therefore cannot navigate a virtualized set of items.
+// stepChoice returns the position that Home, End, Up or Down moves a
+// highlight to among count choices, from the one at (-1 for none), where
+// enabled reports which can be highlighted. Home and End go to the first
+// and last enabled choice, and Down and Up to the next and previous one,
+// starting at an end when there is no highlight; with loop they wrap
+// around at the ends. It returns at when no other choice can be
+// highlighted, and for other keys.
+//
+// MyGo's List moves its own choice only while it has the focus. A list
+// whose keys another control takes (KeepFocus), as the options under a
+// filter field, has that control move the highlight with this and scroll
+// to it.
+func stepChoice(at, count int, enabled func(int) bool, key ui.Key, loop bool) int {
+	next := func(from, delta int) int {
+		for i := from + delta; i >= 0 && i < count; i += delta {
+			if enabled(i) {
+				return i
+			}
+		}
+		return at
+	}
+	switch key {
+	case ui.KeyHome:
+		return next(-1, 1)
+	case ui.KeyEnd:
+		return next(count, -1)
+	case ui.KeyDown:
+		if to := next(at, 1); to != at || !loop {
+			return to
+		}
+		return next(-1, 1)
+	case ui.KeyUp:
+		from := at
+		if from < 0 {
+			from = count
+		}
+		if to := next(from, -1); to != at || !loop {
+			return to
+		}
+		return next(count, -1)
+	}
+	return at
+}
+
+// Keep navigation independent of labels and custom row content.
 type optionIdentity[T comparable] struct {
-	value              T
-	label, description string
-	disabled           bool
+	value    T
+	disabled bool
 }
 
 type optionMetadata[T comparable] struct {
 	identities   []optionIdentity[T]
 	index        map[T]int
-	keys         []any
-	descriptions int
 	enabledCount int
 }
 
-type optionListState[T comparable] struct {
-	optionMetadata[T]
-	list   ui.ListState
-	active Optional[T]
-}
-
-func (s *optionListState[T]) update(options []Option[T]) bool {
-	return s.updateRows(len(options), func(i int) Option[T] { return options[i] })
-}
-
-func (s *optionListState[T]) updateRows(count int, option func(int) Option[T]) bool {
-	changed := count != len(s.identities)
-	if !changed {
-		for i := range count {
-			o := option(i)
-			if s.identities[i] != (optionIdentity[T]{o.Value, o.Label, o.Description, o.Disabled}) {
-				changed = true
-				break
-			}
-		}
-	}
-	if !changed {
-		return false
-	}
-	s.identities = make([]optionIdentity[T], count)
-	s.index = make(map[T]int, count)
-	s.keys = make([]any, count)
-	s.descriptions, s.enabledCount = 0, 0
-	for i := range count {
-		o := option(i)
-		if _, exists := s.index[o.Value]; o.Value != o.Value || exists {
+// newOptionMetadata indexes options. It panics when a value repeats, or is
+// not equal to itself (a NaN), which no key could find.
+func newOptionMetadata[T comparable](options []optionIdentity[T]) optionMetadata[T] {
+	m := optionMetadata[T]{identities: options, index: make(map[T]int, len(options))}
+	for i, o := range options {
+		if _, exists := m.index[o.value]; o.value != o.value || exists {
 			panic("nui: selection values must be unique and reflexive")
 		}
-		s.identities[i] = optionIdentity[T]{o.Value, o.Label, o.Description, o.Disabled}
-		s.index[o.Value] = i
-		s.keys[i] = optionKey[T]{o.Value}
-		if o.Description != "" {
-			s.descriptions++
-		}
-		if !o.Disabled {
-			s.enabledCount++
+		m.index[o.value] = i
+		if !o.disabled {
+			m.enabledCount++
 		}
 	}
-	return true
+	return m
 }
 
-func (s *optionListState[T]) enabled(value T) (int, bool) {
-	i, ok := s.index[value]
-	return i, ok && !s.identities[i].disabled
+// enabled returns the position of the option of value, and whether it is
+// there and enabled.
+func (m *optionMetadata[T]) enabled(value T) (int, bool) {
+	i, ok := m.index[value]
+	return i, ok && !m.identities[i].disabled
 }
 
-func (s *optionListState[T]) highlight(value T, scroll bool) {
-	if i, ok := s.enabled(value); ok {
-		s.active = Set(value)
-		if scroll {
-			s.list.ScrollIntoView(i)
-		}
+// step returns the option that key highlights from active (stepChoice),
+// and whether there is one.
+func (m *optionMetadata[T]) step(active Optional[T], key ui.Key, loop bool) (T, bool) {
+	at := -1
+	if i, ok := m.enabled(active.Value); active.Set && ok {
+		at = i
 	}
-}
-
-func (s *optionListState[T]) move(key ui.Key) {
-	at, ok := s.enabled(s.active.Value)
-	if !s.active.Set || !ok {
-		at = -1
+	to := stepChoice(at, len(m.identities), func(i int) bool { return !m.identities[i].disabled }, key, loop)
+	if to < 0 {
+		var none T
+		return none, false
 	}
-	delta := 1
-	switch key {
-	case ui.KeyHome:
-		at = -1
-	case ui.KeyEnd:
-		at, delta = len(s.identities), -1
-	case ui.KeyUp:
-		delta = -1
-		if at < 0 {
-			at = len(s.identities)
-		}
-	}
-	for i := at + delta; i >= 0 && i < len(s.identities); i += delta {
-		if !s.identities[i].disabled {
-			s.highlight(s.identities[i].value, true)
-			return
-		}
-	}
-}
-
-func (s *optionListState[T]) moveWrapped(key ui.Key, loop bool) {
-	previous := s.active
-	s.move(key)
-	if loop && s.active == previous {
-		switch key {
-		case ui.KeyDown:
-			s.move(ui.KeyHome)
-		case ui.KeyUp:
-			s.move(ui.KeyEnd)
-		}
-	}
-}
-
-func optionList[T comparable](c *ui.Context, t Theme, s *optionListState[T], owner ui.Element, count int, option func(int) Option[T], height float32, component Component, decoration Decoration, size Size, selectedIcon *ui.SVG, highlightOnHover bool, chosen func(T) bool, choose func(T)) {
-	m := optionRecipe(t, size)
-	// Rows are a line and their padding; a description adds a line of the same size.
-	estimate := float32(count)*(m.Line+2*m.Pad) + float32(s.descriptions)*m.Line
-	list := ui.List(c.Key("options"), &s.list, count).ItemKey(func(i int) any { return s.keys[i] })
-	list.MinWidth(0).FillWidth().Height(min(height, estimate)).KeepFocus()
-	list.Rows(func(r ui.ListRow) {
-		o := option(r.Index)
-		item := ui.Row(r.Context).KeepFocus().Role(ui.RoleListItem).Label(o.Label).Description(o.Description).Disabled(o.Disabled).Selected(chosen(o.Value))
-		highlighted := s.active.Set && s.active.Value == o.Value && !o.Disabled
-		if highlighted {
-			owner.ActiveDescendant(item)
-		}
-		optionStyle(item, t, component, decoration, size, highlighted)
-		t.fadeColors(r.Context, item)
-		item.HandleInput(func(ev ui.InputEvent) bool {
-			if highlightOnHover && ev.Kind == ui.InputPointerMove && !o.Disabled && (!s.active.Set || s.active.Value != o.Value) {
-				s.highlight(o.Value, false)
-				return true
-			}
-			return false
-		})
-		item.OnClick(func() { choose(o.Value) })
-		item.Children(func() { optionContent(r.Context, t, o, chosen(o.Value), highlighted, size, selectedIcon) })
-	})
+	return m.identities[to].value, true
 }

@@ -12,23 +12,28 @@ Stack multiple avatars and show the remaining count as +n.
 
 ## Usage
 
-Give each `AvatarItem` a stable, unique ID and avatar options. `Max` caps visible avatars and groups the rest into `+n`. `Size` and `Color` supply defaults for items without their own.
+Give each `AvatarItem` a stable, unique ID and avatar options. Items are a slice, or a function or signal giving one; the group keeps each avatar by its ID as they change. `Max` caps visible avatars and groups the rest into `+n`. `Size` and `Color` supply defaults for items without their own.
 
 ## Things to know
 
 - When `Max` is unset or ≤ 0, all avatars are shown. Use stable user IDs rather than list positions.
-- `UI[Item]` styles both regular and `+n` avatars; set `BorderWidth` to `0` to remove the separator ring.
+- The `Item` slot styles both regular and `+n` avatars; `s.Shadow(s.BoxShadow{})` removes the separator ring.
 
 ## API
 
 ```go
-func AvatarGroup(c *ui.Context, t Theme, items []AvatarItem, opts AvatarGroupOptions) ui.Element
+// AvatarGroup shows overlapping avatars, the first over the next as in
+// Nuxt UI. items is a slice, or a function, signal or memo giving one,
+// which it follows, keeping each avatar by its item's ID.
+func AvatarGroup[I ui.ListValue[AvatarItem], P AvatarGroupProps](t Theme, items I, props P) ui.Element
 ```
 
 ### AvatarGroupOptions
 
 ```go
 type AvatarGroupOptions struct {
+	// Max is how many avatars show; a positive Max adds a "+n" avatar for
+	// the rest.
 	Max     Optional[int]
 	Size    Size
 	Color   Color
@@ -40,9 +45,19 @@ type AvatarGroupOptions struct {
 ### Related types
 
 ```go
+// AvatarItem is one avatar of an AvatarGroup, with an ID unique among
+// them, which keeps it as the items change.
 type AvatarItem struct {
 	ID     string
 	Avatar AvatarOptions
+}
+```
+
+```go
+// AvatarGroupProps is what AvatarGroup takes for its options: options set
+// once, or a function giving them.
+type AvatarGroupProps interface {
+	AvatarGroupOptions | func() AvatarGroupOptions
 }
 ```
 
@@ -62,51 +77,56 @@ From the library documentation. Links point to other component references in thi
 
 #### Components and parts › Images, avatars, and icons (excerpt)
 
-Every AvatarGroup and ProgressGroup item needs a unique, non-empty ID. AvatarGroup's positive `Max` limits the visible avatars and adds a `+n` avatar for the rest. `Overlap: nui.Set(0)` turns the overlap off, and Item's BorderWidth and BorderColor control the separating ring.
+Every AvatarGroup and ProgressGroup item needs a unique, non-empty ID. `nui.AvatarGroup(theme, items, props)` takes the items as a slice, or a function, signal or memo giving one, and keeps each avatar by its ID as they change or reorder. Its positive `Max` limits the visible avatars and adds a `+n` avatar for the rest. `Overlap: nui.Set(0)` turns the overlap off. The separating ring is an outer shadow in the background color: the `Item` slot changes it with `s.Shadow`, and `s.Shadow(s.BoxShadow{})` removes it.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
 	"log"
+	"slices"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{ Reverse bool }
+type model struct {
+	Reverse *ui.Signal[bool]
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	items := []nui.AvatarItem{{ID: "ada", Avatar: nui.AvatarOptions{Alt: "Ada Lovelace"}}, {ID: "grace", Avatar: nui.AvatarOptions{Alt: "Grace Hopper"}}, {ID: "lin", Avatar: nui.AvatarOptions{Alt: "Lin Chen"}}}
-	if s.Reverse {
-		for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
-			items[i], items[j] = items[j], items[i]
+func (app *model) view(theme nui.Theme) {
+	people := []nui.AvatarItem{{ID: "ada", Avatar: nui.AvatarOptions{Alt: "Ada Lovelace"}}, {ID: "grace", Avatar: nui.AvatarOptions{Alt: "Grace Hopper"}}, {ID: "lin", Avatar: nui.AvatarOptions{Alt: "Lin Chen"}}}
+	nui.AvatarGroup(theme, func() []nui.AvatarItem {
+		if !app.Reverse.Get() {
+			return people
 		}
-	}
-	var styles nui.Styles
-
-	nui.AvatarGroup(c.Key("avatars"), t, items, nui.AvatarGroupOptions{Max: nui.Set(2), UI: styles})
-	nui.Button(c.Key("reverse"), t, "Reverse avatars", nui.ButtonOptions{Size: nui.XS, Variant: nui.Outline}).OnClick(func() { s.Reverse = !s.Reverse })
+		reversed := slices.Clone(people)
+		slices.Reverse(reversed)
+		return reversed
+	}, nui.AvatarGroupOptions{Max: nui.Set(2)})
+	nui.Button(theme, "Reverse avatars", nui.ButtonOptions{Size: nui.XS, Variant: nui.Outline}).Style(s.AlignSelf(s.Start)).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Reverse = ui.NewSignal(false)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "AvatarGroup · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "AvatarGroup · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

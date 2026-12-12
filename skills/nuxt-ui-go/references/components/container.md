@@ -12,25 +12,40 @@ Limit content width and add horizontal breathing room.
 
 ## Usage
 
-Place page content inside `Container` and set `MaxWidth` to cap its width. Leave `Padding` unset for responsive horizontal spacing, or provide a fixed DIP value.
+Place page content inside `Container`'s callback, which runs once as the container is made, and set `MaxWidth` to cap its width. Leave `Padding` unset for responsive horizontal spacing, or provide a fixed DIP value.
 
 ## Things to know
 
 - Default horizontal padding adapts to window width: 16 DIP below 640 DIP, 24 DIP for 640–1023 DIP, and 32 DIP at 1024 DIP or wider (scaled by theme `Density`).
-- Use `Padding: nui.Set(0)` to remove padding. When `MaxWidth` is unset, `Theme.ContainerWidth` (1280 DIP by default) is used.
+- Use `Padding: nui.Set(0)` to remove padding. When `MaxWidth` is unset, `Tokens.ContainerWidth` (1280 DIP by default) is used.
 
 ## API
 
 ```go
-func Container(c *ui.Context, t Theme, opts ContainerOptions, children func()) ui.Element
+// Container centers content, made once as the container is, and limits its
+// width. Its horizontal padding follows the window's width: 16 DIPs, 24
+// from 640 and 32 from 1024, times the density.
+func Container[P ContainerProps](t Theme, props P, children func()) ui.Element
 ```
 
 ### ContainerOptions
 
 ```go
 type ContainerOptions struct {
+	// MaxWidth defaults to the tokens' ContainerWidth. Padding is the
+	// horizontal padding, which otherwise follows the window's width.
 	MaxWidth, Padding Optional[float32]
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// ContainerProps is what Container takes for its options: options set
+// once, or a function giving them.
+type ContainerProps interface {
+	ContainerOptions | func() ContainerOptions
 }
 ```
 
@@ -48,11 +63,11 @@ From the library documentation. Links point to other component references in thi
 | --- | --- | --- |
 | Container | Centers content and limits its width. `MaxWidth` and `Padding` are `Optional[float32]` | Root |
 
-Container's horizontal padding follows the window width: 16 DIP below 640, 24 DIP below 1024, and 32 DIP above, times Density. An explicit `Padding` is fixed, and `nui.Set(0)` removes it.
+Container uses horizontal padding of 16 DIP below 640 DIP, 24 DIP below 1024 DIP and 32 DIP at wider sizes, scaled by Density. Changing width preserves the children. Set `Padding` explicitly or use `nui.Set(0)` to remove it. The Root slot takes precedence.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -61,33 +76,36 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{ Draft string }
+type model struct {
+	Draft *ui.Signal[string]
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Container(c.Key("container"), t, nui.ContainerOptions{MaxWidth: nui.Set(float32(480))}, func() {
-		ui.Box(c.Key("boundary")).FillWidth().Height(3).Background(t.Primary).Label("Content boundary")
-		nui.Input(c.Key("draft"), t, &s.Draft, nui.InputOptions{Label: "Container draft"}).FillWidth()
+func (app *model) view(theme nui.Theme) {
+	nui.Container(theme, nui.ContainerOptions{MaxWidth: nui.Set(float32(480))}, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(3), theme.Style(func(t nui.Tokens) s.Attr { return s.Background(t.Primary) })).Label("Content boundary")
+		nui.Input(theme, app.Draft, nui.InputOptions{Label: "Container draft"}).Style(s.Width(s.Fill))
 	}).Label("Container preview")
 }
 
 func main() {
-	s := &example{}
-
-	s.Draft = "A persistent draft"
+	app := &model{}
+	app.Draft = ui.NewSignal("A persistent draft")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Container · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Container · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

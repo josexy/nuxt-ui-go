@@ -12,7 +12,7 @@ Open an external URL or navigate within the app.
 
 ## Usage
 
-Set `URL` to open an external address, or handle `.OnClick(...)` on the returned element for in-app navigation. `Active` highlights the current destination, and `Disabled` blocks clicks.
+Set `URL` to open an external address, or handle `.OnClick(...)` on the returned element for in-app navigation; the handler takes the place of opening `URL`. `Active` highlights the current destination, and `Disabled` blocks clicks.
 
 ## Things to know
 
@@ -21,8 +21,9 @@ Set `URL` to open an external address, or handle `.OnClick(...)` on the returned
 ## API
 
 ```go
-// Link opens URL only on activation. With URL empty, attach an application OnClick.
-func Link(c *ui.Context, t Theme, label string, opts LinkOptions) ui.Element
+// Link shows label as a link. It opens URL only on activation; with URL
+// empty, attach an application OnClick.
+func Link[L ui.StringValue, P LinkProps](t Theme, label L, props P) ui.Element
 ```
 
 ### LinkOptions
@@ -33,6 +34,16 @@ type LinkOptions struct {
 	Color            Color
 	Active, Disabled bool
 	Decoration
+}
+```
+
+### Related types
+
+```go
+// LinkProps is what Link takes for its options: options set once, or a
+// function giving them.
+type LinkProps interface {
+	LinkOptions | func() LinkOptions
 }
 ```
 
@@ -60,13 +71,13 @@ A focused Button shows pressed feedback while Space is held and activates once o
 
 `Loading` blocks clicks and keyboard activation and keeps the label. The spinner replaces the leading icon (or the avatar); `LoadingTrailing` moves it to the end, and `LoadingIcon` changes it. `Avatar` shows a leading avatar when there is no leading icon. `Active`, `ActiveColor`, and `ActiveVariant` style the active state.
 
-MyGo draws disabled controls at 50% opacity. A child with `Disabled: false` cannot re-enable itself under a disabled parent.
+Disabled controls default to 50% opacity. A disabled parent also disables its children.
 
-When Link's URL is set, activation opens it through `Services.OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
+When Link's URL is set, activation opens it with the window's `OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -75,30 +86,34 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct{ Clicks int }
+type model struct {
+	Clicks *ui.Signal[int]
+}
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	nui.Link(c.Key("link"), t, "View documentation", nui.LinkOptions{}).OnClick(func() { s.Clicks++ })
-	ui.Textf(c, "Activated %d times", s.Clicks)
+func (app *model) view(theme nui.Theme) {
+	nui.Link(theme, "View documentation", nui.LinkOptions{}).OnClick(func() { app.Clicks.Set(app.Clicks.Peek() + 1) })
+	ui.Textf("Activated %d times", app.Clicks)
 }
 
 func main() {
-	s := &example{}
-
+	app := &model{}
+	app.Clicks = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Link · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Link · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

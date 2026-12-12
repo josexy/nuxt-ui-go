@@ -5,66 +5,147 @@ import (
 	plot "github.com/egoist/mygo/ui/chart"
 )
 
-type chartPointerMemory struct {
-	over bool
-	x    float32
-}
-
-// Keep X data in logical order while mapping physical arrows and pointer positions.
-func (s *ChartState) selectChartPoint(c *ui.Context, area ui.Element, xs []float32, rtl bool, describe func(int) string) {
-	area.Focusable()
-	memory := ui.Local(area, "nui-chart-pointer", func() chartPointerMemory { return chartPointerMemory{} })
-	before, n := s.Selected, len(xs)
-	if s.Selected < -1 || s.Selected >= n {
-		s.Selected = -1
-	}
-	keyboard := false
-	move := func(next int) { s.Selected = max(0, min(n-1, next)); keyboard = true }
-	if n > 0 {
-		switch {
-		case area.Shortcut(0, ui.KeyHome):
-			move(0)
-		case area.Shortcut(0, ui.KeyEnd):
-			move(n - 1)
-		case area.Shortcut(0, ui.KeyRight):
-			if s.Selected < 0 {
-				move(0)
-			} else if rtl {
-				move(s.Selected - 1)
-			} else {
-				move(s.Selected + 1)
+// Interaction uses native event routing, focus and hit coordinates. All writes
+// belong to handlers; app assignments and data reconciliation stay silent.
+func (b *chartView) interact() {
+	keys := false
+	choose := func(index int, keyboard bool) {
+		p := b.prepared.Peek()
+		previous := ui.Untrack(b.selection)
+		if chartRadial(p.scene.config.kind) {
+			id := ""
+			if index >= 0 && index < len(p.scene.wedges) {
+				id = p.scene.wedges[index].id
 			}
-		case area.Shortcut(0, ui.KeyLeft):
-			if s.Selected < 0 {
-				move(n - 1)
-			} else if rtl {
-				move(s.Selected + 1)
-			} else {
-				move(s.Selected - 1)
+			b.state.SelectedSlice.Set(id)
+		} else {
+			if index < 0 || index >= len(p.positions) || p.scene.empty {
+				index = -1
 			}
-		case area.Shortcut(0, ui.KeyEscape):
-			s.Selected = -1
-			keyboard = true
+			b.state.Selected.Set(index)
+		}
+		next := ui.Untrack(b.selection)
+		if next != previous {
+			if fn := ui.Untrack(b.opts).OnFocusChange; fn != nil {
+				fn(next)
+			}
+			if keyboard {
+				if description := ui.Untrack(b.description); description != "" {
+					b.c.Announce(description)
+				}
+			}
 		}
 	}
-	x, _, over := area.PointerPosition()
-	if over {
-		if width := area.Bounds().W; width > 0 && n > 0 && !keyboard && (!memory.over || x != memory.x) {
-			position := x / width
-			if rtl {
+	current := func() (int, int) {
+		p := b.prepared.Peek()
+		if p.scene.empty {
+			return -1, 0
+		}
+		if chartRadial(p.scene.config.kind) {
+			for i, w := range p.scene.wedges {
+				if w.id == b.state.SelectedSlice.Peek() {
+					return i, len(p.scene.wedges)
+				}
+			}
+			return -1, len(p.scene.wedges)
+		}
+		return b.state.Selected.Peek(), len(p.positions)
+	}
+	activate := func() {
+		if fn := ui.Untrack(b.opts).OnSelect; fn != nil {
+			fn(ui.Untrack(b.selection))
+		}
+	}
+	b.area.OnClick(activate).OnKey(func(e ui.KeyEvent) bool {
+		if e.Mods != 0 {
+			return false
+		}
+		if e.Key == ui.KeyEnter || e.Key == ui.KeySpace {
+			showKeyboardFocus(b.area)
+			activate()
+			return true
+		}
+		index, count := current()
+		if count == 0 {
+			return false
+		}
+		radial := chartRadial(ui.Untrack(b.opts).Kind)
+		back, next := ui.KeyLeft, ui.KeyRight
+		if !radial && ui.Untrack(b.rtl) {
+			back, next = next, back
+		}
+		switch e.Key {
+		case next:
+			if index < 0 {
+				index = 0
+			} else {
+				index = min(count-1, index+1)
+			}
+		case back:
+			if index < 0 {
+				index = count - 1
+			} else {
+				index = max(0, index-1)
+			}
+		case ui.KeyDown:
+			if !radial {
+				return false
+			}
+			index = min(count-1, index+1)
+		case ui.KeyUp:
+			if !radial {
+				return false
+			}
+			if index < 0 {
+				index = count
+			}
+			index = max(0, index-1)
+		case ui.KeyHome:
+			index = 0
+		case ui.KeyEnd:
+			index = count - 1
+		case ui.KeyEscape:
+			if index < 0 {
+				return false
+			}
+			index = -1
+		default:
+			return false
+		}
+		showKeyboardFocus(b.area)
+		keys = true
+		choose(index, true)
+		return true
+	})
+	b.area.OnPointerMove(func(x, y float32) {
+		keys = false
+		p := b.prepared.Peek()
+		box := b.area.Bounds()
+		if p.scene.empty || box.W <= 0 || box.H <= 0 {
+			choose(-1, false)
+			return
+		}
+		if chartRadial(p.scene.config.kind) {
+			arcs := make([]plot.Slice, len(p.scene.wedges))
+			for i, w := range p.scene.wedges {
+				arcs[i] = w.arc
+			}
+			outer := chartRadius(box)
+			index := -1
+			if at, ok := plot.SliceAt(arcs, x-box.W/2, y-box.H/2, outer*float32(p.scene.config.inner), outer); ok {
+				index = at
+			}
+			choose(index, false)
+		} else {
+			position := x / box.W
+			if p.scene.config.rtl {
 				position = 1 - position
 			}
-			s.Selected = plot.Nearest(xs, position)
+			choose(plot.Nearest(p.positions, position), false)
 		}
-	} else if memory.over && !keyboard {
-		s.Selected = -1
-	}
-	memory.over, memory.x = over, x
-	if s.Selected >= 0 {
-		value := describe(s.Selected)
-		area.Value(value)
-		if keyboard && before != s.Selected {
-			c.Announce(value)
+	}).OnHover(func(over bool) {
+		if !over && !keys {
+			choose(-1, false)
 		}
-	}
+	})
 }

@@ -21,7 +21,9 @@ go mod init example.com/nuxt-ui-demo
 go get github.com/josexy/nuxt-ui-go/ui@latest
 ```
 
-Import the `nui` package from `github.com/josexy/nuxt-ui-go/ui`. The module path and the required Go and MyGo versions are listed in [go.mod](go.mod).
+Import the `nui` package from `github.com/josexy/nuxt-ui-go/ui`. Check [go.mod](go.mod) for the required toolchain and runtime.
+
+This branch uses the [run-once API](docs/migration.md). If `@latest` still uses a context argument, run `go run ./examples/minimal` from this checkout with `CGO_ENABLED=0` to try the example below.
 
 ### 2. Create main.go
 
@@ -34,24 +36,24 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
 func main() {
-	config := nui.DefaultApp()
-	count := 0
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
+		count := ui.NewSignal(0)
 		mygo.NewWindow(mygo.WindowOptions{
 			Title: "NuxtUI Go minimal", Width: 480, Height: 240,
-			Content: ui.View(func(c *ui.Context) {
-				theme := nui.App(c, config)
-				nui.Container(c, theme, nui.ContainerOptions{}, func() {
-					ui.Textf(c, "Saved %d times", count)
-					nui.Button(c.Key("save"), theme, "Save", nui.ButtonOptions{}).
-						OnClick(func() { count++ })
-				}).PaddingY(24)
+			Content: ui.View(func() {
+				theme := nui.App(nui.DefaultApp())
+				nui.Container(theme, nui.ContainerOptions{}, func() {
+					ui.Textf("Saved %d times", count)
+					nui.Button(theme, "Save", nui.ButtonOptions{}).
+						OnClick(func() { count.Update(func(n int) int { return n + 1 }) })
+				}).Style(s.PaddingY(24))
 			}),
 		})
 	})
@@ -63,9 +65,9 @@ func main() {
 
 Three things to note:
 
-- `count` and `config` live outside the view function, so they keep their values when the UI rebuilds.
-- `nui.App(c, config)` prepares the theme for the current window. Pass the returned `theme` to every component.
-- `OnClick` changes the data after a click, and MyGo rebuilds the UI from the new data.
+- `count` is a signal created for this window. The view runs once, and the signal keeps its value.
+- `nui.App(nui.DefaultApp())` prepares the window theme. Pass the returned `theme` to every component.
+- `OnClick` updates the signal; the text that reads it updates in place.
 
 ### 3. Run the app
 
@@ -96,12 +98,14 @@ Run these commands from the **repository root**. First set `CGO_ENABLED` to `0`:
 | The smallest window, theme, and button setup | `go run ./examples/minimal` | [Minimal app](examples/minimal/main.go) |
 | Form validation, edit dialogs, menus, and notifications | `go run ./examples/settings` | [Settings](examples/settings/) |
 | Search, filters, pagination, tables, and trees | `go run ./examples/data-browser` | [Data browser](examples/data-browser/) |
+| Application-owned remote command search and cancellation | `go run ./examples/command-search` | [Command search](examples/command-search/) |
 | Cancellable background Table sorting | `go run ./examples/table-manual-sorting` | [Manual sorting](examples/table-manual-sorting/) |
 
 ## Documentation by task
 
 | Task | Document |
 | --- | --- |
+| Upgrade an existing app to the run-once API | [Migration guide](docs/migration.md) |
 | Find a component and learn the basic state and callback patterns | [Component guide](docs/README.md) |
 | Change colors, font sizes, spacing, or a component's style | [Themes and basic components](docs/foundations.md) |
 | Look up defaults, or configure multi-select, orientation, loading states, or overlays | [Options and defaults](docs/options.md) |
@@ -116,11 +120,17 @@ Coding agents can use the [nuxt-ui-go skill](skills/nuxt-ui-go/SKILL.md). It has
 
 ## Contributing
 
-Component sources, tests, and embedded translations live in [ui/](ui/).
+Install [Task](https://taskfile.dev/docs/installation) and Python 3.9 or later. Run `task` at the repository root to list [all commands](Taskfile.yml). Task sets `CGO_ENABLED=0`.
 
-Install [Task](https://taskfile.dev/docs/installation) and Python 3.9 or later, then run `task` in the repository root to list the available commands. `task verify` runs the [verification script](scripts/verify.py), which checks formatting, tests, lifecycle rules, generated sources, and cross-platform builds. The scripts need only the Python standard library, not Bash or PowerShell, so every platform runs the same commands.
+| Command | When to use it |
+| --- | --- |
+| `task test -- ./ui -run TestSelect` | Run matching tests in one package |
+| `task test` | Run the Go suite with normal test caching |
+| `task verify` | Check formatting, Go tests and vet, MyGo lifecycle rules and generated sources |
+| `task verify -- --full` | Repeat the [CI checks](.github/workflows/check.yml) with fresh test results and builds for Windows, Linux and macOS |
+| `task test:native` | Exercise the Gallery in a desktop session |
 
-All commands are defined in [Taskfile.yml](Taskfile.yml), and the CI configuration is in [check.yml](.github/workflows/check.yml). Working on the website also requires Node.js and pnpm; ordinary Go apps do not need them.
+For component changes, also run `task lint:go`, `task website:check` and `task website:build`. See the [website guide](website/README.md) for Node.js and pnpm setup.
 
 ## License
 

@@ -1,5 +1,11 @@
-// Genshowcase registers public configuration types and enum constants. It has
-// no dependency on showcase, so it can run before compiling new descriptors.
+// Genshowcase registers the public configuration types and enum constants
+// that the website's examples use, and which catalog entries the build can
+// show. It has no dependency on showcase, so it can run before compiling new
+// descriptors.
+//
+// An entry is shown only when every nui name it lists or its templates use is
+// declared in a file the build includes. A missing declaration fails generation
+// before any output is written; no catalog entry is silently omitted.
 package main
 
 import (
@@ -18,27 +24,20 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/josexy/nuxt-ui-go/internal/apisource"
 )
 
 func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()
-	types := map[string]*ast.TypeSpec{}
-	var files []*ast.File
-	paths, err := filepath.Glob(filepath.Join(*root, "ui", "*.go"))
+	pkg, err := apisource.Load(*root, 0)
 	if err != nil {
 		log.Fatal(err)
 	}
-	for _, path := range paths {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
-		if err != nil {
-			log.Fatal(err)
-		}
-		files = append(files, f)
-		for _, d := range f.Decls {
+	types := map[string]*ast.TypeSpec{}
+	for _, path := range pkg.Paths {
+		for _, d := range pkg.Files[path].Decls {
 			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.TYPE {
 				for _, s := range g.Specs {
 					t := s.(*ast.TypeSpec)
@@ -50,8 +49,9 @@ func main() {
 		}
 	}
 	var demos []struct {
-		Types       []string
-		Body, Setup string
+		ID                string
+		Symbols, Types    []string
+		Body, Setup, Data string
 	}
 	raw, err := os.ReadFile(filepath.Join(*root, "internal/showcase/catalog.json"))
 	if err != nil {
@@ -60,15 +60,32 @@ func main() {
 	if err = json.Unmarshal(raw, &demos); err != nil {
 		log.Fatal(err)
 	}
-	names := map[string]bool{"AppConfig": true, "Theme": true, "ComponentTheme": true, "PartStyle": true, "Decoration": true}
+	names := map[string]bool{}
+	for _, name := range []string{"AppConfig", "Tokens", "ComponentTheme", "Decoration"} {
+		if pkg.Declares(name) {
+			names[name] = true
+		}
+	}
+	var active []string
 	pattern := regexp.MustCompile(`nui\.([A-Za-z]\w*(?:\[string\])?)\s*\{`)
 	for _, d := range demos {
+		if missing := pkg.Missing(append(slices.Clone(d.Symbols), d.Types...), d.Body, d.Setup, d.Data); len(missing) > 0 {
+			log.Fatalf("%s: missing public API %s", d.ID, strings.Join(missing, ", "))
+		}
+		active = append(active, d.ID)
 		for _, name := range d.Types {
 			if strings.HasSuffix(name, "Options") {
 				names[name] = true
 			}
 		}
-		for _, m := range pattern.FindAllStringSubmatch(d.Body+"\n"+d.Setup, -1) {
+		// A component taking XProps takes XOptions or a function returning
+		// them; the editor edits the XOptions behind the union.
+		for _, symbol := range d.Symbols {
+			if options := propsOptions(pkg, types, symbol); options != "" {
+				names[options] = true
+			}
+		}
+		for _, m := range pattern.FindAllStringSubmatch(d.Body+"\n"+d.Setup+"\n"+d.Data, -1) {
 			base, _, _ := strings.Cut(m[1], "[")
 			t, ok := types[base]
 			if !ok || base == "Optional" || strings.HasSuffix(base, "State") {
@@ -80,8 +97,8 @@ func main() {
 		}
 	}
 	enums := map[string][]string{}
-	for _, f := range files {
-		for _, d := range f.Decls {
+	for _, path := range pkg.Paths {
+		for _, d := range pkg.Files[path].Decls {
 			g, ok := d.(*ast.GenDecl)
 			if !ok || g.Tok != token.CONST {
 				continue
@@ -123,8 +140,13 @@ import (
  nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-var optionTypes = map[string]reflect.Type{
+// activeDemos are the catalog entries whose components the build includes.
+var activeDemos = []string{
 `)
+	for _, id := range active {
+		fmt.Fprintf(&out, "%q,\n", id)
+	}
+	out.WriteString("}\n\nvar optionTypes = map[string]reflect.Type{\n")
 	for _, name := range keys(names) {
 		reference := name
 		if spec := types[name]; spec != nil && spec.TypeParams.NumFields() > 0 {
@@ -185,7 +207,7 @@ var optionTypes = map[string]reflect.Type{
 		}
 		return true
 	})
-	extra := map[string][]string{"ui.Key": keyNames, "ui.Align": {"ui.Start", "ui.Center", "ui.End", "ui.Stretch", "ui.SpaceBetween", "ui.SpaceAround", "ui.SpaceEvenly", "ui.Baseline"}, "time.Weekday": {"time.Sunday", "time.Monday", "time.Tuesday", "time.Wednesday", "time.Thursday", "time.Friday", "time.Saturday"}}
+	extra := map[string][]string{"ui.Key": keyNames, "time.Weekday": {"time.Sunday", "time.Monday", "time.Tuesday", "time.Wednesday", "time.Thursday", "time.Friday", "time.Saturday"}}
 	for _, typ := range keys(extra) {
 		fmt.Fprintf(&out, "reflect.TypeFor[%s]():{", typ)
 		for _, name := range extra[typ] {
@@ -205,8 +227,57 @@ var optionTypes = map[string]reflect.Type{
 			log.Fatal(err)
 		}
 	}
-	fmt.Printf("Registered %d public configuration types and %d enums\n", len(names), len(enums)+len(extra))
+	fmt.Printf("Registered %d public configuration types and %d enums for %d catalog entries\n", len(names), len(enums)+len(extra), len(active))
 }
+
+// propsOptions returns the XOptions a function's XProps type parameter
+// admits, or "" when the function takes none.
+func propsOptions(pkg *apisource.Package, types map[string]*ast.TypeSpec, function string) string {
+	for _, path := range pkg.Paths {
+		for _, d := range pkg.Files[path].Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || fn.Name.Name != function || fn.Type.TypeParams == nil {
+				continue
+			}
+			for _, param := range fn.Type.TypeParams.List {
+				id, ok := param.Type.(*ast.Ident)
+				if !ok || !strings.HasSuffix(id.Name, "Props") {
+					continue
+				}
+				if options := unionOptions(types[id.Name]); options != "" {
+					return options
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// unionOptions returns the struct type in a Props constraint such as
+// interface{ ButtonOptions | func() ButtonOptions }.
+func unionOptions(spec *ast.TypeSpec) string {
+	if spec == nil {
+		return ""
+	}
+	iface, ok := spec.Type.(*ast.InterfaceType)
+	if !ok || iface.Methods == nil {
+		return ""
+	}
+	found := ""
+	for _, m := range iface.Methods.List {
+		ast.Inspect(m.Type, func(n ast.Node) bool {
+			if _, ok := n.(*ast.FuncType); ok {
+				return false
+			}
+			if id, ok := n.(*ast.Ident); ok && found == "" && strings.HasSuffix(id.Name, "Options") {
+				found = id.Name
+			}
+			return true
+		})
+	}
+	return found
+}
+
 func keys[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for key := range m {

@@ -2,159 +2,266 @@ package nui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-type ColorPickerState struct {
-	channels    [4]Optional[float64]
-	inputs      [4]NumberState
-	seen        ui.Color
-	initialized bool
-}
+// ColorPickerOptions configure the native color panel and nui RGBA fields.
 type ColorPickerOptions struct {
 	Label    string
 	Disabled bool
 	Size     Size
-	// Throttle limits OnChange notifications, not the bound color's immediate
-	// updates. Unset uses 50 ms; an explicit zero reports every actual change.
+	// Throttle limits notifications, not value updates. Unset uses 50ms;
+	// explicit zero reports every effective change. Unmount drops pending work.
 	Throttle Optional[time.Duration]
-	OnChange func(ui.Color)
+	OnChange func(s.Color)
 	Decoration
 }
-
-// Pending notifications belong to a mounted picker, not the application's
-// persistent drafts. Unmounting discards them without a background callback.
-type colorPickerActivity struct {
-	seen, notified ui.Color
-	last           time.Time
-	pending        bool
+type ColorPickerProps interface {
+	ColorPickerOptions | func() ColorPickerOptions
 }
 
-// ColorPicker reuses the native SV square, hue/alpha sliders and HEX editor.
-// RGBA fields are library inputs. Internal SV, track and HEX parts use the
-// scoped native theme; the panel and RGBA containers accept slot overrides.
-func ColorPicker(c *ui.Context, t Theme, value *ui.Color, s *ColorPickerState, o ColorPickerOptions) ui.Element {
-	if value == nil || s == nil {
-		panic("nui: ColorPicker requires value and state")
+type colorPickerUpdate struct {
+	value              s.Color
+	disabled, callback bool
+	delay              time.Duration
+}
+
+func colorRGB(v s.Color) s.Color {
+	if v.Themed() {
+		panic("nui: ColorPicker requires concrete colors, not palette tokens")
 	}
-	delay := valueOr(o.Throttle, 50*time.Millisecond)
-	if delay < 0 {
-		panic("nui: ColorPicker throttle must be non-negative")
+	return s.RGBA(v.R, v.G, v.B, float32(v.A)/255)
+}
+
+func colorHex(v s.Color) string { return fmt.Sprintf("#%02X%02X%02X%02X", v.R, v.G, v.B, v.A) }
+
+// ColorPicker combines the native SV, hue/opacity, HEX and swatch controls
+// with RGBA number fields. Values are concrete colors, not palette tokens.
+// Native internal geometry remains native; Size adjusts width and text.
+func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P) ui.Element {
+	if value == nil {
+		panic("nui: ColorPicker requires a color signal")
 	}
-	if o.Label == "" {
-		o.Label = t.field.Label
+	raw := options[ColorPickerOptions](props)
+	opts := func() ColorPickerOptions {
+		o := raw()
+		if o.Throttle.Set && o.Throttle.Value < 0 {
+			panic("nui: ColorPicker throttle must be non-negative")
+		}
+		return o
 	}
-	config := selected(defaults(t, ComponentColorPicker, ComponentTheme{Size: MD}), ComponentTheme{Size: inheritedSize(t, o.Size)})
-	side := t.spacing(t.text([5]float32{152, 160, 168, 176, 184}[sizeIndex(config.Size)]))
-	native := t.Native()
-	// The pinned native picker sizes its SV region in 40 theme units. Keep
-	// that region square at its default width without touching shared themes.
-	native.Spacing, native.FontSize = side/40, buttonMetrics(t, config.Size).Font
-	root := ui.Themed(c, native).Background(ui.Transparent).MinWidth(0).Width(side).MaxWidthPercent(100).Disabled(o.Disabled || t.field.Disabled).Role(ui.RoleGroup).Label(o.Label).Value(fmt.Sprintf("#%02x%02x%02x%02x", value.R, value.G, value.B, value.A))
-	activity := ui.Local(root, "notifications", func() colorPickerActivity { return colorPickerActivity{seen: *value, notified: *value} })
-	if activity.seen != *value {
-		*activity = colorPickerActivity{seen: *value, notified: *value}
+	c := ui.Current()
+	// The native HEX observer canonicalizes non-sRGB and unset colors. Give it
+	// a display value so application assignments keep their exact model and
+	// never become native user-change notifications.
+	nativeValue := ui.NewSignal(colorRGB(value.Peek()))
+	ui.Watch(value.Get, func(v, _ s.Color) { nativeValue.Set(colorRGB(v)) })
+	size := func() Size {
+		return configure(t.Get(), ComponentColorPicker, ComponentTheme{Size: MD}, ComponentTheme{Size: t.sizeIn(opts().Size)}).Size
 	}
+	label := func() string {
+		if name := opts().Label; name != "" {
+			return name
+		}
+		if f := t.inScope().field; f != nil {
+			return f.opts().Label
+		}
+		return ""
+	}
+	disabled := func() bool { return opts().Disabled || t.disabledIn() }
+	native := ui.NewMemoFunc(func() *ui.Theme {
+		tk := t.Get()
+		n := tk.Native()
+		n.FontSize = buttonMetrics(tk, size()).Font
+		return n
+	}, nil)
+	root := ui.Themed(native).Role(ui.RoleGroup).Label(label).Value(func() string { return colorHex(value.Get()) }).Disabled(func() bool { return opts().Disabled })
+	errorText := func() string { return inheritedFieldError(t, "") }
+	root.Error(errorText)
+	var channelEdits [4]func() formEdit
+	var editors [4]ui.Element
+	if control := bindField(t, root, label); control != nil {
+		control.focusTarget = func() ui.Element {
+			for i, read := range channelEdits {
+				if ui.Untrack(read).error != "" {
+					return editors[i]
+				}
+			}
+			return editors[0]
+		}
+		control.edit = func() formEdit {
+			v := formEdit{draft: colorHex(value.Get())}
+			for _, read := range channelEdits {
+				if read != nil {
+					channel := read()
+					v.draft += strconv.Quote(channel.draft)
+					if v.error == "" {
+						v.error, v.key = channel.error, channel.key
+					}
+				}
+			}
+			return v
+		}
+	}
+	channelsTheme := t.withScope(func(sc *scope) { sc.field = nil; sc.group = nil })
+	slots := func() Slots { return opts().Slots }
+	root.Style(partStyle(t, ComponentColorPicker, Root, slots, func() (look, s.Attr) {
+		tk := t.Get()
+		width := tk.spacing(tk.text([5]float32{152, 160, 168, 176, 184}[sizeIndex(size())]))
+		return look{base: part{Background: Set(s.Transparent), Gap: Set(tk.spacing(10))}, extraStates: []func(...s.Attr) s.Attr{s.Disabled}}, s.Of(s.MinWidth(0), s.Width(width), s.MaxWidth(s.Percent(100)), s.AlignSelf(s.Start), s.Disabled(s.Opacity(.5)))
+	}))
+
+	seen, notified := value.Peek(), value.Peek()
+	var last time.Time
+	var cancel func()
+	pending, closed := false, false
+	stop := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+		pending = false
+	}
+	reset := func(v s.Color) { stop(); seen, notified = v, v }
 	emit := func() {
-		activity.pending, activity.last, activity.notified = false, c.Now(), *value
-		if o.OnChange != nil {
-			o.OnChange(activity.notified)
+		stop()
+		v := value.Peek()
+		if closed || ui.Untrack(disabled) || v != seen {
+			return
 		}
-		if *value != activity.notified {
-			*activity = colorPickerActivity{seen: *value, notified: *value}
+		fn := ui.Untrack(opts).OnChange
+		if fn == nil || v == notified {
+			return
+		}
+		notified, last = v, c.Now()
+		fn(v)
+		if next := value.Peek(); next != v {
+			reset(next)
 		}
 	}
-	disabled := root.IsDisabled()
-	if disabled || o.OnChange == nil {
-		*activity = colorPickerActivity{seen: *value, notified: *value}
-	} else if activity.pending {
-		if remaining := delay - c.Now().Sub(activity.last); remaining > 0 {
-			c.After(remaining)
-		} else {
+	schedule := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+		delay := valueOr(ui.Untrack(opts).Throttle, 50*time.Millisecond)
+		remaining := delay - c.Now().Sub(last)
+		if last.IsZero() || remaining <= 0 {
 			emit()
+			return
 		}
+		pending = true
+		cancel = c.After(remaining, emit)
 	}
-	if !s.initialized || s.seen != *value {
-		s.channels = [4]Optional[float64]{Set(float64(value.R)), Set(float64(value.G)), Set(float64(value.B)), Set(float64(value.A))}
-		s.seen = *value
-		s.initialized = true
-	}
-	services := c.Services()
 	notify := func() {
-		if disabled || *value == activity.seen {
+		if closed || ui.Untrack(disabled) {
 			return
 		}
-		activity.seen = *value
-		if o.OnChange == nil || *value == activity.notified {
-			activity.pending = false
+		seen = value.Peek()
+		if seen == notified || ui.Untrack(opts).OnChange == nil {
+			stop()
 			return
 		}
-		activity.pending = true
-		// Input callbacks can run outside a build. The next build processes
-		// the notification with its valid window clock and schedules trailing work.
-		services.Invalidate()
+		pending = true
+		schedule()
 	}
-	channelTheme := t
-	// The four numeric drafts make one form field. Binding each draft to the
-	// same FormFieldState would mark an untouched field dirty every build.
-	channelTheme.field.State = nil
+	ui.Watch(func() colorPickerUpdate {
+		o := opts()
+		return colorPickerUpdate{value.Get(), disabled(), o.OnChange != nil, valueOr(o.Throttle, 50*time.Millisecond)}
+	}, func(next, _ colorPickerUpdate) {
+		if next.value != seen || next.disabled || !next.callback {
+			reset(next.value)
+		} else if pending {
+			schedule()
+		}
+	})
+	ui.OnCleanup(func() { closed = true; stop() })
+
+	initial := value.Peek()
+	bytes := func(v s.Color) [4]uint8 { return [4]uint8{v.R, v.G, v.B, v.A} }
+	var channels [4]*ui.Signal[float64]
+	for i, n := range bytes(initial) {
+		channels[i] = ui.NewSignal(float64(n))
+	}
+	channelsSeen := initial
+	ui.Watch(value.Get, func(v, _ s.Color) {
+		channelsSeen = v
+		for i, n := range bytes(v) {
+			channels[i].Set(float64(n))
+		}
+	})
+	setChannel := func(i int, n float64) {
+		before := value.Peek()
+		parts := bytes(before)
+		next := uint8(n)
+		if parts[i] == next {
+			return
+		}
+		parts[i] = next
+		// A channel edit produces sRGB, without retaining stale wide-gamut data.
+		value.Set(s.RGBA(parts[0], parts[1], parts[2], float32(parts[3])/255))
+	}
 	root.Children(func() {
-		// MyGo draws its color axes left-to-right, while Slider input normally
-		// mirrors in RTL. Scope the native panel before building its controls so
-		// their hit testing, keys, gradients and thumbs use the same direction.
-		ui.Column(c.Key("native")).Direction(ui.LeftToRight).FillWidth().Children(func() {
-			picker := ui.ColorPicker(c.Key("picker"), value).FillWidth().Label(o.Label).OnChange(notify)
-			finish(t, ComponentColorPicker, Panel, picker, PartStyle{}, o.Decoration)
+		ui.Column().Direction(ui.LeftToRight).Style(s.Width(s.Fill)).Children(func() {
+			panel := ui.ColorPicker(nativeValue).OnChange(func() {
+				next := nativeValue.Peek()
+				if next == colorRGB(value.Peek()) {
+					return
+				}
+				value.Set(next)
+				notify()
+			})
+			keyboard := childKeyboardFocus(panel, panel, ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeySpace, ui.KeyEnter)
+			panel.Style(partStyle(t, ComponentColorPicker, Panel, slots, func() (look, s.Attr) {
+				p := part{}
+				if keyboard() {
+					p.ring = Set(t.Get().focusColor(Primary))
+				}
+				return look{base: p}, s.Width(s.Fill)
+			}))
 		})
-		channels := ui.Column(c.Key("channels")).MinWidth(0)
-		finish(t, ComponentColorPicker, Body, channels, PartStyle{Gap: Set(t.spacing(6))}, o.Decoration)
-		channels.Children(func() {
-			for i, label := range []string{"R", "G", "B", "A"} {
-				row := ui.Row(c.Key(label)).MinWidth(0).AlignItems(ui.Center)
-				finish(t, ComponentColorPicker, Item, row, PartStyle{Gap: Set(t.spacing(8))}, o.Decoration)
+		body := ui.Column().Style(partStyle(t, ComponentColorPicker, Body, slots, func() (look, s.Attr) { return look{base: part{Gap: Set(t.Get().spacing(6))}}, s.MinWidth(0) }))
+		body.Children(func() {
+			for i, unit := range []string{"R", "G", "B", "A"} {
+				row := ui.Row().Style(partStyle(t, ComponentColorPicker, Item, slots, func() (look, s.Attr) {
+					return look{base: part{Gap: Set(t.Get().spacing(8))}}, s.Of(s.MinWidth(0), s.Align(s.Center))
+				}))
 				row.Children(func() {
-					part := ui.Text(c, label).Width(t.text(18)).Shrink(0)
-					finish(t, ComponentColorPicker, Label, part, PartStyle{Foreground: Set(t.Text), FontSize: Set(buttonMetrics(t, config.Size).Font)}, o.Decoration)
-					InputNumber(c, channelTheme, &s.channels[i], &s.inputs[i], InputNumberOptions{Label: strings.TrimSpace(o.Label + " " + label), Size: config.Size, Min: Set(float64(0)), Max: Set(float64(255)), Step: 1, OnValueChange: func(v Optional[float64]) {
-						if !v.Set {
+					ui.Text(unit).Style(partStyle(t, ComponentColorPicker, Label, slots, func() (look, s.Attr) {
+						tk := t.Get()
+						return look{base: part{Foreground: Set(tk.Text), FontSize: Set(buttonMetrics(tk, size()).Font)}}, s.Of(s.Width(tk.text(18)), s.NoShrink(true))
+					}))
+					editor, edit := inputNumber(channelsTheme, channels[i], func() InputNumberOptions {
+						return InputNumberOptions{Label: strings.TrimSpace(label() + " " + unit), Size: size(), Min: Set(0.0), Max: Set(255.0), Step: 1, OnValueChange: func(v Optional[float64]) {
+							if v.Set {
+								before := value.Peek()
+								setChannel(i, v.Value)
+								if value.Peek() != before {
+									notify()
+								}
+							}
+						}}
+					})
+					channelEdits[i], editors[i] = edit, editor.Element
+					editor.Invalid(func() bool { return errorText() != "" }).Description(errorText).Style(s.Grow(1), s.MinWidth(0))
+					// Native number undo/redo updates its value without OnValueChange.
+					// Keep the color consistent while preserving that callback silence.
+					ui.Watch(channels[i].Get, func(n, _ float64) {
+						// An application write (including an OnChange rewrite) wins over
+						// an already queued channel update from the preceding edit.
+						if value.Peek() != channelsSeen || n != channels[i].Peek() {
 							return
 						}
-						channel := uint8(v.Value)
-						next := ui.Color{R: value.R, G: value.G, B: value.B, A: value.A}
-						previous := []uint8{value.R, value.G, value.B, value.A}[i]
-						if channel == previous {
-							return
-						}
-						switch i {
-						case 0:
-							next.R = channel
-						case 1:
-							next.G = channel
-						case 2:
-							next.B = channel
-						case 3:
-							next.A = channel
-						}
-						*value = next
-						notify()
-					}}).Grow(1)
+						setChannel(i, n)
+					})
 				})
 			}
 		})
 	})
-	root.Value(fmt.Sprintf("#%02x%02x%02x%02x", value.R, value.G, value.B, value.A))
-	finish(t, ComponentColorPicker, Root, root, PartStyle{Gap: Set(t.spacing(10))}, o.Decoration)
-	var drafts [4]string
-	err, key := "", ""
-	for i := range s.inputs {
-		drafts[i] = s.inputs[i].Text
-		if s.inputs[i].Error != "" {
-			err, key = s.inputs[i].Error, "invalidNumber"
-		}
-	}
-	trackFieldEdit(t, fmt.Sprintf("%02x%02x%02x%02x|%s", value.R, value.G, value.B, value.A, strings.Join(drafts[:], "|")), err, key)
 	return root
 }

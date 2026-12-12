@@ -6,24 +6,32 @@ Searchable command launcher with groups, nested sub-commands, and async search.
 
 - Category: Advanced interaction and layout
 - Functions: `CommandPalette`
-- Types: `CommandPaletteOptions`, `CommandAction`, `CommandMatch`, `CommandPaletteState`, `CommandEvent`, `CommandIndex`
+- Types: `CommandPaletteOptions`, `CommandAction`, `CommandResults`, `CommandEvent`, `CommandResults`
 - Theme key: `nui.ComponentCommandPalette` (for `Theme.WithComponent`)
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
 ## Usage
 
-Build an immutable index with `NewCommandIndex` and store it in a persistent `CommandPaletteState` (call `SetIndex` only when data changes). Keep rendering `CommandPalette` while closed so shortcuts and focus restoration work. `OnSelect` receives executed IDs; `OnSelectEvent` can cancel beforehand.
+`CommandPalette(theme, open, query, actions, options)` binds application opening and query signals. Actions are immutable snapshots with IDs unique across the hierarchy; publish a new slice when data changes. Keep the component mounted for shortcuts; closing releases its modal and local search work.
 
 ## Things to know
 
-- Built-in search matches `label`, `description`, `suffix`, and `keywords` (up to 200 virtualized results); custom `Search` callbacks own filtering.
-- Query edits retain the last completed results or empty view until replacement, blocking activation while pending; `Refresh`, index replacement, and level changes clear it. Typing does not show a loader automatically; set `Loading` explicitly for an input spinner.
-- Call `Refresh` after replacing a custom `Search` callback, and `Close` on unmount or window close.
+- Results fit their content and scroll above 280 DIP by default. Use `Panel` to change the limit or set a fixed height.
+- Local search matches labels, descriptions, suffixes and keywords. `Limit` defaults to 200 and caps at 1000. Grouped results are virtualized.
+- `SearchExecution` selects immediate or background search. `SearchDelay` applies only to local query edits.
+- Bind a `CommandResults` signal to `Options.Results`. Actions require successful results matching the current `Query` and `Parent`.
+- Pending queries keep previous results and hide the empty message. Changing source or level clears results. Cancel requests, discard stale responses and clean up on unmount.
+- Typing and IME composition take priority in the editor. Single-letter shortcuts work again on a button. Use an unclaimed `Ctrl` or `Command` shortcut while editing.
+- Undo and redo update the query without `OnSearchTermChange`. Use `ui.Watch` to observe all changes.
+- Selection closes the palette by default. `Loading` controls only the editor spinner. Switching RTL remounts the palette and preserves app signals.
 
 ## API
 
 ```go
-func CommandPalette(c *ui.Context, t Theme, s *CommandPaletteState, o CommandPaletteOptions) ui.Element
+// CommandPalette binds opening and query signals to a native modal launcher.
+// Keep the component mounted for its shortcuts; the open content and its local
+// search worker are released on close. Durable state belongs to the application.
+func CommandPalette[I ui.ListValue[CommandAction], P CommandPaletteProps](t Theme, open *ui.Signal[bool], query *ui.Signal[string], actions I, props P)
 ```
 
 ### CommandPaletteOptions
@@ -34,10 +42,10 @@ type CommandPaletteOptions struct {
 	Limit                                                   int
 	ShortcutKey                                             ui.Key
 	ShortcutMods                                            ui.Modifiers
-	DisableShortcut                                         bool
-	Disabled                                                bool
+	DisableShortcut, Disabled                               bool
 	Size                                                    Size
 	SearchDelay                                             time.Duration
+	SearchExecution                                         SearchExecution
 	FilterFields                                            []string
 	IgnoreFilter, PreserveGroupOrder                        bool
 	Autofocus, SearchInput, Back                            Optional[bool]
@@ -48,13 +56,12 @@ type CommandPaletteOptions struct {
 	HighlightOnHover                                        Optional[bool]
 	BackOptions                                             *ButtonOptions
 	EmptyText                                               string
-	BuildEmpty                                              func(*ui.Context, Theme, string)
-	OnSearchTermChange, OnHighlight                         func(string)
+	BuildEmpty                                              func(Theme, func() string)
+	OnSearchTermChange, OnHighlight, OnParentChange         func(string)
 	OnSelectEvent                                           func(*CommandEvent)
 	CloseOnSelect                                           Optional[bool]
-	// Search starts application work; publish Results.Complete on the UI thread.
-	// Nil uses the immutable index on a worker and a bounded mailbox.
-	Search   func(context.Context, QueryTicket, string, string)
+	// Results switches to application-filtered publications; nil uses local search.
+	Results  *ui.Signal[CommandResults]
 	OnSelect func(string)
 	Modal    ModalOptions
 	Decoration
@@ -64,6 +71,8 @@ type CommandPaletteOptions struct {
 ### CommandAction
 
 ```go
+// CommandAction is immutable application data, with an ID unique across the
+// whole hierarchy. Publish a new slice when actions or their children change.
 type CommandAction struct {
 	Key                                               ui.Key
 	Mods                                              ui.Modifiers
@@ -73,50 +82,26 @@ type CommandAction struct {
 	Icon                                              *ui.SVG
 	Avatar                                            *AvatarOptions
 	Chip                                              *ChipOptions
-	Loading, Active                                   bool
-	Disabled                                          bool
+	Loading, Active, Disabled                         bool
 	Children                                          []CommandAction
 	OnSelect                                          func()
-	// OnSelectEvent can cancel a leaf activation before closing or callbacks.
-	OnSelectEvent func(*CommandEvent)
+	OnSelectEvent                                     func(*CommandEvent)
 	Decoration
 }
 ```
 
-### CommandMatch
+### CommandResults
 
 ```go
-type CommandMatch struct {
-	Action                                  CommandAction
-	Highlights                              []int
-	DescriptionHighlights, SuffixHighlights []int
-	Score                                   int
-	// contains filtered or unexported fields
+// CommandResults is one application-owned publication. Query and Parent name
+// what its items answer. Pending, errors and mismatched answers cannot activate.
+// The application cancels requests and rejects stale completions before Set.
+type CommandResults struct {
+	Query, Parent string
+	Items         []CommandAction
+	Pending       bool
+	Error         string
 }
-```
-
-### CommandPaletteState
-
-```go
-type CommandPaletteState struct {
-	Open    bool
-	Query   string
-	Results QueryState[CommandMatch]
-	// contains filtered or unexported fields
-}
-
-func (s *CommandPaletteState) Back()
-
-func (s *CommandPaletteState) Close()
-
-// Refresh cancels pending work and searches again on the next build. Use it
-// after replacing a custom Search closure without changing Query or SetIndex.
-func (s *CommandPaletteState) Refresh()
-
-// Searching includes the debounce interval before a worker request starts.
-func (s *CommandPaletteState) Searching() bool
-
-func (s *CommandPaletteState) SetIndex(index *CommandIndex)
 ```
 
 ### CommandEvent
@@ -130,46 +115,44 @@ type CommandEvent struct {
 func (e *CommandEvent) PreventDefault()
 ```
 
-### CommandIndex
+### CommandResults
 
 ```go
-// CommandIndex is immutable after construction and safe to search on a worker.
-// Rebuild it when actions change, outside rendering. Callbacks run only on activation.
-type CommandIndex struct {
-	// contains filtered or unexported fields
+// CommandResults is one application-owned publication. Query and Parent name
+// what its items answer. Pending, errors and mismatched answers cannot activate.
+// The application cancels requests and rejects stale completions before Set.
+type CommandResults struct {
+	Query, Parent string
+	Items         []CommandAction
+	Pending       bool
+	Error         string
 }
-
-func NewCommandIndex(actions []CommandAction) *CommandIndex
-
-// Search checks cancellation while scanning and retains at most limit matches.
-// Highlight offsets are Unicode rune indexes, not UTF-8 byte offsets.
-func (x *CommandIndex) Search(ctx context.Context, query, parent string, limit int) []CommandMatch
 ```
 
 ### Related types
 
 ```go
-// QueryState is UI-thread-owned. Start cancels obsolete work; Complete rejects stale tickets.
-// Workers must publish with Window.Update, never mutate this state directly.
-type QueryTicket struct {
-	Query string
-	// contains filtered or unexported fields
+type CommandPaletteProps interface {
+	CommandPaletteOptions | func() CommandPaletteOptions
 }
 ```
 
 ```go
-type QueryState[T any] struct {
-	Items   []T
-	Loading bool
-	Error   string
-	// contains filtered or unexported fields
-}
+// SearchExecution controls where local choice filtering runs. Empty queries
+// and application-filtered data bypass local search under every policy.
+type SearchExecution uint8
 
-func (s *QueryState[T]) Cancel()
-
-func (s *QueryState[T]) Complete(ticket QueryTicket, items []T, err error) bool
-
-func (s *QueryState[T]) Start(parent context.Context, query string) (context.Context, QueryTicket)
+const (
+	// SearchAuto runs normalization and matching in the background above
+	// 2,048 submitted candidates, and immediately for smaller datasets.
+	SearchAuto SearchExecution = iota
+	// SearchImmediate matches on the main thread as the query changes,
+	// whatever the number of candidates.
+	SearchImmediate
+	// SearchBackground always matches on a goroutine: the choices show
+	// once its result lands, and until then none can be chosen.
+	SearchBackground
+)
 ```
 
 Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `ButtonOptions` → [button.md](button.md), `ChipOptions` → [chip.md](chip.md), `Decoration` → [theme.md](theme.md), `InputOptions` → [input.md](input.md), `ModalOptions` → [modal.md](modal.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
@@ -182,69 +165,65 @@ From the library documentation. Links point to other component references in thi
 
 #### CommandPalette
 
-##### Create commands and show the palette
+##### Bind commands and the palette
 
-CommandPalette is a modal, searchable command list that opens and closes with Ctrl+K by default. Create a CommandIndex and hand it to a CommandPaletteState that you keep:
-
-```go
-// Run on initialization or when the commands change; do not create the index on every build.
-state.Commands.SetIndex(nui.NewCommandIndex([]nui.CommandAction{
-    {
-        ID: "save",
-        Label: "Save workspace",
-        Group: "Workspace",
-        Key: ui.KeyS,
-        Mods: ui.Ctrl,
-        Shortcut: "Ctrl S",
-        OnSelect: save,
-    },
-}))
-```
-
-Call the component in the view on every build, including when it is closed:
+Keep opening and query signals in the application. Actions are immutable data with unique, non-empty IDs across the whole hierarchy (up to 32 levels). Publish a new slice when they change. The component stays mounted while closed for its shortcuts; the native dialog and its search worker are released on close.
 
 ```go
-nui.CommandPalette(c, theme, &state.Commands, nui.CommandPaletteOptions{
+open, query := ui.NewSignal(false), ui.NewSignal("")
+actions := []nui.CommandAction{{ID: "save", Label: "Save workspace",
+    Group: "Workspace", Key: ui.KeyS, Mods: ui.Ctrl, Shortcut: "Ctrl S",
+    OnSelect: save}}
+nui.CommandPalette(theme, open, query, actions, nui.CommandPaletteOptions{
     Title: "Workspace commands",
 })
 ```
 
-Register cleanup with `window.OnClosed(state.Commands.Close)`, and call Close yourself if the component stops appearing. One state serves one window.
+Use one palette per window. You can pass actions as a signal or getter and options as a getter.
 
-IDs in the command tree must be unique and non-empty, up to 32 levels deep. NewCommandIndex copies its input; replace the index with SetIndex when commands change.
+- `Ctrl+K` toggles the palette. Configure it with `ShortcutKey`, `ShortcutMods` or `DisableShortcut`.
+- Set an action’s `Key` and `Mods` to register its shortcut. `Shortcut` and `Kbds` only display hints. Shortcuts use local actions even when the palette is closed or showing external results.
+- Single letters type into a focused editor. They can trigger shortcuts when a button has focus. To run a command while typing, choose an unclaimed `Ctrl` or `Command` combination.
 
-##### Shortcuts and search
+##### Search, navigation and activation
 
 | Option or behavior | Description |
 | --- | --- |
-| ShortcutKey / ShortcutMods / DisableShortcut | Change or turn off the shortcut that opens the palette |
-| An action's Key / Mods | Register a shortcut that runs the action; Shortcut is display only |
-| Label / Description / Suffix / Keywords | Searched by default (FilterFields chooses). Case-insensitive subsequence matching that favors contiguous and word-start matches |
-| Groups and children | Results are grouped; PreserveGroupOrder keeps the index order. Backspace on an empty query goes back a level |
-| SearchDelay / IgnoreFilter | Delay the search / skip the built-in matching |
-| Result count | 200 by default, up to 1,000; the list is virtualized |
+| FilterFields | Searches label, description, suffix and keywords by default; case-insensitive fuzzy subsequences favor contiguous and word-start matches |
+| SearchExecution | Shared choice-search policy: Auto uses a worker above 2,048 candidates; Immediate runs synchronously; Background always uses a worker |
+| SearchDelay / IgnoreFilter | Delay local query edits / skip local matching; first search and source or filtering configuration replacement run immediately |
+| Limit | 200 by default, capped at 1,000; only visible result rows are built |
+| Groups / PreserveGroupOrder | Group results by ranked first occurrence, or preserve the source's group order |
+| Children / Back | Enter a nested level; a back button or Backspace on an empty query returns |
+| OnParentChange | Reports the parent ID, or empty at the root, including pruning a level removed by local data publication |
 
-The scope where you call the component is the shortcut's scope; resolve conflicts with your own shortcuts. Search does not handle pinyin, word segmentation, or accent folding.
+Search and style changes preserve the draft and focus. Use the arrows, Home or End to highlight a result and Enter to run it. During composition the IME handles editing keys first. Hiding `SearchInput` moves focus to the list. Disabling the palette blocks editing, results and shortcuts. Closing keeps the current level until unmount. Search does not support pinyin, segmentation or accent folding.
 
-In the input, Down moves into the list, and Enter activates. OnSelectEvent runs before a leaf command and can PreventDefault it; then the action's OnSelect and the root OnSelect run, and the palette closes unless `CloseOnSelect` is false. Disabled blocks input, results, and shortcuts together.
+OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Native query undo/redo updates the signal without OnSearchTermChange; use Watch when every query change must be observed.
 
-##### Background search and closing
+##### Application-owned remote results
 
-The built-in search scans the immutable index in the background, keeps only the top results, and cannot write back once stale. The build after Open becomes false cancels it, and Close cancels it at once.
+Set `Options.Results` to a `*ui.Signal[nui.CommandResults]`:
 
-To use your own search, provide `Search(ctx, ticket, query, parent)`, start the work yourself, and call `state.Results.Complete(ticket, matches, err)` in `Window.Update`. After replacing the Search closure, call Refresh. `Searching()` covers both the delay and a running request.
+```go
+results.Set(nui.CommandResults{Query: query.Peek(), Parent: parent,
+    Pending: true})
+// After your request finishes, publish on the UI thread only if still current:
+results.Set(nui.CommandResults{Query: requestedQuery, Parent: requestedParent,
+    Items: fetchedActions}) // or Error: "Search unavailable"
+```
 
-Query edits keep the last completed results or empty view visible until the next request completes, while blocking pointer and keyboard activation; `BuildEmpty` receives that completed result's query. Refresh, index replacement, and level changes clear the old view. Results, errors, and empty content share a 280 DIP region so searching does not shift the dialog.
+The library rejects activation while Pending, Error is non-empty, or Query/Parent differs from the current inputs. The application filters these results, cancels obsolete work and rejects old generations **including requests for the same query**. It also cancels on close and unmount.
 
-Typing does not show a loading icon or loading screen. Set `Loading` or `SearchInputOptions.Loading` explicitly for an input spinner; it does not hide results or block ready commands.
+While a query is pending, previous rows remain visible but inactive. An empty message appears only after the search settles. Local source replacement and level changes clear the old view. Results, errors and empty content fit their measured height up to 280 DIP; longer results scroll. The Panel slot can override this limit or request a fixed height. Loading only adds an editor spinner and does not block ready results. The searching status is visually hidden; errors are visible. Both announce once on appearance/change while exposed. Actual screen-reader output remains platform-dependent.
 
-The searching message (visually hidden) and errors (visible) are polite status regions, each read once when it appears or changes. The query field is affected by the IME cancel issue.
+Root styles the dialog panel; Editor, BackSlot and Panel style the editor, return button and result region. List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator and EmptySlot style the command list. Per-action Slots override corresponding row parts. Modal.Slots configures the other dialog parts. Use SearchInputOptions for input adornments; there is no separate list loading view.
 
 #### State and part index (excerpt)
 
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
-| CommandPalette | CommandPaletteState, CommandIndex | Root (modal), Editor, BackSlot, Panel, List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator, EmptySlot |
+| CommandPalette | opening/query signals, immutable actions, optional CommandResults signal | Root (modal), Editor, BackSlot, Panel, List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator, EmptySlot |
 
 ### Inputs, selection, and fields
 
@@ -256,7 +235,7 @@ Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row 
 
 #### Canceling IME composition (excerpt)
 
-Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+**Canceling composition over selected text loses the selection’s contents.** Undo restores the text. This affects Input, Textarea, InputMenu, InputTags, PinInput, Listbox and SelectMenu filters, ColorPicker’s HEX field and CommandPalette. Test this flow with the IMEs you support.
 
 #### Accessibility and motion (excerpt)
 
@@ -264,76 +243,166 @@ Affected: Input, Textarea, InputMenu, InputTags, PinInput in text mode, the List
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
 
 import (
+	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Commands               nui.CommandPaletteState
-	Index                  *nui.CommandIndex
-	Opener                 ui.Handle
-	Selected, Status       string
-	Calls, Edits, Requests int
-	Protect                bool
+type model struct {
+	Open                            *ui.Signal[bool]
+	Query, Parent, Selected, Status *ui.Signal[string]
+	Actions                         *ui.Signal[[]nui.CommandAction]
+	Results                         *ui.Signal[nui.CommandResults]
+	Calls, Edits, Requests          *ui.Signal[int]
+	Cleanup                         func()
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	s.Protect = true
-
-	direction := ui.LeftToRight
-
-	ui.Column(c.Key("direction")).Direction(direction).Children(func() {
-		nui.Button(c.Key("open"), t, "Open commands", nui.ButtonOptions{}).Bind(&s.Opener).OnClick(func() { s.Commands.Open = true })
-		nui.CommandPalette(c.Key("commands"), t, &s.Commands, nui.CommandPaletteOptions{Title: "Command palette", SearchDelay: time.Duration(0), CloseOnSelect: nui.Set(!false), SearchInput: nui.Set(true), ShowIcon: nui.Set(true), DisableShortcut: true,
-			OnSelect: func(id string) { s.Selected = id; s.Calls++; s.Status = "Command completed" }, OnSearchTermChange: func(string) { s.Edits++ },
-			Modal: nui.ModalOptions{ReturnFocus: &s.Opener, Footer: func(c *ui.Context, t nui.Theme) {
-				ui.Textf(c, "Command: %s · Calls: %d · Edits: %d", s.Selected, s.Calls, s.Edits)
-				ui.Textf(c, "%s · Requests: %d", s.Status, s.Requests)
-			}}})
+func (app *model) view(theme nui.Theme) {
+	version := 0
+	closed := false
+	var previous, finish func(bool)
+	app.Cleanup = func() { closed = true; version++ }
+	ui.OnCleanup(app.Cleanup)
+	type request struct {
+		open, manual  bool
+		query, parent string
+	}
+	ui.Watch(func() request { return request{app.Open.Get(), false, app.Query.Get(), app.Parent.Get()} }, func(r, _ request) {
+		version++
+		previous, finish = finish, nil
+		if !r.open || !r.manual {
+			return
+		}
+		current := version
+		app.Requests.Set(app.Requests.Peek() + 1)
+		app.Status.Set("Waiting for result")
+		app.Results.Set(nui.CommandResults{Query: r.query, Parent: r.parent, Pending: true})
+		finish = func(fail bool) {
+			if closed || current != version {
+				if !closed {
+					app.Status.Set("Stale result rejected")
+				}
+				return
+			}
+			if fail {
+				app.Results.Set(nui.CommandResults{Query: r.query, Parent: r.parent, Error: "Search unavailable"})
+				app.Status.Set("Request failed")
+				return
+			}
+			items := app.Actions.Peek()
+			if r.parent != "" {
+				for _, a := range items {
+					if a.ID == r.parent {
+						items = a.Children
+						break
+					}
+				}
+			}
+			rows := []nui.CommandAction{}
+			for _, a := range items {
+				if strings.Contains(strings.ToLower(a.Label+" "+a.Description+" "+a.Suffix+" "+a.Keywords), strings.ToLower(r.query)) {
+					rows = append(rows, a)
+				}
+			}
+			app.Results.Set(nui.CommandResults{Query: r.query, Parent: r.parent, Items: rows})
+			app.Status.Set("Result received")
+		}
 	})
-	ui.Textf(c, "Command: %s · Calls: %d", s.Selected, s.Calls)
+	ui.DynamicOn(func() bool { return false }, func(rtl bool) {
+		direction := ui.LeftToRight
+		if rtl {
+			direction = ui.RightToLeft
+		}
+		ui.Column().Direction(direction).Children(func() {
+			nui.Button(theme, "Open commands", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(true) })
+			nui.CommandPalette(theme, app.Open, app.Query, app.Actions, func() nui.CommandPaletteOptions {
+				protect := true
+				return nui.CommandPaletteOptions{Title: "Command palette", SearchDelay: time.Duration(0), CloseOnSelect: nui.Set(true), SearchInput: nui.Set(true), ShowIcon: nui.Set(true), DisableShortcut: true,
+					OnParentChange: app.Parent.Set,
+					OnSelectEvent: func(e *nui.CommandEvent) {
+						if protect && e.ID == "protected" {
+							e.PreventDefault()
+							app.Status.Set("Activation prevented")
+						}
+					},
+					OnSelect: func(id string) {
+						app.Selected.Set(id)
+						app.Calls.Set(app.Calls.Peek() + 1)
+						app.Status.Set("Command completed")
+					},
+					OnSearchTermChange: func(string) { app.Edits.Set(app.Edits.Peek() + 1) },
+					Modal: nui.ModalOptions{Footer: func(nui.Theme) {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+							ui.Show(func() bool { return false }, func() {
+								ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+									nui.Button(theme, "Try stale result", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+										if previous != nil {
+											previous(false)
+										}
+									})
+									nui.Button(theme, "Complete search", nui.ButtonOptions{}).OnClick(func() {
+										if finish != nil {
+											finish(false)
+										}
+									})
+									nui.Button(theme, "Fail search", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+										if finish != nil {
+											finish(true)
+										}
+									})
+								})
+							})
+							ui.Text(func() string {
+								return fmt.Sprintf("Command: %s · Calls: %d · Edits: %d", app.Selected.Get(), app.Calls.Get(), app.Edits.Get())
+							})
+							ui.Text(func() string { return fmt.Sprintf("%s · Requests: %d", app.Status.Get(), app.Requests.Get()) })
+						})
+					}},
+				}
+			})
+		})
+	})
+	ui.Text(func() string { return fmt.Sprintf("Command: %s · Calls: %d", app.Selected.Get(), app.Calls.Get()) })
 }
 
 func main() {
-	s := &example{}
-
-	s.Index = nui.NewCommandIndex([]nui.CommandAction{
+	app := &model{}
+	app.Open = ui.NewSignal(false)
+	app.Query, app.Parent, app.Selected, app.Status = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("Ready")
+	app.Calls, app.Edits, app.Requests = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
+	app.Results = ui.NewSignalFunc(nui.CommandResults{}, nil)
+	app.Actions = ui.NewSignalFunc([]nui.CommandAction{
 		{ID: "create", Label: "Create document", Prefix: "File", Suffix: "Local", Description: "Start a blank invoice", Group: "Files", Keywords: "new", Icon: lucide.FilePlus(), Kbds: []string{"Ctrl", "N"}},
 		{ID: "appearance", Label: "Appearance options", Placeholder: "Choose a theme…", Group: "Preferences", Children: []nui.CommandAction{{ID: "light", Label: "Light workspace", Icon: lucide.Sun()}, {ID: "dark", Label: "Dark workspace", Icon: lucide.Moon()}}},
-		{ID: "profile", Label: "Personal workspace", Description: "Your account and documents", Group: "Files", Avatar: &nui.AvatarOptions{Text: "LC", Alt: "Lin Chen"}, Decoration: nui.Decoration{UI: nui.Styles{nui.ItemLabelSlot: {Weight: nui.Set(600)}}}},
+		{ID: "profile", Label: "Personal workspace", Description: "Your account and documents", Group: "Files", Avatar: &nui.AvatarOptions{Text: "LC", Alt: "Lin Chen"}, Decoration: nui.Decoration{Slots: nui.Slots{nui.ItemLabelSlot: s.FontWeight(600)}}},
 		{ID: "status", Label: "Service status", Group: "Status", Chip: &nui.ChipOptions{Color: nui.Success}},
 		{ID: "sync", Label: "Background sync", Group: "Status", Loading: true, Disabled: true},
-		{ID: "protected", Label: "Protected command", Group: "Actions", OnSelectEvent: func(e *nui.CommandEvent) {
-			if s.Protect {
-				e.PreventDefault()
-				s.Status = "Activation prevented"
-			}
-		}},
-	})
-	s.Commands.SetIndex(s.Index)
-	s.Status = "Ready"
-	defer s.Commands.Close()
+		{ID: "protected", Label: "Protected command", Group: "Actions"},
+	}, nil)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "CommandPalette · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "CommandPalette · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

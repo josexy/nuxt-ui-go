@@ -6,147 +6,137 @@ Display tabular data with virtual scrolling, single/multi-column sorting, and ro
 
 - Category: Forms and data
 - Functions: `Table`
-- Types: `TableOptions`, `TableColumn`, `TableState`, `KeyedTableState`, `KeyedTableOptions`, `TableKey`, `TableCell`
+- Types: `TableOptions`, `KeyedTableOptions`, `TableColumn`, `TableKey`, `TableElement`
 - Theme key: `nui.ComponentTable` (for `Theme.WithComponent`)
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
 ## Usage
 
-Load data with `TableState.SetRows`, giving each row a stable, unique `ID`. Columns define text via `Value`, local sorting via `Compare`, and custom rendering via `Cell`. Point `List.SortBy` at a persistent slice for multi-column sorting, or enable `ManualSorting` for server-side sorting.
+Give `nui.Table` the items (a slice, or a function, signal or memo of one), a key function and the columns. Every key must be unique, and string keys non-empty: a row is kept by its key as the items change, and made anew only when its item changed. A column shows `Value` as text, or makes its cells with `Cell`; `Compare` sorts by it, stably, and `ManualSorting` leaves the order to the app.
 
-#### Borrowing and typed IDs
+#### State and callbacks
 
-Sorting still leaves the application array unchanged. Borrowed rows require caller-validated unique stable IDs and main-thread rebinding after changes; clearing data releases the borrowed view. For numeric IDs, use `KeyedTableState[Request, uint64]`, `SetBorrowedRows(requests, func(row Request) uint64 { return row.ID })`, and `KeyedTableOptions[uint64]`; callbacks keep numeric IDs, including zero and values above 2^63. `TableState[T]` and `TableOptions` retain the existing string API. Use `BuildCell` with `TableCell[T].Index`, `.Value`, `.Selected`, and the separate current-build Element parameter when custom cell decoration needs row context.
+Lend the table the app's signals in its options: `Selected` (a `*ui.Set[K]`), `Active`, `Sort`, `SortBy`, `Columns` and `Cells`. It shows them and writes the user's changes to them; one left nil the table keeps to itself. They are read as the table is made: to lend others, make it anew, as this example does with `ui.DynamicOn` for cell selection and multi-column sorting. OnChange takes no arguments and runs once per change of the user's; read the signals there. The app's writes are silent. For numeric keys, use `KeyedTableOptions[uint64]`: the callbacks keep the key's type.
 
-#### Native Table migration
+#### Scrolling and loading more
 
-OnSelectionChange is removed. OnChange is a combined user notification: Ctrl+Down can move only the cursor, and column gestures can change only layout. Rebuilds and external updates stay silent. Read Selection.Len/Has for simple questions; requesting All or a sorted snapshot explicitly costs O(S) or O(S log S). Strict selection-only observers must own that comparison cost.
+`RowHeight` gives every body row one height, and 0 sizes rows to their cells. `EndReached` runs as the user scrolls within `NearEnd` rows of the end, once per approach. `Table` returns MyGo's table as `.Table`: scroll it with `.Table.Rows.ScrollTo` and `ScrollToEnd`, and give it menus with `HeaderMenu` and `CellMenu`.
 
-Enable Cell selection and First column as row header to try whole-row/table selection. RowHeader never sorts; RowHeight remains a ListState setting with zero keeping native automatic height. Native HeaderCell, HeaderMenu, CellMenu, FollowEnd and paging settings remain available, with their native drag/motion restrictions.
+#### Cells and row headers
 
-Value cells draw their text directly unless Item styles, Style callbacks, or custom cells need the decorated container; Label styles still apply to that text. All decorated cells and the header divider are preserved. The default configuration virtualizes rows and builds all columns of each visible row: 5/50/200 columns build 55/550/2200 cells in the fixed test viewport.
+Turn on `Cell selection` to choose blocks of cells, and `First column as row header` to choose whole rows from its cells; a row header never sorts. Choose a row, press `Focus outside table`, then Tab back: the chosen rows show in the accent color only while the table has the focus, and the selection and callback counts stay as they were. Sortable headers also take the focus with Tab, and sort with Enter or Space.
 
-Select a row, press Focus outside table, then Tab back into the table. Compare active and inactive selection in light and dark mode: selected IDs, cursor, and callback counts stay unchanged. Sortable headers can also receive Tab focus and sort on Enter or Space.
+#### Native popup selection
+
+Choose a project and press `Open table popup`. `PreventScroll` keeps the list in place as it receives focus. While the popup has focus, selected rows use inactive colors. Press `Escape` or `Close table popup` to restore focus and the accent. Selected keys, the active record and callback counts stay unchanged.
 
 ## Things to know
 
-- Headers stay pinned above the virtualized body. `Fixed` locks column reordering and resizing—it does not freeze columns while horizontally scrolling.
-- `OnChange` reports cursor, selection, sort and completed column layout; read selected keys explicitly when needed. `OnActivate` fires on `Enter` or double-click (unlike Nuxt UI's single-click `select`).
-- Filtering, pagination, and fetching belong to your app (use `List.EndReached` + `NearEnd` for load-more). Frozen columns, grouped headers, row expansion, and aggregation are not supported.
-- `SetRows` copies and validates. `SetBorrowedRows` trusts caller-owned data and unique keys; it does not retain a membership map. Never retain the Element supplied to BuildCell.
-- Native selection is emphasized while the table or an owned overlay has keyboard focus; otherwise it uses an inactive background and the text's own color. Custom Cell/BuildCell callbacks still receive actual selection. Use selected && state.List.Emphasized(c) for accent-dependent text. Explicit KeepAccent, native selection colors and cell decorations remain app-controlled. Optional native column virtualization is not enabled by this example.
+- Headers stay above the virtualized body. Both reserve the same width for the vertical scrollbar. `Fixed` locks column order and width while allowing horizontal scrolling.
+- `OnChange` fires once per user selection, cursor move, sort, column move, resize or fit. App writes and focus changes alone are silent.
+- `Enter` or a double-click fires `OnActivate`. Opening a row menu with a right-click returns focus to the list.
+- The table binds signals and sets at creation. Removed rows keep their keys in `Selected`.
+- Selected rows use inactive colors when focus leaves the table, including for a popup anchored to `.Table.Element`. Call `.Table.Rows.KeepAccent()` to retain the accent.
+- Handle filtering, paging and fetching in the app. Pair `EndReached` with `NearEnd` for incremental loading. Frozen columns, grouped headers, row expansion and aggregation are unsupported.
 
 ## API
-
-```go
-func Table[T any, K TableKey](c *ui.Context, t Theme, s *KeyedTableState[T, K], columns []TableColumn[T], o KeyedTableOptions[K]) ui.Element
-```
 
 ### TableOptions
 
 ```go
-// TableOptions preserves the string-keyed table options and callbacks.
+// TableOptions are the options of a Table keyed by strings.
 type TableOptions = KeyedTableOptions[string]
-```
-
-### TableColumn
-
-```go
-type TableColumn[T any] struct {
-	ID, Title                 string
-	Width, MinWidth, MaxWidth float32
-	Align                     ui.Align
-	Fixed                     bool // Prevents resizing/reordering; it does not freeze a scrolling column.
-	// RowHeader uses native whole-row/table selection with List.CellSelect.
-	// It never sorts, even when Sortable or Compare is supplied.
-	RowHeader bool
-	// Sortable defaults to whether Compare is provided. Explicit true without
-	// Compare requires ManualSorting; false disables this column's sort UI.
-	Sortable Optional[bool]
-	Value    func(T) string
-	Compare  func(T, T) int
-	Cell     func(*ui.Context, Theme, T, bool)
-	// BuildCell takes precedence over Cell and Value. The Element parameter is
-	// the existing styled content container, valid only during this callback.
-	BuildCell func(*ui.Context, Theme, ui.Element, TableCell[T])
-	Decoration
-}
-```
-
-### TableState
-
-```go
-// TableState preserves the string-keyed table API.
-type TableState[T any] = KeyedTableState[T, string]
-```
-
-### KeyedTableState
-
-```go
-// KeyedTableState keeps typed row identities, selection, sorting and layout.
-// SetRows owns a copy; SetBorrowedRows reads caller-owned data without copying it.
-type KeyedTableState[T any, K TableKey] struct {
-	List      ui.ListState
-	Selection ui.Selection[K]
-	Sort      ui.SortOrder
-
-	CellBuilds int
-	// contains filtered or unexported fields
-}
-
-// ClearSelection releases all chosen identities without changing the native
-// bound address, cursor or range anchor. It does not emit user-input callbacks.
-func (s *KeyedTableState[T, K]) ClearSelection()
-
-// InvalidateSort requests one new sort after a comparator's captured inputs
-// change. SetRows already invalidates sorting when the row data changes.
-func (s *KeyedTableState[T, K]) InvalidateSort()
-
-func (s *KeyedTableState[T, K]) Len() int
-
-func (s *KeyedTableState[T, K]) Row(i int) T
-
-func (s *KeyedTableState[T, K]) RowID(i int) K
-
-// SetBorrowedRows binds caller-owned rows without copying their values. It keeps
-// one identity snapshot, and reports whether input identities or order changed.
-// Call it outside rendering when data changes, including same-ID value changes.
-//
-// Unlike SetRows, this is a trusted-data binding: the caller must supply unique,
-// stable keys (nonempty for strings), and a pure key function. Validate untrusted
-// data before binding it. No full membership map or validation scratch is kept.
-// The slice must remain valid until the next binding; update it only on the UI
-// thread between builds, then rebind before rendering. The table never changes
-// the caller's array. Local sorting uses a separate permutation; manual sorting
-// reads the supplied order directly. Binding nil releases all borrowed data.
-func (s *KeyedTableState[T, K]) SetBorrowedRows(rows []T, key func(T) K) bool
-
-// SetRows copies row values and validates identities once, outside rendering.
-// Removed rows are removed from selection; retain the full data separately for filtering.
-func (s *KeyedTableState[T, K]) SetRows(rows []T, key func(T) K)
 ```
 
 ### KeyedTableOptions
 
 ```go
-// KeyedTableOptions configures Table with callbacks using its row identity type.
+// KeyedTableOptions are a Table's options, for rows keyed by K.
+//
+// Selected, Active, Sort, SortBy, Columns and Cells lend the table signals
+// of the app's, which it shows and writes the user's changes to; nil keeps
+// one in the table. They are read as the table is made: to lend others,
+// make the table anew.
 type KeyedTableOptions[K TableKey] struct {
 	Label, EmptyText string
-	Caption          string
-	Height           float32
-	Disabled         bool
-	// ManualSorting keeps the SetRows order while headers update sort state.
-	ManualSorting                          bool
+	// Caption describes the table to assistive technology; BuildCaption
+	// shows a title above it.
+	Caption  string
+	Height   float32
+	Disabled bool
+	// Selected holds the keys of the rows chosen. Keys of rows that leave
+	// stay in it.
+	Selected *ui.Set[K]
+	// Active holds the key of the row the keys move from, which Enter
+	// activates.
+	Active *ui.Signal[K]
+	// Sort is the order the rows are sorted in, which a click on a
+	// sortable header changes.
+	Sort *ui.Signal[ui.SortOrder]
+	// SortBy holds the columns the rows are sorted by, the first first:
+	// with it a Shift-click, or Cmd-click, adds a column to the sort.
+	SortBy *ui.Signal[[]ui.SortOrder]
+	// Columns holds the order and the widths the user gives the columns,
+	// to restore and save them.
+	Columns *ui.Signal[ui.TableLayout]
+	// Cells holds the block of cells chosen: with it the user chooses
+	// cells rather than rows.
+	Cells *ui.Signal[ui.ColumnRange]
+	// ManualSorting shows the items in the order given while the headers
+	// still change the sort: the app sorts them.
+	ManualSorting bool
+	// RowHeight gives every body row that height in DIPs; 0 sizes rows to
+	// their cells, at least the default height.
+	RowHeight float32
+	// EndReached runs as the user scrolls the rows within NearEnd rows of
+	// the end, with the index of the last row in view: once per approach,
+	// and never for the app's scrolling.
+	EndReached func(last int)
+	NearEnd    int
+	// Loading shows a loading bar under the header; with no rows,
+	// BuildLoading replaces the empty content.
 	Loading                                bool
 	LoadingColor                           Color
 	LoadingAnimation                       TableLoadingAnimation
-	BuildCaption, BuildEmpty, BuildLoading func(*ui.Context, Theme)
-	OnSortChange                           func([]ui.SortOrder)
-	// OnActivate reports the row ID on Enter or double-click.
+	BuildCaption, BuildEmpty, BuildLoading func()
+	// OnSortChange runs as the user changes the sort, with the new order.
+	OnSortChange func([]ui.SortOrder)
+	// OnActivate runs with the key of the row Enter or a double click
+	// activates.
 	OnActivate func(K)
-	// OnChange reports native cursor, selection, sort and column-layout changes.
-	// Read Selection explicitly here only when the application needs its keys.
+	// OnChange runs once for each change of the user's: a row chosen, the
+	// cursor moved, a sort, or a column moved, resized or fitted.
 	OnChange func()
+	Decoration
+}
+```
+
+### TableColumn
+
+```go
+// TableColumn describes a column of a Table of T.
+type TableColumn[T any] struct {
+	// ID tells the column apart: the sort and the column layout name it.
+	ID, Title                 string
+	Width, MinWidth, MaxWidth float32
+	Align                     s.Alignment
+	// Fixed keeps the user from moving or resizing the column; it does not
+	// freeze it as the table scrolls sideways.
+	Fixed bool
+	// RowHeader makes the column's cells name their rows, and in a table
+	// choosing cells (Cells) a click on them chooses whole rows. It never
+	// sorts, even with Sortable or Compare.
+	RowHeader bool
+	// Sortable defaults to whether Compare is set. True without Compare
+	// needs ManualSorting; false hides the column's sort.
+	Sortable Optional[bool]
+	// Value is the text of the column's cells and, for the first column,
+	// the rows' names.
+	Value   func(T) string
+	Compare func(T, T) int
+	// Cell makes the content of the column's cells in place of Value's
+	// text, once for each row as it shows, and anew as its item changes.
+	Cell func(T)
 	Decoration
 }
 ```
@@ -154,22 +144,38 @@ type KeyedTableOptions[K TableKey] struct {
 ### TableKey
 
 ```go
-// TableKey is a stable string or integer row identity. Numeric zero is valid.
+// TableKey is a row's key, a string or an integer, by which its row is
+// kept as the items change. Numeric zero is a key; an empty string is not.
 type TableKey interface {
 	~string | ~int | ~int8 | ~int16 | ~int32 | ~int64 |
 		~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr
 }
 ```
 
-### TableCell
+### TableElement
 
 ```go
-// TableCell describes the displayed row supplied to BuildCell.
-type TableCell[T any] struct {
-	Value    T
-	Index    int
-	Selected bool
+// TableElement is a Table: its outer element, and MyGo's table inside,
+// whose Rows scroll it (ScrollTo, ScrollToEnd) and which takes menus
+// (HeaderMenu, CellMenu) given right after Table returns.
+type TableElement[T any, K comparable] struct {
+	ui.Element
+	Table *ui.TableElement[T, K]
 }
+
+// Table shows items under a header of columns, a row for each keyed by
+// key, made only while it shows. items are a slice, or a function, signal
+// or memo giving one; a row is kept by its key as the items change, and
+// made anew only when its item changed. Keys must be unique, and string
+// keys non-empty.
+//
+// A click on a sortable header sorts the rows by the column's Compare,
+// stably, and another reverses it; ManualSorting leaves the order to the
+// app. The user chooses rows as in a list, with Shift and Cmd/Ctrl for
+// several, and moves, resizes and fits the columns by their headers.
+// OnChange hears the user's changes only: the app's writes to the items
+// and to the signals it lends are silent.
+func Table[T any, K TableKey, I ui.ListValue[T], P TableProps[K]](t Theme, items I, key func(T) K, columns []TableColumn[T], props P) *TableElement[T, K]
 ```
 
 ### Related types
@@ -196,6 +202,14 @@ const (
 type TableLoadingAnimation = LoadingAnimation
 ```
 
+```go
+// TableProps is what Table takes for its options: options set once, or a
+// function giving them, which it follows.
+type TableProps[K TableKey] interface {
+	KeyedTableOptions[K] | func() KeyedTableOptions[K]
+}
+```
+
 Types documented in other references: `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
@@ -208,113 +222,75 @@ From the library documentation. Links point to other component references in thi
 
 ##### Prepare rows and columns
 
-TableState[T] holds the rows, sorting, selection, and column layout. It is the string-keyed alias of `KeyedTableState[T, K]`, as `TableOptions` is of `KeyedTableOptions[string]`. Call SetRows when the data changes, not on every build:
+Table takes items, a key function, columns and options. Items may be a slice, a function, a signal or a memo of a slice. Every key must be unique; string keys must also be non-empty. String and integer keys, including named types, zero and the full uint64 range, are supported.
 
 ```go
-// Declare the type and state in your app model.
 type TaskRow struct {
     ID string
     Title string
 }
 
-var tasks nui.TableState[TaskRow]
-
-// Run on initialization or when the data changes.
-tasks.SetRows([]TaskRow{
+tasks := ui.NewSignalFunc([]TaskRow{
     {ID: "task-1", Title: "Collect requirements"},
     {ID: "task-2", Title: "Review the docs"},
-}, func(row TaskRow) string { return row.ID })
+}, slices.Equal)
+selected := ui.NewSet[string]()
+
+// In the view:
+table := nui.Table(theme, tasks, func(row TaskRow) string { return row.ID }, []nui.TableColumn[TaskRow]{
+    {ID: "title", Title: "Task", Width: 240, Value: func(row TaskRow) string { return row.Title }},
+}, nui.TableOptions{Label: "Task list", Height: 320, Selected: selected})
 ```
 
-Define the columns and create the table in the view:
-
-```go
-nui.Table(c, theme, &tasks, []nui.TableColumn[TaskRow]{
-    {
-        ID: "title",
-        Title: "Task",
-        Width: 240,
-        Value: func(row TaskRow) string { return row.Title },
-    },
-}, nui.TableOptions{Label: "Task list", Height: 320})
-```
-
-SetRows copies the rows and checks that each ID is non-empty and unique; data behind pointers in T is still yours. Selected IDs that no longer exist are removed.
+Replace the slice from a handler, without mutating a slice already published to the signal. Rows whose keys and items stay the same keep their elements, focus and selection. A changed item remounts that row's cells. Keys no longer present in the items remain in the selected set; remove them explicitly when the application needs that policy.
 
 ##### Sorting, selection, and custom cells
 
-| Field or method | Purpose |
+| Option or column field | Purpose |
 | --- | --- |
-| `TableColumn.Compare` | Stable local sorting |
+| `TableColumn.Compare` | Stable local sorting, without changing the input slice |
 | `TableColumn.Sortable` | Defaults to whether Compare is set; true without Compare requires ManualSorting |
-| `TableColumn.Cell` / `BuildCell` | Custom cells. BuildCell decorates the existing cell Element and receives a `TableCell[T]` with Value, displayed Index, and Selected |
-| `Selection` / `Sort` | A `ui.Selection` of IDs and a `ui.SortOrder` |
-| `state.List.SortBy` | Point at a persistent `[]ui.SortOrder` for multi-column sorting |
-| `ManualSorting` / `InvalidateSort` | Your app sorts the data / request a re-sort when a comparator's inputs change |
-| `state.List.Columns` | Column widths and order, which you can persist |
-| `state.List.RowHeight` | A fixed body row height in DIP (0 keeps the default) |
-| `state.List.EndReached` / `NearEnd` | Load more rows near the end; see Filtering and scope |
-| `Row` / `RowID` / `Len` | Read rows in the current view |
+| `TableColumn.Cell` | Makes custom content once per mounted cell, receiving its item |
+| `Selected` / `Active` | A `*ui.Set[K]` of selected keys and a `*ui.Signal[K]` for the active record |
+| `Sort` / `SortBy` | A `*ui.Signal[ui.SortOrder]` or a `*ui.Signal[[]ui.SortOrder]` for multi-column sorting |
+| `ManualSorting` | Preserves the input order while headers update the sort signals |
+| `Columns` | A `*ui.Signal[ui.TableLayout]` holding column widths and order |
+| `Cells` | A `*ui.Signal[ui.ColumnRange]` enabling native cell-block selection |
+| `RowHeight` | Fixed body-row height in DIP; 0 fits each row to its tallest cell, with the default minimum height |
+| `EndReached` / `NearEnd` | Requests more rows after user scrolling approaches the end |
 
-Columns also take Width, MinWidth, MaxWidth, and Align. Sorting moves rows, so act on business data by RowID or by the IDs in Selection. Clearing the sort restores the input order. A click sorts by a column; Shift-click or Ctrl/Cmd-click adds it to a multi-column sort.
+The table reads the signal and set pointers when it is made; their values remain reactive. Leave a pointer nil to keep that state inside the instance. To bind a different signal, mount a new table. Other changing options can be returned from an options function, including Height, RowHeight, Disabled, Loading and ManualSorting.
 
-OnChange fires once per user change: a cursor move, selection, sort, or finished column move, resize, or fit. A sort also fires OnSortChange. OnActivate returns the row ID on Enter or double-click. Code changes fire no callbacks. Because OnChange is not selection-specific, prefer `Selection.Len()` or `Selection.Has(id)` over copying the selection there. Save the column layout from OnChange:
+A click sorts by a column; Shift-click or Ctrl/Cmd-click adds a column when SortBy is supplied. Clearing the sort restores input order. Comparators may read signals to follow external sort inputs. Columns also accept Width, MinWidth, MaxWidth and Align. Numeric keys use `KeyedTableOptions[K]`; `TableOptions` is the string-keyed alias.
+
+OnChange runs once per user gesture: a cursor move, selection, sort, or completed column move, resize or fit. Sorting also calls OnSortChange once. OnActivate receives the row key on Enter or double-click. App writes to the items, selection, sort and layout are silent. Read `Selected.PeekLen()` or `Selected.PeekHas(key)` in handlers when only a selection summary is needed.
 
 ```go
-nui.Table(c.Key("files"), t, &app.files, columns, nui.TableOptions{
-	Label: "Files",
-	OnChange: func() {
-		app.settings.Columns = app.files.List.Columns
-		app.saveSettings()
-	},
+layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+// Load a saved layout into this signal before making the table.
+nui.Table(theme, tasks, func(row TaskRow) string { return row.ID }, columns, nui.TableOptions{
+    Label: "Tasks", Columns: layout,
+    OnChange: func() { saveLayout(layout.Peek()) },
 })
 ```
 
-Restore it by assigning the saved `ui.TableLayout` to `List.Columns` before the first build. The active row follows its record across sorting and SetRows.
+The returned `TableElement` embeds the outer element and exposes the native table through `.Table`. Configure native HeaderMenu, CellMenu and selection presentation there. Use `.Table.Rows.ScrollTo(key)` and `.Table.Rows.ScrollToEnd()` from handlers to scroll. The active row follows its key across sorting and item replacement; removing it prevents Enter from activating another record. With Cells, clicking a `RowHeader` column selects whole rows; row-header columns never sort.
 
-Table sets List.Key, Selection, Sort, and Label itself; do not override them. Other List fields follow MyGo's rules, except that List.MoveAnimation is not supported through Table (nui's motion levels do not govern it). List.CellSelect and DragSelect cannot be combined with row reordering. With CellSelect, a column with `RowHeader: true` selects whole rows.
+The header and body reserve the same space for the vertical scrollbar, on the left in RTL. Right-clicking a row to open its menu returns focus to the list. Focus changes alone trigger no callbacks. Typing to edit is off by default.
 
-Selected rows use the native accent while the table or an overlay it owns has keyboard focus. Otherwise they use an inactive background and the text's own color. Losing focus keeps the selection and active row and emits no change, sort, or activation callback. For custom accent-dependent text, use `selected && state.List.Emphasized(c)` before choosing inverted text; `TableCell.Selected` and the `Cell` boolean always describe actual selection. Explicit `List.KeepAccent`, selection colors, and cell decorations remain under app control.
-
-##### Borrowed rows and numeric identities
-
-Use `KeyedTableState[T, K]` and `KeyedTableOptions[K]` for string or integer IDs, including named types, zero, and the full uint64 range. Selection, RowID, and OnActivate use that key type.
-
-`SetBorrowedRows` keeps a reference to your slice instead of copying it, for large trusted data. The keys must be unique, stable, and non-empty (for strings), the key function must be pure, and the slice must stay valid while bound. **It does not check for duplicates**, so validate untrusted input first. Change the data on the main thread between builds, and call SetBorrowedRows again before the next build, even when only values changed. Neither setter belongs in the view.
-
-```go
-type Request struct {
-    ID uint64
-    Path string
-}
-
-// Persistent application fields:
-var requests []Request
-var table nui.KeyedTableState[Request, uint64]
-
-// After loading/filtering, on the main thread:
-table.SetBorrowedRows(requests, func(row Request) uint64 { return row.ID })
-
-// During the view build:
-nui.Table(c, theme, &table, []nui.TableColumn[Request]{
-    {ID: "path", Title: "Path", Value: func(row Request) string { return row.Path }},
-}, nui.KeyedTableOptions[uint64]{
-    Label: "Requests", ManualSorting: true,
-    OnActivate: func(id uint64) { fmt.Println(id) },
-})
-```
-
-SetBorrowedRows returns whether the IDs or their order changed. Local sorting never reorders your slice. Binding nil releases the data, and `ClearSelection` releases the selection's memory.
+Selected rows use the accent while the table has focus. A popup on the table root can temporarily dim selection. Call `.Table.Rows.KeepAccent()` to keep the accent outside the table. Custom cells inherit the selection style unless explicitly styled.
 
 ##### Filtering and scope
 
-To load more rows while scrolling, set `state.List.EndReached` (and `NearEnd`), start the request in the background, and append the page with SetRows in `Window.Update`. EndReached fires once per approach to the end, only for user scrolling, and fires no Table callbacks.
+Compute filtered or paged items in a memo or publish them to a signal. EndReached runs once per approach to the end, after the frame's layout, with the last visible row index. NearEnd 0 means the last row alone. Initial display, resizing, re-sorting, appending items and app-driven scrolling do not invoke it. Start loading in its handler, cancel pending work on unmount and publish results with a captured context's `Post`.
 
-EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over the existing data (LoadingColor, and LoadingAnimation with Progress's presets); with no data, BuildLoading replaces the empty content. Caption describes the table to assistive technology, and BuildCaption shows a visible title. Height defaults to 320 DIP; the header stays fixed while the body scrolls.
+EmptyText and BuildEmpty set the empty content. Loading shows a loading bar over existing data; LoadingColor and LoadingAnimation configure it using Progress's presets. With no data, BuildLoading replaces the empty content. Caption supplies an accessible description and BuildCaption makes a visible title. Content callbacks run once per mount. Height defaults to 320 DIP; the header stays above the scrolling body and is unaffected by RowHeight changes.
 
-The default configuration virtualizes rows but builds every column of each visible row, so wide tables cost more per row. The native runtime offers optional column virtualization; nui does not enable it by default or in these examples. Plain Value columns without Item styling, Style, or custom cells draw their text directly, which is cheaper.
+Slots styles Root, CaptionSlot, Body, Panel, Item, Label, EmptySlot, LoadingSlot, Indicator and SeparatorSlot. Set `s.Background` in SeparatorSlot for the header divider; a column's Item and Label slots override the table's corresponding slots. Native headers and whole rows are not separate nui slots.
 
-`Fixed` **only prevents moving and resizing a column**; it does not freeze it while scrolling. The nui column API does not expose frozen columns, multi-level headers, expandable rows, or grouping. Tab reaches sortable headers, where Enter or Space sorts; Enter on a body row retains row activation.
+Rows are virtualized, but every column of a visible row is built by default. The returned native table offers optional column virtualization. Local sorting runs on the UI thread; large collections should use background or remote sorting with ManualSorting. `Fixed` prevents moving and resizing a column; it does not freeze it during horizontal scrolling. The nui column API does not expose frozen columns, multi-level headers, row expansion or grouping. Sortable headers take Tab focus and sort with Enter or Space.
+
+It publishes through the mounting context's `Post`, rejects obsolete results, and cancels on unmount.
 
 #### Style part index (excerpt)
 
@@ -326,19 +302,25 @@ The default configuration virtualizes rows but builds every column of each visib
 
 #### Popover and ScrollArea › ScrollArea: give content a scrolling region (excerpt)
 
-ScrollArea builds all of its content every time and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
+ScrollArea builds its content once and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
 
 ### Compatibility and known limitations
+
+#### Table popup selection
+
+A popup anchored to `table.Table.Element` can give selected rows inactive colors. Selected keys, the active record and cell text stay intact. Closing restores table focus and the accent. Focus changes alone trigger no selection, sort or activation callbacks.
+
+Try **Open table popup** in the Table example. To keep the accent outside the table, call `table.Table.Rows.KeepAccent()` or style the cells yourself.
 
 #### Feature scope › Data and files (excerpt)
 
 | Area | Supported | Not provided, or left to the app |
 | --- | --- | --- |
-| Table / Tree | Virtual lists with stable IDs. Table: multi-column and manual sorting, keyboard-sortable headers, focus-dependent selection colors, change notifications, loading content. Tree: linked selection for loaded nodes | No TanStack configuration, nui frozen-column API, multi-level headers, grouping, or tree drag and drop. Default Table configuration builds all columns of visible rows |
+| Table / Tree | Virtual lists with stable IDs. Table: multi-column and manual sorting, keyboard-sortable headers, focus-dependent selection colors, change notifications, loading content. Tree: native hierarchy and independent single/multiple selection with application-owned child loading | No TanStack configuration, nui frozen-column API, multi-level headers, grouping, or tree drag and drop. Default Table configuration builds all columns of visible rows |
 
 ## Complete example
 
-A runnable program. App state lives in `example`, outside the view, and the view only builds UI.
+A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
 
 ```go
 package main
@@ -347,81 +329,119 @@ import (
 	"cmp"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-type example struct {
-	Table                     nui.TableState[string]
-	Orders                    []ui.SortOrder
-	Empty, Multiple, Borrowed bool
-	Rows                      []string
-	SortChanges, Changes      int
-	Activated                 string
+type model struct {
+	Items                *ui.Signal[[]string]
+	Selected             *ui.Set[string]
+	Sort                 *ui.Signal[ui.SortOrder]
+	Orders               *ui.Signal[[]ui.SortOrder]
+	Cells                *ui.Signal[ui.ColumnRange]
+	SortChanges, Changes *ui.Signal[int]
+	Activated            *ui.Signal[string]
 }
 
-func (s *example) view(c *ui.Context, t nui.Theme) {
-	s.Table.List.CellSelect = false
-	s.Table.List.RowHeight = float32(0)
-	if s.Empty != false || s.Borrowed != false {
-		s.Empty = false
-		s.Borrowed = false
-		rows := s.Rows
-		if s.Empty {
-			rows = nil
-		}
-		if s.Borrowed {
-			s.Table.SetBorrowedRows(rows, func(v string) string { return v })
-		} else {
-			s.Table.SetRows(rows, func(v string) string { return v })
-		}
+func (app *model) view(theme nui.Theme) {
+	columns := []nui.TableColumn[string]{
+		{ID: "name", Title: "Project", Width: 240, MinWidth: 100, Value: func(v string) string { return v }, Compare: strings.Compare},
+		{ID: "length", Title: "Length", Width: 100, MinWidth: 80, Value: func(v string) string { return fmt.Sprint(len(v)) }, Compare: func(a, b string) int { return cmp.Compare(len(a), len(b)) }},
 	}
-
-	direction := ui.LeftToRight
-
-	ui.Row(c).Wrap().Gap(8).Children(func() {
-		nui.Button(c.Key("sort"), t, "Sort Project descending", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
-			s.Table.Sort = ui.SortOrder{Column: "name", Descending: true}
-			if s.Multiple {
-				s.Orders = []ui.SortOrder{s.Table.Sort}
-			}
+	type tableShape struct{ cells, multiple, rowHeader, caption, rtl bool }
+	ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+		nui.Button(theme, "Sort Project descending", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+			order := ui.SortOrder{Column: "name", Descending: true}
+			app.Sort.Set(order)
+			app.Orders.Set([]ui.SortOrder{order})
 		})
-		nui.Button(c.Key("focus-outside"), t, "Focus outside table", nui.ButtonOptions{Variant: nui.Outline})
-		nui.Button(c.Key("restore"), t, "Restore input order", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { s.Table.Sort = ui.SortOrder{}; s.Orders = nil })
+		nui.Button(theme, "Restore input order", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+			app.Sort.Set(ui.SortOrder{})
+			app.Orders.Set(nil)
+		})
+		nui.Button(theme, "Add a project", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+			items := app.Items.Peek()
+			app.Items.Set(append(slices.Clone(items), fmt.Sprintf("Project %d", len(items)+1)))
+		})
+		nui.Button(theme, "Focus outside table", nui.ButtonOptions{Variant: nui.Outline})
 	})
-	ui.Column(c.Key("direction")).Direction(direction).Children(func() {
-		nui.Table(c.Key("table"), t, &s.Table, []nui.TableColumn[string]{
-			{ID: "name", Title: "Project", Width: 240, MinWidth: 100, Value: func(v string) string { return v }, Compare: func(a, b string) int { return strings.Compare(a, b) }},
-			{ID: "length", Title: "Length", Width: 100, MinWidth: 80, Value: func(v string) string { return fmt.Sprint(len(v)) }, Compare: func(a, b string) int { return cmp.Compare(len(a), len(b)) }},
-		}, nui.TableOptions{Label: "Projects", Caption: "Project records", Height: float32(240), LoadingAnimation: nui.TableLoadingCarousel, BuildLoading: func(c *ui.Context, _ nui.Theme) { ui.Text(c, "Loading projects") }, OnSortChange: func([]ui.SortOrder) { s.SortChanges++ }, OnChange: func() { s.Changes++ }, OnActivate: func(id string) { s.Activated = id }})
+	ui.DynamicOn(func() tableShape {
+		return tableShape{}
+	}, func(shape tableShape) {
+		cols := slices.Clone(columns)
+		cols[0].RowHeader = shape.rowHeader
+		var orders *ui.Signal[[]ui.SortOrder]
+		if shape.multiple {
+			orders = app.Orders
+		}
+		var cells *ui.Signal[ui.ColumnRange]
+		if shape.cells {
+			cells = app.Cells
+		}
+		var caption func()
+		if shape.caption {
+			caption = func() { ui.Text("Project records").Style(s.FontWeight(600)) }
+		}
+		direction := ui.LeftToRight
+		if shape.rtl {
+			direction = ui.RightToLeft
+		}
+		ui.Column().Direction(direction).Children(func() {
+			popup := ui.NewSignal(false)
+			table := nui.Table(theme, func() []string {
+				return app.Items.Get()
+			}, func(v string) string { return v }, cols, nui.TableOptions{Label: "Projects", Caption: "Project records", Height: float32(240), LoadingAnimation: nui.TableLoadingCarousel, RowHeight: float32(0), Selected: app.Selected, Sort: app.Sort, SortBy: orders, Cells: cells, BuildCaption: caption, BuildLoading: func() { ui.Text("Loading projects") }, OnSortChange: func(next []ui.SortOrder) {
+				app.SortChanges.Set(app.SortChanges.Peek() + 1)
+				app.Orders.Set(next)
+			}, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnActivate: func(id string) { app.Activated.Set(id) }})
+			nui.Button(theme, "Open table popup", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
+				table.Table.Rows.Focus(ui.FocusOptions{PreventScroll: true})
+				popup.Set(true)
+			})
+			ui.PopoverBase(table.Table.Element, popup, func(panel ui.Element) {
+				panel.Style(s.Padding(12), s.Background(s.Palette.Surface), s.Radius(8))
+				nui.Button(theme, "Close table popup", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { popup.Set(false) }).AutoFocus()
+			})
+		})
 	})
-	first := "None"
-	if s.Table.Len() > 0 {
-		first = s.Table.RowID(0)
-	}
-	ui.Textf(c, "First: %s · Selected: %d", first, s.Table.Selection.Len())
-	ui.Textf(c, "Sort changes: %d · Table changes: %d · Activated: %s", s.SortChanges, s.Changes, s.Activated)
+	ui.Text(func() string {
+		sort := "none"
+		if o := app.Sort.Get(); o.Column != "" {
+			sort = o.Column
+			if o.Descending {
+				sort += " descending"
+			}
+		}
+		return fmt.Sprintf("Sort: %s · Selected: %d", sort, app.Selected.Len())
+	})
+	ui.Textf("Sort changes: %d · Table changes: %d · Activated: %s", app.SortChanges, app.Changes, app.Activated)
 }
 
 func main() {
-	s := &example{}
-
-	s.Rows = []string{"NuxtUI Go", "MyGo", "Documentation"}
-	s.Table.SetRows(s.Rows, func(v string) string { return v })
-	s.Activated = "None"
+	app := &model{}
+	app.Items = ui.NewSignalFunc([]string{"NuxtUI Go", "MyGo", "Documentation"}, slices.Equal)
+	app.Selected = ui.NewSet[string]()
+	app.Sort = ui.NewSignal(ui.SortOrder{})
+	app.Orders = ui.NewSignalFunc([]ui.SortOrder(nil), slices.Equal)
+	app.Cells = ui.NewSignal(ui.ColumnRange{})
+	app.SortChanges, app.Changes = ui.NewSignal(0), ui.NewSignal(0)
+	app.Activated = ui.NewSignal("None")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
-	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTheme(false, palettes), Dark: nui.NewTheme(true, palettes)}
+	config := nui.AppConfig{Mode: nui.LightMode, Light: nui.NewTokens(false, palettes), Dark: nui.NewTokens(true, palettes)}
+
 	mygo.App.SetLanguages(nui.SupportedLocales()...)
 	mygo.App.WhenReady(func() {
 		mygo.App.SetLocale("en")
-		mygo.NewWindow(mygo.WindowOptions{Title: "Table · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func(c *ui.Context) {
-			t := nui.App(c, config)
-			ui.Column(c).Fill().Padding(24).Gap(16).Children(func() { s.view(c, t) })
+		mygo.NewWindow(mygo.WindowOptions{Title: "Table · NuxtUI Go", Width: 760, Height: 560, Content: ui.View(func() {
+			theme := nui.App(config)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() { app.view(theme) })
 		})})
 	})
 	if err := mygo.App.Run(); err != nil {

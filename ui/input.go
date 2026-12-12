@@ -1,282 +1,530 @@
 package nui
 
 import (
+	"math"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
+// InputOptions are an Input's options, and a Textarea's with
+// TextareaOptions.
 type InputOptions struct {
-	Label, Placeholder, ErrorMessage                 string
-	Disabled, ReadOnly, Invalid, Password, Clearable bool
-	ClearLabel                                       string
-	Color                                            Color
-	Variant                                          Variant
-	Size                                             Size
-	Leading, Trailing                                *ui.SVG
-	Avatar                                           *AvatarOptions // Used when there is no leading icon or leading loader.
-	Loading                                          bool
-	LoadingIcon                                      *ui.SVG
-	LoadingTrailing                                  bool
-	Highlight                                        bool
-	MaxLength                                        int // Native insertion limit in UTF-16 units; <= 0 is unlimited.
-	OnChange, OnSubmit                               func(string)
-	OnClear                                          func()
-	UI                                               Styles
-	// Style receives current-build parts; editor is where handles and editing actions bind.
-	Style          func(root, editor, leading, trailing ui.Element)
-	errorKey       string // Identifies an internal validation message, independent of locale.
-	clearWhenEmpty bool   // Selection adapters can clear a model even when the draft is empty.
-	clearIcon      *ui.SVG
-	focusWithin    bool // Composite fields also show focus while a child action is focused.
+	// Label names the field for assistive technology; Placeholder shows
+	// while it is empty, in Dimmed.
+	Label, Placeholder string
+	// ErrorMessage marks the field invalid and is read as why; Invalid
+	// marks it with a generic message. To show text below the field, use
+	// FormField's Error.
+	ErrorMessage string
+	// ReadOnly keeps the text from being changed: it can still be
+	// selected and copied.
+	Disabled, ReadOnly, Invalid bool
+	// Password hides the text of a one-line Input; a Textarea ignores it.
+	Password bool
+	// Clearable shows a button clearing the text while there is any and
+	// the field is not read-only; ClearLabel names it.
+	Clearable  bool
+	ClearLabel string
+	Color      Color
+	Variant    Variant
+	Size       Size
+	Leading    *ui.SVG
+	Trailing   *ui.SVG
+	// Avatar shows when there is no leading icon or leading loading icon.
+	Avatar *AvatarOptions
+	// Loading shows a turning LoadingIcon at the start, or at the end with
+	// LoadingTrailing unless Leading is set. The field stays editable.
+	Loading         bool
+	LoadingIcon     *ui.SVG
+	LoadingTrailing bool
+	// Highlight keeps the accent border while the field is not focused;
+	// an invalid field's error border wins.
+	Highlight bool
+	// MaxLength is the most UTF-16 code units the user can insert; 0 or
+	// less is no limit. It does not cut a value the app sets.
+	MaxLength int
+	// OnChange runs with the text after each change of the user's:
+	// typing, pasting, cutting, clearing. The app's writes to the value
+	// run nothing. Native undo and redo currently restore the value
+	// without OnChange (the documented native limitation).
+	OnChange func(string)
+	// OnSubmit runs with the text as Enter is pressed in an Input, or
+	// Cmd+Enter (Ctrl+Enter) in a Textarea.
+	OnSubmit func(string)
+	// OnClear runs after the clear button empties the field.
+	OnClear func()
+	Decoration
 }
 
+// InputProps is what Input takes for its options: options set once, or a
+// function giving them, which the input follows.
+type InputProps interface {
+	InputOptions | func() InputOptions
+}
+
+// TextareaOptions are a Textarea's options: an Input's, and its rows.
 type TextareaOptions struct {
 	InputOptions
+	// Rows is how many lines high the text area is, 3 when 0 or less.
+	// With AutoResize it grows with its text up to MaxRows (no limit when
+	// 0 or less), past which it scrolls.
 	Rows, MaxRows int
 	AutoResize    bool
 }
 
-func inputRecipe(t Theme, v ComponentTheme, focused, hover, invalid bool) Styles {
-	m := buttonMetrics(t, v.Size)
-	root := controlStyle(t, m)
-	root.Weight = Set(400)
-	root.Foreground = Set(t.Highlighted)
-	root.Background = Set(ui.Transparent)
-	root.BorderWidth = Set(float32(0))
-	root.BorderColor = Set(t.BorderAccented)
-	switch v.Variant {
-	case Outline:
-		root.Background = Set(t.Background)
-		root.BorderWidth = Set(float32(1))
-	case Soft:
-		root.Background = Set(t.Elevated.Alpha(.5))
-		if focused || hover {
-			root.Background = Set(t.Elevated)
-		}
-	case Subtle:
-		root.Background = Set(t.Elevated)
-		root.BorderWidth = Set(float32(1))
-	case Ghost:
-		if focused || hover {
-			root.Background = Set(t.Elevated)
-		}
-	case None:
-	default:
-		panic("nui: fields support outline, soft, subtle, ghost and none")
-	}
-	if invalid {
-		root.BorderWidth = Set(float32(1))
-		root.BorderColor = Set(t.Error)
-	} else if focused && root.BorderWidth.Value > 0 {
-		root.BorderColor = Set(inputColor(t, v.Color))
-	}
-	return Styles{Root: root, Editor: {Foreground: Set(t.Highlighted), Font: Set(t.Font), FontSize: Set(m.Font), LineHeight: Set(m.Line / m.Font)}, Leading: {Foreground: Set(t.Dimmed)}, Trailing: {Foreground: Set(t.Dimmed)}}
-}
-func inputColor(t Theme, color Color) ui.Color {
-	if color == Neutral {
-		return t.InvertedBackground
-	}
-	return t.color(color)
-}
-func inputFocusColor(t Theme, color Color) ui.Color {
-	result := inputColor(t, color)
-	if !t.HighContrast {
-		result = result.Alpha(.25)
-	}
-	return result
-}
-func inputDefaults(t Theme, id Component, o InputOptions) ComponentTheme {
-	return selected(defaults(t, id, ComponentTheme{Color: Primary, Size: MD, Variant: Outline}), ComponentTheme{Color: o.Color, Size: inheritedSize(t, o.Size), Variant: o.Variant})
-}
-func fieldInvalid(t Theme, o InputOptions) bool {
-	return o.Invalid || o.ErrorMessage != "" || t.field.Error != ""
-}
-func fieldSemantics(c *ui.Context, e ui.Element, t Theme, o InputOptions) {
-	bindField(c, e, t)
-	if t.field.Required {
-		e.Description(message(c, "required"))
-	}
-	if o.Label != "" {
-		e.Label(o.Label)
-	}
-	if o.ErrorMessage != "" {
-		e.Error(o.ErrorMessage)
-	} else if o.Invalid && t.field.Error == "" {
-		e.Error(message(c, "checkValue"))
-	}
+// TextareaProps is what Textarea takes for its options: options set once,
+// or a function giving them.
+type TextareaProps interface {
+	TextareaOptions | func() TextareaOptions
 }
 
-func Input(c *ui.Context, t Theme, value *string, o InputOptions) ui.Element {
-	return inputShell(c, t, value, o, ComponentInput, 0, 0, func() ui.Element { return ui.TextInputBase(c.Key("input"), value) }, nil)
-}
-func Textarea(c *ui.Context, t Theme, value *string, o TextareaOptions) ui.Element {
-	rows := o.Rows
-	if rows <= 0 {
-		rows = 3
-	}
-	maximum := rows
-	if o.AutoResize {
-		maximum = o.MaxRows
-		if maximum <= 0 {
-			maximum = int(^uint(0) >> 1) // MyGo requires a positive upper bound to honor the minimum.
-		}
-		if maximum < rows {
-			maximum = rows
-		}
-	}
-	return inputShell(c, t, value, o.InputOptions, ComponentTextarea, rows, maximum, func() ui.Element { return ui.TextAreaBase(c.Key("input"), value) }, nil)
-}
-
-// makeEditor and afterEditor execute synchronously inside the shell, never retained.
-func inputShell(c *ui.Context, t Theme, value *string, o InputOptions, id Component, minRows, maxRows int, makeEditor func() ui.Element, afterEditor func(ui.Element)) ui.Element {
+// Input edits value in a one-line Nuxt UI text field: the field itself,
+// which takes the focus, with its icons, avatar, loading icon and clear
+// button inside it. Style it, focus it and edit its text through the
+// element it returns. props are InputOptions, or a function returning
+// them, which it follows in place, keeping the caret, the selection and
+// what is being composed.
+func Input[P InputProps](t Theme, value *ui.Signal[string], props P) *ui.TextInputElement {
 	if value == nil {
-		panic("nui: input requires a value pointer")
+		panic("nui: Input requires a value signal")
 	}
-	config := inputDefaults(t, id, o)
-	m := buttonMetrics(t, config.Size)
-	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Cursor(ui.CursorText).Disabled(o.Disabled || t.field.Disabled)
-	if minRows > 0 {
-		root.AlignItems(ui.Start)
+	opts := options[InputOptions](props)
+	e := ui.TextInputBase(value)
+	_, static := any(props).(InputOptions)
+	if static {
+		if p := ui.Untrack(opts).Password; p {
+			e.Password(true)
+		}
+	} else {
+		e.Password(func() bool { return opts().Password })
 	}
-	loadingLeading := o.Loading && (!o.LoadingTrailing || o.Leading != nil)
-	var editor, leading, trailing, clear, loader ui.Element
-	root.Children(func() {
-		if loadingLeading {
-			leading = ui.Box(c.Key("leading")).Size(m.Icon, m.Icon).Shrink(0)
-			loader = leading
-		} else if o.Leading != nil {
-			leading = ui.Icon(c.Key("leading"), o.Leading).Size(m.Icon, m.Icon).Shrink(0)
-		} else if o.Avatar != nil {
-			diameter := Optional[float32]{}
-			if o.Avatar.Size == SizeDefault {
-				diameter = Set(m.Icon)
-			}
-			leading = avatar(c.Key("leading"), t, *o.Avatar, diameter)
+	e.OnSubmit(func() {
+		if f := ui.Untrack(opts).OnSubmit; f != nil {
+			f(value.Peek())
 		}
-		// Nuxt's placeholder:text-dimmed; MyGo would otherwise use the theme's TextMuted.
-		editor = makeEditor().Grow(1).MinWidth(0).Font(t.Font).FontSize(m.Font).LineHeight(m.Line / m.Font).Placeholder(o.Placeholder).PlaceholderColor(t.Dimmed).ReadOnly(o.ReadOnly).MaxLength(o.MaxLength).FocusRing(false)
-		if minRows > 0 {
-			editor.Lines(minRows, maxRows)
-		}
-		if o.Password {
-			editor.Password()
-		}
-		fieldSemantics(c, editor, t, o)
+	})
+	field := textField{
+		t: t, value: value, opts: opts, static: static, id: ComponentInput,
+		e: e.Element, placeholder: func(v func() string) { e.Placeholder(v) },
+		readOnly: func(v func() bool) { e.ReadOnly(v) }, maxLength: func(n int) { e.MaxLength(n) },
+		clear: func() { e.ReplaceText(0, math.MaxInt, "") },
+	}
+	field.make(props)
+	return e
+}
 
-		if o.OnChange != nil {
-			editor.OnChange(func() { o.OnChange(*value) })
-		}
-		if o.OnSubmit != nil {
-			editor.OnSubmit(func() { o.OnSubmit(*value) })
-		}
-		if o.Clearable && (*value != "" || o.clearWhenEmpty) && !o.ReadOnly {
-			name := o.ClearLabel
-			if name == "" {
-				name = message(c, "clear")
-				if o.Label != "" {
-					name = namedMessage(c, "clearNamed", o.Label)
-				}
-			}
-			icon := o.clearIcon
-			if icon == nil {
-				icon = lucide.X()
-			}
-			clear = ui.ButtonBase(c.Key("clear")).Label(name).Size(m.Icon, m.Icon).FocusRing(true).Children(func() { ui.Icon(c, icon).Size(m.Icon, m.Icon).TextColor(t.Muted) })
-		}
-		if o.Loading && !loadingLeading {
-			trailing = ui.Box(c.Key("trailing")).Size(m.Icon, m.Icon).Shrink(0)
-			loader = trailing
-		} else if o.Trailing != nil {
-			trailing = ui.Icon(c.Key("trailing"), o.Trailing).Size(m.Icon, m.Icon).Shrink(0)
-		}
-		if afterEditor != nil {
-			afterEditor(root)
+// Textarea edits value in a Nuxt UI text area of Rows lines, which grows
+// with AutoResize, as Input edits a line. Enter starts a new line.
+func Textarea[P TextareaProps](t Theme, value *ui.Signal[string], props P) *ui.TextAreaElement {
+	if value == nil {
+		panic("nui: Textarea requires a value signal")
+	}
+	all := options[TextareaOptions](props)
+	opts := func() InputOptions { return all().InputOptions }
+	e := ui.TextAreaBase(value)
+	e.OnSubmit(func() {
+		if f := ui.Untrack(opts).OnSubmit; f != nil {
+			f(value.Peek())
 		}
 	})
-	// Browsers indicate focus for text editors even after a pointer click.
-	// MyGo's FocusVisible only tracks keyboard navigation, so use actual focus.
-	focused := editor.Focused() || o.focusWithin && root.FocusWithin()
-	config, styles := resolve(t, id, ComponentTheme{Color: Primary, Size: MD, Variant: Outline}, ComponentTheme{Color: o.Color, Size: inheritedSize(t, o.Size), Variant: o.Variant, UI: o.UI}, func(v ComponentTheme) Styles {
-		styles := inputRecipe(t, v, focused, inputHover(root, v.Variant), fieldInvalid(t, o))
-		if o.Highlight && !fieldInvalid(t, o) {
-			s := styles[Root]
-			s.BorderWidth, s.BorderColor = Set(float32(1)), Set(inputColor(t, v.Color))
-			styles[Root] = s
+	follow(props, func() [2]int {
+		o := all()
+		rows := o.Rows
+		if rows <= 0 {
+			rows = 3
 		}
-		return styles
-	})
-	styles[Root].apply(root)
-	t.fadeColors(c, root)
-	styles[Editor].apply(editor)
-	styles[Leading].apply(leading)
-	styles[Trailing].apply(trailing)
-	if o.Loading {
+		most := rows
+		if o.AutoResize {
+			most = o.MaxRows
+			if most <= 0 {
+				// MyGo takes a maximum of 0 as no bounds at all, the
+				// minimum too.
+				most = math.MaxInt32
+			}
+			most = max(most, rows)
+		}
+		return [2]int{rows, most}
+	}, func(l [2]int) { e.Lines(l[0], l[1]) })
+	_, static := any(props).(TextareaOptions)
+	field := textField{
+		t: t, value: value, opts: opts, static: static, id: ComponentTextarea, multi: true,
+		e: e.Element, placeholder: func(v func() string) { e.Placeholder(v) },
+		readOnly: func(v func() bool) { e.ReadOnly(v) }, maxLength: func(n int) { e.MaxLength(n) },
+		clear: func() { e.ReplaceText(0, math.MaxInt, "") },
+	}
+	field.make(props)
+	return e
+}
+
+// textField gives a text input or a text area the look, the parts and
+// the behaviour of a Nuxt UI field. The element is the field: the
+// leading and trailing parts are inside it, placed over its padding, as
+// in Nuxt's input and MyGo's SearchField.
+type textField struct {
+	t      Theme
+	value  *ui.Signal[string]
+	opts   func() InputOptions
+	static bool
+	id     Component
+	multi  bool
+	e      ui.Element
+	// The editing calls of the element's own type.
+	placeholder func(func() string)
+	readOnly    func(func() bool)
+	maxLength   func(int)
+	clear       func()
+	// Choice fields can clear a selection even while the query is empty,
+	// and give the trailing part a native action opening their options.
+	extraClear func() bool
+	clearIcon  func() *ui.SVG
+	toggle     func()
+	// Popup buttons use keyboard visibility while editable fields show focus within.
+	focusVisible func() bool
+	// An embedded step button can hold pointer focus without editing text.
+	pointerStep *ui.Signal[Slot]
+	// Compound editors reserve space for mounted controls inside the field.
+	padding func() (start, end float32)
+	attrs   func() s.Attr
+	edit    func() formEdit
+}
+
+// fieldLook is a field's look for some tokens and options.
+type fieldLook struct {
+	root, leading, trailing look
+	m                       controlMetrics
+	// start and end are the padding before and after the text, which
+	// leaves room for the parts at either end; clear is the inset of the
+	// clear button from the end.
+	start, end, clear    float32
+	startExtra, endExtra float32
+}
+
+// fieldParts says what shows at each end of a field.
+type fieldParts struct {
+	leading, trailing iconPart
+	// avatar is the explicit size of the avatar shown at the start, if
+	// any; avatarShown says whether one shows.
+	avatar      Size
+	avatarShown bool
+}
+
+func (f textField) parts(tk Tokens, o InputOptions) fieldParts {
+	var p fieldParts
+	loadingLeading := o.Loading && (!o.LoadingTrailing || o.Leading != nil)
+	loader := func() iconPart {
 		icon := o.LoadingIcon
 		if icon == nil {
 			icon = lucide.LoaderCircle()
 		}
-		part := Trailing
-		if loadingLeading {
-			part = Leading
+		lp := iconPart{icon: icon, spin: true}
+		if tk.fades() {
+			lp.period = max(tk.Motion.Spin, 0)
 		}
-		drawLoadingSVG(loader, icon, mergeValue(styles[Root].Foreground, styles[part].Foreground).Value, t.fades(c), t.Motion.Spin)
+		return lp
 	}
-	if focused && config.Variant != None {
-		color := config.Color
-		if fieldInvalid(t, o) {
-			color = Error
-		}
-		root.Shadow(0, 0, 0, 3, inputFocusColor(t, color))
+	switch {
+	case loadingLeading:
+		p.leading = loader()
+	case o.Leading != nil:
+		p.leading = iconPart{icon: o.Leading}
+	case o.Avatar != nil:
+		p.avatarShown, p.avatar = true, o.Avatar.Size
 	}
-	if clear.Valid() && clear.Clicked() {
-		if *value != "" {
-			*value = ""
-			editor.SetChanged()
-		}
-		editor.Focus()
+	switch {
+	case o.Loading && !loadingLeading:
+		p.trailing = loader()
+	case o.Trailing != nil:
+		p.trailing = iconPart{icon: o.Trailing}
 	}
-	if clear.Valid() && o.OnClear != nil {
-		clear.OnClick(o.OnClear)
-	}
-	if root.Clicked() && !root.IsDisabled() {
-		editor.Focus()
-	}
-	applyGroup(c, root, t, styles[Root].Radius.Value)
-	if o.Style != nil {
-		o.Style(root, editor, leading, trailing)
-	}
-	err := o.ErrorMessage
-	errKey := o.errorKey
-	if o.Invalid && err == "" {
-		err = message(c, "checkValue")
-		errKey = "checkValue"
-	}
-	trackFieldEdit(t, *value, err, errKey)
-	return root
+	return p
 }
 
-func trackFieldEdit(t Theme, text, message, messageKey string) {
-	if f := t.field.State; f != nil {
-		if !f.hasEditor || f.resetPending {
-			f.initialEditing = text
-			f.editing = text
-			f.hasEditor = true
-		}
-		if f.editing != text || f.controlError != message {
-			if t.form != nil {
-				t.form.version++
-				t.form.Submitting = false
+func checkFieldVariant(v Variant) {
+	switch v {
+	case Outline, Soft, Subtle, Ghost, None:
+	default:
+		panic("nui: fields support outline, soft, subtle, ghost and none")
+	}
+}
+
+// fieldColor is a field's accent: its colour, or the inverted background
+// for Neutral.
+func fieldColor(tk Tokens, c Color) s.Color {
+	if c == Neutral {
+		return tk.InvertedBackground
+	}
+	return tk.color(c)
+}
+
+func (f textField) look(tk Tokens, o InputOptions, focused, cleared bool, rtl bool) fieldLook {
+	invalid := o.Invalid || inheritedFieldError(f.t, o.ErrorMessage) != ""
+	sc := f.t.inScope()
+	config, l := resolve(tk, f.id, ComponentTheme{Color: Primary, Size: MD, Variant: Outline}, ComponentTheme{Color: o.Color, Size: f.t.sizeIn(o.Size), Variant: o.Variant}, []layer{{s.Hover, state{hover: true}}}, func(v ComponentTheme, st state) parts {
+		checkFieldVariant(v.Variant)
+		m := buttonMetrics(tk, v.Size)
+		root := controlStyle(tk, m)
+		root.PaddingX, root.Gap = Optional[float32]{}, Optional[float32]{}
+		root.Weight = Set(400)
+		root.Foreground = Set(tk.Highlighted)
+		root.Background = Set(s.Transparent)
+		root.BorderWidth = Set(float32(0))
+		root.BorderColor = Set(tk.BorderAccented)
+		lit := focused || st.hover
+		switch v.Variant {
+		case Outline:
+			root.Background = Set(tk.Background)
+			root.BorderWidth = Set(float32(1))
+		case Soft:
+			root.Background = Set(tk.Elevated.Alpha(.5))
+			if lit {
+				root.Background = Set(tk.Elevated)
+			}
+		case Subtle:
+			root.Background = Set(tk.Elevated)
+			root.BorderWidth = Set(float32(1))
+		case Ghost:
+			if lit {
+				root.Background = Set(tk.Elevated)
 			}
 		}
-		f.editing = text
-		f.editorDirty = f.editing != f.initialEditing
-		f.Dirty = f.Value != f.Initial || f.editorDirty
-		f.controlError = message
-		f.controlErrorKey = messageKey
+		accent := fieldColor(tk, v.Color)
+		switch {
+		case invalid:
+			root.BorderWidth, root.BorderColor = Set(float32(1)), Set(tk.Error)
+		case o.Highlight:
+			root.BorderWidth, root.BorderColor = Set(float32(1)), Set(accent)
+		case focused && root.BorderWidth.Value > 0:
+			root.BorderColor = Set(accent)
+		}
+		if focused && v.Variant != None {
+			ring := v.Color
+			if invalid {
+				ring = Error
+			}
+			c := fieldColor(tk, ring)
+			if !tk.HighContrast {
+				c = c.Alpha(.25)
+			}
+			root.ring = Set(c)
+		}
+		if sc.group != nil {
+			root = grouped(root, sc.group(), rtl)
+		}
+		return parts{Root: root, Leading: {Foreground: Set(tk.Dimmed)}, Trailing: {Foreground: Set(tk.Dimmed)}}
+	})
+	m := buttonMetrics(tk, config.Size)
+	p := f.parts(tk, o)
+	step := m.Icon + m.Gap
+	start, end := m.X, m.X
+	switch {
+	case p.leading.icon != nil:
+		start += step
+	case p.avatarShown:
+		d := m.Icon
+		if p.avatar != SizeDefault {
+			d = avatarSize(tk, p.avatar)
+		}
+		start += d + m.Gap
 	}
+	if p.trailing.icon != nil && (!cleared || f.toggle == nil) {
+		end += step
+	}
+	var startExtra, endExtra float32
+	if f.padding != nil {
+		startExtra, endExtra = f.padding()
+		start += startExtra
+		end += endExtra
+	}
+	clear := end
+	if cleared {
+		end += step
+	}
+	return fieldLook{root: l[Root], leading: l[Leading], trailing: l[Trailing], m: m, start: start, end: end, clear: clear, startExtra: startExtra, endExtra: endExtra}
 }
 
-// Only soft/ghost editor recipes need to observe hover state.
-func inputHover(e ui.Element, variant Variant) bool {
-	return (variant == Soft || variant == Ghost) && !e.IsDisabled() && e.Hovered()
+// clearable reports whether o shows a clear button while there is text.
+func clearable(o InputOptions) bool { return o.Clearable && !o.ReadOnly }
+
+func (f textField) make(props any) {
+	t, e, opts := f.t, f.e, f.opts
+	c := *ui.Current()
+	rtl := func() bool { return c.Direction() == ui.RightToLeft }
+	first := ui.Untrack(opts)
+	if f.static {
+		if first.Label != "" {
+			e.Label(first.Label)
+		}
+		if first.Placeholder != "" {
+			f.placeholder(func() string { return first.Placeholder })
+		}
+		if first.ReadOnly {
+			f.readOnly(func() bool { return true })
+		}
+		if first.Disabled {
+			e.Disabled(true)
+		}
+	} else {
+		e.Label(func() string { return opts().Label })
+		f.placeholder(func() string { return opts().Placeholder })
+		f.readOnly(func() bool { return opts().ReadOnly })
+		e.Disabled(func() bool { return opts().Disabled })
+	}
+	follow(props, func() int { return opts().MaxLength }, f.maxLength)
+	check := message("checkValue")
+	e.Error(func() string {
+		o := opts()
+		if err := inheritedFieldError(t, o.ErrorMessage); err != "" {
+			return err
+		}
+		if o.Invalid {
+			return check()
+		}
+		return ""
+	})
+	focusOnKeys(e, ui.KeyEscape).FocusRing(false)
+	if control := bindField(t, e, func() string { return opts().Label }); control != nil {
+		control.edit = func() formEdit {
+			if f.edit != nil {
+				return f.edit()
+			}
+			o := opts()
+			edit := formEdit{error: o.ErrorMessage}
+			// Selection labels may change with the locale or a new option
+			// snapshot. FormField.Value already tracks the selected ID.
+			if f.id != ComponentSelect && f.id != ComponentSelectMenu {
+				edit.draft = f.value.Get()
+			}
+			if edit.error == "" && o.Invalid {
+				edit.error, edit.key = check(), "checkValue"
+			}
+			return edit
+		}
+	}
+	e.OnChange(func() {
+		if fn := ui.Untrack(opts).OnChange; fn != nil {
+			fn(f.value.Peek())
+		}
+	})
+	// The clear button shows while there is text: its room in the padding
+	// changes as the text empties and fills, not as each key is typed.
+	hasText := ui.NewMemo(func() bool { return f.value.Get() != "" })
+	canClear := func() bool { return hasText.Get() || f.extraClear != nil && f.extraClear() }
+	cleared := func() bool { return clearable(opts()) && canClear() }
+	focus := f.focusVisible
+	if focus == nil {
+		focus = e.FocusWithin
+	}
+	lk := ui.NewMemoFunc(func() fieldLook {
+		focused := focus() && (f.pointerStep == nil || f.pointerStep.Get() == "")
+		return f.look(t.Get(), opts(), focused, cleared(), rtl())
+	}, nil)
+	slots := func() Slots { return opts().Slots }
+	root := partAttrs(t, f.id, Root, slots, func() (look, s.Attr) {
+		l := lk.Get()
+		extra := s.Attr{}
+		if f.attrs != nil {
+			extra = f.attrs()
+		}
+		return l.root, s.Of(t.Get().fadeColors(), s.PaddingStart(l.start), s.PaddingEnd(l.end), s.PlaceholderColor(t.Get().Dimmed), s.MinWidth(0), extra)
+	})
+	editor := partAttrs(t, f.id, Editor, slots, func() (look, s.Attr) { return look{}, s.Attr{} })
+	e.Style(s.Dynamic(func() s.Attr { return s.Of(root(), editor()) }))
+
+	// at places a part at an end of the field, over its padding: centred
+	// across a line, or at the first line of a text area.
+	at := func(inset func(fieldLook) float32, end bool) s.Attr {
+		return s.Dynamic(func() s.Attr {
+			l := lk.Get()
+			side := s.InsetStart(inset(l))
+			if end {
+				side = s.InsetEnd(inset(l))
+			}
+			if f.multi {
+				return s.Of(s.Position(s.Absolute), s.Top(l.m.Y), side)
+			}
+			return s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Justify(s.Center), side)
+		})
+	}
+	iconStyle := func(slot Slot, part func(fieldLook) look) s.Attr {
+		return partStyle(t, f.id, slot, slots, func() (look, s.Attr) {
+			l := lk.Get()
+			return part(l), s.Of(s.Width(l.m.Icon), s.Height(l.m.Icon), s.NoShrink(true))
+		})
+	}
+	partsOf := ui.NewMemo(func() fieldParts { return f.parts(t.Get(), opts()) })
+	e.Children(func() {
+		ui.Box().Style(at(func(l fieldLook) float32 { return l.m.X + l.startExtra }, false)).Children(func() {
+			ui.DynamicOn(func() iconPart {
+				p := partsOf.Get()
+				if p.leading.icon != nil {
+					return p.leading
+				}
+				return iconPart{avatar: p.avatarShown}
+			}, func(p iconPart) {
+				switch {
+				case p.icon != nil:
+					buttonIcon(p).Style(iconStyle(Leading, func(l fieldLook) look { return l.leading }))
+				case p.avatar:
+					avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return lk.Get().m.Icon, true }, false,
+						partAttrs(t, f.id, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
+				}
+			})
+		})
+		ui.Show(cleared, func() {
+			name := namedMessage("clearNamed", func() string { return opts().Label })
+			plain := message("clear")
+			ui.Box().Style(at(func(l fieldLook) float32 { return l.clear }, true)).Children(func() {
+				// The clear button is no stop of Tab and leaves the focus in
+				// the field, as MyGo's SearchField's.
+				ui.Box().Role(ui.RoleButton).
+					Label(func() string {
+						o := opts()
+						switch {
+						case o.ClearLabel != "":
+							return o.ClearLabel
+						case o.Label != "":
+							return name()
+						}
+						return plain()
+					}).
+					OnClick(func() {
+						if ui.Untrack(canClear) {
+							f.clear()
+						}
+						e.Focus()
+						if fn := ui.Untrack(opts).OnClear; fn != nil {
+							fn()
+						}
+					}).
+					Style(s.Dynamic(func() s.Attr {
+						l := lk.Get()
+						return s.Of(s.Width(l.m.Icon), s.Height(l.m.Icon), s.Cursor(s.CursorDefault), s.TextColor(t.Get().Muted))
+					})).
+					Children(func() {
+						ui.DynamicOn(func() *ui.SVG {
+							if f.clearIcon != nil {
+								if icon := f.clearIcon(); icon != nil {
+									return icon
+								}
+							}
+							return lucide.X()
+						}, func(icon *ui.SVG) { ui.Icon(icon).Style(s.Width(s.Fill), s.Height(s.Fill)) })
+					})
+			})
+		})
+		trailing := ui.Box().Style(at(func(l fieldLook) float32 { return l.m.X + l.endExtra }, true))
+		if f.toggle != nil {
+			trailing.Role(ui.RoleButton).Label(message("showOptions")).KeepFocus().Hidden(cleared).
+				Disabled(func() bool { return opts().ReadOnly }).OnClick(f.toggle)
+		}
+		trailing.Children(func() {
+			ui.DynamicOn(func() iconPart { return partsOf.Get().trailing }, func(p iconPart) {
+				if p.icon != nil {
+					buttonIcon(p).Style(iconStyle(Trailing, func(l fieldLook) look { return l.trailing }))
+				}
+			})
+		})
+	})
 }

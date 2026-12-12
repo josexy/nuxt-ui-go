@@ -1,7 +1,9 @@
 package main
 
 import (
+	"go/ast"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/josexy/nuxt-ui-go/internal/showcase"
@@ -51,6 +53,22 @@ func TestAPISourcePathsAreRepositoryRelative(t *testing.T) {
 	}
 }
 
+// A Props union shows the fields of the Options behind it.
+func TestPropsUnionListsOptionsFields(t *testing.T) {
+	e := extract("../../..")
+	fields := e.fields(&ast.Ident{Name: "ButtonProps"}, map[string]bool{}, "ButtonProps")
+	names := map[string]bool{}
+	for _, f := range fields {
+		names[f.Name] = true
+	}
+	if !names["Variant"] || !names["Loading"] || !names["Slots"] {
+		t.Fatalf("ButtonProps fields: %v", names)
+	}
+	if !strings.Contains(e.declarations["Button"].Signature, "[L ui.StringValue, P ButtonProps]") {
+		t.Fatalf("signature lost its type parameters: %s", e.declarations["Button"].Signature)
+	}
+}
+
 func TestTableOptionsAliasHasConcreteCallbackFields(t *testing.T) {
 	e := extract("../../..")
 	fields := e.fields(e.types["TableOptions"], map[string]bool{}, "TableOptions")
@@ -85,7 +103,7 @@ func TestSidebarDescriptionsDoNotInheritAccordionMeaning(t *testing.T) {
 	}
 }
 
-func TestChoiceAPITablesUseTheDeclaredAlias(t *testing.T) {
+func TestChoiceAPITablesUseTheDeclaredFields(t *testing.T) {
 	e := extract("../../..")
 	for _, tc := range []struct{ owner, field string }{
 		{"CheckboxOptions", "Loading"},
@@ -97,11 +115,17 @@ func TestChoiceAPITablesUseTheDeclaredAlias(t *testing.T) {
 		{"RadioGroupOptions", "Max"},
 		{"CheckboxOptions", "Variant"},
 		{"CheckboxGroupOptions", "Variant"},
+		{"InputTagsOptions", "MaxLength"},
+		{"SelectMenuOptions", "Loading"},
+		{"SelectMenuOptions", "FilterFields"},
 	} {
 		fields := e.fields(e.types[tc.owner], map[string]bool{}, tc.owner)
 		found := false
 		for _, f := range fields {
 			if f.Name == tc.field {
+				if found {
+					t.Errorf("%s.%s appears more than once", tc.owner, tc.field)
+				}
 				found = true
 				want := e.notes[tc.owner+"."+tc.field]
 				if want.EN == "" || want.ZH == "" || f.Description != want {
