@@ -94,6 +94,8 @@ nui.InputNumber(theme, quantity, nui.InputNumberOptions{
 nui.Slider(theme, quantity, nui.SliderOptions{Label: "Quantity slider", Max: nui.Set(100.0)})
 ```
 
+On Windows and macOS, InputNumber starts in alphanumeric mode and restores the previous mode on blur. The IME remains available.
+
 Value or getter options follow changes in place, preserving draft, caret and focus across theme, size and orientation edits. Different application values silently replace the draft; the same value is not a reset operation. Blur retains drafts and unmount drops them. Empty optional drafts clear the value; an empty float64 draft is incomplete and keeps the previous number.
 
 Step defaults to 1 and must be finite and positive. StepSnapping defaults to true: the grid starts at Min or zero, so stepping up from 18.98 with step 1 gives 19. A first step from an empty draft uses StartingValue, or Min/zero. Up/Down step once, PageUp/PageDown ten times, and Home/End use a configured bound. Holding a button repeats after 400 ms; hiding, disabling, losing focus or unmounting stops its timer. Focused wheel scrolling steps the value unless DisableWheelChange is set; InvertWheelChange reverses it.
@@ -371,7 +373,9 @@ nui.Table(theme, tasks, func(row TaskRow) string { return row.ID }, columns, nui
 
 The returned `TableElement` embeds the outer element and exposes the native table through `.Table`. Configure native HeaderMenu, CellMenu and selection presentation there. Use `.Table.Rows.ScrollTo(key)` and `.Table.Rows.ScrollToEnd()` from handlers to scroll. The active row follows its key across sorting and item replacement; removing it prevents Enter from activating another record. With Cells, clicking a `RowHeader` column selects whole rows; row-header columns never sort.
 
-Selected rows use the native accent while the table has keyboard focus. A popup anchored to `.Table.Element` currently makes the selected rows use an inactive background and the text's own color. This is a [native presentation limitation](compatibility.md#table-popup-selection): selected keys and the active record stay intact, closing the popup restores table focus, and focus-only changes emit no callbacks. Custom cells inherit that presentation; explicit styles remain authoritative. Calling `.Table.Rows.KeepAccent()` explicitly keeps the accent even when focus moves outside the table, so enable it only when that is the intended appearance.
+The header and body reserve the same space for the vertical scrollbar, on the left in RTL. Right-clicking a row to open its menu returns focus to the list. Focus changes alone trigger no callbacks. Typing to edit is off by default.
+
+Selected rows use the accent while the table has focus. A [popup on the table root](compatibility.md#table-popup-selection) can temporarily dim selection. Call `.Table.Rows.KeepAccent()` to keep the accent outside the table. Custom cells inherit the selection style unless explicitly styled.
 
 ### Filtering and scope
 

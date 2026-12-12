@@ -135,13 +135,6 @@ func RangeSlider[P RangeSliderProps](t Theme, low, high *ui.Signal[float64], pro
 	}
 	var track ui.Element
 	var thumbs [2]ui.Element
-	// Track clicks and overlapping thumbs can move focus to a different
-	// element. Focus marks it keyboard-visible even for a pointer transfer.
-	pointerThumb := ui.NewSignal(-1)
-	focusThumb := func(k int) {
-		thumbs[k].Focus()
-		pointerThumb.Set(k)
-	}
 	dragging := -1
 	chooseOnMove := false
 	start := [2]float64{}
@@ -198,7 +191,7 @@ func RangeSlider[P RangeSliderProps](t Theme, low, high *ui.Signal[float64], pro
 						dragging = 1
 					}
 				}
-				focusThumb(dragging)
+				thumbs[dragging].Focus()
 			}
 			if chooseOnMove {
 				// A press can land off-center. Wait for a distinct step before choosing.
@@ -211,7 +204,7 @@ func RangeSlider[P RangeSliderProps](t Theme, low, high *ui.Signal[float64], pro
 					dragging = 1
 				}
 				chooseOnMove = false
-				focusThumb(dragging)
+				thumbs[dragging].Focus()
 			}
 			set(dragging, v)
 		}
@@ -252,11 +245,6 @@ func RangeSlider[P RangeSliderProps](t Theme, low, high *ui.Signal[float64], pro
 				label := func() string { return strings.TrimSpace(named()) }
 				e := ui.Box().Focusable().Role(ui.RoleSlider).FocusRing(false).Label(label).ReadOnly(func() bool { return opts().ReadOnly })
 				thumbs[k] = e
-				e.OnFocus(func(focused bool) {
-					if !focused && pointerThumb.Peek() == k {
-						pointerThumb.Set(-1)
-					}
-				})
 				if k == 0 {
 					bindField(t, e, label)
 				}
@@ -289,7 +277,7 @@ func RangeSlider[P RangeSliderProps](t Theme, low, high *ui.Signal[float64], pro
 						shape = s.Of(s.Width(thumb+4), s.Height(thumb+4), s.Left(s.Percent(50)), s.Top(s.Percent(f*100)))
 					}
 					p := part{Background: Set(t.Get().Background), BorderColor: Set(fill()), BorderWidth: Set(float32(2)), Radius: Set(float32(999))}
-					if e.FocusVisible() && pointerThumb.Get() != k {
+					if e.FocusVisible() {
 						p.ring = Set(fill().Alpha(.25))
 					}
 					return look{base: p}, shape
@@ -299,7 +287,7 @@ func RangeSlider[P RangeSliderProps](t Theme, low, high *ui.Signal[float64], pro
 					if key.Mods != 0 && key.Mods != ui.Shift || !slices.Contains(sliderKeys, key.Key) {
 						return false
 					}
-					pointerThumb.Set(-1)
+					showKeyboardFocus(e)
 					if ui.Untrack(opts).ReadOnly {
 						return true
 					}

@@ -98,9 +98,11 @@ The content and Header/Footer builders receive a Theme and run once per opening 
 | OnClosePrevent | Once for a refused native dismissal attempt |
 | ReturnFocus | Optional `*ui.Element`; native restoration otherwise. Keep the target mounted |
 
-To remove user closing actions, set both Dismissible and CloseButton false. A footer Save action can still close by writing the app signal. When opening from a temporary menu item, point ReturnFocus to a durable mounted trigger. Native dismissal restores its saved target. If ReturnFocus points elsewhere, the dialog focuses that target after teardown. Returning to the original trigger preserves the input method, so clicking Close leaves its ring off and Escape shows it. Reopening cancels an obsolete return request.
+Set both `Dismissible` and `CloseButton` to false to block user dismissal. A Save action can still close the dialog by writing the open signal. Refusing dismissal keeps the editor focused.
 
-Tab stays within the native dialog. Nested popups/dialogs handle their own Escape first; IME composition receives its editing keys before overlay dismissal. To focus a new field initially, call its Focus method while constructing the content.
+Focus normally returns to the opener. For a temporary menu item, set `ReturnFocus` to a control that stays mounted. Escape shows the return target’s ring even after a mouse opening. Clicking Close leaves it off. Reopening or unmounting cancels a pending return.
+
+Tab stays inside the dialog. The IME and nested popups handle Escape first. To focus a field on opening, call its `Focus` method while building the content.
 
 ##### Content, size, and appearance
 

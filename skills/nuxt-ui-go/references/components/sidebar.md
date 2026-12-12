@@ -247,7 +247,7 @@ Each window owns its models; changing pages preserves drafts and selections whil
 
 #### Accessibility and motion (excerpt)
 
-Programmatic focus reveals the target and its focus ring with the minimum scrolling that fits the viewport. Apps can preserve the current scroll offset with `ui.Element.Focus(ui.FocusOptions{PreventScroll: true})`. Ordinary `Element.Focus` and component ReturnFocus options, including Modal and Sidebar, still reveal their target by default.
+`Element.Focus()` preserves the current ring state. Modal and Sidebar normally reveal the return target. Use FocusVisible and PreventScroll to control the ring and scrolling independently.
 
 ## Complete example
 

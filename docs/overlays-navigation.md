@@ -48,9 +48,11 @@ The content and Header/Footer builders receive a Theme and run once per opening 
 | OnClosePrevent | Once for a refused native dismissal attempt |
 | ReturnFocus | Optional `*ui.Element`; native restoration otherwise. Keep the target mounted |
 
-To remove user closing actions, set both Dismissible and CloseButton false. A footer Save action can still close by writing the app signal. When opening from a temporary menu item, point ReturnFocus to a durable mounted trigger. Native dismissal restores its saved target. If ReturnFocus points elsewhere, the dialog focuses that target after teardown. Returning to the original trigger preserves the input method, so clicking Close leaves its ring off and Escape shows it. Reopening cancels an obsolete return request.
+Set both `Dismissible` and `CloseButton` to false to block user dismissal. A Save action can still close the dialog by writing the open signal. Refusing dismissal keeps the editor focused.
 
-Tab stays within the native dialog. Nested popups/dialogs handle their own Escape first; IME composition receives its editing keys before overlay dismissal. To focus a new field initially, call its Focus method while constructing the content.
+Focus normally returns to the opener. For a temporary menu item, set `ReturnFocus` to a control that stays mounted. Escape shows the return target’s ring even after a mouse opening. Clicking Close leaves it off. Reopening or unmounting cancels a pending return.
+
+Tab stays inside the dialog. The IME and nested popups handle Escape first. To focus a field on opening, call its `Focus` method while building the content.
 
 ### Content, size, and appearance
 
@@ -95,7 +97,7 @@ Native hover delay is independent of animation preference.
 
 ## DropdownMenu and ContextMenu
 
-Clicking a closing action returns focus to the trigger without a ring. Keyboard dismissal shows the ring. A filtered menu keeps the caret in its search field when you click a non-closing action.
+Closing the menu returns focus to its trigger. Keyboard dismissal shows the focus ring. Clicking a closing action leaves it off. Clicking an action that stays open preserves the search caret.
 
 ### Choose the native or rich path
 
@@ -162,7 +164,9 @@ Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native
 
 ### Filtering and navigation
 
-Filter=true mounts a search input. SearchTerm lends its signal to that editor; leaving it nil keeps the query local to the opening. Changing the lent signal updates the editor. OnSearchTermChange reports native edits and explicit Escape clearing; native undo/redo updates the signal without that callback. FilterFields defaults to label and accepts description, id and shortcut. Matching is case-insensitive substring search in source order. IgnoreFilter accepts app-filtered data. Submenus filter only with Content.Filter. The shared [local search worker](inputs.md#search-in-large-lists) cancels obsolete queries, source revisions and unmounted work; pending rows cannot activate.
+Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
+
+`FilterFields` matches case-insensitive substrings in source order. It searches the label by default and also accepts description, ID and shortcut. Set `IgnoreFilter` for app-filtered data and `Content.Filter` for submenu search. The [search worker](inputs.md#search-in-large-lists) cancels obsolete queries and stops on unmount. Pending results cannot activate.
 
 | Input | Behavior |
 | --- | --- |
@@ -171,9 +175,9 @@ Filter=true mounts a search input. SearchTerm lends its signal to that editor; l
 | Enter/Space | Activate the highlighted item. In the filter, Enter submits and Space inserts text |
 | Escape | Clear a nonempty filter first, otherwise close one level |
 | Tab / Shift+Tab | Close the menu and return to its trigger |
-| Hover | Highlight an available item and open its submenu; no library delay or diagonal-aim scheduler |
+| Hover | Highlight an available item and open its submenu immediately |
 
-The filter keeps focus while arrows change the active item. Typing and IME composition stay with the editor. Hovering a submenu keeps the filter focused. Keyboard activation moves focus into the submenu. Keep a durable query in SearchTerm.
+Arrows and hover preserve filter focus. Keyboard opening moves focus into a submenu. Letters and spaces edit the focused filter without triggering window shortcuts or typeahead. IME composition keeps its editing keys.
 
 ## Toast
 

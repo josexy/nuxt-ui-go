@@ -15,9 +15,10 @@ Manage shared colors, sizes, and component defaults.
 
 ## Things to know
 
-- Apply `WithBlackPrimary()` to both light and dark tokens for a black primary in light mode and white in dark mode.
-- `ComponentTheme` sets defaults for `Color`, `Size`, `Variant`, and `Slots`; configure other options on each component.
-- A constant slot style wins in every state; one that changes (a function, `s.When`, `theme.Style`) applies at rest only.
+- Apply `WithBlackPrimary()` to both themes for black in light mode and white in dark mode.
+- Set defaults for `Color`, `Size`, `Variant` and `Slots` in `ComponentTheme`. Set other options on the component.
+- Constant slot styles take precedence in every state. Dynamic styles (functions, `s.When`, `theme.Style`) apply only at rest.
+- Native controls use the local theme radius unless you set one explicitly, including `0`.
 
 ## API
 
@@ -508,16 +509,16 @@ const (
 // theme at each moment:
 //   - Off, when Disabled is set: nothing animates, transitions, pulses or
 //     spins, and no component asks for frames to animate.
-//   - Reduced, when Reduce is set or the desktop asks for reduced motion:
+//   - Reduced, when Reduce is set or the window asks for reduced motion:
 //     nothing moves, scales, slides or rotates, while fades, colour
 //     transitions, loading spinners and pulses go on.
 //   - Full otherwise.
 //
-// App folds the desktop's preference into Reduce (FollowPreferences). A
+// App folds the window's effective preference into Reduce (FollowPreferences). A
 // component's own Animate or Transition option can turn its animation down,
 // never up past the level.
 type MotionTokens struct {
-	// Reduce asks for reduced motion, as the desktop's preference does.
+	// Reduce asks for reduced motion even when the window allows full motion.
 	Reduce bool
 	// Disabled turns nui's animation off. AppConfig.DisableAnimations sets it
 	// in both themes.
@@ -581,19 +582,19 @@ Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inver
 
 ##### Motion levels
 
-Every component resolves one of three motion levels from the theme it receives:
+Each component uses its theme and the window’s effective motion preference. The most restrictive setting wins.
 
 | Level | When | What animates |
 | --- | --- | --- |
-| Full | The default | Everything |
-| Reduced | `Motion.Reduce` is set, or the system asks for reduced motion | Nothing moves, scales, slides, or rotates, and expanding content shows at once. Fades, color transitions, spinners, and the Skeleton pulse continue, as in Nuxt UI: a popup fades in without scaling |
-| Off | `Motion.Disabled` is set | Nothing animates and no component requests animation frames |
+| Full | Default | All enabled effects |
+| Reduced | `Motion.Reduce` is set or the window requests reduced motion | Fades, color transitions, spinners and the Skeleton pulse continue. Popups skip scaling and expanding content opens immediately. |
+| Off | `Motion.Disabled` or `AppConfig.DisableAnimations` is set | Components request no animation frames |
 
-`AppConfig.DisableAnimations` sets `Motion.Disabled` in both token sets. It can change at runtime, when `App` follows a configuration function or signal: components take the new level in place, so focus, drafts, and selections stay. To turn motion off for part of a window, give those components a derived theme, `theme.Derive(func(t nui.Tokens) nui.Tokens { t.Motion.Disabled = true; return t })`.
+The window follows the system by default. Override it with `c.SetMotion(ui.MotionReduced)` or `c.SetMotion(ui.MotionFull)`. Use `c.SetMotion(ui.MotionSystem)` to resume following the system. `App` tracks `Preferences().ReduceMotion` and updates mounted controls without losing focus, drafts or selections.
 
-A component's `Animate` or `Transition` option can only turn its own animation down: `nui.Set(false)` stops it at any level, `nui.Set(true)` cannot turn it on at Off, and at Reduced it plays the reduced form.
-
-These levels cover nui's animation. MyGo's own motion, such as scroll glide and the caret blink, follows only the system preference; call `ui.Current().DisableAnimations()` in the view to stop it too.
+- `AppConfig.DisableAnimations` covers both themes. To disable motion in a subtree, set `t.Motion.Disabled = true` in `theme.Derive`.
+- A component’s `Animate` or `Transition` option can disable its own effects. Setting it to true respects Reduced and Off.
+- Call `c.DisableAnimations()` in the view to stop native effects such as scroll glide and caret blink.
 
 ##### Palettes and runtime switching
 

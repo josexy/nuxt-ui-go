@@ -247,11 +247,11 @@ Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled s
 
 #### Accessibility and motion › Popover native boundaries (excerpt)
 
-Pass the theme supplied by Form, FormField or FieldGroup to Popover and menus. Disabling the container closes its popup, including a SelectMenu with focus in the search box. A pending Form submission also closes it when `LoadingAuto` is enabled. If only the native anchor is disabled, bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
+Pass the inner theme from Form, FormField or FieldGroup. Disabling the container closes its popups, even while searching in SelectMenu. Submitting a form also closes them when `LoadingAuto` is enabled. Disabling a native anchor alone can leave its popup open. Bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
 #### Accessibility and motion › Native date and time boundaries (excerpt)
 
-Date popup choice keeps native focus restoration and closes when its explicit or enclosing nui disabled flag changes. Business date/time restrictions belong to application/Form validation; no unsupported restriction is accepted as an ignored option. See [forms and data](calendar.md) and the bilingual examples for the retained API and migration alternatives. No upstream patch or replacement calendar/editor is used.
+Date popups restore focus and close when disabled directly or by their enclosing nui field. Validate business rules in the app or Form. See [Calendar, InputDate and InputTime](calendar.md).
 
 ## Complete example
 

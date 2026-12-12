@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Upgrade MyGo and its CLI from v1.0.0-beta.8 to v1.0.0-beta.11. macOS now requires 13 or later. Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
+- Show keyboard focus after a click followed by navigation or keyboard dismissal. Editable filters take priority over single-letter shortcuts.
+- Keep Table columns aligned when the scrollbar appears and restore row focus on right-click. Native widgets follow local corner radii and the window’s motion preference.
+
 - **Breaking changes** across the component library. Views run once per mount. Pass a theme, signals or sets for app state, immutable collection snapshots and options as values or getters. Use mounted elements for focus and geometry. See the [migration guide](docs/migration.md).
 - `Tokens` holds theme values. `App` returns a reactive `Theme`. Use `Slots` on components and themes in place of `UI`, `PartStyle` and style callbacks.
 - Native editors, calendars, overlays and virtualized collections now own their interaction lifetimes. Date and time fields use regional formats. PIN completion follows the native editor. See [compatibility](docs/compatibility.md) for undo, IME, read-only and motion limitations.

@@ -16,12 +16,14 @@ Searchable command launcher with groups, nested sub-commands, and async search.
 
 ## Things to know
 
-- Results fit their measured content up to 280 DIP by default, with scrolling for longer lists. Filtering to a few results or an empty state shrinks the region. The Panel slot can change the limit or request a fixed height.
-- Local matching reuses the choice-search worker and searches label, description, suffix and keywords by default. Limit defaults to 200 and caps at 1000; grouped results are virtualized. SearchExecution chooses immediate/background work; SearchDelay delays only local query edits.
-- Options.Results takes an application-owned CommandResults signal. Query/Parent must match the current inputs; pending, failed or mismatched results cannot execute. Query waits retain settled rows; source or level changes clear the old view.
-- The empty message stays hidden while a query is pending. The app cancels requests, rejects stale generations and cleans up on unmount.
-- Native undo/redo updates the query signal without OnSearchTermChange; use Watch to follow every change. IME editing keys stay with composition; explicit shortcut chords follow native dispatch.
-- Selection closes by default. Loading only shows an editor spinner, separate from external pending state. Switching RTL remounts the instance while keeping application signals.
+- Results fit their content and scroll above 280 DIP by default. Use `Panel` to change the limit or set a fixed height.
+- Local search matches labels, descriptions, suffixes and keywords. `Limit` defaults to 200 and caps at 1000. Grouped results are virtualized.
+- `SearchExecution` selects immediate or background search. `SearchDelay` applies only to local query edits.
+- Bind a `CommandResults` signal to `Options.Results`. Actions require successful results matching the current `Query` and `Parent`.
+- Pending queries keep previous results and hide the empty message. Changing source or level clears results. Cancel requests, discard stale responses and clean up on unmount.
+- Typing and IME composition take priority in the editor. Single-letter shortcuts work again on a button. Use an unclaimed `Ctrl` or `Command` shortcut while editing.
+- Undo and redo update the query without `OnSearchTermChange`. Use `ui.Watch` to observe all changes.
+- Selection closes the palette by default. `Loading` controls only the editor spinner. Switching RTL remounts the palette and preserves app signals.
 
 ## API
 
@@ -177,7 +179,11 @@ nui.CommandPalette(theme, open, query, actions, nui.CommandPaletteOptions{
 })
 ```
 
-The constructor also accepts an actions signal/getter and an Options getter. Keep one instance per window. Ctrl+K opens/closes by default; ShortcutKey, ShortcutMods and DisableShortcut configure it. An action's Key/Mods registers its shortcut; Shortcut/Kbds only display text. Shortcuts use the current local actions even when the palette is closed or external results are shown. Resolve conflicts in the application.
+Use one palette per window. You can pass actions as a signal or getter and options as a getter.
+
+- `Ctrl+K` toggles the palette. Configure it with `ShortcutKey`, `ShortcutMods` or `DisableShortcut`.
+- Set an action’s `Key` and `Mods` to register its shortcut. `Shortcut` and `Kbds` only display hints. Shortcuts use local actions even when the palette is closed or showing external results.
+- Single letters type into a focused editor. They can trigger shortcuts when a button has focus. To run a command while typing, choose an unclaimed `Ctrl` or `Command` combination.
 
 ##### Search, navigation and activation
 
@@ -191,7 +197,7 @@ The constructor also accepts an actions signal/getter and an Options getter. Kee
 | Children / Back | Enter a nested level; a back button or Backspace on an empty query returns |
 | OnParentChange | Reports the parent ID, or empty at the root, including pruning a level removed by local data publication |
 
-The query editor keeps focus and its draft through search and presentation changes. Up/Down/Home/End move the result highlight; Enter activates. IME composition keeps its editing keys; explicit command shortcut chords follow native dispatch and execute once. Disabling blocks editing, results and shortcuts. Hiding SearchInput transfers editor focus to the results list. The component retains its current nested level across closing; unmounting resets that private navigation state. Search has no pinyin, segmentation or accent folding.
+Search and style changes preserve the draft and focus. Use the arrows, Home or End to highlight a result and Enter to run it. During composition the IME handles editing keys first. Hiding `SearchInput` moves focus to the list. Disabling the palette blocks editing, results and shortcuts. Closing keeps the current level until unmount. Search does not support pinyin, segmentation or accent folding.
 
 OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Native query undo/redo updates the signal without OnSearchTermChange; use Watch when every query change must be observed.
 
@@ -229,7 +235,7 @@ Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row 
 
 #### Canceling IME composition (excerpt)
 
-Affected: Input, Textarea, InputMenu, InputTags, PinInput, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+**Canceling composition over selected text loses the selection’s contents.** Undo restores the text. This affects Input, Textarea, InputMenu, InputTags, PinInput, Listbox and SelectMenu filters, ColorPicker’s HEX field and CommandPalette. Test this flow with the IMEs you support.
 
 #### Accessibility and motion (excerpt)
 

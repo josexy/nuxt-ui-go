@@ -259,3 +259,42 @@ func TestContextMenuPreviewKeepsTargetClicksAndNativeCommands(t *testing.T) {
 	}
 	clean(t, r.tt)
 }
+
+func TestMotionDrawerPreviewFixedSizeAndDraft(t *testing.T) {
+	r := start(t, "drawer", nil)
+	app := r.example.(*drawerExample)
+	click(t, r.tt, "Open drawer")
+	click(t, r.tt, "Drawer draft")
+	r.tt.Key(ui.Ctrl, ui.KeyA)
+	r.tt.Type("Saved drawer draft")
+	r.value(t, "extent", float64(420))
+	r.value(t, "custom", true)
+	r.value(t, "inset", true)
+	r.value(t, "label", "Updated actions")
+	if !r.tt.Focused("Drawer draft") || app.Draft.Peek() != "Saved drawer draft" {
+		t.Fatal("live sheet options lost draft")
+	}
+	renderChoicePopup(t, r, "drawer-inset")
+	r.value(t, "dismissible", false)
+	r.tt.Key(0, ui.KeyEscape)
+	if !app.Open.Peek() || app.Prevented.Peek() != 1 {
+		t.Fatal("close prevention")
+	}
+	click(t, r.tt, "Done")
+	r.tt.Advance(time.Second)
+	if app.Open.Peek() || app.Closed.Peek() != 0 || !r.tt.Focused("Open drawer") {
+		t.Fatal("silent program close/focus")
+	}
+	click(t, r.tt, "Open drawer")
+	if app.Draft.Peek() != "Saved drawer draft" {
+		t.Fatal("durable draft")
+	}
+	r.value(t, "handle", false)
+	r.value(t, "close", true)
+	renderChoicePopup(t, r, "drawer-close-button")
+	click(t, r.tt, "Close Updated actions")
+	if app.Open.Peek() || app.Closed.Peek() != 1 {
+		t.Fatal("explicit close")
+	}
+	clean(t, r.tt)
+}

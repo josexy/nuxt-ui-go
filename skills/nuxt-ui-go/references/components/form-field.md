@@ -188,7 +188,7 @@ Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / 
 
 #### Accessibility and motion › Popover native boundaries (excerpt)
 
-Pass the theme supplied by Form, FormField or FieldGroup to Popover and menus. Disabling the container closes its popup, including a SelectMenu with focus in the search box. A pending Form submission also closes it when `LoadingAuto` is enabled. If only the native anchor is disabled, bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
+Pass the inner theme from Form, FormField or FieldGroup. Disabling the container closes its popups, even while searching in SelectMenu. Submitting a form also closes them when `LoadingAuto` is enabled. Disabling a native anchor alone can leave its popup open. Bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
 #### Accessibility and motion › FileUpload inspection and native disabling (excerpt)
 

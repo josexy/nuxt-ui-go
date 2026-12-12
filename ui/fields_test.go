@@ -490,8 +490,8 @@ func TestScrollAreaDirectionKeepsEditorIdentity(t *testing.T) {
 // This is the mounted-element example in docs/inputs.md. Keep its focus
 // behavior and docs/compatibility.md aligned if the native contract changes.
 func TestElementFocusPreventScrollAndOrdinaryReveal(t *testing.T) {
-	for _, prevent := range []bool{true, false} {
-		t.Run(fmt.Sprint(prevent), func(t *testing.T) {
+	for _, options := range []ui.FocusOptions{{}, {PreventScroll: true}, {FocusVisible: true}, {FocusVisible: true, PreventScroll: true}} {
+		t.Run(fmt.Sprintf("prevent=%v/visible=%v", options.PreventScroll, options.FocusVisible), func(t *testing.T) {
 			var target ui.Element
 			scroll := ui.NewScrollState()
 			tt := tester(t, func() {
@@ -503,14 +503,70 @@ func TestElementFocusPreventScrollAndOrdinaryReveal(t *testing.T) {
 			}, 400, 300)
 			scroll.ScrollTo(0, 300)
 			tt.Frame()
-			target.Focus(ui.FocusOptions{PreventScroll: prevent})
+			target.Focus(options)
 			tt.Frame()
 			want := float32(0)
-			if prevent {
+			if options.PreventScroll {
 				want = 300
 			}
-			if !tt.Focused("Cell") || ui.Untrack(scroll.Y) != want {
-				t.Fatalf("focus=%v offset=%v want %v; update docs/inputs.md and docs/compatibility.md", tt.Focused("Cell"), ui.Untrack(scroll.Y), want)
+			if !tt.Focused("Cell") || ui.Untrack(target.FocusVisible) != options.FocusVisible || ui.Untrack(scroll.Y) != want {
+				t.Fatalf("focus=%v visible=%v offset=%v want %v; update docs/inputs.md and docs/compatibility.md", tt.Focused("Cell"), ui.Untrack(target.FocusVisible), ui.Untrack(scroll.Y), want)
+			}
+			target.Focus(ui.FocusOptions{FocusVisible: true})
+			tt.Frame()
+			if !ui.Untrack(target.FocusVisible) || ui.Untrack(scroll.Y) != want {
+				t.Fatal("requesting the indicator on the focused cell moved the viewport or left focus invisible")
+			}
+			clean(t, tt)
+		})
+	}
+}
+
+func TestDisabledFieldClosesDetachedPopups(t *testing.T) {
+	for _, kind := range []string{"SelectMenu", "DropdownMenu", "ContextMenu", "Popover"} {
+		t.Run(kind, func(t *testing.T) {
+			disabled, open, value := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal("")
+			events := 0
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				nui.FormField(th, func() nui.FormFieldOptions {
+					return nui.FormFieldOptions{Disabled: disabled.Get()}
+				}, func(inner nui.Theme) {
+					notify := func(bool) { events++ }
+					if kind == "SelectMenu" {
+						nui.SelectMenu(inner, value, []nui.ListboxItem{{ID: "a", Label: "Alpha"}}, nui.SelectMenuOptions{
+							Label: "Choice", Open: open, OnOpenChange: notify,
+						})
+						return
+					}
+					anchor := nui.Button(inner, "Choice", nui.ButtonOptions{})
+					choose := func() { value.Set("a") }
+					items := []nui.MenuItem{{ID: "a", Label: "Alpha", OnSelect: choose}}
+					opts := nui.MenuOptions{OnOpenChange: notify}
+					switch kind {
+					case "DropdownMenu":
+						nui.DropdownMenu(inner, anchor, open, items, opts)
+					case "ContextMenu":
+						nui.ContextMenu(inner, anchor, open, items, opts)
+					case "Popover":
+						nui.Popover(inner, anchor, open, nui.PopoverOptions{Dismissible: nui.Set(false)}, func() {
+							nui.Button(inner, "Alpha", nui.ButtonOptions{}).OnClick(choose)
+						})
+					}
+				})
+			}, 420, 340)
+			open.Set(true)
+			tt.Frame()
+			if !tt.HasText("Alpha") || kind == "SelectMenu" && !tt.Focused("Search Choice") {
+				t.Fatal("popup did not open", tt.Texts())
+			}
+			disabled.Set(true)
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			open.Set(true)
+			tt.Frame()
+			if open.Peek() || tt.HasText("Alpha") || events != 0 || value.Peek() != "" {
+				t.Fatalf("disabled field: open=%v events=%d value=%q texts=%v", open.Peek(), events, value.Peek(), tt.Texts())
 			}
 			clean(t, tt)
 		})

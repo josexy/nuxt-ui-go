@@ -197,6 +197,7 @@ func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, read fun
 				return false
 			}
 			last = k.Key == ui.KeyUp
+			showKeyboardFocus(anchor)
 			native.Set(true)
 			return true
 		}

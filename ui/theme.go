@@ -46,16 +46,16 @@ const (
 // theme at each moment:
 //   - Off, when Disabled is set: nothing animates, transitions, pulses or
 //     spins, and no component asks for frames to animate.
-//   - Reduced, when Reduce is set or the desktop asks for reduced motion:
+//   - Reduced, when Reduce is set or the window asks for reduced motion:
 //     nothing moves, scales, slides or rotates, while fades, colour
 //     transitions, loading spinners and pulses go on.
 //   - Full otherwise.
 //
-// App folds the desktop's preference into Reduce (FollowPreferences). A
+// App folds the window's effective preference into Reduce (FollowPreferences). A
 // component's own Animate or Transition option can turn its animation down,
 // never up past the level.
 type MotionTokens struct {
-	// Reduce asks for reduced motion, as the desktop's preference does.
+	// Reduce asks for reduced motion even when the window allows full motion.
 	Reduce bool
 	// Disabled turns nui's animation off. AppConfig.DisableAnimations sets it
 	// in both themes.
@@ -191,7 +191,7 @@ const (
 	motionOff
 )
 
-// motionLevel is the level of the tokens. The desktop's preference is in
+// motionLevel is the level of the tokens. The window's preference is in
 // Motion.Reduce for the tokens App resolves (FollowPreferences).
 func (t Tokens) motionLevel() motionLevel {
 	switch {
@@ -364,8 +364,8 @@ type AppConfig struct {
 	Light, Dark Tokens
 	// DisableAnimations turns nui's animation off in both themes, whatever
 	// the mode (MotionTokens.Disabled). It does not stop MyGo's own motion,
-	// such as scroll glides, which follow the desktop's preference; call
-	// c.DisableAnimations for the app's own.
+	// such as scroll glides, which follow the window's motion preference.
+	// Use c.DisableAnimations to stop those too.
 	DisableAnimations bool
 }
 

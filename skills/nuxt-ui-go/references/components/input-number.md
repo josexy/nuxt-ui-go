@@ -16,10 +16,11 @@ Bind `InputNumber` to `*ui.Signal[nui.Optional[float64]]` to distinguish empty f
 
 ## Things to know
 
-- StepSnapping, FocusOnChange and wheel stepping default on. Holding a button repeats; disabling, hiding, losing focus or unmounting stops the timer.
-- AllowInvalid bypasses numeric bounds only. ASCII decimal/scientific notation is accepted; NaN, Inf, locale separators and currency formats are not. Native composition is supported; only committed valid numbers update the model.
-- Empty optional drafts clear the model. An empty float64 draft is incomplete and keeps the previous value. Blur retains drafts; unmount drops them. A different application value silently replaces the draft.
-- Native undo/redo restores drafts and valid numeric values without OnChange or OnValueChange. Other effective user changes notify once.
+- `StepSnapping`, `FocusOnChange` and wheel stepping default to on. Holding a button repeats until disabled, hidden, blurred or unmounted.
+- Use ASCII decimals or scientific notation. `AllowInvalid` relaxes bounds only. `NaN`, `Inf`, locale separators and currency symbols remain invalid.
+- Windows and macOS start in alphanumeric mode and restore the previous mode on blur. The IME remains available. Only valid committed numbers update the model.
+- Clearing an optional field resets its value. A blank `float64` draft keeps the previous number. Drafts survive blur until unmount or a different app value replaces them silently.
+- Undo and redo restore the draft and valid value without `OnChange` or `OnValueChange`. Other effective user edits notify once.
 
 ## API
 
@@ -96,6 +97,8 @@ nui.InputNumber(theme, quantity, nui.InputNumberOptions{
 nui.Slider(theme, quantity, nui.SliderOptions{Label: "Quantity slider", Max: nui.Set(100.0)})
 ```
 
+On Windows and macOS, InputNumber starts in alphanumeric mode and restores the previous mode on blur. The IME remains available.
+
 Value or getter options follow changes in place, preserving draft, caret and focus across theme, size and orientation edits. Different application values silently replace the draft; the same value is not a reset operation. Blur retains drafts and unmount drops them. Empty optional drafts clear the value; an empty float64 draft is incomplete and keeps the previous number.
 
 Step defaults to 1 and must be finite and positive. StepSnapping defaults to true: the grid starts at Min or zero, so stepping up from 18.98 with step 1 gives 19. A first step from an empty draft uses StartingValue, or Min/zero. Up/Down step once, PageUp/PageDown ten times, and Home/End use a configured bound. Holding a button repeats after 400 ms; hiding, disabling, losing focus or unmounting stops its timer. Focused wheel scrolling steps the value unless DisableWheelChange is set; InvertWheelChange reverses it.
@@ -130,11 +133,12 @@ InputNumber uses `Slots` for every listed part. Columns can override Item and La
 
 #### Canceling IME composition (excerpt)
 
-InputNumber and PinInput retain native text composition. InputDate/InputDateRange select from a calendar and have no text editor. InputTime uses native numeric keys/touch input and ignores text composition.
+On Windows and macOS, InputNumber starts in alphanumeric mode with the IME available and restores the previous mode on blur. Windows password fields suppress composition. InputDate and InputDateRange use a calendar. InputTime accepts numeric keys and touch input.
 
 #### Undo and redo notifications (excerpt)
 
-Native text undo and redo restore Input/Textarea values, caret and history, but currently **do not call OnChange**. This also applies when undoing a clear. Typing, accepted paste, cutting and clearing still report their effective edits, and application assignments remain silent. Controls using the same native text change path inherit this limitation. ColorPicker RGBA channels synchronize quietly; its native HEX field observes its draft separately, so HEX history can emit the picker’s color-change notification. InputNumber restores its draft and valid numeric value without OnChange or OnValueChange; selection/submission callbacks of other controls have their own contracts.
+- InputNumber restores the draft and valid numeric value without `OnChange` or `OnValueChange`.
+- ColorPicker’s RGBA fields sync silently. Its HEX editor tracks the draft separately, so undo or redo can trigger a color change notification.
 
 ## Complete example
 

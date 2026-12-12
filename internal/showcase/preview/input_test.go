@@ -416,3 +416,97 @@ func TestColorPickerPreviewNativeAndChannels(t *testing.T) {
 	}
 	clean(t, r.tt)
 }
+
+func TestFieldExamplesKeepDraftAcrossPresentationEdits(t *testing.T) {
+	for _, id := range []string{"form-field", "field-group"} {
+		t.Run(id, func(t *testing.T) {
+			r := start(t, id, nil)
+			name := "Project input"
+			if id == "field-group" {
+				name = "Search text"
+			}
+			click(t, r.tt, name)
+			r.tt.Type("Original")
+			r.tt.Key(ui.Ctrl, ui.KeyA)
+			if id == "form-field" {
+				r.value(t, "label", "Updated field")
+				r.value(t, "horizontal", true)
+				r.value(t, "regionStyles", true)
+				r.value(t, "error", "Check this value")
+			} else {
+				r.value(t, "vertical", true)
+				r.value(t, "reversed", true)
+			}
+			r.value(t, "size", "lg")
+			if a, ok := r.tt.AccessByRole(ui.RoleTextField, name); !ok || !a.Focused {
+				t.Fatal("presentation edit lost the editor focus")
+			}
+			r.tt.Type("Replacement")
+			a, ok := r.tt.AccessByRole(ui.RoleTextField, name)
+			if !ok || a.Value != "Replacement" {
+				t.Fatalf("draft/selection was reset: %+v", a)
+			}
+			if id == "form-field" {
+				r.option(t, "FormFieldOptions", map[string]any{"Help": "Edited help", "Error": ""})
+				if !r.tt.HasText("Edited help") || r.tt.HasText("Check this value") {
+					t.Fatal("computed Options getter ignored All fields")
+				}
+			}
+			r.value(t, "disabled", true)
+			r.tt.Type("blocked")
+			a, _ = r.tt.AccessByRole(ui.RoleTextField, name)
+			if !a.Disabled || a.Value != "Replacement" {
+				t.Fatal("disabled field accepted edits")
+			}
+			clean(t, r.tt)
+		})
+	}
+}
+
+func TestFormPreviewValidationAsyncAndReset(t *testing.T) {
+	r := start(t, "form", nil)
+	click(t, r.tt, "Save project")
+	r.tt.Frame()
+	field, ok := r.tt.AccessByRole(ui.RoleTextField, "Project name *")
+	if !ok || !field.Focused || !r.tt.HasText("Enter a project name") {
+		t.Fatal("invalid form did not show error and focus")
+	}
+	renderChoicePopup(t, r, "form-invalid")
+	r.tt.Type("Website draft")
+	click(t, r.tt, "Save project")
+	if !r.tt.HasText("Saved: Website draft") || !r.tt.HasText("Requests: 1 · Errors: 1 · Dirty: false") {
+		t.Fatal("synchronous form submit")
+	}
+	r.value(t, "async", true)
+	click(t, r.tt, "Save project")
+	r.value(t, "async", false)
+	click(t, r.tt, "Repeat submit")
+	if !r.tt.HasText("Requests: 2 · Errors: 1 · Dirty: false") {
+		t.Fatal("pending request was repeated")
+	}
+	if a, _ := r.tt.AccessByRole(ui.RoleTextField, "Project name *"); !a.Disabled {
+		t.Fatal("pending form did not disable native editor")
+	}
+	renderChoicePopup(t, r, "form-pending")
+	click(t, r.tt, "Complete request")
+	if !r.tt.HasText("Saved: Website draft") {
+		t.Fatal("loading invalidated its own ticket")
+	}
+	r.value(t, "async", true)
+	r.value(t, "loadingAuto", false)
+	click(t, r.tt, "Save project")
+	click(t, r.tt, "Project name")
+	r.tt.Type(" changed")
+	click(t, r.tt, "Complete request")
+	if !r.tt.HasText("Stale result rejected") {
+		t.Fatal("changed draft accepted obsolete result")
+	}
+	click(t, r.tt, "Restore project name")
+	if a, _ := r.tt.AccessByRole(ui.RoleTextField, "Project name *"); a.Value != "Restored project" {
+		t.Fatal("reset did not restore application value")
+	}
+	if !r.tt.HasText("Requests: 3 · Errors: 1 · Dirty: false") {
+		t.Fatal("reset baseline or counters")
+	}
+	clean(t, r.tt)
+}

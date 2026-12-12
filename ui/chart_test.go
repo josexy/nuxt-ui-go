@@ -136,6 +136,27 @@ func TestChartNativeKeyboardPointerCallbacksAndAnnouncements(t *testing.T) {
 	}
 }
 
+func TestChartHoverAfterTranslation(t *testing.T) {
+	state := chartData(t)
+	shift := ui.NewSignal(float32(0))
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Box().Style(s.X(shift), s.Width(400)).Children(func() {
+			nui.Chart(th, state, nui.ChartOptions{Label: "Translated", Kind: nui.ChartLine}).Style(s.Width(400))
+		})
+	}, 740, 440)
+	plot := bounds(t, tt, "Translated")
+	shift.Set(200)
+	tt.Frame()
+	for i, f := range []float32{.1, .5, .9} {
+		tt.MoveTo(ui.Point{X: plot.X + shift.Peek() + f*plot.W, Y: plot.Center().Y})
+		if got := state.Selected.Peek(); got != i {
+			t.Fatalf("hover at %v selected %d, want %d", f, got, i)
+		}
+	}
+	clean(t, tt)
+}
+
 func TestChartNativeLegendDataValidationAndSelection(t *testing.T) {
 	state := chartData(t)
 	kind := ui.NewSignal(nui.ChartLine)

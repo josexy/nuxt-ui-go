@@ -192,9 +192,7 @@ func TestBadgeFollowsOptionsAndLabel(t *testing.T) {
 	clean(t, tt)
 }
 
-// A neutral solid Button, Badge and Kbd fill with the inverted background
-// token. A Button's hover shows it at 90% opacity, or opaque in high
-// contrast.
+// Neutral fills follow InvertedBackground. High contrast keeps the button opaque on hover.
 func TestNeutralSolidUsesInvertedBackground(t *testing.T) {
 	for _, highContrast := range []bool{false, true} {
 		tk := nui.Light()
@@ -207,8 +205,10 @@ func TestNeutralSolidUsesInvertedBackground(t *testing.T) {
 				nui.Button(th, "Button", nui.ButtonOptions{Color: nui.Neutral, Variant: nui.Solid})
 				nui.Badge(th, "Badge", nui.BadgeOptions{Color: nui.Neutral, Variant: nui.Solid})
 				nui.Kbd(th, []string{"K"}, nui.KbdOptions{Color: nui.Neutral, Variant: nui.Solid})
+				nui.Alert(th, nui.AlertOptions{Title: "Alert", Color: nui.Neutral, Variant: nui.Solid})
+				nui.Chip(th, nui.ChipOptions{Color: nui.Neutral, Size: nui.XL}, nil).Role(ui.RoleGroup).Label("Chip")
 			})
-		}, 300, 200)
+		}, 320, 330)
 		for _, label := range []string{"Button", "Badge", "K"} {
 			r := bounds(t, tt, label)
 			x := r.X + 2
@@ -218,6 +218,13 @@ func TestNeutralSolidUsesInvertedBackground(t *testing.T) {
 			if got := pixel(tt, ui.Point{X: x, Y: r.Y + r.H/2}); !shows(got, tk.InvertedBackground) {
 				t.Errorf("high contrast %v, %s: %v, want %v", highContrast, label, got, tk.InvertedBackground)
 			}
+		}
+		alert := bounds(t, tt, "Alert")
+		if got := pixel(tt, ui.Point{X: alert.X + 2, Y: alert.Center().Y}); got != rgba(tk.InvertedBackground) {
+			t.Errorf("high contrast %v: alert background %v, want %v", highContrast, got, tk.InvertedBackground)
+		}
+		if got := pixel(tt, bounds(t, tt, "Chip").Center()); !shows(got, tk.InvertedBackground) {
+			t.Errorf("high contrast %v: chip background %v, want %v", highContrast, got, tk.InvertedBackground)
 		}
 		r := bounds(t, tt, "Button")
 		p := ui.Point{X: r.X + 2, Y: r.Y + r.H/2}
@@ -541,22 +548,6 @@ func TestChipHiddenKeepsHostFocusAndClick(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if calls != 2 {
 		t.Fatal("the host stopped answering the keyboard")
-	}
-	clean(t, tt)
-}
-
-func TestChipNeutralUsesInvertedBackground(t *testing.T) {
-	tk := nui.Light()
-	tk.InvertedBackground = s.Hex("#e879f9")
-	tt := tester(t, func() {
-		th := nui.App(nui.AppConfig{Mode: nui.LightMode, Light: tk})
-		ui.Column().Style(s.Align(s.Start)).Children(func() {
-			nui.Chip(th, nui.ChipOptions{Color: nui.Neutral, Size: nui.XL}, nil).Role(ui.RoleGroup).Label("Chip")
-		})
-	}, 100, 50)
-	r := bounds(t, tt, "Chip")
-	if got := pixel(tt, ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}); !shows(got, tk.InvertedBackground) {
-		t.Fatalf("neutral chip: %v, want the inverted background %v", got, tk.InvertedBackground)
 	}
 	clean(t, tt)
 }

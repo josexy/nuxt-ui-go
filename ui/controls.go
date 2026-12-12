@@ -527,7 +527,7 @@ func choiceGroup[T comparable](t Theme, items, props any, opts func() ChoiceGrou
 				}
 				target = (target + len(g.enabled)) % len(g.enabled)
 				key := g.enabled[target]
-				elements[key].Focus()
+				elements[key].Focus(ui.FocusOptions{FocusVisible: true})
 				if change(key) {
 					root.SetChanged()
 				}

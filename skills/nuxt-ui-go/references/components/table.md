@@ -28,16 +28,16 @@ Turn on `Cell selection` to choose blocks of cells, and `First column as row hea
 
 #### Native popup selection
 
-Choose a project, then press `Open table popup`. The table root owns this native popup, but selected rows currently use inactive colors while it has focus. Close it with `Escape` or `Close table popup`: table focus and the accent return, with selected keys, the active record and callback counts unchanged.
+Choose a project and press `Open table popup`. `PreventScroll` keeps the list in place as it receives focus. While the popup has focus, selected rows use inactive colors. Press `Escape` or `Close table popup` to restore focus and the accent. Selected keys, the active record and callback counts stay unchanged.
 
 ## Things to know
 
-- Headers stay pinned above the virtualized body. `Fixed` locks a column's place and width; it does not freeze the column while scrolling sideways.
-- `OnChange` runs once per change of the user's: a row chosen, the cursor moved, a sort, or a column moved, resized or fitted. `OnActivate` runs on `Enter` or a double click (unlike Nuxt UI's single-click `select`). The app's writes are silent.
-- Filtering, pagination and fetching belong to the app: `EndReached` with `NearEnd` loads more as the user nears the end. Frozen columns, grouped headers, row expansion and aggregation are not supported.
-- The signals and the set the options lend are read as the table is made. Keys of rows that leave stay in `Selected`.
-- Chosen rows show in the accent color while the table has the focus, and with an inactive background and the text's own color otherwise.
-- A popup anchored to `.Table.Element` can make selection look inactive. This native presentation limit does not change selected keys or the active record; closing restores focus. Explicit `.Table.Rows.KeepAccent()` keeps the accent even when focus moves elsewhere.
+- Headers stay above the virtualized body. Both reserve the same width for the vertical scrollbar. `Fixed` locks column order and width while allowing horizontal scrolling.
+- `OnChange` fires once per user selection, cursor move, sort, column move, resize or fit. App writes and focus changes alone are silent.
+- `Enter` or a double-click fires `OnActivate`. Opening a row menu with a right-click returns focus to the list.
+- The table binds signals and sets at creation. Removed rows keep their keys in `Selected`.
+- Selected rows use inactive colors when focus leaves the table, including for a popup anchored to `.Table.Element`. Call `.Table.Rows.KeepAccent()` to retain the accent.
+- Handle filtering, paging and fetching in the app. Pair `EndReached` with `NearEnd` for incremental loading. Frozen columns, grouped headers, row expansion and aggregation are unsupported.
 
 ## API
 
@@ -276,7 +276,9 @@ nui.Table(theme, tasks, func(row TaskRow) string { return row.ID }, columns, nui
 
 The returned `TableElement` embeds the outer element and exposes the native table through `.Table`. Configure native HeaderMenu, CellMenu and selection presentation there. Use `.Table.Rows.ScrollTo(key)` and `.Table.Rows.ScrollToEnd()` from handlers to scroll. The active row follows its key across sorting and item replacement; removing it prevents Enter from activating another record. With Cells, clicking a `RowHeader` column selects whole rows; row-header columns never sort.
 
-Selected rows use the native accent while the table has keyboard focus. A popup anchored to `.Table.Element` currently makes the selected rows use an inactive background and the text's own color. This is a native presentation limitation: selected keys and the active record stay intact, closing the popup restores table focus, and focus-only changes emit no callbacks. Custom cells inherit that presentation; explicit styles remain authoritative. Calling `.Table.Rows.KeepAccent()` explicitly keeps the accent even when focus moves outside the table, so enable it only when that is the intended appearance.
+The header and body reserve the same space for the vertical scrollbar, on the left in RTL. Right-clicking a row to open its menu returns focus to the list. Focus changes alone trigger no callbacks. Typing to edit is off by default.
+
+Selected rows use the accent while the table has focus. A popup on the table root can temporarily dim selection. Call `.Table.Rows.KeepAccent()` to keep the accent outside the table. Custom cells inherit the selection style unless explicitly styled.
 
 ##### Filtering and scope
 
@@ -306,9 +308,9 @@ ScrollArea builds its content once and has no virtualization, edge shadows, or i
 
 #### Table popup selection
 
-A popup anchored to a Table's native root (`table.Table.Element`) currently makes selected rows use inactive selection colors, even though the popup belongs to that table. Selected keys, the active record and readable cell text stay intact; closing the popup restores table focus and its normal focused appearance. Focus changes do not emit selection, sort or activation callbacks or affect another table.
+A popup anchored to `table.Table.Element` can give selected rows inactive colors. Selected keys, the active record and cell text stay intact. Closing restores table focus and the accent. Focus changes alone trigger no selection, sort or activation callbacks.
 
-This is a native presentation limitation. The library does not force accent colors while focus is elsewhere. Applications can explicitly call `table.Table.Rows.KeepAccent()` when they want selection emphasized even outside the table, or supply their own cell decorations. A light/dark regression guards this limitation and identifies the documentation to update when native behavior changes.
+Try **Open table popup** in the Table example. To keep the accent outside the table, call `table.Table.Rows.KeepAccent()` or style the cells yourself.
 
 #### Feature scope › Data and files (excerpt)
 
@@ -398,7 +400,7 @@ func (app *model) view(theme nui.Theme) {
 				app.Orders.Set(next)
 			}, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnActivate: func(id string) { app.Activated.Set(id) }})
 			nui.Button(theme, "Open table popup", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
-				table.Table.Rows.Focus()
+				table.Table.Rows.Focus(ui.FocusOptions{PreventScroll: true})
 				popup.Set(true)
 			})
 			ui.PopoverBase(table.Table.Element, popup, func(panel ui.Element) {

@@ -182,10 +182,12 @@ useSeoMeta({
       </div>
 
       <template #right>
+        <!-- Collapse before the router measures the heading for a hash jump. -->
         <UContentToc
           v-model:open="tocOpen"
           :title="t('onThisPage')"
           :links="toc"
+          :ui="{ content: 'data-[state=closed]:animate-none' }"
           highlight
           @move="tocOpen = false"
         />

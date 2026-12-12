@@ -115,7 +115,6 @@ type navigation struct {
 	direction *ui.Memo[ui.Direction]
 	root      ui.Element
 	rows      map[string]*navigationRow
-	pointer   bool
 	closed    bool
 }
 
@@ -351,7 +350,7 @@ func (n *navigation) horizontalKey(id string, k ui.KeyEvent) bool {
 		at = len(ids) - 1
 	}
 	if row := n.rows[ids[at]]; row != nil {
-		row.element.Focus()
+		row.element.Focus(ui.FocusOptions{FocusVisible: true})
 	}
 	return true
 }

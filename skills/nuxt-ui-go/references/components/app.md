@@ -15,9 +15,9 @@ Call `nui.App(config)` once at the top of your view and pass the returned theme 
 
 ## Things to know
 
-- `App` configures only the current window's theme; create windows with `mygo.NewWindow`.
-- Set the app language globally with `mygo.App.SetLocale`; `AppConfig` has no per-window locale option.
-- `AppConfig.DisableAnimations` turns off all nui animation in both light and dark themes; MyGo's own motion, such as scrolling, follows the desktop's setting. System reduced motion only disables movement, scaling, and rotation while keeping fades, color transitions, and spinners.
+- `App` themes the current window. Use `mygo.NewWindow` to create windows and `mygo.App.SetLocale` to set the language for all windows.
+- Each window follows system motion settings unless you call `c.SetMotion`. Reduced motion keeps fades, color transitions and spinners.
+- The theme can further reduce motion. `AppConfig.DisableAnimations` stops all nui animations in both themes.
 
 ## API
 
@@ -45,8 +45,8 @@ type AppConfig struct {
 	Light, Dark Tokens
 	// DisableAnimations turns nui's animation off in both themes, whatever
 	// the mode (MotionTokens.Disabled). It does not stop MyGo's own motion,
-	// such as scroll glides, which follow the desktop's preference; call
-	// c.DisableAnimations for the app's own.
+	// such as scroll glides, which follow the window's motion preference.
+	// Use c.DisableAnimations to stop those too.
 	DisableAnimations bool
 }
 
@@ -132,19 +132,19 @@ Neutral Solid Button, Badge, Alert, and Kbd use `InvertedBackground` with `Inver
 
 ##### Motion levels
 
-Every component resolves one of three motion levels from the theme it receives:
+Each component uses its theme and the window’s effective motion preference. The most restrictive setting wins.
 
 | Level | When | What animates |
 | --- | --- | --- |
-| Full | The default | Everything |
-| Reduced | `Motion.Reduce` is set, or the system asks for reduced motion | Nothing moves, scales, slides, or rotates, and expanding content shows at once. Fades, color transitions, spinners, and the Skeleton pulse continue, as in Nuxt UI: a popup fades in without scaling |
-| Off | `Motion.Disabled` is set | Nothing animates and no component requests animation frames |
+| Full | Default | All enabled effects |
+| Reduced | `Motion.Reduce` is set or the window requests reduced motion | Fades, color transitions, spinners and the Skeleton pulse continue. Popups skip scaling and expanding content opens immediately. |
+| Off | `Motion.Disabled` or `AppConfig.DisableAnimations` is set | Components request no animation frames |
 
-`AppConfig.DisableAnimations` sets `Motion.Disabled` in both token sets. It can change at runtime, when `App` follows a configuration function or signal: components take the new level in place, so focus, drafts, and selections stay. To turn motion off for part of a window, give those components a derived theme, `theme.Derive(func(t nui.Tokens) nui.Tokens { t.Motion.Disabled = true; return t })`.
+The window follows the system by default. Override it with `c.SetMotion(ui.MotionReduced)` or `c.SetMotion(ui.MotionFull)`. Use `c.SetMotion(ui.MotionSystem)` to resume following the system. `App` tracks `Preferences().ReduceMotion` and updates mounted controls without losing focus, drafts or selections.
 
-A component's `Animate` or `Transition` option can only turn its own animation down: `nui.Set(false)` stops it at any level, `nui.Set(true)` cannot turn it on at Off, and at Reduced it plays the reduced form.
-
-These levels cover nui's animation. MyGo's own motion, such as scroll glide and the caret blink, follows only the system preference; call `ui.Current().DisableAnimations()` in the view to stop it too.
+- `AppConfig.DisableAnimations` covers both themes. To disable motion in a subtree, set `t.Motion.Disabled = true` in `theme.Derive`.
+- A component’s `Animate` or `Transition` option can disable its own effects. Setting it to true respects Reduced and Off.
+- Call `c.DisableAnimations()` in the view to stop native effects such as scroll glide and caret blink.
 
 ##### Palettes and runtime switching
 
@@ -243,7 +243,7 @@ SelectMultiple and InputMenuMultiple deduplicate their ordered slice projection,
 
 #### Accessibility and motion (excerpt)
 
-Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop moving, scaling, sliding, and rotating, and keep fades, color transitions, spinners, and the Skeleton pulse, as Nuxt UI and MyGo do (see Motion levels). Accordion and Collapsible open at once there, where Nuxt UI keeps their height animation. `AppConfig.DisableAnimations` turns nui's animation off; MyGo's scroll glide and caret blink stop only if the app also calls `c.DisableAnimations()`.
+With reduced motion, Accordion and Collapsible open immediately. Fades, spinners and the Skeleton pulse continue. The window follows the system unless you call `c.SetMotion`. Theme reduction and `AppConfig.DisableAnimations` take precedence. See Motion levels.
 
 ## Complete example
 

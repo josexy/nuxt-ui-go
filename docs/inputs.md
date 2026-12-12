@@ -36,19 +36,24 @@ Size comes from the instance, then the enclosing FormField or FieldGroup, then t
 
 ### Focus and callbacks
 
-Editable fields show their focus border and ring for both pointer and keyboard input. Buttons, sliders and popup triggers keep focus after a click without an outer ring. Tab or a keyboard action on the focused control shows the ring. Read-only fields can still be focused, selected, and copied. An open Select panel inherits its trigger's disabled state.
+Editable fields show focus for both pointer and keyboard input. Read-only fields still allow focus, selection and copying. Buttons, sliders and popup triggers show a ring on Tab or keyboard interaction, including after a click. An open Select panel inherits its trigger’s disabled state.
 
-`OnClick`, `OnChange` and `OnSubmit` run from user actions. Input writes the bound signal and calls OnChange once for each effective user edit, except [native undo and redo](compatibility.md#undo-and-redo-notifications), which restore the value without OnChange. Application assignments are silent. Put business logic in handlers, while property functions, memos and styles only read state and describe the UI.
+`OnClick`, `OnChange` and `OnSubmit` report user actions. Input writes its signal and calls `OnChange` once per effective edit. [Native undo and redo](compatibility.md#undo-and-redo-notifications) and app writes update the value silently.
 
-Focus moved by the keyboard or by a component scrolls the surrounding scroll containers as little as needed to show the target and its focus ring. If the viewport cannot fit the full ring, showing the control takes priority. A pointer press focuses a control without scrolling, and unrelated signal or theme changes preserve the user's scroll position. To move focus from a handler without scrolling, pass `ui.FocusOptions` to the element's Focus:
+`Focus()` and `AutoFocus()` preserve the current ring state. By default, moving focus scrolls just enough to reveal the control and its ring, prioritizing the control in a small viewport. Pointer presses and unrelated theme or signal changes leave scrolling alone.
+
+Use `PreventScroll` to focus the Input without scrolling and `FocusVisible` to show a keyboard ring on the Button. You can set either or both on any focusable element.
 
 ```go
 field := nui.Input(theme, app.Name, nui.InputOptions{Label: "Name"})
-nui.Button(theme, "Restore focus", nui.ButtonOptions{}).
+restore := nui.Button(theme, "Restore focus", nui.ButtonOptions{}).
 	OnClick(func() { field.Focus(ui.FocusOptions{PreventScroll: true}) })
+ui.Shortcut(ui.Cmd, ui.KeyJ, func() {
+	restore.Focus(ui.FocusOptions{FocusVisible: true})
+})
 ```
 
-Ordinary element Focus and component ReturnFocus options reveal their target. Input and Textarea return the field itself, which takes focus; `.Ref` can capture its element within the same component lifetime. See [Compatibility](compatibility.md#accessibility-and-motion).
+Input and Textarea return the focusable field. Use `.Ref` to capture an element for the lifetime of its component. See [dialog focus return](overlays-navigation.md#modal-and-slideover).
 
 ## Input and Textarea
 
@@ -80,7 +85,7 @@ Typing writes the signal, and the app's writes show in the field without running
 | Label / Placeholder | The accessible name and the placeholder text (Dimmed by default) |
 | Invalid / ErrorMessage | Mark the control invalid; ErrorMessage is read as the reason. To show error text below it, use FormField.Error |
 | Disabled / ReadOnly | ReadOnly allows selecting and copying but not editing, and turns IME off |
-| Password | Hides the text in single-line Input; assistive technology gets no plain-text value |
+| Password | Hides the text in single-line Input. Assistive technology gets no plain-text value. Windows disables IME composition in secure fields. |
 | Leading / Trailing / Avatar | Icons on either side, and a leading avatar when there is no leading icon or spinner |
 | Loading / LoadingIcon / LoadingTrailing | A spinner; the input stays editable. LoadingTrailing moves it to the end unless Leading is set |
 | Clearable / ClearLabel | A clear button and its name |

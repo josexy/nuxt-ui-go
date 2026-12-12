@@ -346,16 +346,74 @@ func TestTableRowHeadersKeepNativeCellSelection(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestTableLastColumnKeepsScrollbarClearance(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rtl=%v", rtl), func(t *testing.T) {
+			rows := ui.NewSignalFunc([]int{1}, slices.Equal)
+			changes := 0
+			var table *nui.TableElement[int, int]
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				table = nui.Table(th, rows, func(i int) int { return i }, []nui.TableColumn[int]{
+					{ID: "file", Title: "File", Width: 120, Value: func(i int) string { return fmt.Sprintf("File %d", i) }},
+					{ID: "size", Title: "Size", Align: s.End, Value: func(i int) string { return fmt.Sprintf("%d MB", i) }},
+				}, nui.KeyedTableOptions[int]{Height: 160, OnChange: func() { changes++ }})
+				table.Style(s.Width(400))
+			}, 450, 240)
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			check := func() ui.Rect {
+				t.Helper()
+				head := columnHeader(t, tt, "Size")
+				text := bounds(t, tt, "1 MB")
+				body := table.Table.Rows.Bounds()
+				track := ui.ScrollbarStyle{}.Resolve(nui.Light().Native()).TrackWidth
+				if rtl && head.X < body.X+track || !rtl && head.X+head.W > body.X+body.W-track {
+					t.Fatalf("last header %+v overlaps the %v DIP track in %+v", head, track, body)
+				}
+				for _, cell := range tt.AccessAll() {
+					if cell.Role == ui.RoleCell && cell.Bounds.Contains(text.Center()) {
+						if cell.Bounds.X != head.X || cell.Bounds.W != head.W || text.X < head.X || text.X+text.W > head.X+head.W {
+							t.Fatalf("misaligned header, cell or text: %+v %+v %+v", head, cell.Bounds, text)
+						}
+						return head
+					}
+				}
+				t.Fatal("last cell missing")
+				return ui.Rect{}
+			}
+			before := check()
+			items := make([]int, 100)
+			for i := range items {
+				items[i] = i + 1
+			}
+			rows.Set(items)
+			tt.Frame()
+			if after := check(); before != after || changes != 0 {
+				t.Fatalf("overflow moved header or notified: %+v %+v changes=%d", before, after, changes)
+			}
+			clean(t, tt)
+		})
+	}
+}
+
 // Menus given to MyGo's table right after Table returns reach the
 // headers and the cells.
 func TestTablePreservesNativeHeaderAndCellMenus(t *testing.T) {
 	header, column := -1, -1
 	var row string
 	selected := ui.NewSet[string]()
+	active := ui.NewSignal("")
+	var counts tableCounts
+	var table *nui.TableElement[string, string]
 	tt := tester(t, func() {
+		ui.TextInput(ui.NewSignal("")).Label("Outside")
 		tb := nui.Table(nui.App(nui.AppConfig{DisableAnimations: true}), []string{"Alpha", "Beta"}, func(v string) string { return v },
 			[]nui.TableColumn[string]{{ID: "name", Title: "Name", Width: 160, Value: func(v string) string { return v }}, {ID: "extra", Title: "Extra", Width: 160, Value: func(v string) string { return "Extra " + v }}},
-			nui.TableOptions{Selected: selected})
+			nui.TableOptions{Height: 220, Selected: selected, Active: active,
+				OnChange: func() { counts.change++ }, OnSortChange: func([]ui.SortOrder) { counts.sort++ }, OnActivate: func(string) { counts.activate++ }})
+		table = tb
 		tb.Table.HeaderMenu(func(m *ui.Menu, col int) {
 			m.Item("Header action").OnClick(func() { header = col })
 		}).CellMenu(func(m *ui.Menu, item string, col int) {
@@ -377,6 +435,19 @@ func TestTablePreservesNativeHeaderAndCellMenus(t *testing.T) {
 	}
 	if header != 1 || row != "Beta" || column != 1 || !selected.PeekHas("Beta") {
 		t.Fatalf("menus: header %d, cell %q/%d, Beta chosen %v", header, row, column, selected.PeekHas("Beta"))
+	}
+	click(t, tt, "Outside")
+	if !tt.Focused("Outside") || active.Peek() != "Beta" {
+		t.Fatal("missing external focus or wrong active row")
+	}
+	before := counts
+	if err := tt.RightClick("Extra Beta"); err != nil {
+		t.Fatal(err)
+	}
+	tt.CloseMenu()
+	tt.Frame()
+	if !table.Table.Rows.Focused() || active.Peek() != "Beta" || !selected.PeekHas("Beta") || counts != before {
+		t.Fatal("secondary click did not restore row focus silently", active.Peek(), counts, before)
 	}
 	clean(t, tt)
 }

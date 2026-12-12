@@ -77,7 +77,7 @@ Input, Textarea, Select, and InputMenu support these variants:
 
 #### State, themes, and events › Focus and callbacks (excerpt)
 
-Editable fields show their focus border and ring for both pointer and keyboard input. Buttons, sliders and popup triggers keep focus after a click without an outer ring. Tab or a keyboard action on the focused control shows the ring. Read-only fields can still be focused, selected, and copied. An open Select panel inherits its trigger's disabled state.
+Editable fields show focus for both pointer and keyboard input. Read-only fields still allow focus, selection and copying. Buttons, sliders and popup triggers show a ring on Tab or keyboard interaction, including after a click. An open Select panel inherits its trigger’s disabled state.
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 

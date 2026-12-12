@@ -28,7 +28,11 @@ nui.CommandPalette(theme, open, query, actions, nui.CommandPaletteOptions{
 })
 ```
 
-The constructor also accepts an actions signal/getter and an Options getter. Keep one instance per window. Ctrl+K opens/closes by default; ShortcutKey, ShortcutMods and DisableShortcut configure it. An action's Key/Mods registers its shortcut; Shortcut/Kbds only display text. Shortcuts use the current local actions even when the palette is closed or external results are shown. Resolve conflicts in the application.
+Use one palette per window. You can pass actions as a signal or getter and options as a getter.
+
+- `Ctrl+K` toggles the palette. Configure it with `ShortcutKey`, `ShortcutMods` or `DisableShortcut`.
+- Set an action’s `Key` and `Mods` to register its shortcut. `Shortcut` and `Kbds` only display hints. Shortcuts use local actions even when the palette is closed or showing external results.
+- Single letters type into a focused editor. They can trigger shortcuts when a button has focus. To run a command while typing, choose an unclaimed `Ctrl` or `Command` combination.
 
 ### Search, navigation and activation
 
@@ -42,7 +46,7 @@ The constructor also accepts an actions signal/getter and an Options getter. Kee
 | Children / Back | Enter a nested level; a back button or Backspace on an empty query returns |
 | OnParentChange | Reports the parent ID, or empty at the root, including pruning a level removed by local data publication |
 
-The query editor keeps focus and its draft through search and presentation changes. Up/Down/Home/End move the result highlight; Enter activates. IME composition keeps its editing keys; explicit command shortcut chords follow native dispatch and execute once. Disabling blocks editing, results and shortcuts. Hiding SearchInput transfers editor focus to the results list. The component retains its current nested level across closing; unmounting resets that private navigation state. Search has no pinyin, segmentation or accent folding.
+Search and style changes preserve the draft and focus. Use the arrows, Home or End to highlight a result and Enter to run it. During composition the IME handles editing keys first. Hiding `SearchInput` moves focus to the list. Disabling the palette blocks editing, results and shortcuts. Closing keeps the current level until unmount. Search does not support pinyin, segmentation or accent folding.
 
 OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Native query undo/redo updates the signal without OnSearchTermChange; use Watch when every query change must be observed.
 

@@ -151,28 +151,6 @@ func TestProgressDirectionAndSegmentClamping(t *testing.T) {
 	clean(t, tt)
 }
 
-// The Button, Badge and Kbd halves are TestNeutralSolidUsesInvertedBackground
-// in display_test.go.
-func TestNeutralSolidAlertUsesInvertedBackground(t *testing.T) {
-	for _, highContrast := range []bool{false, true} {
-		tk := nui.Light()
-		tk.InvertedBackground = s.Hex("#7e22ce")
-		tk.HighContrast = highContrast
-		tk.Motion.Reduce = true
-		tt := tester(t, func() {
-			th := nui.App(nui.AppConfig{Mode: nui.LightMode, Light: tk})
-			ui.Column().Style(s.Padding(16)).Children(func() {
-				nui.Alert(th, nui.AlertOptions{Title: "Alert", Color: nui.Neutral, Variant: nui.Solid})
-			})
-		}, 300, 260)
-		r := bounds(t, tt, "Alert")
-		if got := pixel(tt, ui.Point{X: r.X + 2, Y: r.Y + r.H/2}); got != rgba(tk.InvertedBackground) {
-			t.Errorf("highContrast=%v: the alert is %v, want %v", highContrast, got, rgba(tk.InvertedBackground))
-		}
-		clean(t, tt)
-	}
-}
-
 // The actions keep their focus and selection as the icon, the title and
 // the orientation change around them.
 func TestAlertChangesPreserveActionEditor(t *testing.T) {
@@ -1123,7 +1101,6 @@ func TestProgressCarouselRightToLeft(t *testing.T) {
 	}
 }
 
-// The Table half stays with Table's migration.
 func TestLoadingAnimationValidation(t *testing.T) {
 	defer func() {
 		if got := fmt.Sprint(recover()); got != "nui: invalid progress loading animation" {

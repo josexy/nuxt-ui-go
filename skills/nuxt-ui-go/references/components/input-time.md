@@ -122,11 +122,13 @@ In the enclosing Form's Validate callback, compare the parsed date (or a fixed-w
 
 #### Canceling IME composition (excerpt)
 
-InputNumber and PinInput retain native text composition. InputDate/InputDateRange select from a calendar and have no text editor. InputTime uses native numeric keys/touch input and ignores text composition.
+On Windows and macOS, InputNumber starts in alphanumeric mode with the IME available and restores the previous mode on blur. Windows password fields suppress composition. InputDate and InputDateRange use a calendar. InputTime accepts numeric keys and touch input.
 
 #### Accessibility and motion › Native date and time boundaries (excerpt)
 
 Native Calendar and TimeInput expose `Element.ReadOnly` as metadata only. Use Disabled to block edits. InputTime accepts numeric keys and touch input. It has no text composition, clipboard editing or undo. Regional formats can rebuild time segments. Appearance changes preserve them.
+
+Date popups restore focus and close when disabled directly or by their enclosing nui field. Validate business rules in the app or Form. See Calendar, InputDate and InputTime.
 
 ### Internationalization
 

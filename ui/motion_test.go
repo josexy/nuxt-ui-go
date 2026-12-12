@@ -85,6 +85,11 @@ func TestCarouselNativeNavigationIdentityAndRemoval(t *testing.T) {
 	}
 	click(t, tt, "Draft slide-0")
 	tt.Type("kept")
+	tt.Key(0, ui.KeyLeft)
+	tt.Type("!")
+	if !tt.Focused("Draft slide-0") || draft.Peek() != "kep!t" || index.Peek() != 0 || calls != 0 {
+		t.Fatal("carousel took an editor key or disturbed its caret", draft.Peek(), index.Peek(), calls)
+	}
 	height.Set(200)
 	tt.SetDark(true)
 	if builds != 1 || !tt.Focused("Draft slide-0") {

@@ -215,9 +215,54 @@ func TestCommandCompositionShortcutsAndDisabled(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestCommandLetterShortcutFollowsFocusAndLifetime(t *testing.T) {
+	letter, shown := ui.NewSignal(ui.KeyJ), ui.NewSignal(true)
+	draft := ui.NewSignal("")
+	calls := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Input(th, draft, nui.InputOptions{Label: "Editor"})
+		nui.Button(th, "Outside", nui.ButtonOptions{})
+		ui.Show(shown, func() {
+			nui.CommandPalette(th, ui.NewSignal(false), ui.NewSignal(""), func() []nui.CommandAction {
+				return []nui.CommandAction{{ID: "jump", Label: "Jump", Key: letter.Get(), OnSelect: func() { calls++ }}}
+			}, nui.CommandPaletteOptions{})
+		})
+	}, 600, 400)
+	click(t, tt, "Editor")
+	tt.Key(0, ui.KeyJ)
+	tt.Type("j")
+	if calls != 0 || draft.Peek() != "j" || !tt.Focused("Editor") {
+		t.Fatal("letter shortcut intercepted typing")
+	}
+	click(t, tt, "Outside")
+	tt.Key(0, ui.KeyJ)
+	if calls != 1 {
+		t.Fatal("letter shortcut inactive on button")
+	}
+	letter.Set(ui.KeyL)
+	tt.Frame()
+	tt.Key(0, ui.KeyJ)
+	if calls != 1 {
+		t.Fatal("old letter still active")
+	}
+	tt.Key(0, ui.KeyL)
+	shown.Set(false)
+	tt.Frame()
+	tt.Key(0, ui.KeyL)
+	if calls != 2 {
+		t.Fatal("replacement shortcut did not run exactly once", calls)
+	}
+	clean(t, tt)
+}
+
 func TestCommandShortcutChordPreservesComposition(t *testing.T) {
-	for _, inside := range []bool{false, true} {
-		t.Run(fmt.Sprint(inside), func(t *testing.T) {
+	for _, tc := range []struct {
+		inside bool
+		mods   ui.Modifiers
+	}{{false, ui.Ctrl}, {true, ui.Ctrl}, {false, ui.Super}, {true, ui.Super}} {
+		t.Run(fmt.Sprintf("inside=%v/mods=%v", tc.inside, tc.mods), func(t *testing.T) {
+			inside := tc.inside
 			open, query := ui.NewSignal(inside), ui.NewSignal("")
 			calls, changes := 0, 0
 			tt := tester(t, func() {
@@ -225,13 +270,13 @@ func TestCommandShortcutChordPreservesComposition(t *testing.T) {
 				if !inside {
 					nui.Input(th, query, nui.InputOptions{Label: "Outside", OnChange: func(string) { changes++ }}).Style(s.Width(300))
 				}
-				nui.CommandPalette(th, open, query, []nui.CommandAction{{ID: "quick", Label: "Quick", Key: ui.KeyJ, Mods: ui.Ctrl}}, nui.CommandPaletteOptions{Title: "Commands", CloseOnSelect: nui.Set(false), OnSelect: func(string) { calls++ }, OnSearchTermChange: func(string) { changes++ }})
+				nui.CommandPalette(th, open, query, []nui.CommandAction{{ID: "quick", Label: "Quick", Key: ui.KeyJ, Mods: tc.mods}}, nui.CommandPaletteOptions{Title: "Commands", CloseOnSelect: nui.Set(false), OnSelect: func(string) { calls++ }, OnSearchTermChange: func(string) { changes++ }})
 			}, 800, 700)
 			if !inside {
 				click(t, tt, "Outside")
 			}
 			tt.Compose("q", 1)
-			tt.Key(ui.Ctrl, ui.KeyJ)
+			tt.Key(tc.mods, ui.KeyJ)
 			if calls != 1 || query.Peek() != "" || open.Peek() != inside || changes != 0 {
 				t.Fatal("explicit chord", calls, changes, query.Peek())
 			}
@@ -459,6 +504,29 @@ func TestCommandLargeDataKeepsVirtualRowsAndSourceIdentity(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if calls != 2 || selected != "unicode" {
 		t.Fatal("Unicode activation", calls, selected)
+	}
+	clean(t, tt)
+}
+
+func TestCommandPaletteFitsFilteredResults(t *testing.T) {
+	open, query := ui.NewSignal(true), ui.NewSignal("")
+	called := ""
+	tt := tester(t, func() {
+		nui.CommandPalette(nui.App(nui.AppConfig{DisableAnimations: true}), open, query, commandActions(), nui.CommandPaletteOptions{Title: "Commands", OnSelect: func(id string) { called = id }})
+	}, 800, 700)
+	list := popupBounds(t, tt, ui.RoleList, "Commands results")
+	last := popupBounds(t, tt, ui.RoleListItem, "Appearance")
+	if list.Y+list.H-last.Y-last.H > 6 {
+		t.Fatalf("command results leave blank space: list %+v last %+v", list, last)
+	}
+	full := list.H
+	tt.Type("invoice")
+	if next := popupBounds(t, tt, ui.RoleList, "Commands results"); next.H >= full || !tt.Focused("Search Commands") {
+		t.Fatal("command results did not shrink while preserving focus")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if called != "create" || open.Peek() {
+		t.Fatal("filtered command did not activate")
 	}
 	clean(t, tt)
 }

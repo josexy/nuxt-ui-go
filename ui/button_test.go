@@ -142,31 +142,14 @@ func TestButtonReactiveOptions(t *testing.T) {
 	clean(t, tt)
 }
 
-// reactive-options "Label follows a signal".
-func TestButtonLabelFollowsSignal(t *testing.T) {
-	label := ui.NewSignal("Save")
-	tt := tester(t, func() {
-		nui.Button(nui.App(nui.DefaultApp()), label, nui.ButtonOptions{})
-	}, 240, 80)
-	if n := made(tt, func() { label.Set("Saving") }); n != 0 {
-		t.Errorf("the label made %d nodes", n)
-	}
-	if !tt.HasExactText("Saving") {
-		t.Errorf("label: %q", tt.Texts())
-	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Saving"); !ok {
-		t.Errorf("the accessible name did not follow: %+v", tt.AccessAll())
-	}
-	clean(t, tt)
-}
-
 // Following options never runs the button's callback, and colour changes
 // keep focus.
 func TestButtonOptionChangesKeepFocus(t *testing.T) {
+	label := ui.NewSignal("Delete")
 	danger := ui.NewSignal(false)
 	clicks := 0
 	tt := tester(t, func() {
-		nui.Button(nui.App(nui.DefaultApp()), "Delete", func() nui.ButtonOptions {
+		nui.Button(nui.App(nui.DefaultApp()), label, func() nui.ButtonOptions {
 			o := nui.ButtonOptions{}
 			if danger.Get() {
 				o.Color = nui.Error
@@ -193,6 +176,12 @@ func TestButtonOptionChangesKeepFocus(t *testing.T) {
 	if !tt.Focused("Delete") || clicks != 0 {
 		t.Errorf("focused %v, clicks %d", tt.Focused("Delete"), clicks)
 	}
+	if n := made(tt, func() { label.Set("Confirm") }); n != 0 {
+		t.Errorf("changing the label created %d nodes", n)
+	}
+	if a, ok := tt.AccessByRole(ui.RoleButton, "Confirm"); !ok || !a.Focused || !tt.HasExactText("Confirm") || clicks != 0 {
+		t.Errorf("relabeling lost the name or focus, or fired a click: %+v, clicks=%d", a, clicks)
+	}
 	clean(t, tt)
 }
 
@@ -206,24 +195,6 @@ func TestIconButtonNeedsLabel(t *testing.T) {
 		nui.Button(nui.App(nui.DefaultApp()), "", nui.ButtonOptions{Leading: lucide.X()})
 	}, 100, 100)
 	tt.Close()
-}
-
-// An icon-only button is square and named by its AccessibleLabel.
-func TestIconButton(t *testing.T) {
-	tt := tester(t, func() {
-		theme := nui.App(nui.DefaultApp())
-		ui.Row().Children(func() {
-			nui.Button(theme, "", nui.ButtonOptions{Leading: lucide.X(), AccessibleLabel: "Close"})
-		})
-	}, 240, 80)
-	a, ok := tt.AccessByRole(ui.RoleButton, "Close")
-	if !ok {
-		t.Fatalf("no button named Close: %+v", tt.AccessAll())
-	}
-	if d := a.Bounds.W - a.Bounds.H; d < -.5 || d > .5 {
-		t.Errorf("an icon button is %vx%v", a.Bounds.W, a.Bounds.H)
-	}
-	clean(t, tt)
 }
 
 // Active shows the button in its active colour and variant, and checked.
@@ -251,45 +222,30 @@ func TestButtonActive(t *testing.T) {
 	clean(t, tt)
 }
 
-// A button's avatar shows where no leading icon does, and gives way to the
-// loading icon.
-func TestButtonAvatar(t *testing.T) {
-	loading := ui.NewSignal(false)
-	tt := tester(t, func() {
-		nui.Button(nui.App(nui.DefaultApp()), "Ann", func() nui.ButtonOptions {
-			return nui.ButtonOptions{Loading: loading.Get(), Avatar: &nui.AvatarOptions{Alt: "Ann Lee"}}
-		})
-	}, 240, 80)
-	if !tt.HasExactText("AL") {
-		t.Errorf("the avatar's initials: %q", tt.Texts())
-	}
-	// The avatar is decorative: the label alone names the button.
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Ann"); !ok {
-		t.Errorf("the button is not named by its label: %+v", tt.AccessAll())
-	}
-	loading.Set(true)
-	tt.Frame()
-	if tt.HasExactText("AL") {
-		t.Errorf("the avatar stayed beside the loading icon: %q", tt.Texts())
-	}
-	clean(t, tt)
-}
-
-// Link opens its URL on activation and shows the active colour.
 func TestLink(t *testing.T) {
+	calls := 0
 	tt := tester(t, func() {
 		theme := nui.App(nui.DefaultApp())
 		ui.Row().Children(func() {
+			nui.Link(theme, "Home", nui.LinkOptions{Active: true}).OnClick(func() { calls++ })
 			nui.Link(theme, "Docs", nui.LinkOptions{URL: "https://example.com/docs"})
-			nui.Link(theme, "Home", nui.LinkOptions{Active: true})
 		})
 	}, 240, 80)
+	tt.Key(0, ui.KeyTab)
+	if a, ok := tt.AccessByRole(ui.RoleLink, "Home"); !ok || !a.Focused {
+		t.Fatal("Tab did not reach the Home link")
+	}
+	tt.Key(0, ui.KeySpace)
+	if calls != 0 {
+		t.Fatal("Space activated the link")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatalf("Enter activated the link %d times", calls)
+	}
 	click(t, tt, "Docs")
 	if got := tt.OpenedURLs(); len(got) != 1 || got[0] != "https://example.com/docs" {
 		t.Errorf("opened %q", got)
-	}
-	if _, ok := tt.AccessByRole(ui.RoleLink, "Home"); !ok {
-		t.Errorf("no link named Home: %+v", tt.AccessAll())
 	}
 	clean(t, tt)
 }
@@ -332,10 +288,14 @@ func TestButtonSlotInstanceBackground(t *testing.T) {
 		theme := nui.App(nui.DefaultApp())
 		ui.Column().Style(s.Gap(8), s.Align(s.Start)).Children(func() {
 			nui.Button(theme, "Plain", nui.ButtonOptions{})
+			nui.Button(theme, "Unknown", nui.ButtonOptions{Slots: nui.Slots{nui.Thumb: s.Background(nui.Light().Error)}})
 			nui.Button(theme, "Info", nui.ButtonOptions{Slots: nui.Slots{nui.Root: s.Of(s.Background(info), s.Radius(0))}})
 		})
-	}, 240, 120)
+	}, 240, 160)
 	plain, r := bounds(t, tt, "Plain"), bounds(t, tt, "Info")
+	if bounds(t, tt, "Unknown").H != plain.H || pixel(tt, edge(t, tt, "Unknown")) != pixel(tt, edge(t, tt, "Plain")) {
+		t.Error("an unsupported Thumb slot changed the button")
+	}
 	if got := pixel(tt, edge(t, tt, "Info")); !shows(got, info) {
 		t.Errorf("background %v, want %v", got, info)
 	}
@@ -351,21 +311,6 @@ func TestButtonSlotInstanceBackground(t *testing.T) {
 	clean(t, tt)
 }
 
-func TestButtonSlotUnknown(t *testing.T) {
-	tt := tester(t, func() {
-		theme := nui.App(nui.DefaultApp())
-		ui.Column().Style(s.Gap(8), s.Align(s.Start)).Children(func() {
-			nui.Button(theme, "One", nui.ButtonOptions{})
-			nui.Button(theme, "Two", nui.ButtonOptions{Slots: nui.Slots{nui.Thumb: s.Background(nui.Light().Error)}})
-		})
-	}, 240, 120)
-	one, two := bounds(t, tt, "One"), bounds(t, tt, "Two")
-	if one.H != two.H || pixel(tt, edge(t, tt, "One")) != pixel(tt, edge(t, tt, "Two")) {
-		t.Errorf("the Thumb slot changed the button: %v, %v", one, two)
-	}
-	clean(t, tt)
-}
-
 // slotted shows one solid button named Save with root slot root.
 func slotted(t *testing.T, root s.Attr, o ...ui.TesterOptions) *ui.Tester {
 	return tester(t, func() {
@@ -373,58 +318,40 @@ func slotted(t *testing.T, root s.Attr, o ...ui.TesterOptions) *ui.Tester {
 	}, 240, 80, o...)
 }
 
-// part-styling "Override survives hover".
-func TestButtonSlotSurvivesStates(t *testing.T) {
-	warning := nui.Light().Warning
-	tt := slotted(t, s.Background(warning))
-	p := edge(t, tt, "Save")
-	_ = tt.Hover("Save")
-	tt.Advance(time.Second)
-	if got := pixel(tt, p); !shows(got, warning) {
-		t.Errorf("hover: %v, want %v", got, warning)
-	}
-	tt.Press(p, 0)
-	tt.Advance(time.Second)
-	if got := pixel(tt, p); !shows(got, warning) {
-		t.Errorf("pressed: %v, want %v", got, warning)
-	}
-	tt.Release(p)
-	clean(t, tt)
-}
-
-// part-styling "State-specific override".
 func TestButtonSlotStateOverride(t *testing.T) {
-	light := nui.Light()
-	tt := slotted(t, s.Of(s.Background(light.Warning), s.Hover(s.Background(light.Error))))
-	p := edge(t, tt, "Save")
-	if got := pixel(tt, p); !shows(got, light.Warning) {
-		t.Errorf("rest: %v, want %v", got, light.Warning)
+	tk := nui.Light()
+	for _, tc := range []struct {
+		name        string
+		slot        s.Attr
+		rest, hover s.Color
+	}{
+		{"background", s.Background(tk.Warning), tk.Warning, tk.Warning},
+		{"hover override", s.Of(s.Background(tk.Warning), s.Hover(s.Background(tk.Error))), tk.Warning, tk.Error},
+		{"radius only", s.Radius(0), tk.Primary, over(tk.Primary.Alpha(.75), tk.Background)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := slotted(t, tc.slot)
+			p := edge(t, tt, "Save")
+			check := func(state string, want s.Color) {
+				t.Helper()
+				tt.Advance(time.Second)
+				if got := pixel(tt, p); !shows(got, want) {
+					t.Errorf("%s: got %v, want %v", state, got, want)
+				}
+			}
+			check("rest", tc.rest)
+			tt.MoveTo(p)
+			check("hover", tc.hover)
+			if tc.name == "background" {
+				tt.Press(p, 0)
+				check("pressed", tc.rest)
+				tt.Release(p)
+			}
+			tt.MoveTo(ui.Point{X: 230, Y: 75})
+			check("leave", tc.rest)
+			clean(t, tt)
+		})
 	}
-	_ = tt.Hover("Save")
-	tt.Advance(time.Second)
-	if got := pixel(tt, p); !shows(got, light.Error) {
-		t.Errorf("hover: %v, want %v", got, light.Error)
-	}
-	tt.MoveTo(ui.Point{X: 230, Y: 75})
-	tt.Advance(time.Second)
-	if got := pixel(tt, p); !shows(got, light.Warning) {
-		t.Errorf("left: %v, want %v", got, light.Warning)
-	}
-	clean(t, tt)
-}
-
-// part-styling "Untouched properties keep their states".
-func TestButtonSlotUntouchedStates(t *testing.T) {
-	light := nui.Light()
-	tt := slotted(t, s.Radius(0))
-	p := edge(t, tt, "Save")
-	_ = tt.Hover("Save")
-	tt.Advance(time.Second)
-	// Nuxt's hover:bg-primary/75 over the window.
-	if got, want := pixel(tt, p), over(light.Primary.Alpha(.75), light.Background); !shows(got, want) {
-		t.Errorf("hover: %v, want nui's %v", got, want)
-	}
-	clean(t, tt)
 }
 
 // part-styling "Override with motion".
@@ -568,8 +495,9 @@ func TestButtonLoadingSideAndSquare(t *testing.T) {
 					nui.Button(theme, "", nui.ButtonOptions{AccessibleLabel: "Wide icon", Leading: lucide.Check(), Square: true, Slots: nui.Slots{nui.Root: s.PaddingX(20)}})
 				})
 			}, 400, 160)
-			if r := bounds(t, tt, "Icon"); r.W != r.H {
-				t.Errorf("an icon-only button is not square: %v", r)
+			icon, ok := tt.AccessByRole(ui.RoleButton, "Icon")
+			if !ok || icon.Bounds.W != icon.Bounds.H {
+				t.Errorf("expected a square button named Icon, got %+v", icon)
 			}
 			if r := bounds(t, tt, "Wide icon"); r.W != 60 {
 				t.Errorf("Square overrode the slot's padding: %v", r)
@@ -694,30 +622,6 @@ func TestButtonSizesDensityAndLoadingGeometry(t *testing.T) {
 	}
 }
 
-// Links activate on Enter only, as the web's do.
-func TestLinkActivatesOnEnterOnly(t *testing.T) {
-	calls := 0
-	tt := tester(t, func() {
-		theme := nui.App(nui.DefaultApp())
-		ui.Row().Children(func() {
-			nui.Link(theme, "Documentation", nui.LinkOptions{}).OnClick(func() { calls++ })
-		})
-	}, 300, 80)
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Documentation") {
-		t.Fatal("Tab did not reach the link")
-	}
-	tt.Key(0, ui.KeySpace)
-	if calls != 0 {
-		t.Fatal("Space activated the link")
-	}
-	tt.Key(0, ui.KeyEnter)
-	if calls != 1 {
-		t.Fatalf("Enter activated the link %d times", calls)
-	}
-	clean(t, tt)
-}
-
 // Turning animations off shows the current colour at once, and turning
 // them on again keeps it.
 func TestButtonRestoringMotionKeepsCurrentColor(t *testing.T) {
@@ -754,7 +658,7 @@ func TestButtonRestoringMotionKeepsCurrentColor(t *testing.T) {
 func TestButtonAvatarDimensionsAndPriority(t *testing.T) {
 	for i, size := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL} {
 		t.Run(fmt.Sprint("size-", i), func(t *testing.T) {
-			avatar := &nui.AvatarOptions{Text: "AL", Alt: "Ada Lovelace"}
+			avatar := &nui.AvatarOptions{Alt: "Ada Lovelace"}
 			mark := nui.Decoration{Slots: nui.Slots{nui.Leading: s.Background(magenta)}}
 			opts := ui.NewSignalFunc(nui.ButtonOptions{Size: size, Avatar: avatar, Animate: nui.Set(false), Decoration: mark}, nil)
 			calls := 0
@@ -764,6 +668,12 @@ func TestButtonAvatarDimensionsAndPriority(t *testing.T) {
 					nui.Button(theme, "Account", opts.Get).OnClick(func() { calls++ })
 				})
 			}, 320, 120)
+			if !tt.HasExactText("AL") {
+				t.Fatalf("missing avatar initials: %q", tt.Texts())
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Account"); !ok {
+				t.Fatal("the decorative avatar changed the accessible name")
+			}
 			// Across the middle, from the avatar's first magenta pixel to its
 			// last: its initials cross the middle too.
 			diameter := func() int {

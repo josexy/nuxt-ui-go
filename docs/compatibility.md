@@ -1,57 +1,56 @@
 # Compatibility and known limitations
 
-Check how thoroughly your target platform has been verified, and whether your app needs any of the unsupported features below.
-
-NuxtUI Go uses MyGo for native layout, input, and drawing, and follows the visual style of Nuxt UI v4. You write against this library's Go API: Vue components, CSS classes, Nuxt routing, and browser plugins do not apply. API and default changes are recorded in the [changelog](../CHANGELOG.md).
+NuxtUI Go uses MyGo for native layout, input and drawing. It follows Nuxt UI v4 styling through a Go API. See the [changelog](../CHANGELOG.md) for API and default changes.
 
 ## Requirements and platforms
 
-You need Go **1.27.3 or later** and build with `CGO_ENABLED=0`. The MyGo version is pinned in [go.mod](../go.mod). Native apps need a desktop graphics session, but no Node.js, Vue, or WebView.
+Build with Go **1.27.3 or later** and `CGO_ENABLED=0`. [go.mod](../go.mod) pins MyGo. Native apps need a desktop graphics session. They run without Node.js, Vue or a web view.
 
-On Linux, MyGo loads the system's GTK 4 at run time, without cgo: apps need **GTK 4.14 or later** (Ubuntu 24.04, Debian 13, Fedora 40 and later). WebKitGTK 6.0 is needed only by windows that show web pages; an app whose windows all show native content, as nui's do, never loads it.
+- **macOS** requires version 13 or later.
+- **Linux** loads GTK 4.14 or later at runtime without cgo. Ubuntu 24.04, Debian 13 and Fedora 40 or later provide it. Only windows displaying web pages need WebKitGTK 6.0.
 
-Platforms have not all been verified to the same depth:
-
-| Platform | Verified | Not yet verified |
+| Platform | Verified | Still needs testing |
 | --- | --- | --- |
-| Windows amd64 | Builds and automated component tests. Native Gallery checks cover wide and narrow windows, Table resizing and selection, menu filtering and focus, tag navigation, range dragging, dialogs and popovers | Full system IME workflows, DPI changes across monitors, screen readers, touchscreen scrolling and pinching |
-| Linux amd64 | Builds, automated component tests | Native windows on GTK 4.14 or later, full desktop interaction, system IME, distributions other than those listed above |
-| macOS arm64 | Cross-compilation | Running and interacting on the desktop |
-| Browser WASM preview | The [website previews and checks](../website/README.md) | Native file dialogs and the full assistive technology experience |
-| Phones (iOS, Android) | Not supported | MyGo builds these targets with cgo, through Xcode or the Android NDK |
-| Other architectures | No records | Check in the target environment |
+| Windows amd64 | Component and race tests, hidden first frame, wide and narrow Gallery windows. Covered focus, menu editing, scrolling, sliders, Table selection and resizing, dialogs and popovers. | System IMEs, native file dialogs, external drops, screen readers, monitor DPI changes, touchpad and touchscreen gestures |
+| Linux amd64 and macOS arm64 | Cross-compilation | Running tests and interacting with native windows |
+| Browser WASM preview | [Website checks](../website/README.md) and live editing, keyboard focus, menus, dialogs and Table resizing | Native file dialogs and assistive technology |
 
-On Windows, MyGo's `mygo_nowebview` build tag leaves WebView2 out of the executable. nui shows every component as native content, so an app whose windows all set `Content` and that opens no web view can use it:
+Other architectures remain unverified. NuxtUI Go does not support iOS or Android.
+
+### Builds without web views
+
+On Windows, Linux and macOS, use `mygo_nowebview` when every window sets `Content` and the app needs no web views.
 
 ```sh
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags mygo_nowebview .
+CGO_ENABLED=0 go build -tags mygo_nowebview .
 ```
 
-With the tag, a window without `Content` panics and `Window.NewWebView` returns an error; other platforms ignore the tag. The library and examples cross-build with it, but such a build has not been run on Windows.
+This removes the WebView2 or WebKit loader. A window without `Content` panics, `WebViewAvailable` returns false and `Window.NewWebView`, cookie and browsing-data calls fail. Tagged builds compiled for all three desktops. Runtime behavior remains unverified.
 
-Check native file selection on each target system: cancellation, multiple selection, filters, drag and drop between apps, and results that arrive after the window closes. Your app handles macOS sandbox permissions and bookmarks.
+Test file selection, cancellation, filters, multiple files, external drops and late results after window close on each target. Apps handle macOS sandbox permissions and bookmarks.
 
 ## Canceling IME composition
 
-The pinned MyGo version has a known issue: **if you select text, start an IME composition, and cancel it, the selected text is lost.** Undo restores it. Headless tests reproduce it with Input, Textarea, and PinInput's native editor, and fail once MyGo fixes it, so that this section gets updated.
+**Canceling composition over selected text loses the selection’s contents.** Undo restores the text. This affects Input, Textarea, InputMenu, InputTags, PinInput, Listbox and SelectMenu filters, ColorPicker’s HEX field and CommandPalette. Test this flow with the IMEs you support.
 
-Affected: Input, Textarea, InputMenu, InputTags, PinInput, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+During composition the IME receives editing keys first, including Enter, Escape, Tab, Backspace and arrows. Ctrl and Command combinations still reach the app.
 
-InputNumber and PinInput retain native text composition. InputDate/InputDateRange select from a calendar and have no text editor. InputTime uses native numeric keys/touch input and ignores text composition.
-
-While text is composing, keys without Ctrl or Command, such as Enter, Escape, Tab, Backspace, and the arrows, go to the input method: they do not submit a field, change tags, move a highlight, or close an overlay. Chords with Ctrl or Command still reach the app.
+On Windows and macOS, InputNumber starts in alphanumeric mode with the IME available and restores the previous mode on blur. Windows password fields suppress composition. InputDate and InputDateRange use a calendar. InputTime accepts numeric keys and touch input.
 
 ## Undo and redo notifications
 
-Native text undo and redo restore Input/Textarea values, caret and history, but currently **do not call OnChange**. This also applies when undoing a clear. Typing, accepted paste, cutting and clearing still report their effective edits, and application assignments remain silent. Controls using the same native text change path inherit this limitation. ColorPicker RGBA channels synchronize quietly; its native HEX field observes its draft separately, so HEX history can emit the picker’s color-change notification. InputNumber restores its draft and valid numeric value without OnChange or OnValueChange; selection/submission callbacks of other controls have their own contracts.
+In Input and Textarea, native undo and redo restore text, caret and history **without calling `OnChange`**. This includes undoing a clear. Typing, accepted paste, cutting and clearing notify once per effective edit. Programmatic writes stay silent.
 
-If application logic must observe every value change, read the bound signal in `ui.Watch`; this also observes application assignments and is not a user-edit notification. The library keeps native editing and does not synthesize callbacks from signal changes. A limitation regression covers commands and keyboard shortcuts in both appearances and names the documentation to revisit when native behavior changes.
+- InputNumber restores the draft and valid numeric value without `OnChange` or `OnValueChange`.
+- ColorPicker’s RGBA fields sync silently. Its HEX editor tracks the draft separately, so undo or redo can trigger a color change notification.
+
+Use `ui.Watch` on the bound signal to observe every change, including app writes.
 
 ## Table popup selection
 
-A popup anchored to a Table's native root (`table.Table.Element`) currently makes selected rows use inactive selection colors, even though the popup belongs to that table. Selected keys, the active record and readable cell text stay intact; closing the popup restores table focus and its normal focused appearance. Focus changes do not emit selection, sort or activation callbacks or affect another table.
+A popup anchored to `table.Table.Element` can give selected rows inactive colors. Selected keys, the active record and cell text stay intact. Closing restores table focus and the accent. Focus changes alone trigger no selection, sort or activation callbacks.
 
-This is a native presentation limitation. The library does not force accent colors while focus is elsewhere. Applications can explicitly call `table.Table.Rows.KeepAccent()` when they want selection emphasized even outside the table, or supply their own cell decorations. The Table website example's **Open table popup** action demonstrates the default behavior. A light/dark regression guards this limitation and identifies the documentation to update when native behavior changes.
+Try **Open table popup** in the Table example. To keep the accent outside the table, call `table.Table.Rows.KeepAccent()` or style the cells yourself.
 
 ## Feature scope
 
@@ -92,9 +91,7 @@ This is a native presentation limitation. The library does not force accent colo
 
 ## Accessibility and motion
 
-Components use MyGo's focus, keyboard, and native assistive technology semantics, and respect the system theme and reduced motion settings. The full screen reader experience has not been verified.
-
-Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop moving, scaling, sliding, and rotating, and keep fades, color transitions, spinners, and the Skeleton pulse, as Nuxt UI and MyGo do (see [Motion levels](foundations.md#motion-levels)). Accordion and Collapsible open at once there, where Nuxt UI keeps their height animation. `AppConfig.DisableAnimations` turns nui's animation off; MyGo's scroll glide and caret blink stop only if the app also calls `c.DisableAnimations()`.
+With reduced motion, Accordion and Collapsible open immediately. Fades, spinners and the Skeleton pulse continue. The window follows the system unless you call `c.SetMotion`. Theme reduction and `AppConfig.DisableAnimations` take precedence. See [Motion levels](foundations.md#motion-levels).
 
 `ui.RoleStatus` is a polite, atomic live region. The library's progress, error, empty, and loading messages keep stable identities, so each is read once when its text changes and stays silent when it first appears, clears, or rebuilds unchanged. CommandPalette and FileUpload also announce their messages once when they appear while exposed, Alert and Banner read a changed title or description once, and Chart announces keyboard selection but not pointer hover. These rules are checked headlessly; what VoiceOver, NVDA, Narrator, and Orca actually say has not been verified.
 
@@ -104,11 +101,11 @@ Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop 
 | Vertical Slider / RangeSlider | Native slider orientation metadata is set; assistive technology behavior still needs platform verification |
 | InputRating | A single-focus slider role instead of the web's radio group |
 | Toggle / ToggleGroup | Enter activates unless a window or form shortcut claims it; no read-only mode (use Disabled) |
-| Input / Textarea | The clear button is no stop of Tab and leaves the focus in the field, as MyGo's SearchField's; keyboard users select the text and delete it, and assistive technology presses the button by its name |
+| Input / Textarea | Tab skips the clear button. Clicking it keeps focus in the editor. Keyboard users can select and delete the text. Assistive technology can activate the button by name. |
 | Marquee | Presentation copies are hidden from accessibility; the named root supports keyboard pause. Target OS screen-reader behavior still needs platform verification |
 | Tree | Native tree roles, levels, selection, active item and expansion actions. Native assistive expansion writes the bound set directly; pointer/key cancellation and notifications belong to the wrapper |
 
-Programmatic focus reveals the target and its focus ring with the minimum scrolling that fits the viewport (see [Focus and callbacks](inputs.md#focus-and-callbacks)). Apps can preserve the current scroll offset with `ui.Element.Focus(ui.FocusOptions{PreventScroll: true})`. Ordinary `Element.Focus` and component ReturnFocus options, including Modal and Sidebar, still reveal their target by default.
+`Element.Focus()` preserves the current ring state. Modal and Sidebar normally reveal the return target. Use [FocusVisible and PreventScroll](inputs.md#focus-and-callbacks) to control the ring and scrolling independently.
 
 Native Button and Toggle hold their pressed feedback during Space and activate once on release, ignoring repeated key downs. Unclaimed Enter activates on key down. Disabled or loading controls do not activate, including when that state begins during a hold. List-selection shortcuts retain their own behavior.
 
@@ -116,9 +113,9 @@ When you supply custom content, keep control names, focus, and interaction seman
 
 ### Popover native boundaries
 
-Pass the theme supplied by Form, FormField or FieldGroup to Popover and menus. Disabling the container closes its popup, including a SelectMenu with focus in the search box. A pending Form submission also closes it when `LoadingAuto` is enabled. If only the native anchor is disabled, bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
+Pass the inner theme from Form, FormField or FieldGroup. Disabling the container closes its popups, even while searching in SelectMenu. Submitting a form also closes them when `LoadingAuto` is enabled. Disabling a native anchor alone can leave its popup open. Bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
-The mounted anchor and native positioning are fixed for an opening. Placement, Offset and MatchAnchor changes apply on the next opening, or an explicit keyed remount. Same-anchor movement/resizing and bound panel width, max-height, theme and style keep the editor mounted. Anchor replacement is a close/reopen or remount boundary, preserving app-owned signals while local selection, focus and scrolling may start fresh. MatchAnchor uses native equal-width behavior.
+`Placement`, `Offset` and `MatchAnchor` apply on opening. `MatchAnchor` matches the trigger width. Moving or resizing the same anchor, changing panel size or restyling keeps the editor mounted. Replacing the anchor requires reopening or remounting. Application signals survive, but local focus, selection and scroll position can reset.
 
 ### Native tooltip control
 
@@ -134,7 +131,7 @@ The native code widget's Element.ReadOnly method only adds accessibility metadat
 
 Native Calendar and TimeInput expose `Element.ReadOnly` as metadata only. Use Disabled to block edits. InputTime accepts numeric keys and touch input. It has no text composition, clipboard editing or undo. Regional formats can rebuild time segments. Appearance changes preserve them.
 
-Date popup choice keeps native focus restoration and closes when its explicit or enclosing nui disabled flag changes. Business date/time restrictions belong to application/Form validation; no unsupported restriction is accepted as an ignored option. See [forms and data](forms-data.md#calendar-inputdate-and-inputtime) and the bilingual examples for the retained API and migration alternatives. No upstream patch or replacement calendar/editor is used.
+Date popups restore focus and close when disabled directly or by their enclosing nui field. Validate business rules in the app or Form. See [Calendar, InputDate and InputTime](forms-data.md#calendar-inputdate-and-inputtime).
 
 ### Native activity and ancestor disabling
 

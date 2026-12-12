@@ -16,11 +16,12 @@ Multiline text input that can grow automatically with content.
 
 ## Things to know
 
-- `Rows <= 0` defaults to 3. `MaxRows` applies only with `AutoResize` (`<= 0` means unlimited; values below `Rows` use `Rows`).
-- `Enter` and `Shift+Enter` insert newlines; `Cmd+Enter` (`Ctrl+Enter` elsewhere) calls `OnSubmit`. `Password` has no effect on multiline input, and there is no resize handle.
-- `MaxLength` limits user input in UTF-16 code units. A rejected insertion keeps the caret and undo history and fires no `OnChange`; the app's writes to the signal are not truncated.
-- The clear button is no stop of Tab: clicking it leaves the focus in the field, as MyGo's SearchField does, and undo brings the cleared text back.
-- Native undo and redo restore the text and history without `OnChange`, including undoing a clear. Observe the bound signal if the app needs every value change, including application assignments.
+- `Rows` defaults to 3 for nonpositive values. With `AutoResize`, a positive `MaxRows` is at least `Rows`. Other values allow unlimited growth.
+- `Enter` and `Shift+Enter` insert newlines. `Cmd+Enter` on macOS or `Ctrl+Enter` elsewhere calls `OnSubmit`. Multiline input ignores `Password` and has no resize handle.
+- `MaxLength` counts UTF-16 code units for user edits. Rejected input preserves the caret and undo history and skips `OnChange`. App writes are unrestricted.
+- `Tab` skips the clear button. Clearing keeps focus in the editor and can be undone.
+- Undo and redo restore text without `OnChange`. Watch the bound signal for all changes, including app writes.
+- Dragging the scrollbar leaves focus on the current control.
 
 ## API
 
@@ -68,7 +69,7 @@ Input, Textarea, Select, and InputMenu support these variants:
 
 #### State, themes, and events › Focus and callbacks (excerpt)
 
-Ordinary element Focus and component ReturnFocus options reveal their target. Input and Textarea return the field itself, which takes focus; `.Ref` can capture its element within the same component lifetime.
+Input and Textarea return the focusable field. Use `.Ref` to capture an element for the lifetime of its component. See [dialog focus return](modal.md).
 
 #### Input and Textarea
 
@@ -100,7 +101,7 @@ Typing writes the signal, and the app's writes show in the field without running
 | Label / Placeholder | The accessible name and the placeholder text (Dimmed by default) |
 | Invalid / ErrorMessage | Mark the control invalid; ErrorMessage is read as the reason. To show error text below it, use FormField.Error |
 | Disabled / ReadOnly | ReadOnly allows selecting and copying but not editing, and turns IME off |
-| Password | Hides the text in single-line Input; assistive technology gets no plain-text value |
+| Password | Hides the text in single-line Input. Assistive technology gets no plain-text value. Windows disables IME composition in secure fields. |
 | Leading / Trailing / Avatar | Icons on either side, and a leading avatar when there is no leading icon or spinner |
 | Loading / LoadingIcon / LoadingTrailing | A spinner; the input stays editable. LoadingTrailing moves it to the end unless Leading is set |
 | Clearable / ClearLabel | A clear button and its name |
@@ -134,19 +135,17 @@ Build runs once for each mounted ID. Pass a new slice, signal or getter to reord
 
 #### Canceling IME composition (excerpt)
 
-The pinned MyGo version has a known issue: **if you select text, start an IME composition, and cancel it, the selected text is lost.** Undo restores it. Headless tests reproduce it with Input, Textarea, and PinInput's native editor, and fail once MyGo fixes it, so that this section gets updated.
-
-Affected: Input, Textarea, InputMenu, InputTags, PinInput, the Listbox filter field, SelectMenu, ColorPicker's HEX field, and CommandPalette. If your app edits important text, test this flow with the IMEs on your target systems.
+**Canceling composition over selected text loses the selection’s contents.** Undo restores the text. This affects Input, Textarea, InputMenu, InputTags, PinInput, Listbox and SelectMenu filters, ColorPicker’s HEX field and CommandPalette. Test this flow with the IMEs you support.
 
 #### Undo and redo notifications (excerpt)
 
-Native text undo and redo restore Input/Textarea values, caret and history, but currently **do not call OnChange**. This also applies when undoing a clear. Typing, accepted paste, cutting and clearing still report their effective edits, and application assignments remain silent. Controls using the same native text change path inherit this limitation. ColorPicker RGBA channels synchronize quietly; its native HEX field observes its draft separately, so HEX history can emit the picker’s color-change notification. InputNumber restores its draft and valid numeric value without OnChange or OnValueChange; selection/submission callbacks of other controls have their own contracts.
+In Input and Textarea, native undo and redo restore text, caret and history **without calling `OnChange`**. This includes undoing a clear. Typing, accepted paste, cutting and clearing notify once per effective edit. Programmatic writes stay silent.
 
 #### Accessibility and motion (excerpt)
 
 | Area | Current limitation |
 | --- | --- |
-| Input / Textarea | The clear button is no stop of Tab and leaves the focus in the field, as MyGo's SearchField's; keyboard users select the text and delete it, and assistive technology presses the button by its name |
+| Input / Textarea | Tab skips the clear button. Clicking it keeps focus in the editor. Keyboard users can select and delete the text. Assistive technology can activate the button by name. |
 
 ## Complete example
 

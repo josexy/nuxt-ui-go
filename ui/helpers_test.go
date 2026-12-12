@@ -122,3 +122,21 @@ func countWhere(im *image.RGBA, r ui.Rect, ok func(color.RGBA) bool) int {
 	}
 	return n
 }
+
+func popupBounds(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) ui.Rect {
+	t.Helper()
+	a, ok := tt.AccessByRole(role, name)
+	if !ok {
+		t.Fatalf("missing %q with role %v", name, role)
+	}
+	return a.Bounds
+}
+
+func reportViewWork(b *testing.B, tt *ui.Tester, before ui.Stats) {
+	b.Helper()
+	after := tt.Stats()
+	b.ReportMetric(float64(after.Made-before.Made)/float64(b.N), "made/op")
+	b.ReportMetric(float64(after.Bindings-before.Bindings)/float64(b.N), "bindings/op")
+	b.ReportMetric(float64(after.Painted-before.Painted)/float64(b.N), "tester-paints/op")
+	clean(b, tt)
+}

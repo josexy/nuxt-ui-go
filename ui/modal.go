@@ -81,6 +81,7 @@ func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func
 	c := ui.Current()
 	size := c.Size()
 	nativeOpen := ui.NewSignal(false)
+	var escape escapeFocus
 	ui.Watch(open.Get, func(on, _ bool) { nativeOpen.Set(on) })
 	ui.Watch(nativeOpen.Get, func(on, was bool) {
 		if on || !was || !open.Peek() {
@@ -94,6 +95,7 @@ func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func
 			}
 			return
 		}
+		escape.dismiss()
 		open.Set(false)
 		if o.OnClose != nil {
 			o.OnClose()
@@ -110,8 +112,7 @@ func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func
 		if target := ui.Untrack(opts).ReturnFocus; target != nil {
 			saved, at := *target, generation
 			c.Post(func() {
-				// MyGo already restored the trigger with the dismissal's
-				// input source. Re-focusing it turns a click into keyboard focus.
+				// A custom target inherits the restored focus indicator.
 				if generation == at && !open.Peek() && !saved.Focused() {
 					saved.Focus()
 				}
@@ -130,6 +131,7 @@ func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func
 	}
 	ui.Themed(func() *ui.Theme { return t.Get().Native() }).IgnoreInput(true).Style(s.Position(s.Absolute), s.Width(0), s.Height(0), s.Background(s.Transparent)).Children(func() {
 		ui.DialogBase(nativeOpen, func(back, panel ui.Element) {
+			escape.observe(panel)
 			slots := func() Slots { return opts().Slots }
 			back.Style(partStyle(t, id, Backdrop, slots, func() (look, s.Attr) {
 				tk, o := t.Get(), opts()

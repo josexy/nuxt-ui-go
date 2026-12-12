@@ -155,6 +155,8 @@ In the enclosing Form's Validate callback, compare the parsed date (or a fixed-w
 
 Native Calendar and TimeInput expose `Element.ReadOnly` as metadata only. Use Disabled to block edits. InputTime accepts numeric keys and touch input. It has no text composition, clipboard editing or undo. Regional formats can rebuild time segments. Appearance changes preserve them.
 
+Date popups restore focus and close when disabled directly or by their enclosing nui field. Validate business rules in the app or Form. See Calendar, InputDate and InputTime.
+
 ### Internationalization
 
 #### Formats and language coverage › Dates and times (excerpt)

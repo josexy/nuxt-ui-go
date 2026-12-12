@@ -6,13 +6,39 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A press gives a control focus without a ring. A key can then operate it
-// without moving focus, so MyGo's focus-visible state stays off. Focus on
-// the same element reveals the ring without moving focus or scrolling.
+// A key can operate a pointer-focused control without moving focus.
+// Explicitly reveal its ring, keeping the focus owner and scroll position.
 // A bubbled key must never take focus from a nested editor or button.
 func showKeyboardFocus(e ui.Element) {
 	if e.Focused() && !e.FocusVisible() {
-		e.Focus()
+		e.Focus(ui.FocusOptions{FocusVisible: true})
+	}
+}
+
+// A native child can leave Escape to its layer without changing focus
+// visibility. MyGo snapshots the current indicator as the layer closes.
+// Only promote it when the layer actually accepts this Escape, so a nested
+// popup, an editor consuming the key or a refused dismissal keeps focus.
+type escapeFocus struct {
+	panel ui.Element
+}
+
+func (f *escapeFocus) observe(panel ui.Element) {
+	c := ui.Current()
+	clear := func() { f.panel = ui.Element{} }
+	ui.OnCleanup(clear)
+	panel.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key == ui.KeyEscape && k.Mods == 0 {
+			f.panel = panel
+			c.Post(clear)
+		}
+		return false
+	})
+}
+
+func (f *escapeFocus) dismiss() {
+	if f.panel != (ui.Element{}) && f.panel.FocusWithin() {
+		f.panel.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
 	}
 }
 

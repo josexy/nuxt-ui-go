@@ -3,7 +3,9 @@ package nui_test
 import (
 	"bytes"
 	"fmt"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,18 +63,61 @@ func TestModalBindingsRefusalAndFocusReturn(t *testing.T) {
 	click(t, tt, "Open dialog")
 	click(t, tt, "Close Changed")
 	tt.Advance(16 * time.Millisecond)
-	if closed != 2 || !tt.Focused("Return here") {
+	if closed != 2 || !tt.Focused("Return here") || ui.Untrack(target.FocusVisible) {
 		t.Fatal("configured return target lost to native restoration")
+	}
+	click(t, tt, "Open dialog")
+	click(t, tt, "Dialog draft")
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(16 * time.Millisecond)
+	if closed != 3 || !tt.Focused("Return here") || !ui.Untrack(target.FocusVisible) {
+		t.Fatal("keyboard dismissal did not reveal the configured return target")
 	}
 	open.Set(true)
 	tt.Frame()
 	open.Set(false)
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
-	if closed != 2 || !tt.Focused("Return here") {
+	if closed != 3 || !tt.Focused("Return here") {
 		t.Fatal("application closing notified or lost return target")
 	}
 	clean(t, tt)
+}
+
+func TestEscapeFromNativeOverlayContent(t *testing.T) {
+	for _, popup := range []bool{false, true} {
+		t.Run(fmt.Sprint(popup), func(t *testing.T) {
+			var anchor ui.Element
+			open, allow := ui.NewSignal(false), ui.NewSignal(false)
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				anchor = nui.Button(th, "Open", nui.ButtonOptions{}).OnClick(func() { open.Set(true) })
+				content := func() { ui.Button("Native child") }
+				if popup {
+					nui.Popover(th, anchor, open, func() nui.PopoverOptions {
+						return nui.PopoverOptions{Dismissible: nui.Set(allow.Get())}
+					}, content)
+				} else {
+					nui.Modal(th, open, func() nui.ModalOptions {
+						return nui.ModalOptions{Dismissible: nui.Set(allow.Get()), CloseButton: nui.Set(false)}
+					}, func(nui.Theme) { content() })
+				}
+			}, 600, 440)
+			click(t, tt, "Open")
+			click(t, tt, "Native child")
+			tt.Key(0, ui.KeyEscape)
+			if !open.Peek() || !tt.Focused("Native child") {
+				t.Fatal("refused Escape took focus from the child")
+			}
+			allow.Set(true)
+			tt.Frame()
+			tt.Key(0, ui.KeyEscape)
+			if open.Peek() || !ui.Untrack(anchor.FocusVisible) {
+				t.Fatal("Escape did not restore visible keyboard focus to the opener")
+			}
+			clean(t, tt)
+		})
+	}
 }
 
 func TestModalNestedIMEAndIndependentScopes(t *testing.T) {
@@ -472,4 +517,119 @@ func TestTooltipUnmountLeavesSurvivingAnchorWithoutHelp(t *testing.T) {
 		t.Fatal("remounted tooltip did not show")
 	}
 	clean(t, tt)
+}
+
+func TestModalReopenUsesCurrentOpenerAndNestedSelect(t *testing.T) {
+	open := ui.NewSignal(false)
+	selected := ui.NewSignal("a")
+	builds := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{})
+		ui.Row().Children(func() {
+			for _, label := range []string{"First opener", "Second opener"} {
+				nui.Button(th, label, nui.ButtonOptions{}).OnClick(func() { open.Set(true) })
+			}
+		})
+		nui.Modal(th, open, nui.ModalOptions{Title: "Reopened"}, func(inner nui.Theme) {
+			builds++
+			nui.Select(inner, selected, []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}, nui.SelectOptions{Label: "Nested choice"})
+		})
+	}, 650, 450)
+	click(t, tt, "First opener")
+	tt.Advance(time.Second)
+	click(t, tt, "Nested choice")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if selected.Peek() != "b" || !open.Peek() || !tt.Focused("Nested choice") {
+		t.Fatal("nested select lost dialog or focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("First opener") {
+		t.Fatal("focus waited for exit visuals")
+	}
+	click(t, tt, "Second opener")
+	tt.Advance(time.Second)
+	if builds != 2 || !open.Peek() {
+		t.Fatal("reopen reused stale owner")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if !tt.Focused("Second opener") {
+		t.Fatal("old exit restored the obsolete opener")
+	}
+	clean(t, tt)
+}
+
+func TestOverlaySiblingLifetimeKeepsMountedEditor(t *testing.T) {
+	shown, extraOpen, dialogOpen := ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(false)
+	draft := ui.NewSignal("Original")
+	builds := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Show(shown.Get, func() {
+			a := nui.Button(th, "Extra popup", nui.ButtonOptions{})
+			nui.Popover(th, a, extraOpen, nui.PopoverOptions{}, func() { ui.Text("Extra content") })
+		})
+		nui.Modal(th, dialogOpen, nui.ModalOptions{Title: "Stable dialog"}, func(inner nui.Theme) { builds++; nui.Input(inner, draft, nui.InputOptions{Label: "Stable draft"}) })
+	}, 650, 450)
+	dialogOpen.Set(true)
+	tt.Frame()
+	click(t, tt, "Stable draft")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	shown.Set(false)
+	tt.Frame()
+	if builds != 1 || !tt.Focused("Stable draft") {
+		t.Fatal("removing a sibling overlay replaced or defocused the dialog")
+	}
+	tt.Type("Kept")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if draft.Peek() != "Original" {
+		t.Fatal("sibling removal discarded native editor history")
+	}
+	dialogOpen.Set(false)
+	tt.Frame()
+	clean(t, tt)
+}
+
+func TestSlideoverReducedPlacementAndTooltipLayout(t *testing.T) {
+	for _, sheet := range []bool{false, true} {
+		open := ui.NewSignal(false)
+		tt := tester(t, func() {
+			th := nui.App(nui.AppConfig{}).Derive(func(tk nui.Tokens) nui.Tokens { tk.Motion.Reduce = true; return tk })
+			anchor := nui.Button(th, "Help target", nui.ButtonOptions{}).Style(s.Position(s.Absolute), s.Left(120), s.Top(140))
+			if sheet {
+				nui.Slideover(th, open, nui.SlideoverOptions{Title: "Sheet", Side: nui.SideTop}, nil)
+			} else {
+				nui.Tooltip(th, anchor, "A very long explanation that remains a single truncated line", nui.TooltipOptions{MaxWidth: nui.Set(float32(240)), Kbds: []string{"Ctrl", "Shift", "K"}})
+			}
+		}, 500, 400)
+		if sheet {
+			open.Set(true)
+			tt.Frame()
+			first, _ := tt.AccessByRole(ui.RoleDialog, "Sheet")
+			tt.Advance(40 * time.Millisecond)
+			after, _ := tt.AccessByRole(ui.RoleDialog, "Sheet")
+			if first.Bounds != after.Bounds || after.Bounds.H < 48 || after.Bounds.Y != 0 {
+				t.Fatal("reduced sheet moved or empty padding collapsed", first.Bounds, after.Bounds)
+			}
+			tt.Advance(time.Second)
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(time.Second)
+		} else {
+			if err := tt.Focus("Help target"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+			if !ok || tip.Bounds.W > 240 || tip.Bounds.X < 0 || tip.Bounds.X+tip.Bounds.W > 500 {
+				t.Fatal("tooltip not bounded", tip)
+			}
+			for _, key := range []string{"Ctrl", "Shift", "K"} {
+				if !tt.HasText(strings.ToUpper(nui.FormatKey(key, runtime.GOOS))) {
+					t.Fatal("missing shortcut", key)
+				}
+			}
+		}
+		clean(t, tt)
+	}
 }

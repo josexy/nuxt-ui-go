@@ -12,7 +12,7 @@ func (m *inputMenu) requestTag(at int) {
 	m.open.Set(false)
 	keys := m.selected.Peek().keys
 	if at < 0 || at >= len(keys) {
-		m.input.Focus()
+		m.input.Focus(ui.FocusOptions{FocusVisible: true})
 		return
 	}
 	m.tagPending.Set(keys[at])
@@ -117,7 +117,7 @@ func (m *inputMenu) makeTags() {
 			})
 			ui.Watch(m.tagPending.Get, func(want, _ string) {
 				if want == key {
-					remove.Focus()
+					remove.Focus(ui.FocusOptions{FocusVisible: true})
 					m.tagPending.Set("")
 				}
 			})

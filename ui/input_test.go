@@ -506,6 +506,34 @@ func TestInputClearIsNoTabStopAndUndoes(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestTextareaScrollbarDragKeepsEditorFocus(t *testing.T) {
+	text := strings.Repeat("First line\n", 8) + strings.Repeat("\n", 80) + "End"
+	value := ui.NewSignal(text)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Input(th, ui.NewSignal(""), nui.InputOptions{Label: "Other"})
+		nui.Textarea(th, value, nui.TextareaOptions{Label: "Notes", Rows: 6}).Style(s.Width(260))
+	}, 340, 280)
+	click(t, tt, "Other")
+	r := bounds(t, tt, "Notes")
+	inside := ui.Rect{X: r.X + 8, Y: r.Y + 10, W: r.W / 2, H: r.H - 20}
+	textPixels := func() int {
+		return countWhere(tt.Image(), inside, func(c color.RGBA) bool { return c.R < 128 })
+	}
+	before := textPixels()
+	p := ui.Point{X: r.X + r.W - 5, Y: r.Y + 10}
+	tt.MoveTo(p)
+	tt.Press(p, 0)
+	p.Y += r.H / 2
+	p.X -= 30
+	tt.MoveTo(p)
+	tt.Release(p)
+	if after := textPixels(); before == 0 || after != 0 || !tt.Focused("Other") || value.Peek() != text {
+		t.Fatalf("scrollbar drag: text pixels %d -> %d, retained focus=%v", before, after, tt.Focused("Other"))
+	}
+	clean(t, tt)
+}
+
 func TestTextareaRowsAndControlledGrowth(t *testing.T) {
 	for _, tc := range []struct {
 		rows, maxRows int
@@ -743,9 +771,8 @@ func TestTextFieldPointerAndKeyboardFocus(t *testing.T) {
 	}
 }
 
-// A read-only field takes the focus, its ring but for None, and keeps its
-// error border; it copies and changes nothing. (InputTags joins with its
-// migration.)
+// A read-only input accepts focus and copying, keeps its error border and
+// rejects edits. Every variant except None shows a focus ring.
 func TestFieldFocusVariantsAndReadOnly(t *testing.T) {
 	for _, variant := range []nui.Variant{nui.Outline, nui.Subtle, nui.Soft, nui.Ghost, nui.None} {
 		for _, invalid := range []bool{false, true} {
@@ -793,8 +820,7 @@ func TestFieldFocusVariantsAndReadOnly(t *testing.T) {
 	}
 }
 
-// An Input's placeholder is in Dimmed. (InputNumber joins with its
-// migration.)
+// Input placeholders use Dimmed in both light and dark themes.
 func TestTextInputPlaceholdersUseDimmed(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		tk := nui.Light()

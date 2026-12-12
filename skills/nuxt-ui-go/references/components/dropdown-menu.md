@@ -20,15 +20,13 @@ Filter uses the shared local-search worker; a pending result cannot activate. Qu
 
 ## Things to know
 
-- Menus and submenus fit measured rows, including custom Build content, headings and descriptions, scrolling at MaxHeight or the available window height. Filtered results and custom content size changes update the height in place.
-- Menus use native popup lifetimes and virtual lists; custom Build content runs only for mounted rows and must be passive.
-- Placement/Offset apply on the next opening. ContextMenu uses native pointer/keyboard coordinates; an application-only opening anchors to its target. Native repositioning may use a new content lifetime when changing opening modes.
-- Close/reopen may create fresh local filter/highlight state. Keep durable queries in SearchTerm signals. Closing all levels restores the root trigger.
-- Arrows/Home/End and typeahead move the highlight; the filter retains editing focus. Escape clears its query before closing a level. Tab closes and returns to the trigger. Hover opens a submenu without a library delay or diagonal-aim scheduler.
-- DropdownMenu owns the anchor click handler; use OnOpenChange for opening notifications. Bind Disabled to the same app flag used by the anchor. ContextMenu keeps the target’s ordinary click handler.
-- Native undo/redo changes text without OnSearchTermChange; observe the query signal when all value changes matter.
-- With the filter focused, letters and spaces edit the query. Hovering opens a submenu without taking focus. Keyboard activation moves into it.
-- Pass the inner theme from Form, FormField or FieldGroup. Disabling that container closes the popup silently.
+- The menu handles trigger clicks. Use `OnOpenChange` for open and close events. Share the trigger’s disabled signal with `Disabled`.
+- `Placement` and `Offset` apply on the next opening.
+- Menus resize with filtered results and scroll at `MaxHeight` or the available window height. The virtual list calls `Build` only for mounted rows. Keep it free of side effects.
+- Use arrows, `Home` and `End` to move the highlight. Letters and spaces edit a focused filter without triggering window shortcuts. Otherwise, type a prefix to navigate.
+- Hover opens a submenu immediately and preserves focus. Keyboard opening moves focus into it. `Escape` clears the query before closing a level. `Tab` closes the menu and restores trigger focus.
+- Reopening may reset the query and highlight. Bind `SearchTerm` to keep the query. Undo and redo update the signal without `OnSearchTermChange`.
+- Pass the inner theme from `Form`, `FormField` or `FieldGroup` so disabling it closes the menu silently.
 
 ## API
 
@@ -170,7 +168,7 @@ From the library documentation. Links point to other component references in thi
 
 #### DropdownMenu and ContextMenu
 
-Clicking a closing action returns focus to the trigger without a ring. Keyboard dismissal shows the ring. A filtered menu keeps the caret in its search field when you click a non-closing action.
+Closing the menu returns focus to its trigger. Keyboard dismissal shows the focus ring. Clicking a closing action leaves it off. Clicking an action that stays open preserves the search caret.
 
 ##### Choose the native or rich path
 
@@ -237,7 +235,9 @@ Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native
 
 ##### Filtering and navigation
 
-Filter=true mounts a search input. SearchTerm lends its signal to that editor; leaving it nil keeps the query local to the opening. Changing the lent signal updates the editor. OnSearchTermChange reports native edits and explicit Escape clearing; native undo/redo updates the signal without that callback. FilterFields defaults to label and accepts description, id and shortcut. Matching is case-insensitive substring search in source order. IgnoreFilter accepts app-filtered data. Submenus filter only with Content.Filter. The shared [local search worker](select.md) cancels obsolete queries, source revisions and unmounted work; pending rows cannot activate.
+Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
+
+`FilterFields` matches case-insensitive substrings in source order. It searches the label by default and also accepts description, ID and shortcut. Set `IgnoreFilter` for app-filtered data and `Content.Filter` for submenu search. The [search worker](select.md) cancels obsolete queries and stops on unmount. Pending results cannot activate.
 
 | Input | Behavior |
 | --- | --- |
@@ -246,9 +246,9 @@ Filter=true mounts a search input. SearchTerm lends its signal to that editor; l
 | Enter/Space | Activate the highlighted item. In the filter, Enter submits and Space inserts text |
 | Escape | Clear a nonempty filter first, otherwise close one level |
 | Tab / Shift+Tab | Close the menu and return to its trigger |
-| Hover | Highlight an available item and open its submenu; no library delay or diagonal-aim scheduler |
+| Hover | Highlight an available item and open its submenu immediately |
 
-The filter keeps focus while arrows change the active item. Typing and IME composition stay with the editor. Hovering a submenu keeps the filter focused. Keyboard activation moves focus into the submenu. Keep a durable query in SearchTerm.
+Arrows and hover preserve filter focus. Keyboard opening moves focus into a submenu. Letters and spaces edit the focused filter without triggering window shortcuts or typeahead. IME composition keeps its editing keys.
 
 #### Part index (excerpt)
 

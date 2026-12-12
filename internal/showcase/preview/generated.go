@@ -2478,7 +2478,7 @@ func (app *tableExample) View(theme nui.Theme, cfg showcase.Config) {
 				nui.Button(theme, "Open table popup", func() nui.ButtonOptions {
 					return nui.ButtonOptions{Variant: nui.Outline, Disabled: cfg.Bool("disabled")}
 				}).OnClick(func() {
-					table.Table.Rows.Focus()
+					table.Table.Rows.Focus(ui.FocusOptions{PreventScroll: true})
 					popup.Set(true)
 				})
 				ui.PopoverBase(table.Table.Element, popup, func(panel ui.Element) {

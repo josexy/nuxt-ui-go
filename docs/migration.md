@@ -98,6 +98,8 @@ Values a component edits are signals the app holds, and nui writes the user's ed
 
 Each component's row in the [component table](#components) gives its new state shape.
 
+After a click, request a keyboard ring with `ui.FocusOptions{FocusVisible: true}`. Set `PreventScroll` independently to keep the viewport still. See [Focus and callbacks](inputs.md#focus-and-callbacks). While typing, use an unclaimed `Ctrl` or `Command` shortcut because the editor receives single letters first.
+
 ## Content callbacks
 
 Builders run once per mount. Use `ui.Show`, `ui.For` and bindings inside them for changes. Register cleanup with `ui.OnCleanup`.

@@ -188,9 +188,11 @@ func (l *menuLevel) filter(slots func() Slots, size func() Size) {
 		}
 		switch k.Key {
 		case ui.KeyUp, ui.KeyDown:
+			showKeyboardFocus(l.field)
 			l.move(k.Key)
 			return true
 		case ui.KeyEscape:
+			showKeyboardFocus(l.field)
 			if l.query.Peek() != "" {
 				l.child.Set("")
 				l.query.Set("")

@@ -220,7 +220,7 @@ func Tabs[I ui.ListValue[TabItem], P TabsProps](t Theme, value *ui.Signal[string
 					if o.ActivationMode == ActivationAutomatic {
 						choose(to)
 					}
-					elements[to].trigger.Focus()
+					elements[to].trigger.Focus(ui.FocusOptions{FocusVisible: true})
 					elements[to].trigger.ScrollIntoView(ui.ScrollIntoViewOptions{})
 					return true
 				})

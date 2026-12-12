@@ -94,7 +94,7 @@ A focused Button shows pressed feedback while Space is held and activates once o
 
 `Loading` blocks clicks and keyboard activation and keeps the label. The spinner replaces the leading icon (or the avatar); `LoadingTrailing` moves it to the end, and `LoadingIcon` changes it. `Avatar` shows a leading avatar when there is no leading icon. `Active`, `ActiveColor`, and `ActiveVariant` style the active state.
 
-MyGo draws disabled controls at 50% opacity. A child with `Disabled: false` cannot re-enable itself under a disabled parent.
+Disabled controls default to 50% opacity. A disabled parent also disables its children.
 
 When Link's URL is set, activation opens it with the window's `OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
 
@@ -107,6 +107,19 @@ Inactive defaults are `Neutral` / `Ghost`, and pressed defaults are `Primary` / 
 #### State, themes, and events › Sizes, variants, and disabled state (excerpt)
 
 Fields do not accept Button's Solid or LinkVariant. Color sets the focus and selection accent; with Neutral, focus and highlight borders use `InvertedBackground`. Field surfaces fade their background, border, and focus ring over `Motion.Transition` when hover, focus, or validity changes.
+
+#### State, themes, and events › Focus and callbacks (excerpt)
+
+Use `PreventScroll` to focus the Input without scrolling and `FocusVisible` to show a keyboard ring on the Button. You can set either or both on any focusable element.
+
+```go
+field := nui.Input(theme, app.Name, nui.InputOptions{Label: "Name"})
+restore := nui.Button(theme, "Restore focus", nui.ButtonOptions{}).
+	OnClick(func() { field.Focus(ui.FocusOptions{PreventScroll: true}) })
+ui.Shortcut(ui.Cmd, ui.KeyJ, func() {
+	restore.Focus(ui.FocusOptions{FocusVisible: true})
+})
+```
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 

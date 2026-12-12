@@ -62,15 +62,13 @@ func TestMenuFilterLeavesCharacterKeysToEditor(t *testing.T) {
 	for _, contextMenu := range []bool{false, true} {
 		t.Run(fmt.Sprint(contextMenu), func(t *testing.T) {
 			open, query := ui.NewSignal(false), ui.NewSignal("")
-			selected, unclaimed := 0, 0
+			selected, shortcuts, edits := 0, 0, 0
 			tt := tester(t, func() {
 				th := nui.App(nui.AppConfig{DisableAnimations: true})
-				// A character left by the editor must reach window dispatch,
-				// rather than being consumed by a parent menu's typeahead.
-				ui.Shortcut(0, ui.KeyA, func() { unclaimed++ })
+				ui.Shortcut(0, ui.KeyA, func() { shortcuts++ })
 				anchor := nui.Button(th, "Actions", nui.ButtonOptions{})
 				items := []nui.MenuItem{{ID: "alpha", Label: "Alpha", OnSelect: func() { selected++ }}}
-				o := nui.MenuOptions{Filter: true, SearchTerm: query, FilterInput: &nui.InputOptions{Label: "Find action"}}
+				o := nui.MenuOptions{Filter: true, SearchTerm: query, FilterInput: &nui.InputOptions{Label: "Find action"}, OnSearchTermChange: func(string) { edits++ }}
 				if contextMenu {
 					nui.ContextMenu(th, anchor, open, items, o)
 				} else {
@@ -83,8 +81,10 @@ func TestMenuFilterLeavesCharacterKeysToEditor(t *testing.T) {
 			}
 			tt.Key(0, ui.KeySpace)
 			tt.Key(0, ui.KeyA)
-			if !open.Peek() || selected != 0 || unclaimed != 1 || !tt.Focused("Find action") {
-				t.Fatalf("filter keys escaped to menu: open=%v selections=%d unclaimed=%d", open.Peek(), selected, unclaimed)
+			// The platform dispatches the key and commits its text separately.
+			tt.Type("a")
+			if !open.Peek() || selected != 0 || shortcuts != 0 || !tt.Focused("Find action") || query.Peek() != "a" || edits != 1 {
+				t.Fatalf("filter focus or input lost: open=%v selections=%d shortcuts=%d query=%q edits=%d", open.Peek(), selected, shortcuts, query.Peek(), edits)
 			}
 			tt.Compose("lin", 3)
 			tt.Key(0, ui.KeyEnter)
@@ -92,7 +92,7 @@ func TestMenuFilterLeavesCharacterKeysToEditor(t *testing.T) {
 				t.Fatal("composition activated a menu item")
 			}
 			tt.Compose("", 0)
-			tt.Type("al")
+			tt.Type("l")
 			tt.Key(0, ui.KeyEscape)
 			if !open.Peek() || query.Peek() != "" {
 				t.Fatal("Escape did not clear the filter first")
@@ -100,6 +100,10 @@ func TestMenuFilterLeavesCharacterKeysToEditor(t *testing.T) {
 			tt.Key(0, ui.KeyEnter)
 			if selected != 1 || open.Peek() || !tt.Focused("Actions") {
 				t.Fatal("Enter failed to choose once and restore focus")
+			}
+			tt.Key(0, ui.KeyA)
+			if shortcuts != 1 || selected != 1 {
+				t.Fatal("window shortcut did not resume on the trigger", shortcuts, selected)
 			}
 			clean(t, tt)
 		})
@@ -560,5 +564,159 @@ func TestMenuExitReopenAndUnmountAcrossMotionLevels(t *testing.T) {
 				clean(t, tt)
 			})
 		}
+	}
+}
+
+func TestMenusFitMeasuredCustomRows(t *testing.T) {
+	for _, context := range []bool{false, true} {
+		t.Run(fmt.Sprint(context), func(t *testing.T) {
+			open, query := ui.NewSignal(false), ui.NewSignal("")
+			contentHeight := ui.NewSignal(float32(12))
+			calls := 0
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				anchor := nui.Button(th, "Actions", nui.ButtonOptions{})
+				items := []nui.MenuItem{{ID: "custom", Label: "Custom", Build: func(nui.Theme) { ui.Box().Style(s.Height(contentHeight)) }, OnSelect: func() { calls++ }}}
+				opts := nui.MenuOptions{Label: "Commands", Filter: true, SearchTerm: query}
+				if context {
+					nui.ContextMenu(th, anchor, open, items, opts)
+				} else {
+					nui.DropdownMenu(th, anchor, open, items, opts)
+				}
+			}, 500, 500)
+			open.Set(true)
+			tt.Frame()
+			fits := func() float32 {
+				t.Helper()
+				panel := popupBounds(t, tt, ui.RoleMenu, "Commands")
+				row := popupBounds(t, tt, ui.RoleMenuItem, "Custom")
+				if panel.Y+panel.H-row.Y-row.H > 6 || row.Y+row.H > panel.Y+panel.H {
+					t.Fatalf("menu does not fit measured content: panel %+v row %+v", panel, row)
+				}
+				return panel.H
+			}
+			short := fits()
+			contentHeight.Set(100)
+			tt.Frame()
+			if fits() <= short {
+				t.Fatal("custom content growth did not resize menu")
+			}
+			click(t, tt, "Custom")
+			if calls != 1 || open.Peek() {
+				t.Fatal("custom menu row did not activate")
+			}
+			clean(t, tt)
+		})
+	}
+}
+
+func TestMenuEmptyStatusAndFocusReturnKeepScroll(t *testing.T) {
+	open, ink := ui.NewSignal(false), ui.NewSignal(nui.MD)
+	scroll := ui.NewScrollState()
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.ScrollArea(th, nui.ScrollAreaOptions{State: scroll}, func() {
+			ui.Box().Style(s.Height(200))
+			anchor := nui.Button(th, "Scrolled menu", nui.ButtonOptions{})
+			nui.DropdownMenu(th, anchor, open, []nui.MenuItem{{ID: "copy", Label: "Copy"}}, func() nui.MenuOptions { return nui.MenuOptions{Filter: true, Size: ink.Get()} })
+			ui.Box().Style(s.Height(400))
+		}).Style(s.Width(320), s.Height(220))
+	}, 500, 400)
+	scroll.ScrollTo(0, 150)
+	tt.Frame()
+	tt.UseScreenReader()
+	tt.Frame()
+	tt.Announcements()
+	click(t, tt, "Scrolled menu")
+	tt.Type("zz")
+	tt.Frame()
+	if !tt.HasText("No options") {
+		t.Fatal("missing empty status")
+	}
+	tt.Announcements()
+	ink.Set(nui.LG)
+	tt.SetDark(true)
+	tt.Frame()
+	if got := tt.Announcements(); len(got) != 0 {
+		t.Fatal("unchanged empty status repeated", got)
+	}
+	y := ui.Untrack(scroll.Y)
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyEscape)
+	if open.Peek() || !tt.Focused("Scrolled menu") || ui.Untrack(scroll.Y) != y {
+		t.Fatal("Escape lost visible focus or scrolled page", y, ui.Untrack(scroll.Y))
+	}
+	clean(t, tt)
+}
+
+func TestContextMenuNativePointAndKeyboardGeometry(t *testing.T) {
+	open := ui.NewSignal(false)
+	left, top := ui.NewSignal(float32(30)), ui.NewSignal(float32(30))
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Moving target", nui.ButtonOptions{}).Style(s.Position(s.Absolute), s.Left(left), s.Top(top), s.Width(180), s.Height(60))
+		nui.ContextMenu(th, anchor, open, []nui.MenuItem{{ID: "copy", Label: "Copy item"}}, nui.MenuOptions{Label: "Point menu", Width: nui.Set(float32(180))})
+	}, 600, 450)
+	tt.RightClickAt(ui.Point{X: 60, Y: 50})
+	first, _ := tt.AccessByRole(ui.RoleMenu, "Point menu")
+	left.Set(320)
+	top.Set(200)
+	tt.Frame()
+	after, _ := tt.AccessByRole(ui.RoleMenu, "Point menu")
+	if first.Bounds != after.Bounds {
+		t.Fatal("pointer popup followed moved target", first.Bounds, after.Bounds)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if err := tt.Focus("Moving target"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Shift, ui.KeyF10)
+	after, _ = tt.AccessByRole(ui.RoleMenu, "Point menu")
+	target := bounds(t, tt, "Moving target")
+	// Keyboard context requests use the native point near the target's top,
+	// rather than the bottom-edge anchor of an application-only open.
+	if after.Bounds.X < target.X || after.Bounds.Y < target.Y || after.Bounds.Y > target.Y+target.H+4 || after.Bounds.X+after.Bounds.W > 600 || after.Bounds.Y+after.Bounds.H > 450 {
+		t.Fatal("keyboard popup ignored current geometry", after.Bounds)
+	}
+	clean(t, tt)
+}
+
+func TestMenuKeyboardHighlightAndWindowIsolation(t *testing.T) {
+	for _, level := range motionLevels {
+		openA, openB := ui.NewSignal(false), ui.NewSignal(false)
+		callsA, callsB := 0, 0
+		makeWindow := func(open *ui.Signal[bool], calls *int) *ui.Tester {
+			return tester(t, func() {
+				th := nui.App(nui.AppConfig{}).Derive(func(tk nui.Tokens) nui.Tokens {
+					tk.Motion.Disabled = level.off
+					tk.Motion.Reduce = tk.Motion.Reduce || level.reduce
+					return tk
+				})
+				anchor := nui.Button(th, "Window actions", nui.ButtonOptions{})
+				nui.DropdownMenu(th, anchor, open, []nui.MenuItem{{ID: "first", Label: "First command"}, {ID: "second", Label: "Second command", OnSelect: func() { *calls++ }}}, nui.MenuOptions{})
+			}, 500, 300, ui.TesterOptions{ReduceMotion: level.desktop})
+		}
+		a, b := makeWindow(openA, &callsA), makeWindow(openB, &callsB)
+		click(t, a, "Window actions")
+		click(t, b, "Window actions")
+		a.Advance(time.Second)
+		b.Advance(time.Second)
+		first := pixel(a, edge(t, a, "First command"))
+		second := pixel(a, edge(t, a, "Second command"))
+		a.Key(0, ui.KeyDown)
+		a.Advance(time.Second)
+		if first == second || pixel(a, edge(t, a, "Second command")) != first || pixel(a, edge(t, a, "First command")) != second {
+			t.Fatal("keyboard highlight did not settle on second row", level.name)
+		}
+		a.Key(0, ui.KeyEnter)
+		a.Advance(time.Second)
+		b.Frame()
+		if openA.Peek() || !openB.Peek() || callsA != 1 || callsB != 0 || !a.Focused("Window actions") {
+			t.Fatal("menu state or actions crossed windows", level.name)
+		}
+		b.Key(0, ui.KeyEscape)
+		b.Advance(time.Second)
+		clean(t, a)
+		clean(t, b)
 	}
 }

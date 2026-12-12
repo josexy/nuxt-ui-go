@@ -134,6 +134,7 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], read func() Popo
 	}
 	c := ui.Current()
 	nativeOpen, panelIntent := ui.NewSignal(false), ui.NewSignal(false)
+	var escape escapeFocus
 	anchor.Expanded(nativeOpen)
 	anchorHover := ui.NewSignal(false)
 	hoverHook := false
@@ -168,6 +169,9 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], read func() Popo
 		if open.Peek() && !o.Disabled && !valueOr(o.Dismissible, true) {
 			nativeOpen.Set(true)
 			return
+		}
+		if open.Peek() && !o.Disabled {
+			escape.dismiss()
 		}
 		stop()
 		suppressed = ui.Untrack(func() bool { return anchorHover.Get() || anchor.FocusVisible() })
@@ -242,6 +246,7 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], read func() Popo
 		ui.Show(nativeOpen, func() {
 			place := nativePlacement(t.Peek(), ui.Untrack(opts))
 			ui.PopoverBase(anchor, nativeOpen, func(panel ui.Element) {
+				escape.observe(panel)
 				panel.Label(func() string { return opts().Label }).Style(partStyle(t, ComponentPopover, Panel, func() Slots { return opts().Slots }, func() (look, s.Attr) {
 					tk, o := t.Get(), opts()
 					a := s.Of(s.Direction(s.Vertical), s.MinWidth(0), s.MaxHeight(valueOr(o.MaxHeight, float32(320))), overlayMotion(tk, popupMotion))

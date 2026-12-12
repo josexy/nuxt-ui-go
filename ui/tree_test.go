@@ -457,3 +457,68 @@ func TestTreeChevronNativeMotionLevels(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkTreeOperations(b *testing.B) {
+	for _, n := range []int{100, 10000} {
+		for _, expanded := range []bool{false, true} {
+			for _, chosen := range []bool{false, true} {
+				for _, operation := range []string{"steady", "publication"} {
+					b.Run(fmt.Sprintf("Leaves=%d/Expanded=%v/Selected=%v/%s", n, expanded, chosen, operation), func(b *testing.B) {
+						roots := make([]nui.TreeNode, n/100)
+						open, selected := ui.NewSet[string](), ui.NewSet[string]()
+						for i := range roots {
+							id := fmt.Sprintf("p%d", i)
+							kids := make([]nui.TreeNode, 100)
+							for j := range kids {
+								key := fmt.Sprintf("%d/%d", i, j)
+								kids[j] = nui.TreeNode{ID: key, Label: key}
+								if chosen {
+									selected.Add(key)
+								}
+							}
+							roots[i] = nui.TreeNode{ID: id, Label: id, Children: kids}
+							if expanded {
+								open.Add(id)
+							}
+						}
+						items := ui.NewSignalFunc(roots, nil)
+						built := 0
+						tt := ui.NewTester(func() {
+							nui.TreeMultiple(nui.App(nui.AppConfig{DisableAnimations: true}), selected, open, items, nui.TreeOptions{Height: 200, Build: func(_ nui.Theme, item func() nui.TreeItemState) {
+								built++
+								ui.Text(func() string { return item().Label })
+							}}).Style(s.Width(360))
+						}, 400, 250)
+						defer tt.Close()
+						tt.Frame()
+						if built > 70 {
+							b.Fatal("tree rows were not bounded by the viewport", built)
+						}
+						initialRows := built
+						before := tt.Stats()
+						turn := false
+						b.ReportAllocs()
+						b.ResetTimer()
+						for b.Loop() {
+							if operation == "publication" {
+								next := slices.Clone(roots)
+								turn = !turn
+								if turn {
+									next[0].Label = "Changed branch"
+								}
+								items.Set(next)
+							}
+							tt.Frame()
+						}
+						b.StopTimer()
+						b.ReportMetric(float64(initialRows), "initial-rows")
+						if operation == "steady" && (tt.Stats().Made != before.Made || tt.Stats().Bindings != before.Bindings) {
+							b.Fatal("settled tree created elements or ran bindings")
+						}
+						reportViewWork(b, tt, before)
+					})
+				}
+			}
+		}
+	}
+}

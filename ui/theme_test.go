@@ -227,6 +227,96 @@ func TestThemedSubtreeAndIndependentWindows(t *testing.T) {
 	clean(t, second)
 }
 
+func TestAppMotionFollowsWindowOverride(t *testing.T) {
+	var ctx *ui.Context
+	var theme, other nui.Theme
+	config := ui.NewSignalFunc(nui.DefaultApp(), nil)
+	draft := ui.NewSignal("")
+	tt := tester(t, func() {
+		ctx = ui.Current()
+		theme = nui.App(config)
+		nui.Input(theme, draft, nui.InputOptions{Label: "Draft"})
+	}, 300, 120)
+	second := tester(t, func() { other = nui.App(nui.AppConfig{}) }, 300, 120)
+	second.SetPreferences(ui.Preferences{ReduceMotion: true})
+	click(t, tt, "Draft")
+	tt.Type("kept")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	check := func(reduce, off bool) {
+		t.Helper()
+		tt.Frame()
+		m := theme.Peek().Motion
+		if m.Reduce != reduce || m.Disabled != off || !other.Peek().Motion.Reduce || !tt.Focused("Draft") {
+			t.Fatalf("window motion or focus changed unexpectedly: %+v, other %+v", m, other.Peek().Motion)
+		}
+	}
+	for _, dark := range []bool{false, true} {
+		tt.SetDark(dark)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		check(true, false)
+		ctx.SetMotion(ui.MotionFull)
+		check(false, false)
+		a := nui.DefaultApp()
+		a.Light.Motion.Reduce, a.Dark.Motion.Reduce = true, true
+		config.Set(a)
+		check(true, false)
+		a = nui.DefaultApp()
+		a.DisableAnimations = true
+		config.Set(a)
+		check(false, true)
+		config.Set(nui.DefaultApp())
+		ctx.SetMotion(ui.MotionReduced)
+		tt.SetPreferences(ui.Preferences{})
+		check(true, false)
+		ctx.SetMotion(ui.MotionSystem)
+		check(false, false)
+	}
+	tt.Type("replaced")
+	if draft.Peek() != "replaced" {
+		t.Fatal("changing motion lost the editor selection")
+	}
+	clean(t, tt)
+	clean(t, second)
+}
+
+func TestNativeScopedRadiusAndDefaultDimming(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		radius := ui.NewSignal(float32(0))
+		ink := s.RGB(215, 35, 93)
+		tt := tester(t, func() {
+			th := nui.App(nui.AppConfig{DisableAnimations: true})
+			scoped := th.Derive(func(tk nui.Tokens) nui.Tokens { tk.Radius = radius.Get(); return tk })
+			button := func(label string) ui.Element {
+				return ui.Button(label).Style(s.Width(120), s.Height(44), s.Background(ink), s.BorderWidth(0))
+			}
+			ui.Column().Style(s.Padding(12), s.Gap(8), s.Background(s.Palette.Background)).Children(func() {
+				button("Outside")
+				nui.Themed(scoped, func() {
+					button("Scoped")
+					button("Square").Style(s.Radius(0))
+					button("Disabled").Disabled(true)
+					button("Half").Style(s.Opacity(.5))
+				})
+			})
+		}, 240, 300)
+		tt.SetDark(dark)
+		corner := func(label string) color.RGBA {
+			r := bounds(t, tt, label)
+			return pixel(tt, ui.Point{X: r.X + 2, Y: r.Y + 2})
+		}
+		outside := corner("Outside")
+		if !shows(corner("Scoped"), ink) || !near(corner("Disabled"), corner("Half"), 2) || shows(corner("Disabled"), ink) {
+			t.Fatalf("unexpected square corners or disabled opacity in dark=%v", dark)
+		}
+		radius.Set(18)
+		tt.Advance(time.Second)
+		if shows(corner("Scoped"), ink) || !shows(corner("Square"), ink) || corner("Outside") != outside {
+			t.Fatalf("scoped radius did not respect explicit corners or isolation in dark=%v", dark)
+		}
+		clean(t, tt)
+	}
+}
+
 func TestFixedComponentThemeAndReactiveDerive(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	tt := tester(t, func() {

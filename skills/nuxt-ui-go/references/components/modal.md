@@ -16,10 +16,11 @@ Present an edit form, detail view, or confirmation in a centered modal dialog.
 
 ## Things to know
 
-- Native dialogs trap focus and block background interaction. Escape, backdrop presses and the close button follow their policies; IME composition takes its editing keys first.
-- Dismissible constrains Escape/backdrop dismissal. Disable CloseButton as well to remove user close actions.
-- Full uses a native fade/scale, Reduced omits movement, and Off starts no component transition. Exiting visuals take no input and expose no accessible content.
-- Reopening may mount fresh content; previous local selection, scroll and exit pose are not preserved.
+- The dialog traps focus and blocks background interaction. During composition, the input method handles editing keys first.
+- Set `Dismissible` to false to block `Escape` and backdrop dismissal. `CloseButton` controls the close button independently.
+- After `Escape`, the trigger or `ReturnFocus` target shows a focus ring. Clicking Close leaves it off.
+- Reopening cancels the previous focus return. Remounted content can lose local selection and scroll position.
+- `Full` fades and scales, `Reduced` omits scaling and `Off` skips transitions. Exiting content ignores input and leaves the accessibility tree.
 
 ## API
 
@@ -99,9 +100,11 @@ The content and Header/Footer builders receive a Theme and run once per opening 
 | OnClosePrevent | Once for a refused native dismissal attempt |
 | ReturnFocus | Optional `*ui.Element`; native restoration otherwise. Keep the target mounted |
 
-To remove user closing actions, set both Dismissible and CloseButton false. A footer Save action can still close by writing the app signal. When opening from a temporary menu item, point ReturnFocus to a durable mounted trigger. Native dismissal restores its saved target. If ReturnFocus points elsewhere, the dialog focuses that target after teardown. Returning to the original trigger preserves the input method, so clicking Close leaves its ring off and Escape shows it. Reopening cancels an obsolete return request.
+Set both `Dismissible` and `CloseButton` to false to block user dismissal. A Save action can still close the dialog by writing the open signal. Refusing dismissal keeps the editor focused.
 
-Tab stays within the native dialog. Nested popups/dialogs handle their own Escape first; IME composition receives its editing keys before overlay dismissal. To focus a new field initially, call its Focus method while constructing the content.
+Focus normally returns to the opener. For a temporary menu item, set `ReturnFocus` to a control that stays mounted. Escape shows the return target’s ring even after a mouse opening. Clicking Close leaves it off. Reopening or unmounting cancels a pending return.
+
+Tab stays inside the dialog. The IME and nested popups handle Escape first. To focus a field on opening, call its `Focus` method while building the content.
 
 ##### Content, size, and appearance
 
@@ -148,7 +151,7 @@ Slots cover Backdrop, ContainerSlot, Panel, Thumb (decorative handle container),
 
 #### Accessibility and motion (excerpt)
 
-Programmatic focus reveals the target and its focus ring with the minimum scrolling that fits the viewport. Apps can preserve the current scroll offset with `ui.Element.Focus(ui.FocusOptions{PreventScroll: true})`. Ordinary `Element.Focus` and component ReturnFocus options, including Modal and Sidebar, still reveal their target by default.
+`Element.Focus()` preserves the current ring state. Modal and Sidebar normally reveal the return target. Use FocusVisible and PreventScroll to control the ring and scrolling independently.
 
 ## Complete example
 

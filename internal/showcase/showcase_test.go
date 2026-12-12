@@ -4,6 +4,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -264,6 +265,17 @@ func TestSlotCode(t *testing.T) {
 
 // Complete references include Go-only bindings; supported editors have schemas.
 func TestEveryPublicOptionsFieldHasReferenceAndSupportedEditor(t *testing.T) {
+	// Map iteration can visit Slots before any component with a numeric field.
+	slots := make(map[string]ValueSchema)
+	slotSchemas(slots)
+	for _, name := range []string{slotStyleSchema, slotShadowSchema} {
+		for _, field := range slots[name].Fields {
+			if _, ok := slots[field.Type]; !ok {
+				t.Errorf("%s.%s has no editor for %s", name, field.Name, field.Type)
+			}
+		}
+	}
+
 	schemas := Schemas()
 	for _, demo := range Catalog() {
 		bindings := demo.Bindings()
@@ -380,6 +392,32 @@ func TestDataRemakesOnlyForItsCollections(t *testing.T) {
 	}
 	if u := tt.Untracked(); len(u) > 0 {
 		t.Errorf("reads never followed: %v", u)
+	}
+}
+
+func TestRecordedSourceCapturesHandlerAndReportsEarlyReturnAndNil(t *testing.T) {
+	source := `package main
+import "fmt"
+var made, calls int
+func choose() func(int) { made++; return func(n int) { if n==0 { return }; calls+=n } }
+func main() {
+ callback := ` + recordedCall("choose()", reflect.TypeFor[func(int)](), "event") + `
+ callback(2); callback(0)
+ empty := ` + recordedCall("nil", reflect.TypeFor[func(int)](), "empty") + `
+ empty(3)
+ fmt.Println("totals", made, calls)
+}`
+	path := filepath.Join(t.TempDir(), "main.go")
+	if err := os.WriteFile(path, []byte(source), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CGO_ENABLED", "0")
+	out, err := exec.Command("go", "run", path).CombinedOutput()
+	if err != nil {
+		t.Fatalf("copied callback does not run: %v\n%s\n%s", err, out, source)
+	}
+	if strings.ReplaceAll(string(out), "\r\n", "\n") != "event 2\nevent 0\nempty 3\ntotals 1 2\n" {
+		t.Fatalf("callback behavior differs from the preview: %s", out)
 	}
 }
 

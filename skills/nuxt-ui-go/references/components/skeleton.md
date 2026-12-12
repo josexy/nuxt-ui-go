@@ -72,7 +72,7 @@ From the library documentation. Links point to other component references in thi
 
 #### Accessibility and motion (excerpt)
 
-Under reduced motion, from the system or `Theme.Motion.Reduce`, components stop moving, scaling, sliding, and rotating, and keep fades, color transitions, spinners, and the Skeleton pulse, as Nuxt UI and MyGo do (see [Motion levels](app.md)). Accordion and Collapsible open at once there, where Nuxt UI keeps their height animation. `AppConfig.DisableAnimations` turns nui's animation off; MyGo's scroll glide and caret blink stop only if the app also calls `c.DisableAnimations()`.
+With reduced motion, Accordion and Collapsible open immediately. Fades, spinners and the Skeleton pulse continue. The window follows the system unless you call `c.SetMotion`. Theme reduction and `AppConfig.DisableAnimations` take precedence. See [Motion levels](app.md).
 
 ## Complete example
 

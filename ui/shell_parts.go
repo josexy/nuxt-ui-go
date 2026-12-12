@@ -48,21 +48,8 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 					}
 					var enterPopup func()
 					var menuKeys *menuTrigger
-					// Compact popups move focus between separate native layers.
-					// Keep the input source through both opening and focus return.
-					b.OnPointer(func(ev ui.PointerEvent) {
-						if ev.Kind == ui.PointerPress && ev.Button == 0 {
-							n.pointer = true
-						}
-					}).OnFocus(func(focused bool) {
-						if !focused {
-							b.FocusRing(true)
-						}
-					})
 					b.OnKey(func(k ui.KeyEvent) bool {
-						n.pointer = false
-						b.FocusRing(true)
-						if k.Mods == 0 && (k.Key == ui.KeyRight || k.Key == ui.KeyLeft) {
+						if k.Mods == 0 && (k.Key == ui.KeyRight || k.Key == ui.KeyLeft || k.Key == ui.KeyEscape) {
 							showKeyboardFocus(b)
 						}
 						if menuKeys != nil && menuKeys.key(k) {
@@ -202,7 +189,7 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 								row.popup.Set(false)
 								pinned.Set(false)
 								suppressed.Set(true)
-								b.FocusRing(!n.pointer).Focus()
+								b.Focus()
 								if after != nil {
 									after()
 								}
@@ -262,7 +249,7 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 											for _, key := range n.source.Peek().byID[id].children {
 												if n.enabled(key) {
 													if child := n.rows[key]; child != nil {
-														child.element.FocusRing(!n.pointer).Focus()
+														child.element.Focus()
 														break
 													}
 												}
