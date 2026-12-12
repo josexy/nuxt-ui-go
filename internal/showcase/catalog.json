@@ -11562,16 +11562,16 @@
     "name": "Drawer",
     "category": "advanced",
     "description": {
-      "zh": "受开关信号控制的原生底部面板，支持配置高度与装饰性手柄。",
-      "en": "Native bottom sheet with controlled opening, configured height and a decorative handle."
+      "zh": "可拖动手柄调整高度、下拉关闭的原生底部面板。",
+      "en": "A native bottom sheet with a draggable handle for resizing and pull-down dismissal."
     },
     "guide": {
-      "zh": "### 基本用法\n\n`Drawer(theme, open, options, content)` 接受开关信号。Extent 是 DIP 高度，未设置时为可用窗口高度的一半；Inset 保留 16 DIP 边距。内容每次打开构建一次，草稿等持久数据放在应用信号中。\n\n### 在预览中试一试\n\n打开抽屉并编辑草稿，再调整高度、标题、手柄和样式。关闭再打开，应用草稿仍在。禁止关闭后，Escape 与遮罩点击会增加 Prevented；Done 直接写开关信号，保持 Closed 计数不变。",
-      "en": "### Basic usage\n\n`Drawer(theme, open, options, content)` accepts an opening signal. Extent is height in DIP; unset uses half the available window height. Inset adds a 16 DIP margin. Content mounts once per opening; store durable drafts in application signals.\n\n### Try the preview\n\nOpen the drawer, type a draft and change height, title, handle and styles. Reopening retains the application draft. With dismissal blocked, Escape and backdrop clicks increment Prevented. Done directly assigns the opening signal without incrementing Closed."
+      "zh": "### 基本用法\n\n用 `Drawer(theme, open, options, content)` 绑定开关信号。`Extent` 指定每次打开时的高度，默认取可用高度的一半。`MinExtent` 和 `MaxExtent` 限制高度，单位均为 DIP。`Inset` 在四边留出 16 DIP 的间距。\n\n### 在预览中试一试\n\n选中输入框里的文字，再上下拖动顶部横条。松手后直接输入，选中的内容会被替换。用 Tab 聚焦手柄后，按 ↑ 或 ↓ 每次调节 10 DIP，Home 和 End 分别调到最低和最高。\n\n把手柄拖到最低，再向下拉 40 DIP 并松手。允许关闭时 Closed 增加一次。禁止关闭时面板恢复拖动前的高度，Prevented 增加一次。点击 Done 会直接修改开关信号，不计入 Closed。",
+      "en": "### Basic usage\n\nBind the opening signal with `Drawer(theme, open, options, content)`. `Extent` sets the height on each opening and defaults to half the available height. Set `MinExtent` and `MaxExtent` to bound the height in DIP. `Inset` adds 16 DIP margins.\n\n### Try the preview\n\nSelect text in the input, drag the top handle up or down, then type to replace the selection. Tab to the handle and use Up or Down for 10 DIP steps, Home for the minimum or End for the maximum.\n\nDrag down to the minimum, pull another 40 DIP and release. A successful dismissal increments Closed. If dismissal is blocked, the sheet returns to its previous height and Prevented increments once. Done sets the opening signal directly and leaves Closed unchanged."
     },
     "note": {
-      "zh": "- DrawerState、SnapPoints、OnSnap、拖动阈值以及拖动缩放/关闭已移除。手柄只作装饰，不接受焦点或方向键。需要吸附与手势物理时由应用提供自定义交互。\n- 复用原生 Dialog 生命周期、焦点恢复与过渡。关闭会卸载内容，快速重开也不承诺保留局部编辑器历史或滚动。\n- 关闭按钮默认不显示，Close 配置可启用；Dismissible 不阻止明确的关闭按钮或应用写入。Header/Footer 保持在可滚动 Body 外。继承的 Width、MaxHeight、Fullscreen 不决定底部面板尺寸。",
-      "en": "- DrawerState, SnapPoints, OnSnap, drag thresholds and drag resize/dismiss are removed. The handle is decorative and has no focus or arrow-key action. Applications own custom snap/gesture interaction.\n- Native Dialog owns lifetime, focus return and transitions. Closing unmounts content; rapid reopening does not retain local editor history or scrolling.\n- Close is hidden by default unless Close options enable it. Dismissible does not block an explicit close button or app assignment. Header/Footer stay outside the scrolling Body. Inherited Width, MaxHeight and Fullscreen do not size the bottom sheet."
+      "zh": "- 只有手柄可拖动。正文可独立滚动，页头和页脚保持固定。隐藏手柄也会移除键盘调节功能。\n- 重新打开或更改 `Extent` 会重设高度。内容每次打开构建一次，需保留的草稿请放在应用信号中。`Dismissible=false` 会阻止下拉、Escape 和遮罩点击关闭，仍允许使用关闭按钮。\n- 不支持分档吸附或按速度甩动关闭。原来的 DrawerState、SnapPoints、OnSnap 和拖动阈值选项已移除。继承的 Width、MaxHeight、Fullscreen 不决定面板尺寸。",
+      "en": "- Only the handle resizes the sheet. The body scrolls between a fixed header and footer. Hiding the handle also removes keyboard resizing.\n- Reopening or changing `Extent` resets the height. Content mounts once per opening, so store durable drafts in application signals. `Dismissible=false` blocks pull-down, Escape and backdrop dismissal. The close button still works.\n- There are no snap points or velocity gestures. The former DrawerState, SnapPoints, OnSnap and drag threshold options are gone. Inherited Width, MaxHeight and Fullscreen do not size the sheet."
     },
     "symbols": [
       "Drawer"
@@ -11592,8 +11592,8 @@
       {
         "key": "dismissible",
         "label": {
-          "zh": "允许遮罩或 Esc 关闭",
-          "en": "Allow dismissal"
+          "zh": "允许下拉、遮罩或 Esc 关闭",
+          "en": "Allow pull-down, backdrop or Escape dismissal"
         },
         "kind": "optionalBoolean",
         "default": null
@@ -11637,8 +11637,8 @@
       {
         "key": "extent",
         "label": {
-          "zh": "高度（DIP）",
-          "en": "Height (DIP)"
+          "zh": "初始高度（DIP）",
+          "en": "Starting height (DIP)"
         },
         "kind": "number",
         "default": 320,
@@ -11648,7 +11648,7 @@
     ],
     "state": "Open *ui.Signal[bool]\nDraft *ui.Signal[string]\nClosed,Prevented *ui.Signal[int]",
     "setup": "app.Open=ui.NewSignal(false)\napp.Draft=ui.NewSignal(\"Review build\")\napp.Closed,app.Prevented=ui.NewSignal(0),ui.NewSignal(0)",
-    "body": "nui.Button(theme,\"Open drawer\",nui.ButtonOptions{}).OnClick(func(){app.Open.Set(true)})\nnui.Drawer(theme,app.Open,func()nui.DrawerOptions{\n var slots nui.Slots\n if {{custom}}{slots=nui.Slots{nui.Indicator:s.Background(theme.Get().Secondary)}}\n return nui.DrawerOptions{ModalOptions:nui.ModalOptions{Title:{{label}},Dismissible:{{dismissible}},CloseButton:nui.Set({{close}}),OnClose:func(){app.Closed.Set(app.Closed.Peek()+1)},OnClosePrevent:func(){app.Prevented.Set(app.Prevented.Peek()+1)},Decoration:nui.Decoration{Slots:slots},Footer:func(t nui.Theme){\n  nui.Button(t,\"Done\",nui.ButtonOptions{}).OnClick(func(){app.Open.Set(false)})\n }},Handle:nui.Set({{handle}}),Inset:{{inset}},Extent:nui.Set(float32({{extent}}))}\n},func(t nui.Theme){\n nui.Input(t,app.Draft,nui.InputOptions{Label:\"Drawer draft\"})\n ui.Text(\"A configured bottom sheet; the handle is decorative.\")\n for i:=range 8{ui.Text(fmt.Sprintf(\"Review item %02d\",i+1))}\n})\nui.Textf(\"Closed: %d · Prevented: %d\",app.Closed,app.Prevented)",
+    "body": "nui.Button(theme,\"Open drawer\",nui.ButtonOptions{}).OnClick(func(){app.Open.Set(true)})\nnui.Drawer(theme,app.Open,func()nui.DrawerOptions{\n var slots nui.Slots\n if {{custom}}{slots=nui.Slots{nui.Indicator:s.Background(theme.Get().Secondary)}}\n return nui.DrawerOptions{ModalOptions:nui.ModalOptions{Title:{{label}},Dismissible:{{dismissible}},CloseButton:nui.Set({{close}}),OnClose:func(){app.Closed.Set(app.Closed.Peek()+1)},OnClosePrevent:func(){app.Prevented.Set(app.Prevented.Peek()+1)},Decoration:nui.Decoration{Slots:slots},Footer:func(t nui.Theme){\n  nui.Button(t,\"Done\",nui.ButtonOptions{}).OnClick(func(){app.Open.Set(false)})\n }},Handle:nui.Set({{handle}}),Inset:{{inset}},Extent:nui.Set(float32({{extent}}))}\n},func(t nui.Theme){\n nui.Input(t,app.Draft,nui.InputOptions{Label:\"Drawer draft\"})\n ui.Text(\"Drag the top handle to resize. Pull down past the minimum to close.\")\n for i:=range 8{ui.Text(fmt.Sprintf(\"Review item %02d\",i+1))}\n})\nui.Textf(\"Closed: %d · Prevented: %d\",app.Closed,app.Prevented)",
     "height": 620
   },
   {

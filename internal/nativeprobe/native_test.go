@@ -531,6 +531,15 @@ func (c *client) checkDialogsAndToast() {
 	c.navigate("drawer", "Drawer")
 	c.press("Open drawer")
 	c.edit("Drawer draft", "native drawer")
+	grip := c.find("Resize Quick actions").Bounds
+	x, y := grip.X+grip.Width/2, grip.Y+grip.Height/2
+	for _, ev := range []map[string]any{{"type": "pointerDown", "x": x, "y": y}, {"type": "pointerMove", "x": x, "y": y - 50}, {"type": "pointerUp", "x": x, "y": y - 50}} {
+		c.call("input", map[string]any{"events": []any{ev}}, nil)
+		c.idle()
+	}
+	if c.find("Resize Quick actions").Bounds.Y >= grip.Y || c.tree().Focus != c.find("Drawer draft").ID {
+		c.t.Fatal("native drawer resize failed or moved focus away from the editor")
+	}
 	c.capture("drawer-native")
 	c.press("Done")
 	c.press("Open drawer")
@@ -539,7 +548,6 @@ func (c *client) checkDialogsAndToast() {
 	}
 	c.key("Escape")
 	c.expect("Closed: 1")
-	// No drag or snap assertions: Drawer uses configured native extent.
 	c.navigate("toast", "Toast")
 	c.parameters("Persistent notification")
 	c.press("Parameter Persistent notification")

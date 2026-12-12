@@ -72,7 +72,7 @@ func dialogStyle(t Tokens) part {
 
 const dialogMotion = 200 * time.Millisecond
 
-func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func() SlideoverOptions, id Component, content func(Theme), before func(ui.Element)) {
+func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func() SlideoverOptions, id Component, content func(Theme), before func(panel ui.Element, dismiss func())) {
 	if open == nil {
 		panic("nui: dialog requires an open signal")
 	}
@@ -83,8 +83,10 @@ func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func
 	nativeOpen := ui.NewSignal(false)
 	var escape escapeFocus
 	ui.Watch(open.Get, func(on, _ bool) { nativeOpen.Set(on) })
-	ui.Watch(nativeOpen.Get, func(on, was bool) {
-		if on || !was || !open.Peek() {
+	// Drawer gestures and native outside/Escape requests share the same
+	// dismissal policy. An explicit close button bypasses it.
+	dismiss := func() {
+		if !open.Peek() {
 			return
 		}
 		o := ui.Untrack(opts)
@@ -99,6 +101,11 @@ func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func
 		open.Set(false)
 		if o.OnClose != nil {
 			o.OnClose()
+		}
+	}
+	ui.Watch(nativeOpen.Get, func(on, was bool) {
+		if was && !on {
+			dismiss()
 		}
 	})
 	// Native layer teardown restores its own saved target first. A posted custom
@@ -215,7 +222,7 @@ func dialog(t Theme, open *ui.Signal[bool], opts func() ModalOptions, sheet func
 				return look{base: p}, s.Of(a, s.MaxHeight(h), overlayMotion(motion, dialogMotion))
 			}))
 			if before != nil {
-				before(panel)
+				before(panel, dismiss)
 			}
 			dialogSections(t, opts, id, close, content, sheet != nil)
 		})

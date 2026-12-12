@@ -82,7 +82,7 @@ Try **Open table popup** in the Table example. To keep the accent outside the ta
 
 | Area | Current behavior and limits |
 | --- | --- |
-| Drawer | Controlled bottom sheet with a configured DIP height and decorative handle. Native Dialog lifetime and focus return; Header/Footer stay outside the scrolling Body. No snap points or drag resizing/dismissal |
+| Drawer | Drag the top handle or use Up/Down and Home/End to resize. Pull past the minimum and release to request dismissal. Native Dialog manages lifetime and focus return. Header/Footer stay outside the scrolling Body. No snap points or velocity gestures |
 | Carousel / Splitter | Carousel buttons, keys, dots and autoplay can wrap, with basic native page transitions and no dragging. No Embla plugins or ARIA tablist. Splitter has exactly two panes |
 | NavigationMenu / Sidebar | Icon navigation, tooltips, child popovers, resizing, and an overlay below a width breakpoint. Horizontal menus open one native popup per item, without Nuxt UI's shared viewport animation. Routing and persistence are up to your app |
 | Layout switching | Crossing a Sidebar breakpoint rebuilds its controls but keeps your model; focus returns to an available entry point. Scroll position and selection inside controls are not kept |

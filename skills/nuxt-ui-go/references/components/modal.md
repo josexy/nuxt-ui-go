@@ -145,7 +145,7 @@ Root styles the dialog panel; Editor, BackSlot and Panel style the editor, retur
 
 #### Drawer (excerpt)
 
-Slots cover Backdrop, ContainerSlot, Panel, Thumb (decorative handle container), Indicator (bar), Header, Label, Description, Body, Footer and Close. Width, MaxHeight and Fullscreen are inherited Modal fields that do not determine this sheet's size; use Extent and Inset.
+Slots cover Backdrop, ContainerSlot, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer and Close. The Width, MaxHeight and Fullscreen fields inherited from Modal do not determine this sheet's size.
 
 ### Compatibility and known limitations
 

@@ -44,13 +44,25 @@ While an editable search field accepts text, a printable key SHALL reach text in
 - **WHEN** focus moves to an enabled button and the user presses a registered single letter that the button leaves unhandled
 - **THEN** the applicable window shortcut runs once
 
+### Requirement: Drawer resizes by its handle
+Drawer SHALL let the user drag its visible handle or focus it and use Up, Down, Home and End. Height SHALL stay within MinExtent, MaxExtent and available space. Changing Extent or reopening SHALL reset a manual resize. The scrolling body SHALL NOT initiate resizing or dismissal.
+
+#### Scenario: Resize with an active editor
+- **WHEN** a user selects text in the drawer and drags the handle up
+- **THEN** the sheet grows from the bottom without replacing the editor, moving its focus or clearing its selection
+
+#### Scenario: Pull below the minimum
+- **WHEN** the user pulls at least 40 DIP beyond the minimum (half the minimum if smaller) and releases
+- **THEN** an allowed dismissal closes the drawer and calls OnClose once
+- **AND** a blocked request restores the prior height and calls OnClosePrevent once
+
 ### Requirement: Removed advanced interactions are explicit
-The supported component contract SHALL exclude linked parent/child Tree selection, component-owned lazy-load scheduling, Drawer snap points and drag resizing/dismissal, and Carousel dragging. Their obsolete public options and helpers SHALL be removed with documented application alternatives; accepting them as ignored settings SHALL NOT be supported.
+The supported component contract SHALL exclude linked parent/child Tree selection, component-owned lazy-load scheduling, Drawer snap points and velocity gestures, and Carousel dragging. Their obsolete public options and helpers SHALL be removed with documented application alternatives. Accepting them as ignored settings SHALL NOT be supported.
 
 #### Scenario: Migrate a Drawer with snap points
 - **WHEN** an application follows the migration guide for a Drawer using snap points
-- **THEN** it is directed to controlled open/close with a configured sheet size or application-owned custom interaction
-- **AND** the new component reference and examples do not advertise the removed snap or drag options
+- **THEN** it is directed to continuous handle resizing with a configured height range or application-owned snap behavior
+- **AND** the new component reference and examples do not advertise the removed snap or gesture threshold options
 
 #### Scenario: Migrate linked Tree selection
 - **WHEN** an application needs parent selection to select descendants

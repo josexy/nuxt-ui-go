@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Restore Drawer handle resizing and pull-down dismissal. Set `MinExtent` and `MaxExtent` to bound the height. The handle also accepts Up, Down, Home and End. Snap points and velocity gestures remain unsupported.
 - Upgrade MyGo and its CLI from v1.0.0-beta.8 to v1.0.0-beta.11. macOS now requires 13 or later. Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
 - Show keyboard focus after a click followed by navigation or keyboard dismissal. Editable filters take priority over single-letter shortcuts.
 - Keep Table columns aligned when the scrollbar appears and restore row focus on right-click. Native widgets follow local corner radii and the window’s motion preference.

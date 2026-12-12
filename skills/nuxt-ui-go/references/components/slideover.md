@@ -128,7 +128,7 @@ Slideover uses the same native dialog scope and close/content options. Width, Ma
 
 Side is a physical edge and is not swapped in RTL. Extent is constrained by the window. Inset adds a 16-density-scaled-DIP margin and rounded corners. An empty body keeps its padding. Full and Reduced use native fading at the final placement; Off/Transition=false starts no component transition. Reopening may create fresh local state.
 
-Backdrop Background overrides affect its paint; Overlay false removes only the paint. Backdrop opacity also affects its children. Slideover has no dragging; [Drawer](drawer.md) also follows the reduced native sheet scope without snap points or drag dismissal.
+Backdrop Background overrides affect its paint. Overlay false removes only the paint. Backdrop opacity also affects its children. Slideover has no dragging. For a bottom sheet with a resize handle and pull-down dismissal, use [Drawer](drawer.md).
 
 #### Part index (excerpt)
 

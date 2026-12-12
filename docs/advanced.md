@@ -166,11 +166,26 @@ Crossing the breakpoint, switching overlay mode, or collapsing to zero width can
 
 ## Drawer
 
-`Drawer(theme, open, options, content)` binds a native bottom sheet to an opening signal. `Extent` is its height in DIP; unset uses half the available window height. `Inset` leaves theme-scaled 16 DIP margins. The handle is decorative and has no drag, focus or keyboard action. Implement custom gestures in the application if needed.
+`Drawer(theme, open, options, content)` binds a native bottom sheet to an opening signal. Drag the top handle to resize the sheet. Dragging keeps the current editor and its selection. The body scrolls independently between a fixed header and footer. Tab to the handle and use Up or Down for 10 DIP steps, Home for the minimum or End for the maximum. `Handle: nui.Set(false)` removes the handle and its keyboard actions.
 
-Content builds once per opening. Keep durable drafts in application signals; closing unmounts local content, and reopening during native exit can create a fresh editor and scroll position. Header and Footer stay outside the scrolling Body. `Dismissible: nui.Set(false)` blocks Escape/backdrop closing and calls OnClosePrevent. An explicit close button still works; it is hidden by default unless Close enables it. OnClose reports user dismissal once, while application assignments stay silent. Focus restoration and Full/Reduced/Off transitions reuse native Dialog behavior.
+```go
+nui.Drawer(theme, open, nui.DrawerOptions{
+    Title:     "Review",
+    Extent:    nui.Set(float32(320)),
+    MinExtent: nui.Set(float32(180)),
+    MaxExtent: nui.Set(float32(560)),
+}, func(t nui.Theme) {
+    ui.Text("Review the changes before saving.")
+})
+```
 
-Slots cover Backdrop, ContainerSlot, Panel, Thumb (decorative handle container), Indicator (bar), Header, Label, Description, Body, Footer and Close. Width, MaxHeight and Fullscreen are inherited Modal fields that do not determine this sheet's size; use Extent and Inset.
+Each opening starts at `Extent`, which defaults to half the available height. Changing `Extent` while open also resets a manual resize. `Inset` leaves theme-scaled 16 DIP margins. `MinExtent` defaults to the smaller of 160 DIP and the starting height. `MaxExtent` defaults to the available height. The window always caps the sheet. A small minimum leaves 40 DIP for the grip when the starting height and available space permit it. Supply finite, non-negative heights with `MinExtent <= MaxExtent`.
+
+Pull down 40 DIP past the minimum and release to request dismissal. For a minimum under 80 DIP, pull half that minimum instead. Keyboard resizing stops at the limits. `Dismissible: nui.Set(false)` blocks a pull-down, Escape or backdrop click and calls `OnClosePrevent` once. A blocked pull restores the previous height. An explicit close button still works and is hidden by default unless `Close` enables it. `OnClose` reports user dismissal once. Application assignments stay silent.
+
+Content builds once per opening. Keep durable drafts in application signals. Closing unmounts local content, and reopening during native exit can create a fresh editor and scroll position. Focus restoration and Full/Reduced/Off transitions reuse native Dialog behavior.
+
+Slots cover Backdrop, ContainerSlot, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer and Close. The Width, MaxHeight and Fullscreen fields inherited from Modal do not determine this sheet's size.
 
 ## FileUpload and resource ownership
 
@@ -349,7 +364,7 @@ Activating a link calls its OnSelect, which can PreventDefault the root OnNaviga
 | --- | --- | --- |
 | CommandPalette | opening/query signals, immutable actions, optional CommandResults signal | Root (modal), Editor, BackSlot, Panel, List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator, EmptySlot |
 | NavigationMenu | active-ID signal, expanded-ID set, immutable items | Root, List, Panel, Body, Label, Item, ItemLeadingSlot, ItemLabelSlot, Description, ItemTrailingSlot, Indicator |
-| Drawer | Opening signal | Backdrop, ContainerSlot, Panel, Thumb (decorative area), Indicator (bar), Header, Label, Description, Body, Footer, Close |
+| Drawer | Opening signal | Backdrop, ContainerSlot, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer, Close |
 | FileUpload | NewFileUploadState() with Files/Error signals | Root, Body, Leading, Label, Description, Trigger, List, Item, ItemLeadingSlot, ItemLabelSlot, StatusSlot, ErrorSlot, ItemTrailingSlot |
 | Chart | NewChartState(), selection signals and copied data | Root, Body, Item (legend), Label, Description, EmptySlot, List, Indicator, XAxisSlot, YAxisSlot, CenterSlot |
 | Carousel | Index signal; optional Paused signal | Root, Body, Item, Previous, Next, Actions, List, Indicator, Trigger, EmptySlot |

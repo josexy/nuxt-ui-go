@@ -10,9 +10,13 @@ import (
 
 type DrawerOptions struct {
 	ModalOptions
-	// Extent is the panel height in DIP; unset uses half the available height.
+	// Extent sets the starting height in DIP on open and when changed.
+	// Unset uses half the available height.
 	Extent Optional[float32]
-	// Handle shows a decorative bar, without a resize or drag action.
+	// MinExtent and MaxExtent bound the height in DIP. The default range
+	// runs from 160 DIP (or a smaller initial height) to the available height.
+	MinExtent, MaxExtent Optional[float32]
+	// Handle defaults to true. Drag or use the arrow keys to resize.
 	Handle Optional[bool]
 	Inset  bool
 }
@@ -20,8 +24,16 @@ type DrawerProps interface {
 	DrawerOptions | func() DrawerOptions
 }
 
-// Drawer is a native bottom sheet. Content mounts once per opening; durable
-// data belongs in application signals. The handle is presentation-only.
+type drawerLimits struct {
+	initial, low, high float32
+}
+
+func (d drawerLimits) clamp(v float32) float32 {
+	return max(d.low, min(v, d.high))
+}
+
+// Drawer is a native bottom sheet. Content mounts once per opening. Dragging
+// the handle past the lower limit and releasing requests dismissal.
 func Drawer[P DrawerProps](t Theme, open *ui.Signal[bool], props P, content func(Theme)) {
 	opts := options[DrawerOptions](props)
 	size := ui.Current().Size()
@@ -37,37 +49,159 @@ func Drawer[P DrawerProps](t Theme, open *ui.Signal[bool], props P, content func
 		}
 		return o
 	}
-	sheet := func() SlideoverOptions {
+	resized := ui.NewSignal(Optional[float32]{})
+	type configuration struct {
+		open   bool
+		extent Optional[float32]
+	}
+	ui.Watch(func() configuration {
+		if !open.Get() {
+			return configuration{}
+		}
+		return configuration{true, opts().Extent}
+	}, func(next, _ configuration) {
+		if next.open {
+			resized.Set(Optional[float32]{})
+		}
+	})
+	limits := ui.NewMemo(func() drawerLimits {
 		o := opts()
 		h := size.Get().Height
 		if o.Inset {
 			h -= 2 * t.Get().spacing(16)
 		}
-		extent := valueOr(o.Extent, max(0, h)/2)
-		if math.IsNaN(float64(extent)) || math.IsInf(float64(extent), 0) || extent < 0 {
-			panic("nui: Drawer extent must be finite and non-negative")
-		}
-		return SlideoverOptions{Side: SideBottom, Extent: Set(extent), Inset: o.Inset}
-	}
-	dialog(t, open, modal, sheet, ComponentDrawer, content, func(panel ui.Element) {
-		panel.Label(func() string {
-			if v := opts().Title; v != "" {
-				return v
+		h = max(0, h)
+		initial := valueOr(o.Extent, h/2)
+		low, high := valueOr(o.MinExtent, min(160, initial)), valueOr(o.MaxExtent, h)
+		for _, v := range []float32{initial, low, high} {
+			if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) || v < 0 {
+				panic("nui: Drawer extents must be finite and non-negative")
 			}
-			return name()
-		})
-		slots := func() Slots { return opts().Slots }
+		}
+		if o.MinExtent.Set && o.MaxExtent.Set && low > high {
+			panic("nui: Drawer MinExtent exceeds MaxExtent")
+		}
+		high = min(h, high)
+		// Keep the grip reachable even with a zero minimum. Respect an
+		// explicitly smaller initial height or a short window.
+		low = min(high, max(low, min(40, initial)))
+		return drawerLimits{initial, low, high}
+	})
+	height := ui.NewMemo(func() float32 {
+		d := limits.Get()
+		return d.clamp(valueOr(resized.Get(), d.initial))
+	})
+	sheet := func() SlideoverOptions {
+		return SlideoverOptions{Side: SideBottom, Extent: Set(height.Get()), Inset: opts().Inset}
+	}
+	title := func() string {
+		if v := opts().Title; v != "" {
+			return v
+		}
+		return name()
+	}
+	dialog(t, open, modal, sheet, ComponentDrawer, content, func(panel ui.Element, dismiss func()) {
+		panel.Label(title)
 		ui.Show(func() bool { return valueOr(opts().Handle, true) }, func() {
-			ui.Box().Role(ui.RoleNone).IgnoreInput(true).Style(partStyle(t, ComponentDrawer, Thumb, slots, func() (look, s.Attr) {
-				tk := t.Get()
-				return look{}, s.Of(s.Width(tk.spacing(64)), s.Height(tk.spacing(16)), s.MarginTop(tk.spacing(11)), s.AlignSelf(s.Center), s.NoShrink(true))
-			})).Children(func() {
-				ui.Box().Style(partStyle(t, ComponentDrawer, Indicator, slots, func() (look, s.Attr) {
-					tk := t.Get()
-					return look{base: part{Radius: Set(tk.radius(999)), Background: Set(tk.Accented)}}, s.Of(s.Width(tk.spacing(48)), s.Height(tk.spacing(6)), s.Margin(5, 8))
-				}))
-			})
+			drawerHandle(t, namedMessage("resizeNamed", title), func() Slots { return opts().Slots }, limits, height, resized, dismiss)
 		})
+	})
+}
+
+func drawerHandle(t Theme, label func() string, slots func() Slots, limits *ui.Memo[drawerLimits], height *ui.Memo[float32], resized *ui.Signal[Optional[float32]], dismiss func()) {
+	const step = 10
+	c := ui.Current()
+	dragging, hovered := ui.NewSignal(false), ui.NewSignal(false)
+	handle := ui.Box().Role(ui.RoleSlider).Label(label).Orientation(ui.Vertical).Step(step).
+		Focusable().FocusRing(true).Disabled(t.disabledIn).OnHover(hovered.Set)
+	var editorGrip ui.Element
+	handle.Style(partStyle(t, ComponentDrawer, Thumb, slots, func() (look, s.Attr) {
+		tk := t.Get()
+		return look{}, s.Of(s.Width(tk.spacing(64)), s.Height(tk.spacing(16)), s.MarginTop(tk.spacing(11)), s.AlignSelf(s.Center), s.NoShrink(true), s.Cursor(s.CursorResizeNS))
+	})).Children(func() {
+		ui.Box().IgnoreInput(true).Role(ui.RoleNone).Style(partStyle(t, ComponentDrawer, Indicator, slots, func() (look, s.Attr) {
+			tk := t.Get()
+			color := tk.Accented
+			if !t.disabledIn() && (hovered.Get() || dragging.Get() || handle.FocusVisible()) {
+				color = tk.Primary
+			}
+			return look{base: part{Radius: Set(tk.radius(999)), Background: Set(color)}}, s.Of(s.Width(tk.spacing(48)), s.Height(tk.spacing(6)), s.Margin(5, 8))
+		}))
+		// KeepFocus also preserves a keyboard ring. Only intercept presses
+		// for an active editor so other presses get native pointer focus.
+		editorGrip = ui.Box().Role(ui.RoleNone).KeepFocus().
+			HitTest(func(_, _ float32, _ ui.Rect) bool { return c.FocusTakesText() }).
+			Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0))
+	})
+	ui.Watch(func() [3]float32 {
+		d := limits.Get()
+		return [3]float32{d.low, d.high, height.Get()}
+	}, func(v, _ [3]float32) { handle.Range(float64(v[0]), float64(v[1]), float64(v[2])) })
+
+	// Use window coordinates because the handle itself moves during capture.
+	// A canceled or refused pull leaves the previous height and editor intact.
+	var origin, start float32
+	var previous Optional[float32]
+	ui.Watch(func() drawerLimits {
+		if t.disabledIn() {
+			return drawerLimits{}
+		}
+		return limits.Get()
+	}, func(_, _ drawerLimits) { dragging.Set(false) })
+	pointer := func(e ui.PointerEvent) {
+		if e.Button != 0 {
+			return
+		}
+		switch e.Kind {
+		case ui.PointerPress:
+			origin, start, previous = e.Window.Y, height.Peek(), resized.Peek()
+			dragging.Set(true)
+		case ui.PointerCancel:
+			if dragging.Peek() {
+				dragging.Set(false)
+				resized.Set(previous)
+			}
+		case ui.PointerMove, ui.PointerRelease:
+			if !dragging.Peek() {
+				return
+			}
+			d := limits.Peek()
+			raw := start + (origin - e.Window.Y)
+			if e.Kind == ui.PointerRelease {
+				dragging.Set(false)
+				if raw < d.low && d.low-raw >= min(40, d.low/2) {
+					resized.Set(previous)
+					dismiss()
+					return
+				}
+			}
+			if v := d.clamp(raw); v != height.Peek() {
+				resized.Set(Set(v))
+			}
+		}
+	}
+	handle.OnPointer(pointer)
+	editorGrip.OnPointer(pointer)
+	handle.OnKey(func(e ui.KeyEvent) bool {
+		if e.Mods != 0 || dragging.Peek() {
+			return false
+		}
+		d, v := limits.Peek(), height.Peek()
+		switch e.Key {
+		case ui.KeyUp:
+			v += step
+		case ui.KeyDown:
+			v -= step
+		case ui.KeyHome:
+			v = d.low
+		case ui.KeyEnd:
+			v = d.high
+		default:
+			return false
+		}
+		showKeyboardFocus(handle)
+		resized.Set(Set(d.clamp(v)))
+		return true
 	})
 }
 

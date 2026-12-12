@@ -510,9 +510,9 @@ func (b *sidebarView) overlay(content func(Theme, func() bool)) {
 				return SlideoverOptions{Side: side, Extent: Set(d.expanded)}
 			}
 		}
-		var before func(ui.Element)
+		var before func(ui.Element, func())
 		if mode == SidebarDrawer {
-			before = func(ui.Element) {
+			before = func(ui.Element, func()) {
 				ui.Box().Role(ui.RoleNone).IgnoreInput(true).Style(partStyle(b.t, ComponentSidebar, Thumb, b.slots, func() (look, s.Attr) {
 					tk := b.t.Get()
 					return look{base: part{Radius: Set(tk.radius(999)), Background: Set(tk.Accented)}}, s.Of(s.Width(tk.spacing(48)), s.Height(tk.spacing(6)), s.MarginY(tk.spacing(11)), s.AlignSelf(s.Center), s.NoShrink(true))

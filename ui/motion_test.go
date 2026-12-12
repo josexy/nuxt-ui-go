@@ -12,7 +12,7 @@ import (
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
-func TestDrawerNativeFixedExtentAndDismissal(t *testing.T) {
+func TestDrawerNativeExtentAndDismissal(t *testing.T) {
 	open, dismiss, handle := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(true)
 	extent := ui.NewSignal(float32(240))
 	draft := ui.NewSignal("")
@@ -36,6 +36,9 @@ func TestDrawerNativeFixedExtentAndDismissal(t *testing.T) {
 	handle.Set(false)
 	tt.SetDark(true)
 	tt.Frame()
+	if _, ok := tt.AccessNamed("Resize Details"); ok || bounds(t, tt, "Details").H != 280 {
+		t.Fatal("hidden handle or configured height")
+	}
 	if !tt.Focused("Sheet draft") || draft.Peek() != "kept" || builds != 1 {
 		t.Fatal("live presentation replaced draft")
 	}
@@ -55,6 +58,210 @@ func TestDrawerNativeFixedExtentAndDismissal(t *testing.T) {
 	tt.Frame()
 	if closes != 1 || builds != 2 {
 		t.Fatal("silent app writes", closes, builds)
+	}
+}
+
+func TestDrawerHandleDragAndDismissal(t *testing.T) {
+	open, allow := ui.NewSignal(false), ui.NewSignal(false)
+	extent := ui.NewSignal(float32(280))
+	draft := ui.NewSignal("Select me")
+	builds, closed, prevented := 0, 0, 0
+	var trigger ui.Element
+	var th nui.Theme
+	tt := tester(t, func() {
+		th = nui.App(nui.AppConfig{DisableAnimations: true})
+		trigger = nui.Button(th, "Open sheet", nui.ButtonOptions{}).OnClick(func() { open.Set(true) })
+		nui.Drawer(th, open, func() nui.DrawerOptions {
+			return nui.DrawerOptions{
+				Title: "Sheet", Inset: true, Extent: nui.Set(extent.Get()),
+				MinExtent: nui.Set(float32(200)), MaxExtent: nui.Set(float32(360)),
+				Dismissible: nui.Set(allow.Get()), OnClose: func() { closed++ }, OnClosePrevent: func() { prevented++ },
+			}
+		}, func(th nui.Theme) {
+			builds++
+			nui.Input(th, draft, nui.InputOptions{Label: "Draft"})
+			for i := range 30 {
+				ui.Textf("Item %d", i)
+			}
+		})
+	}, 600, 500)
+	t.Cleanup(func() { clean(t, tt) })
+	click(t, tt, "Open sheet")
+	check := func(want float32) {
+		t.Helper()
+		panel := bounds(t, tt, "Sheet")
+		handle, ok := tt.AccessNamed("Resize Sheet")
+		if !ok || panel.H != want || panel.Y+panel.H != 484 || handle.Now != float64(want) {
+			t.Fatalf("want height %v, panel=%v handle=%+v", want, panel, handle)
+		}
+	}
+	grip := func() ui.Point { return bounds(t, tt, "Resize Sheet").Center() }
+	drag := func(dy float32) {
+		p := grip()
+		tt.Drag(p, ui.Point{X: p.X, Y: p.Y + dy})
+	}
+	check(280)
+	p := bounds(t, tt, "Item 0").Center()
+	tt.Drag(p, ui.Point{X: p.X, Y: p.Y + 100})
+	check(280)
+	click(t, tt, "Draft")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	p = grip()
+	tt.MoveTo(p)
+	if tt.Cursor() != s.CursorResizeNS || !near(pixel(tt, p), rgba(th.Peek().Primary), 2) {
+		t.Fatal("missing resize cursor or hover feedback with an active editor")
+	}
+	tt.PressButton(p, 0, 1)
+	tt.MoveTo(ui.Point{X: 50, Y: p.Y - 120})
+	check(360)
+	tt.MoveTo(ui.Point{X: 50, Y: p.Y - 50})
+	check(330)
+	tt.ReleaseButton(ui.Point{X: 50, Y: p.Y - 50}, 0)
+	check(330)
+	tt.PressButton(grip(), 0, 1)
+	tt.MoveTo(ui.Point{X: 50, Y: 460})
+	check(200)
+	tt.CancelPress()
+	check(330)
+	if prevented != 0 || !tt.Focused("Draft") {
+		t.Fatal("cancel requested dismissal or stole editor focus")
+	}
+	drag(169) // 39 DIP past the minimum, just short of dismissal.
+	check(200)
+	drag(-60)
+	check(260)
+	drag(100)
+	check(260)
+	if !open.Peek() || prevented != 1 || closed != 0 || !tt.Focused("Draft") || builds != 1 {
+		t.Fatal("refused dismissal lost editor or notified incorrectly", prevented, closed, builds)
+	}
+	tt.Type("Kept")
+	if draft.Peek() != "Kept" {
+		t.Fatal("drag lost the editor selection", draft.Peek())
+	}
+	extent.Set(320)
+	tt.Frame()
+	check(320)
+	allow.Set(true)
+	tt.Frame()
+	p = grip()
+	tt.PressButton(p, 0, 1)
+	tt.MoveTo(ui.Point{X: p.X, Y: 460})
+	check(200)
+	if closed != 0 {
+		t.Fatal("dismissal before release")
+	}
+	tt.ReleaseButton(ui.Point{X: p.X, Y: 460}, 0)
+	if open.Peek() || closed != 1 || prevented != 1 || !trigger.Focused() || trigger.FocusVisible() {
+		t.Fatal("pointer dismissal or focus return", closed, prevented)
+	}
+	click(t, tt, "Open sheet")
+	check(320)
+	drag(-30)
+	check(350)
+	open.Set(false)
+	tt.Frame()
+	open.Set(true)
+	tt.Frame()
+	check(320)
+	if builds != 3 || draft.Peek() != "Kept" || closed != 1 {
+		t.Fatal("reopen lifetime or silent app close", builds, closed)
+	}
+	click(t, tt, "Resize Sheet")
+	tt.Key(0, ui.KeyUp)
+	check(330)
+	drag(180)
+	if open.Peek() || closed != 2 || !trigger.Focused() || trigger.FocusVisible() {
+		t.Fatal("pointer dismissal after keyboard resize returned a keyboard ring")
+	}
+}
+
+func TestDrawerHandleKeysAndWindowBounds(t *testing.T) {
+	open := ui.NewSignal(true)
+	var th nui.Theme
+	tt := tester(t, func() {
+		th = nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Drawer(th, open, nui.DrawerOptions{}, func(th nui.Theme) { ui.Text("Body") })
+	}, 500, 600)
+	t.Cleanup(func() { clean(t, tt) })
+	const name = "Resize Drawer"
+	a, ok := tt.AccessNamed(name)
+	if !ok || a.Role != ui.RoleSlider || !a.Vertical || !a.Focusable || a.Step != 10 || a.Min != 160 || a.Max != 600 || a.Now != 300 {
+		t.Fatalf("handle range %+v", a)
+	}
+	click(t, tt, name)
+	tt.MoveTo(ui.Point{X: 15, Y: 550})
+	if !tt.Focused(name) || !near(pixel(tt, a.Bounds.Center()), rgba(th.Peek().Accented), 2) {
+		t.Fatal("pointer focus painted a keyboard indicator")
+	}
+	for _, tc := range []struct {
+		key  ui.Key
+		want float32
+	}{{ui.KeyUp, 310}, {ui.KeyDown, 300}, {ui.KeyEnd, 600}, {ui.KeyHome, 160}, {ui.KeyDown, 160}} {
+		tt.Key(0, tc.key)
+		handle := bounds(t, tt, name)
+		if !tt.Focused(name) || !near(pixel(tt, handle.Center()), rgba(th.Peek().Primary), 2) || bounds(t, tt, "Drawer").H != tc.want {
+			t.Fatalf("key %v: focus indicator or height, want %v", tc.key, tc.want)
+		}
+	}
+	tt.Resize(500, 120)
+	tt.Frame()
+	if a, _ := tt.AccessNamed(name); a.Now != 120 || a.Max != 120 || bounds(t, tt, "Drawer").H != 120 {
+		t.Fatalf("short window %+v", a)
+	}
+	tt.Resize(500, 600)
+	tt.Frame()
+	if bounds(t, tt, "Drawer").H != 160 {
+		t.Fatal("temporary window limit replaced the resized height")
+	}
+}
+
+func TestDrawerHandleInterruptedDrag(t *testing.T) {
+	for _, change := range []string{"disable", "hide", "configure", "close"} {
+		t.Run(change, func(t *testing.T) {
+			open, disabled, handle := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(true)
+			extent := ui.NewSignal(float32(240))
+			closes := 0
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				nui.FormField(th, func() nui.FormFieldOptions {
+					return nui.FormFieldOptions{Disabled: disabled.Get()}
+				}, func(inner nui.Theme) {
+					nui.Drawer(inner, open, func() nui.DrawerOptions {
+						return nui.DrawerOptions{Extent: nui.Set(extent.Get()), Handle: nui.Set(handle.Get()), OnClose: func() { closes++ }}
+					}, nil)
+				})
+			}, 500, 500)
+			t.Cleanup(func() { clean(t, tt) })
+			from := bounds(t, tt, "Resize Drawer").Center()
+			tt.PressButton(from, 0, 1)
+			tt.MoveTo(ui.Point{X: from.X, Y: from.Y - 40})
+			if bounds(t, tt, "Drawer").H != 280 {
+				t.Fatal("initial drag")
+			}
+			want := float32(280)
+			switch change {
+			case "disable":
+				disabled.Set(true)
+			case "hide":
+				handle.Set(false)
+			case "configure":
+				want = 300
+				extent.Set(want)
+			case "close":
+				want = 240
+				open.Set(false)
+			}
+			tt.Frame()
+			open.Set(true)
+			disabled.Set(false)
+			handle.Set(true)
+			tt.Frame()
+			tt.ReleaseButton(ui.Point{X: from.X, Y: 480}, 0)
+			if !open.Peek() || closes != 0 || bounds(t, tt, "Drawer").H != want {
+				t.Fatal("stale release resized or closed the sheet")
+			}
+		})
 	}
 }
 

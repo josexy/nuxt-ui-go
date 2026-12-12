@@ -83,7 +83,7 @@ Functions documented inside another component's reference: `CheckboxTri` → `ch
 | Dates and times | Browse dates or choose a range in `calendar`. Open a picker in `input-date`. Edit time segments in `input-time` |
 | Label, help text and error for a control; validation and submission | `form-field` around each control, `form` around the set |
 | Visually join controls (an input plus a button) | `field-group` |
-| Blocking dialog / side panel / bottom sheet with decorative handle | `modal` / `slideover` / `drawer` |
+| Blocking dialog / side panel / bottom sheet with a draggable handle | `modal` / `slideover` / `drawer` |
 | Content anchored to a control / hover hint | `popover` / `tooltip` |
 | Action menu from a button / right-click menu / Ctrl+K command search | `dropdown-menu` / `context-menu` / `command-palette` |
 | Transient notice / inline message / page-wide bar / error page / nothing to show | `toast` / `alert` / `banner` / `error` / `empty` |

@@ -163,6 +163,17 @@ func TestRangeCalendarConfigurationRejectsUnsupportedMonthCounts(t *testing.T) {
 	}
 }
 
+func TestDrawerConfigurationRejectsInvalidExtents(t *testing.T) {
+	demo, _ := Find("drawer")
+	for _, patch := range []map[string]any{
+		{"Extent": -1}, {"MinExtent": -1}, {"MaxExtent": -1}, {"MinExtent": 300, "MaxExtent": 200},
+	} {
+		if _, err := demo.Normalize(Settings{Options: map[string]any{"DrawerOptions": patch}}); err == nil {
+			t.Fatalf("invalid drawer extent reached the preview: %v", patch)
+		}
+	}
+}
+
 func TestRangeSliderConfigurationRejectsNativeInvalidRanges(t *testing.T) {
 	demo, _ := Find("slider")
 	if _, err := demo.Normalize(Settings{Values: map[string]any{"step": float64(25)}, Options: map[string]any{"RangeSliderOptions": map[string]any{"Max": float64(20)}}}); err == nil {

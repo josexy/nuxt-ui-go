@@ -2853,7 +2853,7 @@ func (app *drawerExample) View(theme nui.Theme, cfg showcase.Config) {
 		}}, Handle: nui.Set(cfg.Bool("handle")), Inset: cfg.Bool("inset"), Extent: nui.Set(float32(cfg.Number("extent")))}, &app.Live)
 	}, func(t nui.Theme) {
 		nui.Input(t, app.Draft, nui.InputOptions{Label: "Drawer draft"})
-		ui.Text("A configured bottom sheet; the handle is decorative.")
+		ui.Text("Drag the top handle to resize. Pull down past the minimum to close.")
 		for i := range 8 {
 			ui.Text(fmt.Sprintf("Review item %02d", i+1))
 		}

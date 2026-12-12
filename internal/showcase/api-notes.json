@@ -1839,13 +1839,17 @@
     "zh": "默认 X；仅 Close.Leading 未指定时生效。",
     "en": "Defaults to X and applies only when Close.Leading is unset."
   },
+  "DrawerOptions.Dismissible": {
+    "zh": "默认 true。设为 false 可阻止下拉、Escape 和遮罩点击关闭，仍可拖动调节高度。",
+    "en": "Defaults to true. False blocks pull-down, Escape and backdrop dismissal while still allowing resizing."
+  },
   "DrawerOptions.OnClosePrevent": {
-    "zh": "Dismissible=false 阻止 Escape 或遮罩关闭时通知一次。",
-    "en": "Called once when Dismissible=false prevents Escape or backdrop dismissal."
+    "zh": "Dismissible=false 阻止下拉、Escape 或遮罩关闭时通知一次。",
+    "en": "Called once for each blocked pull-down, Escape or backdrop dismissal."
   },
   "DrawerOptions.OnClose": {
-    "zh": "允许的 Escape、遮罩或明确关闭按钮触发一次；应用开关赋值静默。",
-    "en": "Called once for allowed Escape/backdrop dismissal or an explicit close button; app opening assignments stay silent."
+    "zh": "通过下拉、Escape、遮罩或关闭按钮成功关闭时触发一次。应用直接修改开关信号不会触发。",
+    "en": "Called once on dismissal by pulling down, Escape, the backdrop or a close button. Assigning the opening signal directly is silent."
   },
   "DrawerOptions.CloseLabel": {
     "zh": "关闭按钮的无障碍名称；优先于 Close.AccessibleLabel，均为空时使用本地化关闭名称。",
@@ -3376,8 +3380,8 @@
     "en": "Destination leaf ID; PreventDefault cancels navigation."
   },
   "DrawerOptions.Handle": {
-    "zh": "默认 true；只显示装饰条，无拖动、焦点或键盘缩放。",
-    "en": "Defaults to true; a decorative bar without drag, focus or keyboard resizing."
+    "zh": "默认显示。拖动手柄调整高度，继续下拉并松手可请求关闭。聚焦后可按上下键、Home 或 End 调节高度。",
+    "en": "Shown by default. Drag to resize or pull past the minimum and release to request dismissal. Use Up, Down, Home or End while focused."
   },
   "DrawerOptions.Inset": {
     "zh": "默认 false；四边保留主题缩放后的 16 DIP 间距。",
@@ -4448,12 +4452,20 @@
     "en": "Supported component style slots; per-item overrides apply after component overrides."
   },
   "DrawerOptions.Extent": {
-    "zh": "DIP 高度；未设置时为可用窗口高度的一半，非负有限值，按可用空间限制。",
-    "en": "Height in DIP; unset uses half the available window height. Must be finite/non-negative and is limited by available space."
+    "zh": "初始高度（DIP），默认取可用高度的一半。重新打开或修改此值会重设拖动后的高度。",
+    "en": "Starting height in DIP, defaulting to half the available height. Reopening or changing this value resets a manual resize."
+  },
+  "DrawerOptions.MinExtent": {
+    "zh": "最小高度（DIP），默认取 160 和初始高度中的较小值。空间允许时为手柄保留至少 40 DIP，不能超过 MaxExtent。",
+    "en": "Minimum height in DIP. Defaults to the smaller of 160 and the starting height. The grip retains 40 DIP where space permits. Must not exceed MaxExtent."
+  },
+  "DrawerOptions.MaxExtent": {
+    "zh": "最大高度（DIP），默认取扣除 Inset 后的可用高度。面板始终限制在可用空间内。",
+    "en": "Maximum height in DIP, defaulting to the available height after Inset. The window always caps the result."
   },
   "DrawerOptions.Slots": {
-    "zh": "Backdrop、Panel、Thumb（装饰条容器）、Indicator、Header、Label、Description、Body、Footer 和 Close。",
-    "en": "Backdrop, Panel, Thumb (decorative bar container), Indicator, Header, Label, Description, Body, Footer and Close."
+    "zh": "Backdrop、Panel、Thumb（手柄交互区域）、Indicator（横条）、Header、Label、Description、Body、Footer 和 Close。",
+    "en": "Backdrop, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer and Close."
   },
   "CarouselOptions.Disabled": {
     "zh": "禁止交互和自动播放；需要与祖先禁用联动时共享同一应用标志。",

@@ -50,6 +50,9 @@ func validateFields(t reflect.Type, spec any, path string) error {
 					}
 				}
 				if n, ok := number(raw); ok {
+					if t.Name() == "DrawerOptions" && (key == "Extent" || key == "MinExtent" || key == "MaxExtent") && n < 0 {
+						return fmt.Errorf("%s.%s must be non-negative", path, key)
+					}
 					if key == "SearchDelay" && t.Name() == "CommandPaletteOptions" && n < 0 {
 						return fmt.Errorf("%s.SearchDelay must be non-negative", path)
 					}
@@ -134,6 +137,10 @@ func validateResolved(t reflect.Type, spec any, path string) error {
 		case "RangeCalendarOptions":
 			if months := num("Months", 0); months < 0 || months > 3 {
 				return fmt.Errorf("%s: Months must be 0..3 (0 uses one month)", path)
+			}
+		case "DrawerOptions":
+			if low, high := num("MinExtent", 0), num("MaxExtent", -1); high >= 0 && low > high {
+				return fmt.Errorf("%s: MinExtent must not exceed MaxExtent", path)
 			}
 		case "SidebarOptions":
 			if num("MaxWidth", 480) < num("MinWidth", 160) || (m["Resizable"] == true && num("CollapsedWidth", 64) > num("MinWidth", 160)) {

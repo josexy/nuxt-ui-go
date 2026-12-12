@@ -260,17 +260,31 @@ func TestContextMenuPreviewKeepsTargetClicksAndNativeCommands(t *testing.T) {
 	clean(t, r.tt)
 }
 
-func TestMotionDrawerPreviewFixedSizeAndDraft(t *testing.T) {
+func TestMotionDrawerPreviewResizeAndDraft(t *testing.T) {
 	r := start(t, "drawer", nil)
 	app := r.example.(*drawerExample)
 	click(t, r.tt, "Open drawer")
 	click(t, r.tt, "Drawer draft")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
 	r.tt.Type("Saved drawer draft")
+	r.option(t, "DrawerOptions", map[string]any{"MinExtent": 200, "MaxExtent": 360})
+	a, ok := r.tt.AccessNamed("Resize Quick actions")
+	if !ok || a.Min != 200 || a.Max != 360 || a.Now != 320 {
+		t.Fatalf("preview range %+v", a)
+	}
+	p := a.Bounds.Center()
+	r.tt.Drag(p, ui.Point{X: p.X, Y: p.Y - 80})
+	if a, _ := r.tt.AccessNamed("Resize Quick actions"); a.Now != 360 {
+		t.Fatalf("handle did not resize up to the configured limit %+v", a)
+	}
+	r.option(t, "DrawerOptions", nil)
 	r.value(t, "extent", float64(420))
 	r.value(t, "custom", true)
 	r.value(t, "inset", true)
 	r.value(t, "label", "Updated actions")
+	if a, _ := r.tt.AccessNamed("Resize Updated actions"); a.Now != 420 {
+		t.Fatalf("live extent did not replace the gesture %+v", a)
+	}
 	if !r.tt.Focused("Drawer draft") || app.Draft.Peek() != "Saved drawer draft" {
 		t.Fatal("live sheet options lost draft")
 	}

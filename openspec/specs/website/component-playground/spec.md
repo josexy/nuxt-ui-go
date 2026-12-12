@@ -129,10 +129,10 @@ An interactive field whose applicability depends on another setting SHALL be dis
 - **WHEN** an editable field's mode condition is unmet
 - **THEN** its controls are disabled and explain the condition
 
-#### Scenario: Removed Drawer gesture option
+#### Scenario: Drawer resizing
 - **WHEN** a visitor opens the migrated Drawer page
-- **THEN** snap and drag options are absent from the supported editor and API fields
-- **AND** the migration note explains their removal and supported open/close alternative
+- **THEN** the handle supports dragging and keyboard resizing, and the editor exposes the height limits
+- **AND** the migration note explains the removal of snap points and configurable gesture thresholds
 
 ### Requirement: Event log shows recent callbacks
 When the preview reports callback events, the playground SHALL show the five most recent events with their arguments, newest first, announce new events politely to assistive technology, and offer a localized Clear action.
