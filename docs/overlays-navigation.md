@@ -201,14 +201,17 @@ Post from handlers, or from `c.Post` / `Window.Update` for background results. D
 | Option | Behavior |
 | --- | --- |
 | ID | Generated when empty. The same ID replaces content and restarts timing without calling the old OnClose. Replacement can rebuild the content and need not retain focus |
-| Title / Description / Color | Notification text and semantic color; omitted Color uses the configured Toast default |
+| Title / Description | The title uses the theme's `Highlighted` color and the description uses `Muted`. Override them with the viewport's `Label` and `Description` slots |
+| Color | Sets the action button color and selects the status icon. Omit it to use the configured Toast color, which defaults to `Primary` |
 | Timeout | Zero uses 5 seconds; a negative duration persists until closed |
 | Action / OnAction | One action. Native dismissal calls OnClose first, then OnAction once |
 | OnClose / CloseToast | Close button, timeout, Escape, action and CloseToast close once; `CloseToast(c, "")` also closes hidden queued entries |
 
+`Success`, `Info`, `Warning` and `Error` show a colored check mark, information symbol, warning triangle and circled X respectively. `Primary`, `Secondary` and `Neutral` leave the space free for text. Use the viewport’s `Leading` slot to style the icon. The icon is decorative, so include the result in the title or description.
+
 The native queue displays the newest three, with the newest nearest the selected screen edge. Hidden older entries keep timing and may reappear as newer ones close. Hovering the viewport or focusing a native action/close button pauses the queue's timers. Background-window behavior follows the native runtime and requires verification on the target desktop. Native notifications can appear above dialogs; choose a position that leaves controls accessible, or close a previous notice before a new modal action. The Settings example uses `CloseToast(c, "")` for this.
 
-ToastViewport defaults to bottom-right and 384 DIP wide; it supports all six physical corner/center positions. RTL does not swap them. Width is constrained by available window width. Position, width, theme and common Slots update existing notifications without replacing their controls. Root styles the viewport; Panel, Body, Label, Description, Actions and Close style every notification. Use the viewport theme for common appearance; a post does not snapshot that theme.
+ToastViewport defaults to bottom-right and 384 DIP wide; it supports all six physical corner/center positions. RTL does not swap them. Width is constrained by available window width. Position, width, theme and common Slots update existing notifications without replacing their controls. Root styles the viewport. Panel, Leading, Body, Label, Description, Actions and Close style every notification. Use the viewport theme for common appearance; a post does not snapshot that theme.
 
 Full uses a basic fade/scale transition; Reduced fades without spatial motion; Off starts no component animation and still expires notifications. Departing content is inert, and already departing native visuals may finish naturally. Toasts use native status announcements and accessible buttons; real screen readers remain unverified.
 
@@ -304,7 +307,7 @@ An icon shows only when you pass Icon. The default retry button (LG Primary Soli
 | --- | --- |
 | Tooltip | Panel, Label, Trailing (the shortcut keys) |
 | Modal / Slideover | Backdrop, Panel, Header, Label, Description, Close, Body, Footer |
-| Toast | ToastViewport Slots: Root, Panel, Body, Label, Description, Actions, Close |
+| Toast | ToastViewport slots include Root, Panel, Leading, Body, Label, Description, Actions and Close |
 | DropdownMenu / ContextMenu | Panel, List, LoadingSlot, Header (group label), Item, Body, Leading, Label, Description, Trailing (row end), Indicator, SeparatorSlot, Editor (filter), EmptySlot |
 | Tabs | Root, List, Trigger, Leading, Label, Trailing, Indicator, Body |
 | Collapsible | Root, Trigger, Leading, Label, Trailing, Body |

@@ -208,7 +208,9 @@ DropdownMenu owns its anchor click handler. MenuOptions.Disabled should follow t
 
 Install `ToastViewport(theme, optionsOrGetter)` once per window; it has no Context argument or returned handle. `Toast(c, theme, options)` and `CloseToast(c, id)` remain action services using the Context captured while mounting. ID/title/description/color/timeout, one Action/OnAction and OnClose remain. Native same-ID replacement may rebuild content.
 
-Removed: Progress/ProgressOptions and ToastProgressOptions, Limit, Actions/ToastActionOptions, Avatar/Icon, Orientation, Close/CloseOptions/CloseIcon and per-toast UI/Style/Decoration. Put common Slots on ToastViewport. Native queuing, newest-three display, pause, expiry and callbacks are used directly; there is no countdown or replacement queue. Put richer interactive content in application UI. Native notifications can cover dialog controls; choose their placement or explicitly close an old notice before starting a new modal action, as the Settings example does.
+Set `Color` to `Success`, `Info`, `Warning` or `Error` for an automatic status icon. Style it through the `Leading` slot on `ToastViewport`. The old per-toast `Icon` field remains unavailable.
+
+The migration removed Progress/ProgressOptions and ToastProgressOptions, Limit, Actions/ToastActionOptions, Avatar, Orientation, Close/CloseOptions/CloseIcon and per-toast UI/Style/Decoration. Put common Slots on ToastViewport. Native queuing, newest-three display, pause, expiry and callbacks are used directly; there is no countdown or replacement queue. Put richer interactive content in application UI. Native notifications can cover dialog controls; choose their placement or explicitly close an old notice before starting a new modal action, as the Settings example does.
 
 ### Collapsible and Accordion
 

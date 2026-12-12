@@ -1891,6 +1891,10 @@
     "zh": "空值自动生成；同 ID 替换内容和配置、重置时长，不调用旧项 OnClose。返回值可交给 CloseToast。",
     "en": "Empty generates an ID. The same ID replaces content/configuration and resets the timeout without calling the previous OnClose. Pass the returned ID to CloseToast."
   },
+  "ToastOptions.Color": {
+    "zh": "设置操作按钮的颜色。Success、Info、Warning 和 Error 还会显示对应的彩色图标。省略时沿用 Toast 主题设置，默认为 Primary，无图标。标题使用 Highlighted，说明文字使用 Muted。",
+    "en": "Sets the action button color. Success, Info, Warning and Error also show a matching status icon. Omit it to use the Toast theme color (normally Primary, with no icon). The title uses Highlighted and the description uses Muted."
+  },
   "ToastOptions.Timeout": {
     "zh": "0 使用默认 5 秒，负数常驻。悬停通知区或聚焦操作/关闭按钮暂停原生队列计时。",
     "en": "Zero uses the 5s default; negative persists. Hovering the viewport or focusing its action/close buttons pauses native queue timers."
@@ -4176,8 +4180,8 @@
     "en": "Item styles: Header for headings, SeparatorSlot for separators, and Item/Leading/Body/Label/Description/Trailing/Indicator for actions."
   },
   "ToastViewportOptions.Slots": {
-    "zh": "公共样式：Root、Panel、Body、Label、Description、Actions、Close。所有通知跟随视口主题。",
-    "en": "Common styles: Root, Panel, Body, Label, Description, Actions and Close. All notifications follow the viewport theme."
+    "zh": "通过 Root、Panel、Leading、Body、Label、Description、Actions、Close 设置公共样式。Leading 控制状态图标。所有通知跟随视口主题。",
+    "en": "Style all notifications with Root, Panel, Leading, Body, Label, Description, Actions and Close. Leading styles the status icon. All notifications follow the viewport theme."
   },
   "CollapsibleOptions.Slots": {
     "zh": "支持 Root、Trigger、Leading、Label、Trailing、Body。Body 是正文布局容器，组件动画裁剪容器不单独暴露。",

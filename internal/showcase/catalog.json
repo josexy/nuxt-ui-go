@@ -6632,12 +6632,12 @@
       "en": "Show brief non-blocking notifications in a corner of the window."
     },
     "guide": {
-      "zh": "### 基本用法\n\n在窗口视图中安装一次 `ToastViewport(theme, options)`，再从事件处理器或 `c.Post` 回调调用 `Toast(c, theme, options)`。在构建时捕获 `ui.Current()`。返回的 ID 可交给 `CloseToast`。\n\n### 在预览中试一试\n\n1. 点击 `Show notification`，点击 `Undo` 关闭通知并执行一次操作。\n2. 开启常驻通知，调整宽度和位置；外观变化保留当前按钮焦点。\n3. 关闭固定 ID，连续发布四条通知，观察只显示最新三条。\n4. 同 ID 再次发布会替换内容并重置计时，不调用旧项的关闭回调。",
-      "en": "### Basic usage\n\nInstall `ToastViewport(theme, options)` once in the window view. Capture `ui.Current()` while mounting, then call `Toast(c, theme, options)` from handlers or `c.Post`. Pass its returned ID to `CloseToast`.\n\n### Try the preview\n\n1. Click `Show notification`, then `Undo` to close and run one action.\n2. Enable persistent mode and change width or position; presentation edits retain the current button focus.\n3. Turn off fixed ID and publish four notices; only the newest three appear.\n4. Publishing the same ID replaces content and restarts timing without the old close callback."
+      "zh": "### 基本用法\n\n在窗口视图中安装一次 `ToastViewport(theme, options)`，再从事件处理器或 `c.Post` 回调调用 `Toast(c, theme, options)`。在构建时捕获 `ui.Current()`。返回的 ID 可交给 `CloseToast`。\n\n### 在预览中试一试\n\n1. 点击 `Show notification` 查看成功提示。将图标和按钮颜色改为 `info` 后再次发布。前置图标变为信息图标，`Undo` 按钮跟随变色，标题保持主题的 `Highlighted` 颜色。点击 `Undo` 关闭通知并执行一次操作。\n2. 开启常驻通知，调整宽度和位置；外观变化保留当前按钮焦点。\n3. 关闭固定 ID，连续发布四条通知，观察只显示最新三条。\n4. 同 ID 再次发布会替换内容并重置计时，不调用旧项的关闭回调。",
+      "en": "### Basic usage\n\nInstall `ToastViewport(theme, options)` once in the window view. Capture `ui.Current()` while mounting, then call `Toast(c, theme, options)` from handlers or `c.Post`. Pass its returned ID to `CloseToast`.\n\n### Try the preview\n\n1. Click `Show notification` to see a success check mark. Set Icon and button color to `info` and post again. The icon changes to an information symbol and the `Undo` button changes color. The title keeps the theme's `Highlighted` color. Click `Undo` to close the notification and run the action once.\n2. Enable persistent mode and change width or position; presentation edits retain the current button focus.\n3. Turn off fixed ID and publish four notices; only the newest three appear.\n4. Publishing the same ID replaces content and restarts timing without the old close callback."
     },
     "note": {
-      "zh": "- 默认 5 秒；`Timeout == 0` 使用默认值，负数常驻。预览使用 4 秒。\n- 原生队列显示最新三条；较早的隐藏项仍计时，可在新项关闭后出现。悬停通知区或聚焦原生操作/关闭按钮会暂停队列计时。\n- 只支持一个操作和原生关闭按钮；没有倒计时条、自定义数量、头像/图标、多操作或方向选项。公共样式放在视口 Slots，跟随当前主题。\n- 同 ID 替换可以重新构建通知内容，不保证按钮焦点保留。隐藏窗口不保证暂停到期计时，OnClose 可在隐藏期间执行；回调不要依赖窗口已经重新显示。无窗口测试验证到期只关闭一次，真实桌面调度和平台读屏仍需在目标环境验证。\n- 原生通知可能遮挡模态面板控件。请选择合适的位置，或在开始新的模态操作前显式关闭旧通知。",
-      "en": "- Default is 5 seconds; zero uses the default and negative persists. This preview uses 4 seconds.\n- The native queue shows the newest three; hidden older entries keep timing and can reappear as newer ones close. Hovering the viewport or focusing native action/close buttons pauses queue timers.\n- One action and the native close control are supported. There is no countdown, custom limit, avatar/icon, multiple actions or orientation. Common Slots live on the viewport and follow the current theme.\n- Same-ID replacement may rebuild content and need not retain button focus. Hiding the window does not promise to pause expiry: OnClose may run while hidden, so it must not depend on the window becoming visible again. A headless regression checks expiry once; real desktop scheduling and screen readers still need target-platform verification.\n- Native notifications can cover modal controls. Choose a suitable position or explicitly close old notices before starting a new modal action."
+      "zh": "- 默认 5 秒；`Timeout == 0` 使用默认值，负数常驻。预览使用 4 秒。\n- 原生队列显示最新三条；较早的隐藏项仍计时，可在新项关闭后出现。悬停通知区或聚焦原生操作/关闭按钮会暂停队列计时。\n- `Success`、`Info`、`Warning` 和 `Error` 自动显示对应图标。示例使用 `Success`，组件默认使用 `Primary`，与 `Secondary` 和 `Neutral` 一样不显示图标。可通过视口的 `Leading` 插槽设置图标样式。\n- 支持一个操作和原生关闭按钮。不支持自定义图标、头像、倒计时条、显示数量或排列方向。\n- 同 ID 替换可以重新构建通知内容，不保证按钮焦点保留。隐藏窗口不保证暂停到期计时，OnClose 可在隐藏期间执行；回调不要依赖窗口已经重新显示。无窗口测试验证到期只关闭一次，真实桌面调度和平台读屏仍需在目标环境验证。\n- 原生通知可能遮挡模态面板控件。请选择合适的位置，或在开始新的模态操作前显式关闭旧通知。",
+      "en": "- Default is 5 seconds; zero uses the default and negative persists. This preview uses 4 seconds.\n- The native queue shows the newest three; hidden older entries keep timing and can reappear as newer ones close. Hovering the viewport or focusing native action/close buttons pauses queue timers.\n- `Success`, `Info`, `Warning` and `Error` show matching icons. This example uses `Success`. The component defaults to `Primary`. `Primary`, `Secondary` and `Neutral` show no icon. Style the icon with the viewport's `Leading` slot.\n- Each notification supports one action and the native close button. Custom icons, avatars, countdowns, display limits and orientation options are unavailable.\n- Same-ID replacement may rebuild content and need not retain button focus. Hiding the window does not promise to pause expiry: OnClose may run while hidden, so it must not depend on the window becoming visible again. A headless regression checks expiry once; real desktop scheduling and screen readers still need target-platform verification.\n- Native notifications can cover modal controls. Choose a suitable position or explicitly close old notices before starting a new modal action."
     },
     "symbols": [
       "Toast",
@@ -6661,11 +6661,11 @@
       {
         "key": "color",
         "label": {
-          "zh": "颜色",
-          "en": "Color"
+          "zh": "图标和按钮颜色",
+          "en": "Icon and button color"
         },
         "kind": "select",
-        "default": "default",
+        "default": "success",
         "goType": "nui.Color",
         "choices": [
           {

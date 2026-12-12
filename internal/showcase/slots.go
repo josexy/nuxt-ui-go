@@ -61,7 +61,7 @@ var componentSlots = map[string][]string{
 	"TooltipOptions":        {"panel", "label", "trailing"},
 	"ModalOptions":          {"backdrop", "panel", "header", "label", "description", "close", "body", "footer"},
 	"SlideoverOptions":      {"backdrop", "panel", "header", "label", "description", "close", "body", "footer"},
-	"ToastViewportOptions":  {"root", "panel", "body", "label", "description", "actions", "close"},
+	"ToastViewportOptions":  {"root", "panel", "leading", "body", "label", "description", "actions", "close"},
 	"MenuOptions":           {"panel", "list", "loading", "header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator", "editor", "empty"},
 	"MenuContentOptions":    {"panel", "list", "loading", "header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator", "editor", "empty"},
 	"MenuItem":              {"header", "item", "body", "leading", "label", "description", "trailing", "indicator", "separator"},

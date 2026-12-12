@@ -266,6 +266,77 @@ func TestErrorViewNativeRetryAndStableCustomActions(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestToastTitleFollowsThemeAndActionKeepsColor(t *testing.T) {
+	tt := tester(t, func() {
+		th, c := nui.App(nui.AppConfig{DisableAnimations: true}), ui.Current()
+		nui.ToastViewport(th, nui.ToastViewportOptions{Slots: nui.Slots{nui.Label: s.FontSize(24)}})
+		c.Post(func() {
+			nui.Toast(c, th, nui.ToastOptions{Title: "Copied", Timeout: -1})
+			nui.Toast(c, th, nui.ToastOptions{Title: "Saved", Color: nui.Success, Timeout: -1})
+			nui.Toast(c, th, nui.ToastOptions{Title: "Upload failed", Color: nui.Error, Action: "Retry", Timeout: -1})
+		})
+	}, 600, 500)
+	for _, tk := range []nui.Tokens{nui.Light(), nui.Dark()} {
+		tt.SetDark(tk.Dark)
+		tt.Frame()
+		for _, title := range []string{"Copied", "Saved", "Upload failed"} {
+			if inked(tt, popupBounds(t, tt, ui.RoleText, title), tk.Highlighted) == 0 {
+				t.Errorf("toast title %q missing Highlighted text (dark=%t)", title, tk.Dark)
+			}
+		}
+		if !shows(pixel(tt, edge(t, tt, "Retry")), tk.Error) {
+			t.Errorf("toast action lost its error color (dark=%t)", tk.Dark)
+		}
+	}
+	clean(t, tt)
+}
+
+func TestToastStatusIcons(t *testing.T) {
+	var c *ui.Context
+	var th nui.Theme
+	tt := tester(t, func() {
+		c, th = ui.Current(), nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.ToastViewport(th, nui.ToastViewportOptions{})
+	}, 320, 180)
+	for _, tc := range []struct {
+		name  string
+		color nui.Color
+		ink   func(nui.Tokens) s.Color
+	}{
+		{"success", nui.Success, func(tk nui.Tokens) s.Color { return tk.Success }},
+		{"default", nui.ColorDefault, nil},
+		{"info", nui.Info, func(tk nui.Tokens) s.Color { return tk.Info }},
+		{"primary", nui.Primary, nil},
+		{"warning", nui.Warning, func(tk nui.Tokens) s.Color { return tk.Warning }},
+		{"secondary", nui.Secondary, nil},
+		{"error", nui.Error, func(tk nui.Tokens) s.Color { return tk.Error }},
+		{"neutral", nui.Neutral, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Replace the same notification so a previous icon cannot linger.
+			c.Post(func() {
+				nui.Toast(c, th, nui.ToastOptions{ID: "status", Title: "Update", Color: tc.color, Timeout: -1})
+			})
+			tt.Frame()
+			for _, tk := range []nui.Tokens{nui.Light(), nui.Dark()} {
+				tt.SetDark(tk.Dark)
+				tt.Frame()
+				panel := popupBounds(t, tt, ui.RoleStatus, "Update")
+				text := popupBounds(t, tt, ui.RoleText, "Update")
+				leading := ui.Rect{X: panel.X, Y: panel.Y, W: text.X - panel.X, H: panel.H}
+				if tc.ink == nil {
+					if leading.W > 16+1 { // panel padding and border
+						t.Errorf("plain toast reserved icon space: %g", leading.W)
+					}
+				} else if inked(tt, leading, tc.ink(tk)) == 0 {
+					t.Errorf("missing leading icon in the status color (dark=%t)", tk.Dark)
+				}
+			}
+		})
+	}
+	clean(t, tt)
+}
+
 func TestToastNativeReplacementActionAndQueue(t *testing.T) {
 	var c *ui.Context
 	var th nui.Theme
@@ -349,17 +420,18 @@ func TestToastNativeExpiryPauseAndEscape(t *testing.T) {
 
 func TestToastViewportBindingsPositionsAndWindowIsolation(t *testing.T) {
 	position, width := ui.NewSignal(nui.ToastBottomRight), ui.NewSignal(float32(280))
+	marker := s.RGB(255, 0, 255)
 	var c *ui.Context
 	var th nui.Theme
 	tt := tester(t, func() {
 		c, th = ui.Current(), nui.App(nui.AppConfig{DisableAnimations: true})
 		nui.ToastViewport(th, func() nui.ToastViewportOptions {
-			return nui.ToastViewportOptions{Position: position.Get(), Width: nui.Set(width.Get()), Slots: nui.Slots{nui.Panel: s.Radius(18)}}
+			return nui.ToastViewportOptions{Position: position.Get(), Width: nui.Set(width.Get()), Slots: nui.Slots{nui.Panel: s.Radius(18), nui.Leading: s.TextColor(marker)}}
 		})
 	}, 600, 500)
 	c.Post(func() {
 		nui.Toast(c, th, nui.ToastOptions{Title: "Earlier", Timeout: -1})
-		nui.Toast(c, th, nui.ToastOptions{Title: "Latest", Action: "Undo", Timeout: -1})
+		nui.Toast(c, th, nui.ToastOptions{Title: "Latest", Color: nui.Info, Action: "Undo", Timeout: -1})
 	})
 	tt.Frame()
 	if err := tt.Focus("Undo"); err != nil {
@@ -386,6 +458,13 @@ func TestToastViewportBindingsPositionsAndWindowIsolation(t *testing.T) {
 	tt.Frame()
 	if bounds(t, tt, "Latest").W != 340 || !tt.Focused("Undo") || bytes.Equal(before, tt.Image().Pix) {
 		t.Fatal("live presentation did not follow viewport/theme")
+	}
+	tt.SetDirection(ui.RightToLeft)
+	panel := popupBounds(t, tt, ui.RoleStatus, "Latest")
+	text := popupBounds(t, tt, ui.RoleText, "Latest")
+	right := text.X + text.W
+	if inked(tt, ui.Rect{X: right, Y: text.Y, W: panel.X + panel.W - right, H: text.H}, marker) == 0 {
+		t.Fatal("styled status icon missing before the RTL title")
 	}
 	other := tester(t, func() { nui.ToastViewport(nui.App(nui.AppConfig{}), nui.ToastViewportOptions{}) }, 600, 500)
 	if other.HasText("Latest") {

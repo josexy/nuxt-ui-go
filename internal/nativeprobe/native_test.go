@@ -552,6 +552,7 @@ func (c *client) checkDialogsAndToast() {
 	c.parameters("Persistent notification")
 	c.press("Parameter Persistent notification")
 	c.press("Show notification")
+	c.capture("toast-native")
 	c.press("Undo")
 	c.expect("Published: 1 · Actions: 1 · Closed: 1")
 }
