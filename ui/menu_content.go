@@ -53,13 +53,24 @@ func (l *menuLevel) make(last bool) {
 			l.typeahead(text)
 		}
 	})
+	// Only a highlighted row past the measured prefix changes the natural
+	// width. Moving the highlight within the prefix neither measures the
+	// rows again nor restyles the panel. Read only without an explicit Width.
+	far := ui.NewMemo(func() string {
+		key := l.active.Get()
+		if at, ok := l.view.Get().index[key]; ok && at >= menuMeasuredRows {
+			return key
+		}
+		return ""
+	})
+	natural := ui.NewMemo(func() float32 { return l.width(t.Get(), size(), far.Get()) })
 	l.panel.Style(partStyle(t, id, Panel, slots, func() (look, s.Attr) {
 		tk := t.Get()
 		p := menuPopupStyle(tk)
 		a := s.Of(s.Direction(s.Vertical), s.MinWidth(min(tk.spacing(128), max(0, window.Get().Width-24))), s.MaxWidth(max(0, window.Get().Width-24)), s.MaxHeight(limit()), s.Overflow(s.Clip), overlayMotion(tk, popupMotion))
 		width := opts().Width
 		if !width.Set {
-			width = Set(l.width(tk, size()))
+			width = Set(natural.Get())
 		}
 		a = s.Of(a, s.Width(max(0, width.Value)))
 		return look{base: p}, a
@@ -359,10 +370,14 @@ func (l *menuLevel) row(get func() MenuItem, item ui.Element, allSlots func() Sl
 	})
 }
 
+// menuMeasuredRows is how many leading rows size a menu without a Width.
+const menuMeasuredRows = 64
+
 // Native virtual lists take a viewport width. Size the common descriptor
-// content from a bounded prefix and the keyboard target, never every item.
-// Custom content can provide an explicit Width or Panel slot.
-func (l *menuLevel) width(t Tokens, size Size) float32 {
+// content from a bounded prefix and far, the highlighted row past it if
+// any, never every item. Custom content can provide an explicit Width or
+// Panel slot.
+func (l *menuLevel) width(t Tokens, size Size, far string) float32 {
 	m := optionRecipe(t, size)
 	text := func(value string) float32 {
 		return ui.ShapeRichText([]ui.Span{{Text: value}}, s.Of(s.Font(t.Font), s.FontSize(m.Font)), 0).Width
@@ -390,10 +405,10 @@ func (l *menuLevel) width(t Tokens, size Size) float32 {
 		width = max(width, w)
 	}
 	v := l.view.Get()
-	for _, it := range v.items[:min(len(v.items), 64)] {
+	for _, it := range v.items[:min(len(v.items), menuMeasuredRows)] {
 		measure(it)
 	}
-	if at, ok := v.index[l.active.Get()]; ok && at >= 64 {
+	if at, ok := v.index[far]; ok && at >= menuMeasuredRows {
 		measure(v.items[at])
 	}
 	if l.opts().Filter {

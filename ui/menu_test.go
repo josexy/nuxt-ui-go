@@ -682,6 +682,49 @@ func TestContextMenuNativePointAndKeyboardGeometry(t *testing.T) {
 	clean(t, tt)
 }
 
+// Without Width, a menu measures a prefix of its rows. Moving the highlight
+// within it must cost no more than with an explicit Width, while a long row
+// past it still widens the panel as it is highlighted.
+func TestMenuMeasuredWidthFollowsOnlyFarHighlight(t *testing.T) {
+	items := make([]nui.MenuItem, 100)
+	for i := range items {
+		items[i] = nui.MenuItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Command %d", i), Description: "Runs the command"}
+	}
+	items[99].Label = "A much longer command label that only the last row has"
+	open := func(width nui.Optional[float32]) *ui.Tester {
+		tt := tester(t, func() {
+			th := nui.App(nui.AppConfig{DisableAnimations: true})
+			anchor := nui.Button(th, "Actions", nui.ButtonOptions{})
+			nui.DropdownMenu(th, anchor, nil, items, nui.MenuOptions{Label: "Commands", Width: width})
+		}, 900, 600)
+		click(t, tt, "Actions")
+		tt.Frame()
+		return tt
+	}
+	restyles := func(tt *ui.Tester) int {
+		before := tt.Stats().Restyled
+		for range 20 {
+			tt.Key(0, ui.KeyDown)
+		}
+		return tt.Stats().Restyled - before
+	}
+	measured, fixed := open(nui.Optional[float32]{}), open(nui.Set(float32(320)))
+	if got, want := restyles(measured), restyles(fixed); got != want {
+		t.Fatalf("20 highlight moves restyled %d elements with a measured width, %d with an explicit one", got, want)
+	}
+	narrow := popupBounds(t, measured, ui.RoleMenu, "Commands").W
+	measured.Key(0, ui.KeyEnd)
+	if wide := popupBounds(t, measured, ui.RoleMenu, "Commands").W; wide <= narrow {
+		t.Fatalf("highlighting the long last row kept the width at %.1f", wide)
+	}
+	measured.Key(0, ui.KeyHome)
+	if back := popupBounds(t, measured, ui.RoleMenu, "Commands").W; back != narrow {
+		t.Fatalf("returning to the prefix left the width at %.1f, want %.1f", back, narrow)
+	}
+	clean(t, measured)
+	clean(t, fixed)
+}
+
 func TestMenuKeyboardHighlightAndWindowIsolation(t *testing.T) {
 	for _, level := range motionLevels {
 		openA, openB := ui.NewSignal(false), ui.NewSignal(false)

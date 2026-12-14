@@ -7,6 +7,7 @@
 - Tab now enters ToggleGroup, ToggleGroupMultiple, CheckboxGroup and Stepper at the first enabled item on the first visit. An unhandled Escape keeps focus in place. Rebuilding a focused Input or Textarea at the same position with the same text signal preserves the selection and undo history outside IME composition.
 - Show keyboard focus after a click followed by navigation or keyboard dismissal. Editable filters take priority over single-letter shortcuts.
 - Keep Table columns aligned when the scrollbar appears and restore row focus on right-click. Native widgets follow local corner radii and the window’s motion preference.
+- DropdownMenu and ContextMenu without a `Width` no longer measure their rows again as the highlight moves within the first 64.
 
 - **Breaking changes** across the component library. Views run once per mount. Pass a theme, signals or sets for app state, immutable collection snapshots and options as values or getters. Use mounted elements for focus and geometry. See the [migration guide](docs/migration.md).
 - `Tokens` holds theme values. `App` returns a reactive `Theme`. Use `Slots` on components and themes in place of `UI`, `PartStyle` and style callbacks.
