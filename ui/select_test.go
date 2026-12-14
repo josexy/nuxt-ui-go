@@ -3,8 +3,10 @@ package nui_test
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -370,6 +372,64 @@ func TestSelectVirtualizesAndPreservesDataWork(t *testing.T) {
 		t.Fatalf("last row not reachable with bounded work: value %d builds %d", value.Peek(), built-before)
 	}
 	clean(t, tt)
+}
+
+// Build is a function, so whole Options never compare equal. Rows are kept
+// by what they show instead: republishing equal options or filtering keeps
+// Build content, and a changed option makes only its own row anew.
+func TestOptionBuildRowsSurviveRepublishing(t *testing.T) {
+	builds := map[string]int{}
+	options := func(labels ...string) []nui.Option[string] {
+		out := make([]nui.Option[string], len(labels))
+		for i, label := range labels {
+			value := strings.ToLower(strings.Fields(label)[0])
+			out[i] = nui.Option[string]{Value: value, Label: label, Build: func(nui.Theme) { builds[value]++; ui.Text("Custom " + value) }}
+		}
+		return out
+	}
+	want := func(t *testing.T, step string, counts map[string]int) {
+		t.Helper()
+		if !maps.Equal(builds, counts) {
+			t.Fatalf("%s: builds %v, want %v", step, builds, counts)
+		}
+	}
+	t.Run("Select", func(t *testing.T) {
+		clear(builds)
+		items := ui.NewSignalFunc(options("Apple", "Banana", "Cherry"), nil)
+		tt := tester(t, func() {
+			nui.Select(nui.App(nui.AppConfig{DisableAnimations: true}), ui.NewSignal("apple"), items, nui.SelectOptions{Label: "Fruit"})
+		}, 400, 320)
+		click(t, tt, "Fruit")
+		tt.Frame()
+		want(t, "open", map[string]int{"apple": 1, "banana": 1, "cherry": 1})
+		items.Set(options("Apple", "Banana", "Cherry"))
+		tt.Frame()
+		want(t, "equal publication", map[string]int{"apple": 1, "banana": 1, "cherry": 1})
+		items.Set(options("Apple", "Banana split", "Cherry"))
+		tt.Frame()
+		want(t, "renamed option", map[string]int{"apple": 1, "banana": 2, "cherry": 1})
+		if _, ok := tt.AccessNamed("Banana split"); !ok {
+			t.Fatal("the remade row kept its old name")
+		}
+		clean(t, tt)
+	})
+	t.Run("InputMenu", func(t *testing.T) {
+		clear(builds)
+		tt := tester(t, func() {
+			nui.InputMenu(nui.App(nui.AppConfig{DisableAnimations: true}), ui.NewSignal(""), options("Apple", "Banana", "Cherry"), nui.InputMenuOptions{InputOptions: nui.InputOptions{Label: "Fruit"}})
+		}, 400, 320)
+		click(t, tt, "Fruit")
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		want(t, "open", map[string]int{"apple": 1, "banana": 1, "cherry": 1})
+		tt.Type("an")
+		tt.Frame()
+		if !tt.HasText("Custom banana") || tt.HasText("Custom apple") {
+			t.Fatalf("filter did not narrow the rows: %q", tt.Texts())
+		}
+		want(t, "filtered", map[string]int{"apple": 1, "banana": 1, "cherry": 1})
+		clean(t, tt)
+	})
 }
 
 func TestSelectAncestorDisabledCancelsOpen(t *testing.T) {

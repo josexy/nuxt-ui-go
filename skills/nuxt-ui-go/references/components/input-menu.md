@@ -23,6 +23,7 @@ Type to filter suggestions inside an input and choose or submit a value.
 - Autocomplete allows free-text submission; selection, query and multiple values remain separate. Closing and reopening may remount the list.
 - Clearing keeps suggestions closed until the next edit. Shift+Tab from the first tag leaves the field.
 - In a form, the default mode tracks selected IDs. With `AllowCustom`, free-text edits also count as changes.
+- `Option.Build` runs once per mounted row. Republishing equal options or filtering keeps its content; a row is made anew only when its Value, Label, Description, Icon or Disabled changes.
 
 ## API
 
@@ -136,7 +137,7 @@ Build runs once for each mounted ID. Pass a new slice, signal or getter to reord
 | Suggestions with selected tags | `InputMenuMultiple`, `*ui.Signal[[]string]` |
 | A trigger with search inside the popup | [SelectMenu / SelectMenuMultiple](select-menu.md), signal / set |
 
-`Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations.
+`Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations. It runs once per mounted row: republishing equal options or filtering keeps its content, and a row is made anew only when its option's Value, Label, Description, Icon or Disabled changes. A different Build function alone does not remake the row; bind changing values inside it.
 
 ##### Reactive items and selection
 

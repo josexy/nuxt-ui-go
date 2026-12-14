@@ -1,6 +1,8 @@
 package nui
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
@@ -19,6 +21,21 @@ func newOptionSource[T comparable](items []Option[T]) *optionSource[T] {
 		identities[i] = optionIdentity[T]{o.Value, o.Disabled}
 	}
 	return &optionSource[T]{items, newOptionMetadata(identities)}
+}
+
+// optionRow is what an option's row shows, by which the list keeps the row:
+// it is made anew when the value, text, icon or disabled state changes.
+// Build is a function, which no comparison tells apart. Comparing whole
+// Options would make every Build row anew on each publication.
+type optionRow[T comparable] struct {
+	value              T
+	label, description string
+	icon               *ui.SVG
+	disabled, build    bool
+}
+
+func optionRowOf[T comparable](o Option[T]) optionRow[T] {
+	return optionRow[T]{o.Value, o.Label, o.Description, o.Icon, o.Disabled, o.Build != nil}
 }
 
 type optionRowsOptions struct {
@@ -129,12 +146,26 @@ func (r *optionRows[T]) make() ui.Element {
 				return look{base: part{Foreground: Set(t.Get().Muted), PaddingX: Set(t.Get().spacing(8)), PaddingY: Set(t.Get().spacing(12))}}, s.TextAlign(s.Center)
 			}))
 		})
-		list := ui.List(func() []Option[T] {
+		rows := ui.NewMemoFunc(func() []optionRow[T] {
 			if loading.Get() {
 				return nil
 			}
-			return r.source().items
-		}, func(o Option[T]) T { return o.Value }, func(o Option[T], lr ui.ListRow) {
+			items := r.source().items
+			out := make([]optionRow[T], len(items))
+			for i, o := range items {
+				out[i] = optionRowOf(o)
+			}
+			return out
+		}, slices.Equal)
+		list := ui.List(rows, func(row optionRow[T]) T { return row.value }, func(row optionRow[T], lr ui.ListRow) {
+			o := Option[T]{Value: row.value, Label: row.label, Description: row.description, Icon: row.icon, Disabled: row.disabled}
+			if row.build {
+				// Build runs once per row, from the options the row is made for.
+				data := ui.Untrack(r.source)
+				if at, ok := data.index[row.value]; ok {
+					o.Build = data.items[at].Build
+				}
+			}
 			it := lr.Element().Role(ui.RoleOption).Label(o.Label).Description(o.Description).Disabled(o.Disabled).KeepFocus().Checked(func() bool { return r.chosen(o.Value) }).AccessSelected(func() bool { return r.chosen(o.Value) })
 			lit := func() bool { return r.lit.Is(Set(o.Value)) && !o.Disabled }
 			it.OnPointerMove(func(float32, float32) {

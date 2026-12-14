@@ -2,12 +2,16 @@
 
 ## Unreleased
 
+- Upgrade MyGo and its CLI from v0.10.0 to v1.0.0-beta.12. macOS now requires 13 or later. Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
 - Restore Drawer handle resizing and pull-down dismissal. Set `MinExtent` and `MaxExtent` to bound the height. The handle also accepts Up, Down, Home and End. Snap points and velocity gestures remain unsupported.
-- Upgrade MyGo and its CLI from v1.0.0-beta.8 to v1.0.0-beta.12. macOS now requires 13 or later. Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
 - Tab now enters ToggleGroup, ToggleGroupMultiple, CheckboxGroup and Stepper at the first enabled item on the first visit. An unhandled Escape keeps focus in place. Rebuilding a focused Input or Textarea at the same position with the same text signal preserves the selection and undo history outside IME composition.
 - Show keyboard focus after a click followed by navigation or keyboard dismissal. Editable filters take priority over single-letter shortcuts.
 - Keep Table columns aligned when the scrollbar appears and restore row focus on right-click. Native widgets follow local corner radii and the window’s motion preference.
-
+- Button and Toggle show their pressed state while Space is held and activate once on release. Enter still activates on key down.
+- Sortable Table headers take Tab focus, and Enter or Space sorts. A Table that loses focus shows its selection in inactive colors; selection and callbacks are unchanged.
+- DropdownMenu and ContextMenu without a `Width` no longer measure their rows again as the highlight moves within the first 64.
+- Select and InputMenu keep rows built with `Option.Build` when equal options are published again or filtered. A row is made anew only when its option's Value, Label, Description, Icon or Disabled changes.
+- Generated skill references omit per-component version records, so a version-only upgrade leaves them unchanged.
 - **Breaking changes** across the component library. Views run once per mount. Pass a theme, signals or sets for app state, immutable collection snapshots and options as values or getters. Use mounted elements for focus and geometry. See the [migration guide](docs/migration.md).
 - `Tokens` holds theme values. `App` returns a reactive `Theme`. Use `Slots` on components and themes in place of `UI`, `PartStyle` and style callbacks.
 - Native editors, calendars, overlays and virtualized collections now own their interaction lifetimes. Date and time fields use regional formats. PIN completion follows the native editor. See [compatibility](docs/compatibility.md) for undo, IME, read-only and motion limitations.

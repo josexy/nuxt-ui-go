@@ -215,7 +215,7 @@ Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip:
 | Suggestions with selected tags | `InputMenuMultiple`, `*ui.Signal[[]string]` |
 | A trigger with search inside the popup | [SelectMenu / SelectMenuMultiple](forms-data.md#selectmenu-searchable-popup), signal / set |
 
-`Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations.
+`Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations. It runs once per mounted row: republishing equal options or filtering keeps its content, and a row is made anew only when its option's Value, Label, Description, Icon or Disabled changes. A different Build function alone does not remake the row; bind changing values inside it.
 
 ### Reactive items and selection
 
