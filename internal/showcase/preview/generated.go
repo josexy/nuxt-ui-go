@@ -700,7 +700,7 @@ func (app *field_groupExample) View(theme nui.Theme, cfg showcase.Config) {
 	nui.FieldGroup(theme, func() nui.FieldGroupOptions {
 		return showcase.Options(cfg, "FieldGroupOptions", nui.FieldGroupOptions{Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Vertical: cfg.Bool("vertical")}, &app.Live)
 	}, func() []nui.FieldGroupItem {
-		if cfg.Bool("reversed") {
+		if cfg.Bool("reversed") && len(items()) == 2 {
 			return []nui.FieldGroupItem{items()[1], items()[0]}
 		}
 		return items()

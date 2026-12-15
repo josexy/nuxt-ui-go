@@ -4529,7 +4529,7 @@
     ],
     "state": "Value, Result *ui.Signal[string]",
     "setup": "app.Value = ui.NewSignal(\"\")\napp.Result = ui.NewSignal(\"\")",
-    "body": "items := []nui.FieldGroupItem{\n\t{ID: \"input\", Build: func(inner nui.Theme) ui.Element {\n\t\treturn nui.Input(inner, app.Value, nui.InputOptions{Label: \"Search text\", Placeholder: \"Search\"}).Style(s.Grow(1), s.MinWidth(0))\n\t}},\n\t{ID: \"button\", Build: func(inner nui.Theme) ui.Element {\n\t\treturn nui.Button(inner, \"Search\", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Result.Set(\"Submitted: \" + app.Value.Peek()) })\n\t}},\n}\nnui.FieldGroup(theme, nui.FieldGroupOptions{Size: {{size}}, Disabled: {{disabled}}, Vertical: {{vertical}}}, func() []nui.FieldGroupItem {\n\tif {{reversed}} { return []nui.FieldGroupItem{items[1], items[0]} }\n\treturn items\n}).Style(s.Width(s.Fill))\nui.Text(app.Result)",
+    "body": "items := []nui.FieldGroupItem{\n\t{ID: \"input\", Build: func(inner nui.Theme) ui.Element {\n\t\treturn nui.Input(inner, app.Value, nui.InputOptions{Label: \"Search text\", Placeholder: \"Search\"}).Style(s.Grow(1), s.MinWidth(0))\n\t}},\n\t{ID: \"button\", Build: func(inner nui.Theme) ui.Element {\n\t\treturn nui.Button(inner, \"Search\", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Result.Set(\"Submitted: \" + app.Value.Peek()) })\n\t}},\n}\nnui.FieldGroup(theme, nui.FieldGroupOptions{Size: {{size}}, Disabled: {{disabled}}, Vertical: {{vertical}}}, func() []nui.FieldGroupItem {\n\tif {{reversed}} && len(items) == 2 { return []nui.FieldGroupItem{items[1], items[0]} }\n\treturn items\n}).Style(s.Width(s.Fill))\nui.Text(app.Result)",
     "height": 360
   },
   {

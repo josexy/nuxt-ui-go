@@ -578,6 +578,18 @@ func placeholderIn(expr ast.Expr) string {
 // with each placeholder at its quick parameter's default, for the editors to
 // show what an unedited field holds. It is nil where it cannot tell.
 func (d Demo) literalDefaults(expr ast.Expr, typ reflect.Type) any {
+	if typ == reflect.TypeFor[time.Duration]() && expr != nil {
+		switch v := expr.(type) {
+		case *ast.BinaryExpr:
+			if v.Op == token.MUL && nodeText(v.Y) == "time.Millisecond" {
+				return d.literalDefaults(v.X, reflect.TypeFor[float64]())
+			}
+		case *ast.CallExpr:
+			if nodeText(v.Fun) == "time.Duration" && len(v.Args) == 1 && nodeText(v.Args[0]) == "0" {
+				return float64(0)
+			}
+		}
+	}
 	if expr == nil {
 		return nil
 	}
@@ -708,4 +720,18 @@ func cloneJSON(value any) any {
 	var out any
 	_ = json.Unmarshal(b, &out)
 	return out
+}
+
+// ChoiceValue interprets a quick select's Go expression as the corresponding
+// field value, using the same literal reader as the preview defaults.
+func (b Binding) ChoiceValue(field string, choice Choice) any {
+	f, ok := b.typ.FieldByName(field)
+	if !ok {
+		return nil
+	}
+	expr, err := parseExpr(choice.Go)
+	if err != nil {
+		return nil
+	}
+	return (Demo{}).literalDefaults(expr, f.Type)
 }
