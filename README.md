@@ -6,7 +6,10 @@ Native apps do not depend on Vue, Node.js, or a WebView. Components support ligh
 
 **New to the library? Start with the minimal app below.** To see the components first, [run the Gallery](#run-the-examples). To add components to an existing app, go to the [component guide](docs/README.md).
 
-![Gallery showing the component list and button examples](docs/images/gallery.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/gallery-dark.png">
+  <img src="docs/images/gallery.png" alt="Gallery Task browser with team filters, a sorted table of seven tasks, and a notification confirming the selected task was updated">
+</picture>
 
 ## Getting started
 
