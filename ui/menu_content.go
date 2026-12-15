@@ -309,7 +309,7 @@ func (l *menuLevel) row(get func() MenuItem, item ui.Element, allSlots func() Sl
 	// Keep the filter's caret for branches and non-closing actions. A
 	// closing press goes straight to the item, giving the panel pointer
 	// focus for native return. Neither path rebuilds the row.
-	row.KeepFocus().OnPointerMove(move).PassThrough(func() bool {
+	row.KeepFocus().OnPointerMove(move).IgnoreInput(func() bool {
 		it := get()
 		if len(it.Children) != 0 {
 			return false

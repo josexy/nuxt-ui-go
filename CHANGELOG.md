@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Upgrade MyGo and its CLI from v0.10.0 to v1.0.0-beta.12. macOS now requires 13 or later. Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
+- Upgrade MyGo and its CLI from v0.10.0 to v1.0.0-beta.13. macOS now requires 13 or later. Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
 - Restore Drawer handle resizing and pull-down dismissal. Set `MinExtent` and `MaxExtent` to bound the height. The handle also accepts Up, Down, Home and End. Snap points and velocity gestures remain unsupported.
 - Tab now enters ToggleGroup, ToggleGroupMultiple, CheckboxGroup and Stepper at the first enabled item on the first visit. An unhandled Escape keeps focus in place. Rebuilding a focused Input or Textarea at the same position with the same text signal preserves the selection and undo history outside IME composition.
 - Show keyboard focus after a click followed by navigation or keyboard dismissal. Editable filters take priority over single-letter shortcuts.

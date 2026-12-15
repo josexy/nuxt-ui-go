@@ -159,7 +159,10 @@ func drawerHandle(t Theme, label func() string, slots func() Slots, limits *ui.M
 		case ui.PointerCancel:
 			if dragging.Peek() {
 				dragging.Set(false)
-				resized.Set(previous)
+				// Disabling the handle ends the drag at its current height.
+				if !ui.Untrack(t.disabledIn) {
+					resized.Set(previous)
+				}
 			}
 		case ui.PointerMove, ui.PointerRelease:
 			if !dragging.Peek() {
