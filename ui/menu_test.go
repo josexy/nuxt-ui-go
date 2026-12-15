@@ -518,6 +518,45 @@ func TestContextMenuPointerKeyboardAndDisabledTargetInteraction(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestContextMenuReenabledByPress(t *testing.T) {
+	open, disabled := ui.NewSignal(false), ui.NewSignal(false)
+	var changes []bool
+	copies := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		list := ui.Box().Label("Records").Style(s.Width(300), s.Height(200))
+		// Only the first row has a record. Resolve the target on the same
+		// secondary press that asks the native menu to open.
+		list.OnMenuPress(func(p ui.Point) { disabled.Set(p.Y >= list.Bounds().Y+32) })
+		nui.ContextMenu(th, list, open, func() []nui.MenuItem {
+			if !open.Get() {
+				return nil
+			}
+			return []nui.MenuItem{{ID: "copy", Label: "Copy record", OnSelect: func() { copies++ }}}
+		}, func() nui.MenuOptions {
+			return nui.MenuOptions{Label: "Record actions", Disabled: disabled.Get(), OnOpenChange: func(on bool) {
+				changes = append(changes, on)
+			}}
+		})
+	}, 600, 400)
+	r := bounds(t, tt, "Records")
+	for range 2 {
+		tt.RightClickAt(r.Center())
+		if _, shown := tt.AccessByRole(ui.RoleMenu, "Record actions"); shown || open.Peek() || len(changes) != 0 {
+			t.Fatalf("blank space opened the menu: shown=%v open=%v changes=%v", shown, open.Peek(), changes)
+		}
+	}
+	tt.RightClickAt(ui.Point{X: r.X + 40, Y: r.Y + 16})
+	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Copy record"); !ok || !open.Peek() || !slices.Equal(changes, []bool{true}) {
+		t.Fatalf("row menu: open=%v changes=%v content=%v", open.Peek(), changes, tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if copies != 1 || open.Peek() || !slices.Equal(changes, []bool{true, false}) {
+		t.Fatalf("row action: copies=%d open=%v changes=%v", copies, open.Peek(), changes)
+	}
+	clean(t, tt)
+}
+
 func TestMenuExitReopenAndUnmountAcrossMotionLevels(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, level := range motionLevels {

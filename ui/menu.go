@@ -164,7 +164,14 @@ func menu(t Theme, anchor ui.Element, open *ui.Signal[bool], items any, read fun
 			root.panel.Focus()
 		}
 	}
-	ui.Watch(func() struct{ on, disabled bool } { return struct{ on, disabled bool }{open.Get(), opts().Disabled} }, func(v, _ struct{ on, disabled bool }) {
+	// A context press can re-enable the target and request opening in the
+	// same batch. While closed, let the trigger check Disabled so this watch
+	// cannot overwrite the pending native request with the old closed state.
+	type menuState struct{ on, disabled bool }
+	ui.Watch(func() menuState {
+		on := open.Get()
+		return menuState{on: on, disabled: on && opts().Disabled}
+	}, func(v, _ menuState) {
 		if v.disabled {
 			open.Set(false)
 		}
