@@ -2,7 +2,6 @@
 package gallery
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -11,6 +10,7 @@ import (
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 	"github.com/josexy/nuxt-ui-go/internal/showcase"
 	"github.com/josexy/nuxt-ui-go/internal/showcase/preview"
+	"github.com/josexy/nuxt-ui-go/internal/showcaseui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
@@ -164,8 +164,7 @@ func (a *State) View() {
 			return nui.ToastViewportOptions{}
 		}
 		p := a.pages["toast"]
-		position := showcase.Select(p.config, "position", map[string]nui.ToastPosition{"bottom-right": nui.ToastBottomRight, "bottom-left": nui.ToastBottomLeft, "bottom-center": nui.ToastBottomCenter, "top-right": nui.ToastTopRight, "top-left": nui.ToastTopLeft, "top-center": nui.ToastTopCenter})
-		return showcase.Options(p.config, "ToastViewportOptions", nui.ToastViewportOptions{Position: position, Width: nui.Set(float32(p.config.Number("width")))}, &viewport)
+		return showcaseui.ToastOptions(p.config, &viewport)
 	})
 	a.commands(t)
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
@@ -241,20 +240,16 @@ func (a *State) View() {
 
 const directoryBreakpoint float32 = 880
 
+func directoryItems(query string, collapsed bool) []nui.NavigationItem {
+	var icon *ui.SVG
+	if collapsed {
+		icon = lucide.Component()
+	}
+	return showcaseui.Navigation(directory, query, groupLabel, icon)
+}
+
 func (a *State) directory(t nui.Theme, trigger *ui.Element) {
 	size := ui.Current().Size()
-	active := ui.NewSignal(a.ActiveID.Peek())
-	ui.Watch(a.ActiveID.Get, func(value, _ string) { active.Set(value) })
-	items := func() []nui.NavigationItem {
-		query := strings.ToLower(strings.TrimSpace(a.DirectorySearch.Get()))
-		out := []nui.NavigationItem{}
-		for _, d := range directory {
-			if strings.Contains(strings.ToLower(d.ID+" "+d.Name+" "+d.Description.EN+" "+d.Description.ZH), query) {
-				out = append(out, nui.NavigationItem{ID: d.ID, Label: d.Name, Group: groupLabel(d.Category), Icon: lucide.Component()})
-			}
-		}
-		return out
-	}
 	nui.Sidebar(t, a.SidebarCollapsed, func() nui.SidebarOptions {
 		return nui.SidebarOptions{Title: "Components", State: a.Sidebar, Resizable: true, MinWidth: nui.Set(float32(200)), MaxWidth: nui.Set(float32(360)), Breakpoint: nui.Set(directoryBreakpoint), Toggle: nui.Set(size.Get().Width >= directoryBreakpoint), ReturnFocus: trigger, NavigationKey: a.ActiveID.Get(), ToggleLabel: "Toggle gallery sidebar", ResizeLabel: "Resize gallery sidebar", HeaderContent: func(t nui.Theme, scope nui.SidebarScope) {
 			ui.Show(func() bool { return !scope.Collapsed() || scope.Mobile() }, func() {
@@ -262,44 +257,16 @@ func (a *State) directory(t nui.Theme, trigger *ui.Element) {
 			})
 		}}
 	}, func(t nui.Theme, compact func() bool) {
+		items := func() []nui.NavigationItem { return directoryItems(a.DirectorySearch.Get(), compact()) }
 		ui.Show(func() bool { return len(items()) == 0 }, func() { ui.Text("No matching components. Clear the search to browse all.") })
-		nui.NavigationMenu(t, active, nil, items, func() nui.NavigationOptions {
-			return nui.NavigationOptions{Label: "Component directory", Vertical: true, Compact: compact(), OnNavigate: func(id string) { a.Navigate(id) }}
-		})
+		showcaseui.Directory(t, a.ActiveID.Get, items, compact, func() string { return "Component directory" }, func(id string) { a.Navigate(id) })
 	}).Label("Gallery sidebar")
 }
 
-func stringChoices(values []string) []nui.Option[string] {
-	items := make([]nui.Option[string], len(values))
-	for i, value := range values {
-		items[i] = nui.Option[string]{Value: value, Label: value}
-	}
-	return items
-}
-
-func paletteChoices(names []string) []nui.Option[string] {
-	items := stringChoices(names)
-	for i, name := range names {
-		items[i].Build = func(t nui.Theme) {
-			ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.NoShrink(true), s.AlignSelf(s.Center), s.Dynamic(func() s.Attr {
-				tk := t.Get()
-				color := tk.WithBlackPrimary().Primary
-				if p, ok := nui.PaletteByName(name); ok {
-					color = p.Shade(500)
-				}
-				// Match the lowercase labels' optical center, below the line-box center.
-				return s.Of(s.Background(color), s.Translate(0, tk.FontSize*tk.TextScale/14))
-			}))
-			ui.Text(name).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-		}
-	}
-	return items
-}
-
 func (a *State) themeControls(t nui.Theme) {
-	nui.Select(t, a.Mode, stringChoices([]string{"light", "dark", "system"}), nui.SelectOptions{Label: "Appearance"}).Style(s.Width(110))
-	nui.Select(t, a.Primary, paletteChoices(showcase.PrimaryColors()), nui.SelectOptions{Label: "Primary color"}).Style(s.Width(115))
-	nui.Select(t, a.Neutral, paletteChoices(nui.NeutralPaletteNames()), nui.SelectOptions{Label: "Neutral color"}).Style(s.Width(105))
+	nui.Select(t, a.Mode, showcaseui.Choices([]string{"light", "dark", "system"}), nui.SelectOptions{Label: "Appearance"}).Style(s.Width(110))
+	nui.Select(t, a.Primary, showcaseui.PaletteChoices(showcase.PrimaryColors()), nui.SelectOptions{Label: "Primary color"}).Style(s.Width(115))
+	nui.Select(t, a.Neutral, showcaseui.PaletteChoices(nui.NeutralPaletteNames()), nui.SelectOptions{Label: "Neutral color"}).Style(s.Width(105))
 	nui.Switch(t, a.Animations, nui.SwitchOptions{Label: "Animations"})
 	nui.Switch(t, a.Compact, nui.SwitchOptions{Label: "Compact"})
 }
@@ -316,58 +283,10 @@ func (a *State) parameterControls(t nui.Theme, p *page) {
 		}
 		ui.Column().Style(s.Gap(4), s.MinWidth(0)).Children(func() {
 			ui.Text(control.Label.EN).Style(s.FontWeight(500))
-			switch control.Kind {
-			case "boolean":
-				v := ui.NewSignal(ui.Untrack(func() bool { return p.config.Bool(control.Key) }))
-				ui.Watch(func() bool { return p.config.Bool(control.Key) }, func(value, _ bool) { v.Set(value) })
-				nui.Switch(t, v, nui.SwitchOptions{Label: label, OnChange: func(value bool) { set(value) }})
-			case "text":
-				v := ui.NewSignal(ui.Untrack(func() string { return p.config.String(control.Key) }))
-				ui.Watch(func() string { return p.config.String(control.Key) }, func(value, _ string) { v.Set(value) })
-				ui.Watch(v.Get, func(value, _ string) { set(value) })
-				nui.Input(t, v, nui.InputOptions{Label: label})
-			case "number", "integer":
-				v := ui.NewSignal(ui.Untrack(func() float64 { return p.config.Number(control.Key) }))
-				ui.Watch(func() float64 { return p.config.Number(control.Key) }, func(value, _ float64) { v.Set(value) })
-				ui.Watch(v.Get, func(value, _ float64) {
-					if value != ui.Untrack(func() float64 { return p.config.Number(control.Key) }) {
-						set(value)
-					}
-				})
-				nui.InputNumber(t, v, nui.InputNumberOptions{Label: label, Min: nui.Set(control.Min), Max: nui.Set(control.Max), Step: 1, StepSnapping: nui.Set(control.Kind == "integer")})
-			case "select", "optionalBoolean":
-				read := func() string {
-					if control.Kind == "select" {
-						return p.config.String(control.Key)
-					}
-					v := p.config.OptionalBool(control.Key)
-					if !v.Set {
-						return "default"
-					}
-					return fmt.Sprint(v.Value)
-				}
-				v := ui.NewSignal(ui.Untrack(read))
-				ui.Watch(read, func(value, _ string) { v.Set(value) })
-				values := []string{}
-				for _, choice := range control.Choices {
-					values = append(values, choice.Value)
-				}
-				if control.Kind == "optionalBoolean" {
-					values = []string{"default", "true", "false"}
-				}
-				nui.Select(t, v, stringChoices(values), nui.SelectOptions{Label: label, OnChange: func() {
-					value := v.Peek()
-					if control.Kind == "optionalBoolean" {
-						if value == "default" {
-							set(nil)
-						} else {
-							set(value == "true")
-						}
-					} else {
-						set(value)
-					}
-				}})
-			}
+			showcaseui.Parameter{
+				Control: control, Label: func() string { return label },
+				Value: func() any { return p.config.Value(control.Key) }, Set: set,
+			}.View(t)
 		})
 	}
 }
@@ -379,9 +298,11 @@ func (a *State) commands(t nui.Theme) {
 			{ID: "light", Label: "Use light theme", OnSelect: func() { a.Mode.Set("light") }},
 		}},
 	}
-	for _, demo := range directory {
-		actions = append(actions, nui.CommandAction{ID: "component/" + demo.ID, Label: "Open " + demo.Name, Group: "Components", OnSelect: func() { a.Navigate(demo.ID) }})
+	components := showcaseui.Commands(directory, "", func(string) string { return "Components" }, nil, func(id string) { a.Navigate(id) })
+	for i := range components {
+		components[i].Label = "Open " + components[i].Label
 	}
+	actions = append(actions, components...)
 	nui.CommandPalette(t, a.CommandsOpen, a.CommandQuery, actions, func() nui.CommandPaletteOptions {
 		return nui.CommandPaletteOptions{Title: "Gallery commands", SearchExecution: nui.SearchImmediate, DisableShortcut: a.ActiveID.Get() == "command-palette", Disabled: !a.Visible.Get()}
 	})

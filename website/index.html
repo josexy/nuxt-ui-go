@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · NuxtUI Go</title>
+  <meta name="description" content="{{.Description}}">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="{{.Manifest.Base}}{{.Favicon}}">
+  <script>
+    try {
+      const mode = localStorage.getItem('nuxt-color-mode')
+      if (mode === 'light' || mode === 'dark') document.documentElement.dataset.mygoTheme = mode
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="{{.Manifest.Base}}{{.Styles}}">
+</head>
+<body>
+  {{if .Missing}}
+  <main>
+    <h1>404 · {{.Title}}</h1>
+    <p><a href="{{.Path .Manifest.Base}}">{{.Text "overview"}}</a> · <a href="{{.OtherLanguage.Path .Manifest.Base}}">{{.OtherLanguage.Text "overview"}}</a></p>
+  </main>
+  {{else}}
+  <a href="#mygo" id="skip">{{.Text "skipToContent"}}</a>
+  <main id="startup" role="status" data-stopped="{{.Text "stopped"}}">
+    <h1><span aria-hidden="true">{ }</span> NuxtUI Go</h1>
+    <p id="progress">{{.Text "boot"}}</p>
+    <p id="problem">{{.Text "bootFailed"}}</p>
+    <noscript><p>{{.Text "noScript"}}</p></noscript>
+    <a id="retry" href="{{.Path .Manifest.Base}}">{{.Text "retry"}}</a>
+  </main>
+  <span id="current" class="sr-only" hidden></span>
+  <div id="mygo" aria-hidden="true"></div>
+  <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
+  <script type="application/json" id="site-data">{{.Manifest}}</script>
+  <script>
+    document.documentElement.dataset.site = 'loading'
+    document.getElementById('retry').onclick = event => {
+      event.preventDefault()
+      location.reload()
+    }
+  </script>
+  <template id="boot"></template>
+  {{end}}
+</body>
+</html>

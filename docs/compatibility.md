@@ -14,9 +14,15 @@ Build with Go **1.27.3 or later** and `CGO_ENABLED=0`. [go.mod](../go.mod) pins 
 | Windows amd64 | Component and race tests, hidden first frame, wide and narrow Gallery windows. Covered focus, menu editing, scrolling, sliders, Table selection and resizing, dialogs and popovers. | System IMEs, native file dialogs, external drops, screen readers, monitor DPI changes, touchpad and touchscreen gestures |
 | Linux amd64 | Cross-compilation and headless component tests on Ubuntu | Native window interactions |
 | macOS arm64 | Cross-compilation | Running tests and interacting with native windows |
-| Browser WASM preview | [Website checks](../website/README.md) and live editing, keyboard focus, menus, dialogs and Table resizing | Native file dialogs and assistive technology |
+| Browser WASM site | [Website checks](../website/README.md), live editing, keyboard navigation, menus and dialogs in Chromium | Screen readers, real system IMEs, touch and other browsers |
 
 Other architectures remain unverified. NuxtUI Go does not support iOS or Android.
+
+### Browser accessibility
+
+The website requires JavaScript and WebAssembly. MyGo draws one window on a canvas. The browser exposes the current page, navigation announcements and focused parameter names. The first Tab stop skips to the main content. Browser find and screen readers cannot inspect the full canvas content. Use the code panel to select or copy source. Native file dialogs are unavailable in the browser.
+
+Keyboard testing in Chromium covered the skip link, retry, menu focus return and editing. Browser accessibility labels and live regions were inspected separately. Spoken output in Narrator, NVDA, VoiceOver and Orca remains unverified.
 
 ### Builds without web views
 

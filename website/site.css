@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#fff, #0f172b);
+  --ink: light-dark(#0f172b, #f8fafc);
+  --muted: light-dark(#45556c, #cad5e2);
+  --accent: light-dark(#008236, #05df72);
+  background: var(--background);
+  color: var(--ink);
+  font: 16px/1.6 system-ui, "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+:root[data-mygo-theme="light"] { color-scheme: light; }
+:root[data-mygo-theme="dark"] { color-scheme: dark; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; }
+main {
+  min-height: inherit;
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+h1 { margin: 0; font-size: 1.4rem; letter-spacing: -.025em; }
+p { margin: 0; max-width: 32rem; color: var(--muted); font-size: .9375rem; text-wrap: balance; }
+h1 span, a { color: var(--accent); }
+a { text-underline-offset: .2em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#progress, #problem, #skip, [data-site="loading"] #retry, [data-site="ready"] #startup { display: none; }
+[data-site="loading"] #progress, [data-site="error"] #problem, [data-site="ready"] #skip { display: block; }
+#progress::after {
+  content: "";
+  display: block;
+  width: 10rem;
+  height: 3px;
+  margin: 1.5rem auto 0;
+  border-radius: 2px;
+  background: linear-gradient(var(--accent), var(--accent)) center / 38% 100% no-repeat color-mix(in srgb, var(--accent) 15%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #progress::after { animation: loading 1s ease-in-out infinite alternate; }
+}
+@keyframes loading { from { background-position-x: 0; } to { background-position-x: 100%; } }
+#retry { padding: .45rem 1.15rem; border-radius: .5rem; background: var(--accent); color: var(--background); font-weight: 600; text-decoration: none; }
+#retry:hover { opacity: .9; }
+#mygo { position: fixed; inset: 0; visibility: hidden; }
+[data-site="ready"] #mygo { visibility: visible; }
+[data-site="ready"] body { overflow: hidden; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#skip { position: fixed; z-index: 4; top: -8rem; background: var(--background); padding: .6rem; }
+#skip:focus { top: .5rem; left: .5rem; }

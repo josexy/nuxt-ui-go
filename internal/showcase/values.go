@@ -1,9 +1,11 @@
 package showcase
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
 	"math"
 	"reflect"
 	"regexp"
@@ -437,6 +439,9 @@ func svgValue(spec any, path string, runtime *Runtime, source *valueSource) (ref
 	return reflect.ValueOf(v), code, nil
 }
 
+// MaxImageBytes is the per-image limit for local showcase inputs.
+const MaxImageBytes = 2_000_000
+
 func bitmapValue(spec any, path string, runtime *Runtime, source *valueSource) (reflect.Value, string, error) {
 	typ := reflect.TypeFor[*ui.Bitmap]()
 	zero := reflect.Zero(typ)
@@ -450,17 +455,21 @@ func bitmapValue(spec any, path string, runtime *Runtime, source *valueSource) (
 		return zero, "", fail
 	}
 	data, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
+	if err != nil || len(data) > MaxImageBytes {
 		return zero, "", fail
 	}
 	create := func() (reflect.Value, error) {
-		bitmap, err := ui.DecodeBitmap(data)
+		// Reject large dimensions before allocating a full pixel buffer.
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 		if err != nil {
 			return zero, err
 		}
-		w, h := bitmap.Size()
-		if w > 4096 || h > 4096 {
+		if cfg.Width > 4096 || cfg.Height > 4096 {
 			return zero, fmt.Errorf("image exceeds 4096 pixels")
+		}
+		bitmap, err := ui.DecodeBitmap(data)
+		if err != nil {
+			return zero, err
 		}
 		return reflect.ValueOf(bitmap), nil
 	}
@@ -637,12 +646,14 @@ func applyPatch(target reflect.Value, spec any, path string, runtime *Runtime) e
 // function, so a change restyles the component in place.
 func Options[T any](cfg Config, id string, base T, runtime *Runtime) T {
 	patch := cfg.patch(id)
-	if patch == nil {
-		return base
+	if patch != nil {
+		value := reflect.ValueOf(&base).Elem()
+		if err := applyPatch(value, patch, id, runtime); err != nil {
+			panic(err)
+		} // Normalize validated these fields.
 	}
-	value := reflect.ValueOf(&base).Elem()
-	if err := applyPatch(value, patch, id, runtime); err != nil {
-		panic(err) // Normalize rejects invalid values before they reach the view.
+	if opts, ok := any(&base).(*nui.CommandPaletteOptions); ok && cfg.c.commandScope != nil && (opts.Disabled || !cfg.c.commandScope()) {
+		opts.DisableShortcut = true
 	}
 	return base
 }

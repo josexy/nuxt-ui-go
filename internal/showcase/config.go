@@ -96,12 +96,7 @@ func (d Demo) Normalize(input Settings) (Settings, error) {
 	if len(input.Options) == 0 {
 		return cfg, nil
 	}
-	resolvedDemo := d
-	resolvedDemo.Controls = slices.Clone(d.Controls)
-	for i := range resolvedDemo.Controls {
-		resolvedDemo.Controls[i].Default = cfg.Values[resolvedDemo.Controls[i].Key]
-	}
-	bindings := resolvedDemo.Bindings()
+	bindings := d.BindingsFor(cfg.Values)
 	for _, id := range sortedKeys(input.Options) {
 		index := slices.IndexFunc(bindings, func(b Binding) bool { return b.ID == id })
 		if index < 0 {
@@ -162,6 +157,17 @@ func (d Demo) Normalize(input Settings) (Settings, error) {
 	return cfg, nil
 }
 
+// BindingsFor resolves template defaults against the current quick controls.
+func (d Demo) BindingsFor(values map[string]any) []Binding {
+	d.Controls = slices.Clone(d.Controls)
+	for i, c := range d.Controls {
+		if value, ok := values[c.Key]; ok {
+			d.Controls[i].Default = value
+		}
+	}
+	return d.Bindings()
+}
+
 // appConfig is the window's configuration for the appearance settings, with
 // the quick parameters that set AppConfig fields (fields) and the AppConfig
 // All fields value over it.
@@ -215,7 +221,16 @@ func (d Demo) Theme(s Settings) nui.AppConfig {
 // template makes them where MyGo follows them.
 type Config struct{ c *config }
 
+// WithCommandScope limits a hosted command palette's window shortcut
+// to its example. The host retains the same underlying option signals.
+func (c Config) WithCommandScope(active func() bool) Config {
+	scoped := *c.c
+	scoped.commandScope = active
+	return Config{&scoped}
+}
+
 type config struct {
+	commandScope            func() bool
 	values                  map[string]*ui.Signal[any]
 	options                 map[string]*ui.Signal[any]
 	primary, neutral, mode  *ui.Signal[string]
@@ -280,6 +295,10 @@ func (c Config) Settings() Settings {
 	}
 	return s
 }
+
+// Value follows the scalar setting of a catalog control, including nil
+// for an optional boolean with no explicit value.
+func (c Config) Value(key string) any { return c.value(key) }
 
 func (c Config) value(key string) any {
 	v, ok := c.c.values[key]

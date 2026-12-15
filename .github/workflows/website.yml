@@ -1,0 +1,79 @@
+name: Component website
+
+on:
+  pull_request:
+    paths:
+      - &assets 'website/**'
+      - &site 'internal/website/**'
+      - &showcase 'internal/showcase/**'
+      - &controls 'internal/showcaseui/**'
+      - &api 'internal/apisource/**'
+      - &builder 'internal/cmd/buildwebsite/**'
+      - &fields 'internal/cmd/genshowcase/**'
+      - &generator 'internal/cmd/genwebsite/**'
+      - &wasm 'internal/cmd/website/**'
+      - &components 'ui/**'
+      - &icons 'icons/**'
+      - &mod 'go.mod'
+      - &sum 'go.sum'
+      - &workflow '.github/workflows/website.yml'
+      - &no_docs '!**/*.md'
+      - &no_ignore '!website/.gitignore'
+      - &no_license '!icons/**/LICENSE'
+  push:
+    branches: [main]
+    # Reuse the PR filters, then exclude test-only changes from publication.
+    paths: [
+      *assets, *site, *showcase, *controls, *api, *builder, *fields, *generator,
+      *wasm, *components, *icons, *mod, *sum, *workflow,
+      *no_docs, *no_ignore, *no_license, '!**/*_test.go'
+    ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: component-website-${{ github.event.pull_request.number || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install text rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libpangocairo-1.0-0 fonts-dejavu-core fonts-noto-cjk
+      - name: Build and verify the website
+        run: go run ./internal/cmd/buildwebsite -out website/dist check
+      - name: Check generated Go files
+        run: git diff --exit-code -- internal/showcase/preview/generated.go internal/showcase/field_types_gen.go
+      - name: Upload the verified site for GitHub Pages
+        if: &publish github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: website/dist
+
+  deploy:
+    if: *publish
+    needs: website
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

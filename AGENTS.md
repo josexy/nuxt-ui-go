@@ -12,7 +12,7 @@ Start with [README.md](README.md) for setup, [go.mod](go.mod) for the toolchain 
 | --- | --- |
 | Components, themes, state and regression tests | [ui/](ui/) |
 | API guides and built-in messages | [docs/](docs/README.md), [ui/locales/](ui/locales/) |
-| Bilingual site, editors and WASM previews | [website/](website/README.md), [internal/showcase/](internal/showcase/) |
+| Bilingual Go WASM website, shared controls and examples | [website guide](website/README.md), [internal/website/](internal/website/), [internal/showcaseui/](internal/showcaseui/), [internal/showcase/](internal/showcase/) |
 | Runnable apps and private implementations | [examples/](examples/), [internal/](internal/) |
 | Commands and CI | [Taskfile.yml](Taskfile.yml), [scripts/](scripts/), [workflows](.github/workflows/) |
 | Icons, pinned assets and licenses | [Lucide](icons/lucide/README.md), [third_party/](third_party/) |
@@ -63,7 +63,7 @@ Start with [README.md](README.md) for setup, [go.mod](go.mod) for the toolchain 
 
 ## Website synchronization
 
-For changes to component APIs, defaults, behavior or appearance, update affected demos, option editors, bilingual docs and copyable Go examples. Edit [catalog.json](internal/showcase/catalog.json) for examples and guides, [api-notes.json](internal/showcase/api-notes.json) for field descriptions and [website/](website/) for the site itself. Follow the [website guide](website/README.md) for setup and generated output. Use `task website:dev` for local previews. If the site needs no change, explain why in the summary.
+For changes to component APIs, defaults, behavior or appearance, update affected demos, option editors, bilingual docs and copyable Go examples. Edit [catalog.json](internal/showcase/catalog.json) for examples and guides, [api-notes.json](internal/showcase/api-notes.json) for field descriptions, [internal/website/](internal/website/) for the interactive site and localization, and [website/](website/) for the HTML template, loading script and CSS. Follow the [website guide](website/README.md) for setup and generated output. Use `task website:dev` for local previews. If the site needs no change, explain why in the summary.
 
 ## Formatting and verification
 
@@ -98,7 +98,7 @@ Edit sources or pinned inputs and regenerate. Never edit generated files by hand
 | Output | How to regenerate |
 | --- | --- |
 | `ui/palette_gen.go`, generated Go files in `icons/lucide/`, `internal/showcase/field_types_gen.go` | `go generate ./...` runs `genpalettes`, `genicons` and `genshowcase`. These are the outputs checked for drift by `task verify`. |
-| `internal/showcase/preview/generated.go` and `internal/showcase/field_types_gen.go` | `pnpm --dir website prepare:site` runs `genshowcase` and `genwebsite` and rebuilds the WASM preview. Include changed Go outputs. Keep generated site pages, indexes and build artifacts out of Git. |
+| `internal/showcase/preview/generated.go` and `internal/showcase/field_types_gen.go` | `task website:build` runs `genshowcase` and `genwebsite` and builds the static website in `website/dist/`. Include changed Go outputs. Run `task website:check` to verify them without rewriting either file. Keep generated site assets out of Git. |
 | `skills/nuxt-ui-go/references/components/*.md` | After API, doc or catalog changes, run `go run ./internal/cmd/genskill` and `go run ./internal/cmd/genskill -check` separately from `task verify`. |
 
 - Keep the distributable skill self-contained. Link only to files within the skill and omit repository paths.

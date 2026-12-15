@@ -1,0 +1,195 @@
+package app
+
+import (
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/josexy/nuxt-ui-go/internal/showcase"
+	"github.com/josexy/nuxt-ui-go/internal/showcaseui"
+)
+
+func activate(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+}
+
+func TestBindingSearch(t *testing.T) {
+	a, tt := start(t, "select-menu")
+	p := a.page.Peek()
+	if fieldCount(p.bindings) != 110 || tt.HasText("SelectMenuOptions · 55") {
+		t.Fatal("wrong count or eagerly mounted")
+	}
+	activate(t, tt, "All fields · 110")
+	if tt.HasText("SearchPlaceholder") {
+		t.Fatal("fields not lazy")
+	}
+	for _, b := range p.bindings {
+		if !tt.HasText(b.ID+" · 55") || includes(b, "bogus-xyz") || !includes(b, "searchplaceholder") {
+			t.Fatal(b.ID)
+		}
+		for _, f := range b.Fields {
+			if f.Description.EN != "" && (!includes(b, strings.ToLower(f.Description.EN)) || !includes(b, strings.ToLower(f.Description.ZH))) {
+				t.Fatal("bilingual", f.Name)
+			}
+		}
+	}
+	if err := tt.Focus(a.Route.Peek().Text("searchFields")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("SearchPlaceholder")
+	tt.Advance(time.Second)
+	if !tt.HasText("SearchPlaceholder") || slices.Contains(tt.Texts(), "ItemWidth") {
+		t.Fatal("filter")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("zzznomatch")
+	tt.Advance(time.Second)
+	if !tt.HasText("No matching fields") {
+		t.Fatal("empty search")
+	}
+	for _, sc := range schemas() {
+		if matches(showcase.ValueField{Type: sc.Type}, "zzznomatch", map[string]bool{}) {
+			t.Fatal(sc.Type)
+		}
+	}
+	clean(t, tt)
+}
+
+func TestAllCatalogFields(t *testing.T) {
+	a, tt := start(t, "")
+	for _, d := range a.Demos {
+		t.Run(d.ID, func(t *testing.T) {
+			a.Navigate(a.Route.Peek().Page(d.ID))
+			tt.Frame()
+			p := a.page.Peek()
+			activate(t, tt, fmt.Sprintf("All fields · %d", fieldCount(p.bindings)))
+			for _, b := range p.bindings {
+				for _, f := range b.Fields {
+					if schemas()[f.Type].Kind == "" {
+						t.Fatalf("missing %s", f.Type)
+					}
+				}
+				activate(t, tt, fmt.Sprintf("%s · %d", b.ID, max(1, len(b.Fields))))
+				for _, f := range b.Fields {
+					if !tt.HasText(f.Name) {
+						t.Errorf("missing %s.%s", b.ID, f.Name)
+					}
+				}
+			}
+			clean(t, tt)
+		})
+		if t.Failed() {
+			break
+		}
+	}
+}
+
+func TestQuickOverrideAndReset(t *testing.T) {
+	a, tt := start(t, "button")
+	p := a.page.Peek()
+	control := p.demo.Controls[slices.IndexFunc(p.demo.Controls, func(c showcase.Control) bool { return c.Key == "icon" })]
+	patch := map[string]any{"Leading": `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>`, "Block": true, "Animate": false}
+	draft := p.draft.Peek()
+	draft.Options = withMember(draft.Options, "ButtonOptions", patch, true)
+	a.edit(p, draft)()
+	tt.Frame()
+	if p.problem.Peek() != "" || ui.Untrack(func() any { return p.quickValue(control) }) != showcaseui.Custom || !slices.Contains(tt.Texts(), "Custom") {
+		t.Fatal(p.problem.Peek())
+	}
+	activate(t, tt, "All fields · 19")
+	activate(t, tt, "ButtonOptions · 19")
+	activate(t, tt, "Reset ButtonOptions.Block")
+	tt.Frame()
+	if _, ok := object(p.draft.Peek().Options["ButtonOptions"])["Block"]; ok {
+		t.Fatal("reset kept Block")
+	}
+	activate(t, tt, "All fields · 19")
+	if !slices.Contains(tt.Texts(), "Custom") || !strings.Contains(p.program.Peek().source, "ParseSVG") {
+		t.Fatalf("collapsed edit lost, custom=%v patch=%v src=%s", slices.Contains(tt.Texts(), "Custom"), p.valid.Options, p.program.Peek().snippet)
+	}
+	a.quick(p, "icon", control.Choices[0].Value)()
+	tt.Frame()
+	if fields := object(p.valid.Options["ButtonOptions"]); len(fields) != 1 || fields["Animate"] != false || slices.Contains(tt.Texts(), "Custom") {
+		t.Fatal(fields)
+	}
+	clean(t, tt)
+}
+
+func TestExplicitValues(t *testing.T) {
+	for _, tc := range []struct {
+		id, binding, field string
+		value              any
+		contains           string
+	}{
+		{"button", "ButtonOptions", "Animate", false, "nui.Set(false)"},
+		{"button", "ButtonOptions", "Leading", nil, "Leading: nil"},
+		{"button", "ButtonOptions", "Avatar", map[string]any{"Text": "AX"}, "AX"},
+		{"input", "InputOptions", "MaxLength", float64(0), "MaxLength: 0"},
+		{"command-palette", "CommandPaletteOptions", "SearchDelay", float64(350), "350 * time.Millisecond"},
+		{"command-palette", "CommandPaletteOptions", "ShortcutMods", []any{"ui.Ctrl", "ui.Shift"}, "ui.Shift"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			a, tt := start(t, tc.id)
+			p := a.page.Peek()
+			draft := p.draft.Peek()
+			draft.Options = map[string]any{tc.binding: map[string]any{tc.field: tc.value}}
+			a.edit(p, draft)()
+			tt.Frame()
+			raw, ok := object(p.valid.Options[tc.binding])[tc.field]
+			if !ok || !reflect.DeepEqual(raw, tc.value) {
+				t.Fatal("lost explicit value", p.valid.Options)
+			}
+			// The code cleaner omits redundant zero values from struct literals.
+			have := strings.Contains(p.program.Peek().source, tc.contains)
+			if tc.value == nil || tc.value == float64(0) {
+				have = !strings.Contains(p.program.Peek().snippet, tc.field+":")
+			}
+			if !ui.Untrack(p.canCopy) || !have {
+				t.Fatalf("%v %q", p.problem.Peek(), p.program.Peek().snippet[:min(360, len(p.program.Peek().snippet))])
+			}
+			clean(t, tt)
+		})
+	}
+}
+func TestFieldConditionAndLimits(t *testing.T) {
+	a, tt := start(t, "button")
+	box, ok := tt.Find("Label")
+	if !ok {
+		t.Fatal("missing quick label")
+	}
+	tt.ClickAt(ui.Point{X: box.X + 30, Y: box.Y + 60})
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type(strings.Repeat("x", 500))
+	tt.Frame()
+	tt.Type("yyy")
+	tt.Frame()
+	if text := a.page.Peek().valid.Values["label"].(string); len(text) != 500 {
+		p := a.page.Peek()
+		t.Fatal("length", len(text), len(p.draft.Peek().Values["label"].(string)), p.problem.Peek(), tt.Focused("Label"))
+	}
+	a.Navigate(a.Route.Peek().Page("carousel"))
+	tt.Frame()
+	p := a.page.Peek()
+	b := p.bindings[slices.IndexFunc(p.bindings, func(b showcase.Binding) bool { return b.ID == "CarouselOptions" })]
+	f := b.Fields[slices.IndexFunc(b.Fields, func(f showcase.ValueField) bool { return f.Name == "PrevIcon" })]
+	root := (&editors{App: a, p: p}).root(b, func() any { return b.Defaults })
+	for _, enabled := range []bool{false, true} {
+		d := p.draft.Peek()
+		d.Options = map[string]any{b.ID: map[string]any{"Arrows": enabled}}
+		a.edit(p, d)()
+		tt.Frame()
+		if ui.Untrack(root.child(f).disabled) == enabled || p.problem.Peek() != "" {
+			t.Fatal(enabled, p.problem.Peek())
+		}
+	}
+	clean(t, tt)
+}

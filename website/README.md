@@ -1,114 +1,77 @@
 # NuxtUI Go website
 
-The bilingual component website uses Nuxt 4, Nuxt UI 4 and Nuxt Content. Its catalog generates API references, option editors and copyable Go programs for 75 components and layouts. Live previews run the Go components compiled to WASM.
-
-The output is a static site: neither visitors nor the host need Go or Node, and Go users install the library as usual.
+One Go WebAssembly application renders the bilingual directory, command palette, editors, guides, API reference and live components in a MyGo window. Each HTML entry point provides page metadata, a mount point and localized startup and recovery controls. The browser needs JavaScript, WebAssembly and the Go toolchain’s matching `wasm_exec.js`.
 
 ## Local development
 
-Install the Go version required by the root `go.mod`, Node.js 24, and pnpm 10.33.3. Then, from the repository root, run:
+Use the Go toolchain from [go.mod](../go.mod) and run these commands from the repository root. Task sets `CGO_ENABLED=0`. Set the same variable for direct Go commands. Linux checks use Pango and the fonts listed in the [website workflow](../.github/workflows/website.yml).
 
 ```sh
-pnpm --dir website install --frozen-lockfile
-pnpm --dir website dev
+task website:dev
 ```
 
-Open the printed address. Vue and CSS changes reload automatically; after changing the Go library, the example registry, or the API descriptions, run `pnpm --dir website prepare:site` in another terminal and refresh.
+Open the printed local URL. The default is `http://127.0.0.1:4173/`. To change the port use `task website:dev -- -addr 127.0.0.1:4174`. After editing, run `task website:build` in a second terminal and refresh. The development server reads the new distribution on the next request. There is no hot reload.
 
-## Formatting
+| Previous frontend script | Current command | Result |
+| --- | --- | --- |
+| `install` | No frontend install | The Go module supplies dependencies |
+| `dev` | `task website:dev` | Build and serve the local site |
+| `prepare:site` and `generate` | `task website:build` | Update generated Go files and assemble `website/dist/` |
+| `preview` | `go run ./internal/cmd/buildwebsite serve` | Serve an existing output with its build prefix |
+| `check`, `typecheck` and `test:snippets` | `task website:check` | Check formatting, Go code, generated files, references and programs, then verify the WebAssembly bundle |
+| `format` | `task fmt:website` | Format website Go sources, indent locale JSON and normalize trailing whitespace in the HTML, CSS, SVG and loading script |
 
-From the repository root, run `task fmt:website` to format the frontend and `task fmt:go` to format Go code with goimports. You can also format the frontend directly:
+For development without Task use `go run ./internal/cmd/buildwebsite` followed by `dev`, `check`, `build`, `serve` or `fmt`. Put flags before the subcommand. Run `go run ./internal/cmd/sitepreview button` for the native version of one example.
 
-```sh
-pnpm --dir website format
-pnpm --dir website format:check
-```
+## Generating and checking the site
 
-Prettier formats Vue, TypeScript, JavaScript, CSS, HTML, and JSON. Generated pages, indexes, preview assets, and build output are not formatted; edit their sources instead. `check` includes the format check.
+1. [genshowcase](../internal/cmd/genshowcase/) reads the public component types and catalog and generates `internal/showcase/field_types_gen.go`.
+2. [genwebsite](../internal/cmd/genwebsite/) writes `internal/showcase/preview/generated.go`. It extracts declarations, signatures, fields, zero values and source lines from [ui](../ui/). It reads the footer version from [go.mod](../go.mod). Both generated Go files belong in Git.
+3. [buildwebsite](../internal/cmd/buildwebsite/) builds [the browser entry](../internal/cmd/website/) for `js/wasm` with `mygo_noinspector`. It stages the HTML, stylesheet, [favicon](favicon.svg), binary, matching runtime, loader and per-component bilingual API files under `.work/website/`. Each asset URL includes a content hash. The build verifies resource links before installing `website/dist/`. Local changes inside a generated release prevent automatic replacement. Keep custom files outside it.
+4. `task website:check` verifies both checked-in files without overwriting them. It compiles every default program printed by the generator. The live configuration tests write supported fields, collection data, cleared and nested examples, and black primary variants to `SHOWCASE_SNIPPETS_DIR` in a temporary directory. The command checks both reports against the catalog and runs `go vet` on the programs. A stale file calls for `task website:build` followed by a diff review and another check.
+5. A plain check discards its temporary site and leaves `website/dist/` alone. To keep the verified build, run `task website:check -- -out website/dist`. This is the same command CI runs via `go run ./internal/cmd/buildwebsite -out website/dist check`. It installs the staged site only after all checks pass. The command compiles the WASM application once.
 
-## Checks and static builds
+## Startup and navigation
 
-```sh
-pnpm --dir website check
-pnpm --dir website generate
-pnpm --dir website preview
-```
+Each route starts the same application. While the binary loads, the page shows a localized loading indicator in the saved appearance. A startup failure or timeout shows an explanation and a retry action. With scripting disabled, the page asks visitors to enable JavaScript. Once the application is ready, the first Tab stop skips to the main content. See [browser accessibility](../docs/compatibility.md#browser-accessibility).
 
-| Command                                | Coverage                                                                                                        |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `task test -- ./internal/showcase/...` | Go preview interactions, option combinations, generated views and copied code                                   |
-| `pnpm --dir website test:snippets`     | Prepare pages and WASM, compile the default programs from the generated catalog and vet the configured programs |
-| `task website:check`                   | Run formatting, snippet checks and TypeScript checks                                                            |
-| `task website:build`                   | Prepare the site and generate `website/.output/public/` for static hosting                                      |
-| `pnpm --dir website preview`           | Serve the static output at `http://127.0.0.1:4173/`                                                             |
+The Chinese overview lives at `/` and the English overview at `/en/`. Each has a `components/{id}/` path. Existing links to `#preview`, `#parameters`, `#code`, `#usage` and `#api` still work. Opening a section creates a browser history entry. Scrolling only updates its highlight. The URL contains no editor values. Query parameters do not change how the page renders.
 
-After a successful `check`, CI runs `pnpm --dir website exec nuxt generate` on the same inputs to reuse the prepared files. After editing Go or catalog sources, use the regular build command to refresh them.
+## Shared controls and state
 
-To inspect a native example, set `CGO_ENABLED=0` and run `go run ./internal/cmd/sitepreview button` at the repository root. Keep editor choices within the component's supported range. For example, Input accepts `outline / soft / subtle / ghost / none`.
+[showcaseui](../internal/showcaseui/) supplies the shared directory, search actions, palette choices, quick inputs and notification options. The desktop Gallery caches each window’s example models. It also has desktop-only compositions. The [website](../internal/website/app/) keeps one active example and separate settings per component. Both hosts install one Toast viewport.
 
-## Where examples and docs come from
+- The website retains an input draft or a button count while changing language, appearance, palette or parameters. Leaving a component cancels transient work. Returning creates a fresh example with its saved settings. Reset clears only that component’s edits and event log.
+- Invalid input leaves the previous verified preview and code visible. Copy stays disabled until the edit is corrected or reset. A failed example can be retried locally. A failed application startup, a 45-second timeout or an unexpected exit offers a restart at the current address. If an API file fails to load, retry that section independently. Restart restores the URL and saved appearance. In-memory edits can be lost.
+- FileUpload uses sample files. Image options can read a local PNG, JPEG or GIF up to 2,000,000 bytes and 4096 pixels on each axis. The browser sends no image to a server. Browser fonts, input methods and assistive technology can differ from desktop. Search work shares the browser event loop.
 
-`internal/showcase/catalog.json` is the single source for examples: bilingual descriptions, option definitions, persistent state, setup code, and view templates. Every catalog entry must have available public declarations and a generated descriptor. Missing entries fail generation rather than disappearing from the site, previews or skill.
+## Editing examples
 
-A template is the body of a view, and like every MyGo view it runs once. `{{parameter}}` becomes a validated Go literal in the copyable code. In the preview it becomes a read of the example's `showcase.Config`, which holds a signal for each setting, so a change updates only what reads it, in place, keeping input, focus and selection. A placeholder may therefore appear only where MyGo follows what it reads:
+[Catalog entries](../internal/showcase/catalog.json) define bilingual descriptions, Markdown guides, optional notes and the Go example. [API notes](../internal/showcase/api-notes.json) describe fields. Keep matching keys and placeholders in both [site locales](../internal/website/locales/).
 
-- in an Options literal given to a component, which the preview passes as a function returning the literal;
-- as a whole call argument, such as a label, which the preview passes as a function returning it;
-- in a function literal that returns a value, such as a `Theme.Derive` or a `theme.Style` function.
+1. Give each entry a stable ID and public symbols. Define signals in `state`, initialization in `setup` and editable collections in `data`. List allowed choices for every control. Put the view in `body` and keep references to elements and contexts local to mounted views.
+2. Each `{{parameter}}` becomes a validated literal in copied code and a reactive configuration read in the preview. Use it in a component Options literal, as a whole call argument such as a label, or in a tracked getter such as `theme.Style`. A plain `if` in the view runs once. The generator rejects untracked placeholders.
+3. All fields can edit supported options and list literals directly or through an unambiguous variable or getter. The example owns borrowed signals, table state and content builders. FieldGroup items can be reordered or removed. New builders require Go code. `data` runs again only when its own collections change.
+4. Slots are filtered by component in [slots.go](../internal/showcase/slots.go). Set colors by hex or choose a theme token such as `Info`. Clearing the final property removes that slot from the live component and copied source.
+5. Cancel work with `ui.OnCleanup` or the example’s generated disposal callback. Update both languages, run the build and checks, and verify the affected interactions in a browser.
 
-Anywhere else, such as a plain `if` in the body, would be read once, and the generator rejects it. A token change goes in a `theme.Derive`; when every branch is off, the copyable code drops the Derive.
+## Browser smoke test
 
-All fields edits supported options and list literals, directly or through an unambiguous variable or getter.
+Try Button twice and edit its label, then search for Input and type a draft. Change language and appearance, follow a section link and use Back. Verify the draft remains until the component changes. In Modal turn off dismissal and the close button, edit the project name, press Escape, then use Tab and Enter on Save. Check the returned focus ring. Repeat at phone width. Block the WASM download, open a nested component URL, then unblock the download and retry. Confirm the requested language, component and section are restored. Check FileUpload with sample files, Table column resizing and Tree cancellation.
 
-- The example owns borrowed signals, table state and content builders. The editor explains these Go-only bindings in both languages and rejects overrides that would detach them.
-- Quick parameters can select predefined builders. FieldGroup items can be reordered or removed. Adding an item requires a Go builder.
-- Reordered lists remain editable when a getter returns them, for example `func() []nui.ToggleGroupItem[string] { return ordered(items) }`. Copied code shows edits in the original variable.
-- Each preview implements `Example`. Its `View(nui.Theme, showcase.Config)` runs once. Switching components or resetting creates a fresh instance.
+## Deployment and rollback
 
-Each component's `description` states its purpose, `guide` is Markdown with basic usage and preview steps, and `note`, when non-empty, appears under "Things to know" with limitations and easy mistakes. Update both languages together, check button names, options, and preview results, and do not present example settings as component defaults.
+Serve the contents of `website/dist/` together. Use `application/wasm` for the binary, immutable caching for hashed assets and revalidation for HTML. Static hosts can compress the assets. Where Cache Storage is available, the loader keeps one successfully started, content-hashed binary per deployment prefix. If storage is blocked or full, the browser can still fetch the binary. Directory indexes and the generated `404.html` work without a server-side application or rewrite rules.
 
-`internal/cmd/genshowcase` generates the configuration types and enum registry from the sources and examples; a field coverage test catches anything missing. Data setup goes in `data`, which reruns only when the All fields value of its collections changes.
+GitHub Pages serves [nuxtuigo.gofunc.site](https://nuxtuigo.gofunc.site/) at the domain root (`/`). The build defaults to this path. No deployment input is required.
 
-A `Slots` field opens the slot editor. It lists only the slots the component styles (the `componentSlots` table in `internal/showcase/slots.go`, which a test checks against the rendering) and offers background, text and border colors, border width, radius, padding, gap, font size, line height, weight, opacity and shadow. A color is a hex value or a theme token such as `Info`, which follows light and dark. A slot with no property set is left out of the preview and the code.
+The [website workflow](../.github/workflows/website.yml) watches site assets and code, the showcase, UI components, icons, API extraction, generators, build tools, Go module files and the workflow itself. Changes confined to Markdown, OpenSpec or the desktop Gallery skip website CI. The [library checks](../.github/workflows/check.yml) run independently.
 
-`internal/showcase/api-notes.json` holds bilingual API field descriptions. `internal/cmd/genwebsite` extracts public functions and Options from `ui/`, and the API tables tell Go zero values apart from effective defaults instead of guessing them. It also writes palette `swatches` into the generated `app/data/catalog.json`, taken from the Go palettes (shade 500, and the light primary of `WithBlackPrimary` for `black`), so the pickers match what the preview paints.
+- Pull requests that touch watched inputs, including Go tests, run the checked build. A newer run for the same pull request cancels the older one. Pull requests skip upload and deployment.
+- Pushes to `main` use the same path filters with one additional exclusion for Go tests. A matching push runs the checked build, verifies that the tracked generated files are unchanged and uploads `website/dist/`. The deployment job publishes that exact artifact to GitHub Pages. A failed check or build leaves the live site unchanged.
 
-To add an example:
+To preview the production layout locally, run `task website:dev` with the default settings. For a separate installation under a subdirectory, the local build still accepts `WEBSITE_BASE_PATH` and falls back to `NUXT_APP_BASE_URL`.
 
-1. Add a registry entry with a stable ID, fill in the English and Chinese text, and list every allowed value for each option.
-2. Put the model's signals in `state`, their initial values in `setup`, collections that All fields edits in `data`, and the view in `body`. Do not keep `ui.Element` or `*ui.Context` values in the model; write signals only from handlers.
-3. Run `pnpm --dir website prepare:site` to update the compiled views, pages, and API, then run the checks.
-4. If the example runs background tasks, cancel them with `ui.OnCleanup` or in the generated `Dispose`, which also runs when the view goes, and add matching regression tests.
+To roll back a site change, revert it through a pull request and keep the website workflow in place. Merging the revert into `main` publishes a complete replacement. Verify both home pages, a nested component URL, a refresh and an interaction. Keep HTML, scripts, styles, data and the WASM binary from the same build.
 
-`internal/showcase/preview/generated.go` and `internal/showcase/field_types_gen.go` are generated; commit them with the example changes, and a test checks that they match the templates. The website's Markdown pages, JSON indexes, WASM, loader, and build output are generated too; do not edit or commit them.
-
-Shared Options fields that do not apply to a component show a "does not apply" hint, and Go-native extensions are labeled. Field descriptions follow the component that uses them, not the type alias.
-
-## GitHub Pages
-
-The manual **Publish component website** workflow deploys the site. Set Settings → Pages → build source to GitHub Actions first; the verification workflow never publishes.
-
-The base path defaults to `/<repository-name>/`; set the workflow's `base_path` to `/` to deploy at the domain root.
-
-To verify the same path locally (PowerShell):
-
-```powershell
-$env:NUXT_APP_BASE_URL='/nuxt-ui-go/'
-pnpm --dir website generate
-pnpm --dir website preview
-```
-
-Then open `http://127.0.0.1:4173/nuxt-ui-go/`; the variable must be set for both commands. WASM file names include a content hash, and the host must serve them as `application/wasm`.
-
-## Known limits
-
-- Every public Options field stays in the reference. Editors support validated nested values, lists, slots, icons, images and callback presets; Go-only bindings carry an explicit explanation. ScrollArea.State and opening signals keep the example's own mounted objects. Arbitrary Go code cannot be compiled online.
-- Unset fields keep the example's behavior, and reset removes overrides. An explicit `null` clears a value or unsets an Optional, while `false` and `0` stay explicit.
-- Lists hold at most 100 items, and images are limited to 2 MB and 4096 pixels. Invalid options show an error and keep the last valid preview, and out-of-sync code cannot be copied.
-- Changing color, size, or language keeps the preview's input and selections; switching components or resetting starts a new example. Editors keep each component's configuration for the browsing session.
-- Previews run on MyGo's Web backend. File dialogs, assistive technology, fonts, and system input are limited by the browser, and FileUpload uses sample files.
-- Background choice search runs in batches on the JavaScript event loop, not in Web Workers, so native timings do not describe browser performance.
-- The page and option tables are keyboard-accessible HTML, but the Canvas preview is no substitute for accessibility testing on the desktop.
-- Only one WASM instance loads, for the current example. If it fails, the description, API, and code stay readable, with a retry option.
-
-The native Gallery also hosts the generated examples. It caches each window's models, calls `Deactivate` before a page leaves, and mounts its view anew on return. Transient opening signals and pending work stop while application drafts and selections remain. `SetHostedToastViewport(true)` leaves the notification layer to the Gallery's persistent window view; browser previews and copied programs install their own viewport as before.
+For a pre-migration recovery, the last locally verified revision is `bf6f7cd912e25099293d746e148f49fe47c03747`. Build that revision in its own checkout using its original commands and lockfile, and use the entire `website/.output/public/` distribution at the domain root.

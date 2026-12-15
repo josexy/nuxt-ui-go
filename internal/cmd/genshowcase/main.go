@@ -30,6 +30,7 @@ import (
 
 func main() {
 	root := flag.String("root", ".", "repository root")
+	check := flag.Bool("check", false, "verify the checked-in type registry without overwriting it")
 	flag.Parse()
 	pkg, err := apisource.Load(*root, 0)
 	if err != nil {
@@ -222,7 +223,10 @@ var activeDemos = []string{
 	}
 	target := filepath.Join(*root, "internal/showcase/field_types_gen.go")
 	existing, _ := os.ReadFile(target)
-	if !bytes.Equal(existing, code) {
+	if !bytes.Equal(bytes.ReplaceAll(existing, []byte("\r\n"), []byte("\n")), code) {
+		if *check {
+			log.Fatalf("%s is stale. Run task website:build", target)
+		}
 		if err = os.WriteFile(target, code, 0644); err != nil {
 			log.Fatal(err)
 		}
