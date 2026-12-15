@@ -281,6 +281,10 @@ func (c Config) Settings() Settings {
 	return s
 }
 
+// Value follows the scalar setting of a catalog control, including nil
+// for an optional boolean with no explicit value.
+func (c Config) Value(key string) any { return c.value(key) }
+
 func (c Config) value(key string) any {
 	v, ok := c.c.values[key]
 	if !ok {

@@ -254,6 +254,20 @@ func TestGalleryNativeDirectoryAndTheme(t *testing.T) {
 	cleanNative(t, tt)
 }
 
+func TestGalleryDirectoryIcons(t *testing.T) {
+	for _, collapsed := range []bool{false, true} {
+		items := directoryItems("", collapsed)
+		if len(items) != len(directory) {
+			t.Fatalf("collapsed=%t: got %d directory items, want %d", collapsed, len(items), len(directory))
+		}
+		for _, item := range items {
+			if (item.Icon != nil) != collapsed || item.Label == "" {
+				t.Errorf("collapsed=%t: %s has icon=%t, label=%q", collapsed, item.ID, item.Icon != nil, item.Label)
+			}
+		}
+	}
+}
+
 func TestGalleryNativePaletteAndSidebarControls(t *testing.T) {
 	a, tt := startNative(t, 1080)
 	nativeClick(t, tt, "Primary color")
@@ -288,12 +302,24 @@ func TestGalleryNativePaletteAndSidebarControls(t *testing.T) {
 	if !a.SidebarCollapsed.Peek() {
 		t.Fatal("collapse")
 	}
+	nativeClick(t, tt, "Theme")
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused("Container") {
+		t.Fatal("collapsed directory lost keyboard navigation")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if a.ActiveID.Peek() != "container" {
+		t.Fatal("collapsed item did not activate")
+	}
 	a.Navigate("sidebar")
 	tt.Frame()
 	if a.Sidebar.Width.Peek() != width || !a.SidebarCollapsed.Peek() {
 		t.Fatal("layout example changed shell")
 	}
 	nativeClick(t, tt, "Toggle gallery sidebar")
+	if row, ok := tt.AccessByRole(ui.RoleButton, "Sidebar"); !ok || !row.Selected {
+		t.Fatal("expanding the directory lost the active item")
+	}
 	tt.Resize(720, 820)
 	tt.Frame()
 	nativeClick(t, tt, "Open component directory")
