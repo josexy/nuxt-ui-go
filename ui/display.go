@@ -424,6 +424,43 @@ type kbdKey struct {
 	key   string
 }
 
+// Kbd and menus use the same text and keycap dimensions. Padding and gaps
+// follow density, while the minimum width follows the scaled keycap height.
+type kbdLook struct {
+	label            part
+	height, pad, gap float32
+}
+
+func kbdRecipe(t Tokens, size Size) kbdLook {
+	i := sizeIndex(size)
+	return kbdLook{
+		label:  part{Font: Set(t.Font), FontSize: Set(t.text([5]float32{10, 10, 11, 12, 12}[i])), Weight: Set(500)},
+		height: t.text([5]float32{16, 16, 20, 24, 24}[i]),
+		pad:    t.spacing(4),
+		gap:    t.spacing(4),
+	}
+}
+
+func kbdText(key, platform string) string {
+	if platform == "" {
+		platform = runtime.GOOS
+	}
+	return strings.ToUpper(FormatKey(key, platform))
+}
+
+func (k kbdLook) width(c *ui.Context, keys []string) float32 {
+	style := k.label.attr()
+	var width float32
+	for i, key := range keys {
+		if i > 0 {
+			width += k.gap
+		}
+		text := c.ShapeText(kbdText(key, ""), style, 0)
+		width += max(k.height, text.Width+2*k.pad)
+	}
+	return width
+}
+
 // Kbd shows keys as keyboard keys, for the platform of KbdOptions or the
 // running one. keys is a slice, or a function, signal or memo giving one.
 // It shows a shortcut and registers none.
@@ -433,20 +470,14 @@ func Kbd[K ui.ListValue[string], P KbdProps](t Theme, keys K, props P) ui.Elemen
 	slots := func() Slots { return opts().Slots }
 	lk := ui.NewMemoFunc(func() kbdLook {
 		tk, o := t.Get(), opts()
-		config, ls := resolve(tk, ComponentKbd, ComponentTheme{Size: MD, Color: Neutral, Variant: Outline}, ComponentTheme{Size: o.Size, Color: o.Color, Variant: o.Variant}, nil, func(v ComponentTheme, st state) parts {
-			return parts{Label: mergePart(appearance(tk, v.Color, v.Variant, st), part{Font: Set(tk.Font), FontSize: Set(tk.text([5]float32{10, 10, 11, 12, 12}[sizeIndex(v.Size)])), Weight: Set(500)})}
-		})
-		return kbdLook{label: ls[Label], height: tk.text([5]float32{16, 16, 20, 24, 24}[sizeIndex(config.Size)])}
+		config := configure(tk, ComponentKbd, ComponentTheme{Size: MD, Color: Neutral, Variant: Outline}, ComponentTheme{Size: o.Size, Color: o.Color, Variant: o.Variant})
+		k := kbdRecipe(tk, config.Size)
+		k.label = mergePart(appearance(tk, config.Color, config.Variant, state{}), k.label)
+		return k
 	}, nil)
 	e := ui.Row().Style(partStyle(t, ComponentKbd, Root, slots, func() (look, s.Attr) {
-		return look{base: part{Gap: Set(t.Get().spacing(4))}}, s.Attr{}
+		return look{base: part{Gap: Set(lk.Get().gap)}}, s.Attr{}
 	}))
-	platform := func() string {
-		if p := opts().Platform; p != "" {
-			return p
-		}
-		return runtime.GOOS
-	}
 	e.Children(func() {
 		ui.For(func() []kbdKey {
 			var out []kbdKey
@@ -457,19 +488,13 @@ func Kbd[K ui.ListValue[string], P KbdProps](t Theme, keys K, props P) ui.Elemen
 		}, func(k kbdKey) int { return k.index }, func(k kbdKey) {
 			ui.Box().Style(partStyle(t, ComponentKbd, Label, slots, func() (look, s.Attr) {
 				tk, kl := t.Get(), lk.Get()
-				return kl.label, s.Of(s.Height(kl.height), s.MinWidth(kl.height), s.PaddingX(tk.spacing(4)), s.Radius(tk.radius(4)), s.Align(s.Center), s.Justify(s.Center))
+				return look{base: kl.label}, s.Of(s.Height(kl.height), s.MinWidth(kl.height), s.PaddingX(kl.pad), s.Radius(tk.radius(4)), s.Align(s.Center), s.Justify(s.Center))
 			})).Children(func() {
-				// Nuxt's Kbd text is uppercase.
-				ui.Text(func() string { return strings.ToUpper(FormatKey(k.key, platform())) }).Style(s.SingleLine(true))
+				ui.Text(func() string { return kbdText(k.key, opts().Platform) }).Style(s.SingleLine(true))
 			})
 		})
 	})
 	return e
-}
-
-type kbdLook struct {
-	label  look
-	height float32
 }
 
 type UserOptions struct {

@@ -1,7 +1,6 @@
 package nui
 
 import (
-	"runtime"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -373,6 +372,8 @@ func (l *menuLevel) row(get func() MenuItem, item ui.Element, allSlots func() Sl
 // menuMeasuredRows is how many leading rows size a menu without a Width.
 const menuMeasuredRows = 64
 
+const menuKbdSize = SM
+
 // Native virtual lists take a viewport width. Size the common descriptor
 // content from a bounded prefix and far, the highlighted row past it if
 // any, never every item. Custom content can provide an explicit Width or
@@ -391,10 +392,7 @@ func (l *menuLevel) width(t Tokens, size Size, far string) float32 {
 		if len(it.Children) > 0 {
 			w += m.Icon + m.Gap
 		} else if it.Shortcut != "" {
-			for _, key := range shortcutKeys(it.Shortcut) {
-				w += text(FormatKey(key, runtime.GOOS)) + t.spacing(10)
-			}
-			w += m.Gap
+			w += kbdRecipe(t, menuKbdSize).width(l.c, shortcutKeys(it.Shortcut)) + m.Gap
 		}
 		if valueOr(it.Checked, false) {
 			w += m.Icon + m.Gap
@@ -485,7 +483,7 @@ func (l *menuLevel) content(get func() MenuItem, slots func() Slots, size func()
 					ui.Icon(icon).Style(s.Dynamic(metric))
 				})
 			}, func() {
-				ui.Show(func() bool { return get().Shortcut != "" }, func() { Kbd(t, func() []string { return shortcutKeys(get().Shortcut) }, KbdOptions{Size: SM}) })
+				ui.Show(func() bool { return get().Shortcut != "" }, func() { Kbd(t, func() []string { return shortcutKeys(get().Shortcut) }, KbdOptions{Size: menuKbdSize}) })
 			})
 			ui.Show(func() bool { return valueOr(get().Checked, false) }, func() {
 				ui.DynamicOn(func() *ui.SVG {

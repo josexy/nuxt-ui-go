@@ -2,8 +2,10 @@ package nui_test
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -680,6 +682,63 @@ func TestContextMenuNativePointAndKeyboardGeometry(t *testing.T) {
 		t.Fatal("keyboard popup ignored current geometry", after.Bounds)
 	}
 	clean(t, tt)
+}
+
+// Compare the space a shortcut adds to a menu with an independently
+// laid-out Kbd, including when the theme changes while the menu is open.
+func TestMenuWidthFitsShortcutKeycaps(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		context bool
+		keys    []string
+	}{
+		{"dropdown", false, []string{"ctrl", "s"}},
+		{"context", true, []string{"primary", "shift", "i"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			shortcut := ui.NewSignal("")
+			tokens := ui.NewSignalFunc(nui.Light(), nil)
+			tt := tester(t, func() {
+				th := nui.App(func() nui.AppConfig {
+					return nui.AppConfig{Light: tokens.Get(), Dark: tokens.Get(), DisableAnimations: true}
+				})
+				ui.Column().Style(s.Align(s.Start)).Children(func() {
+					nui.Kbd(th, tc.keys, nui.KbdOptions{Size: nui.SM}).Label("Reference keycaps")
+					anchor := nui.Button(th, "Actions", nui.ButtonOptions{})
+					items := func() []nui.MenuItem {
+						// Keep the label alone wider than the menu minimum.
+						return []nui.MenuItem{{ID: "save", Label: "Save API to the current collection", Shortcut: shortcut.Get()}}
+					}
+					opts := nui.MenuOptions{Label: "Commands"}
+					if tc.context {
+						nui.ContextMenu(th, anchor, open, items, opts)
+					} else {
+						nui.DropdownMenu(th, anchor, open, items, opts)
+					}
+				})
+			}, 900, 400)
+			open.Set(true)
+			compact := nui.Dark()
+			compact.FontSize, compact.Density = 21, .8
+			for _, tk := range []nui.Tokens{nui.Light(), compact} {
+				tokens.Set(tk)
+				shortcut.Set("")
+				tt.Frame()
+				plain := popupBounds(t, tt, ui.RoleMenu, "Commands").W
+				shortcut.Set(strings.Join(tc.keys, "+"))
+				tt.Frame()
+				withKeys := popupBounds(t, tt, ui.RoleMenu, "Commands").W
+				caps, ok := tt.Find("Reference keycaps")
+				// The MD menu row separates its label and trailing content by 6 DIP.
+				want := caps.W + 6*tk.Density
+				if !ok || math.Abs(float64(withKeys-plain-want)) > .01 {
+					t.Errorf("shortcut %v at font size %g added %.2f DIP, want %.2f for keycaps and gap", tc.keys, tk.FontSize, withKeys-plain, want)
+				}
+			}
+			clean(t, tt)
+		})
+	}
 }
 
 // Without Width, a menu measures a prefix of its rows. Moving the highlight
