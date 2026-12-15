@@ -112,7 +112,7 @@ Run these commands from the **repository root**. First set `CGO_ENABLED` to `0`:
 | Switch languages, override built-in messages, or use icons | [Internationalization](docs/i18n.md), [Lucide icons](icons/lucide/README.md) |
 | Check platform support, known issues, and version changes | [Compatibility and known limitations](docs/compatibility.md), [Changelog](CHANGELOG.md) |
 
-The component website covers 75 components and layouts in English and Chinese, with live Go/WASM previews, option editors, and complete Go programs you can copy. To run it locally, install the dependencies as described in [Local development](website/README.md#local-development) and run `task website:dev`. The same document explains static builds and GitHub Pages publishing.
+The bilingual website runs the directory, search, editors and examples in a single Go WebAssembly application. Run `task website:dev` from the repository root and open the printed address. The browser needs JavaScript and WebAssembly to display the site. See [Local development](website/README.md#local-development) for setup, static builds and GitHub Pages.
 
 ## Agent skill
 
@@ -130,7 +130,7 @@ Install [Task](https://taskfile.dev/docs/installation) and Python 3.9 or later. 
 | `task verify -- --full` | Repeat the [CI checks](.github/workflows/check.yml) with fresh test results and builds for Windows, Linux and macOS |
 | `task test:native` | Exercise the Gallery in a desktop session |
 
-For component changes, also run `task lint:go`, `task website:check` and `task website:build`. See the [website guide](website/README.md) for Node.js and pnpm setup.
+For component changes, also run `task lint:go`, `task website:check` and `task website:build`. See the [website guide](website/README.md) for the Go build commands and browser checks.
 
 ## License
 

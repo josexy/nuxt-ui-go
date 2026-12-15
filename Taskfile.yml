@@ -33,24 +33,24 @@ tasks:
       - "{{.PYTHON}} scripts/test-native.py {{.CLI_ARGS}}"
 
   website:dev:
-    desc: Runs the bilingual component website and builds its Go previews
+    desc: Builds and serves the bilingual Go WebAssembly website
     cmds:
-      - pnpm --dir website dev
+      - go run ./internal/cmd/buildwebsite {{.CLI_ARGS}} dev
 
   website:build:
-    desc: Generates the static component website, API docs and WASM previews
+    desc: Generates the static component website in website/dist
     cmds:
-      - pnpm --dir website generate
+      - go run ./internal/cmd/buildwebsite {{.CLI_ARGS}} build
 
   website:check:
-    desc: Checks website formatting, types and standalone Go examples
+    desc: Checks the site, generated Go files and published examples
     cmds:
-      - pnpm --dir website check
+      - go run ./internal/cmd/buildwebsite {{.CLI_ARGS}} check
 
   fmt:website:
-    desc: Formats website source with Prettier
+    desc: Formats website Go code, translations and static source files
     cmds:
-      - pnpm --dir website format
+      - go run ./internal/cmd/buildwebsite fmt
 
   fmt:go:
     desc: Formats Go code and organizes imports with goimports

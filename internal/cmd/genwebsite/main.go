@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -17,32 +18,16 @@ import (
 	"slices"
 	"strings"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/josexy/nuxt-ui-go/internal/apisource"
 	"github.com/josexy/nuxt-ui-go/internal/showcase"
-	nui "github.com/josexy/nuxt-ui-go/ui"
+	"github.com/josexy/nuxt-ui-go/internal/website"
 )
 
-type field struct {
-	Name        string        `json:"name"`
-	Type        string        `json:"type"`
-	Comment     string        `json:"comment"`
-	Description showcase.Text `json:"description"`
-	Zero        string        `json:"zero"`
-}
-type api struct {
-	Name      string  `json:"name"`
-	Signature string  `json:"signature"`
-	Fields    []field `json:"fields"`
-	File      string  `json:"file"`
-	Line      int     `json:"line"`
-}
+type field = website.Field
+type api = website.Entry
 type page struct {
 	showcase.Demo
-	API      []api              `json:"api"`
-	Snippet  string             `json:"snippet"`
-	Source   string             `json:"source"`
-	Bindings []showcase.Binding `json:"bindings"`
+	API []api
 }
 type extractor struct {
 	set          *token.FileSet
@@ -247,27 +232,6 @@ func mygoVersion(root string) (string, error) {
 	return string(m[1]), nil
 }
 
-// swatches maps every palette name the preview offers to a CSS color, so the
-// site's palette pickers show the color the preview paints: the 500 shade of
-// the Go palette, and for "black" the light-mode primary of
-// nui.Tokens.WithBlackPrimary, which the preview applies for that name.
-func swatches(names ...[]string) (map[string]string, error) {
-	css := func(c s.Color) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
-	out := map[string]string{}
-	for _, name := range slices.Concat(names...) {
-		if name == "black" {
-			out[name] = css(nui.Light().WithBlackPrimary().Primary)
-			continue
-		}
-		p, ok := nui.PaletteByName(name)
-		if !ok {
-			return nil, fmt.Errorf("palette %q is not a built-in palette", name)
-		}
-		out[name] = css(p.Shade(500))
-	}
-	return out, nil
-}
-
 func write(path string, data []byte) {
 	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, data) {
 		return
@@ -280,17 +244,11 @@ func write(path string, data []byte) {
 	}
 }
 
-func main() {
-	root := flag.String("root", ".", "repository root")
-	flag.Parse()
-	e := extract(*root)
+func collectPages(root string) []page {
+	e := extract(root)
 	var pages []page
-	for _, demo := range showcase.Catalog() {
-		snippet, source, err := demo.Source(showcase.Settings{})
-		if err != nil {
-			log.Fatal(demo.ID, ": ", err)
-		}
-		p := page{Demo: demo, Snippet: snippet, Source: source, Bindings: demo.Bindings()}
+	for _, demo := range website.NewCatalog().Demos {
+		p := page{Demo: demo}
 		for _, name := range append(slices.Clone(demo.Symbols), demo.Types...) {
 			a, ok := e.declarations[name]
 			if !ok {
@@ -306,43 +264,74 @@ func main() {
 		}
 		pages = append(pages, p)
 	}
-	// Validate the whole catalog before replacing any pages.
-	for _, demo := range pages {
-		for _, language := range []string{"zh", "en"} {
-			description, guide, note := demo.Description.ZH, demo.Guide.ZH, demo.Note.ZH
-			noteTitle := "注意事项"
-			if language == "en" {
-				description, guide, note = demo.Description.EN, demo.Guide.EN, demo.Note.EN
-				noteTitle = "Things to know"
-			}
-			// JSON strings are valid YAML scalars and escape arbitrary punctuation.
-			titleJSON, _ := json.Marshal(demo.Name)
-			descJSON, _ := json.Marshal(description)
-			content := fmt.Sprintf("---\ntitle: %s\ndescription: %s\ncomponent: %s\n---\n\n%s\n", titleJSON, descJSON, demo.ID, guide)
-			if note != "" {
-				content += fmt.Sprintf("\n### %s\n\n%s\n", noteTitle, note)
-			}
-			write(filepath.Join(*root, "website/content", language, "components", demo.ID+".md"), []byte(content))
+
+	return pages
+}
+
+func writeAsset(out, name string, data []byte) string {
+	sum := sha256.Sum256(data)
+	ext := filepath.Ext(name)
+	file := fmt.Sprintf("%s.%x%s", strings.TrimSuffix(name, ext), sum[:8], ext)
+	write(filepath.Join(out, file), data)
+	return file
+}
+
+func references(out, base, version string, pages []page) website.Manifest {
+	m := website.Manifest{Base: base, MyGo: version, API: make(map[string]string, len(pages))}
+	for _, p := range pages {
+		b, err := json.Marshal(p.API)
+		if err != nil {
+			log.Fatal(err)
 		}
+		m.API[p.ID] = writeAsset(out, "api/"+p.ID+".json", b)
 	}
+	return m
+}
+
+func main() {
+	root := flag.String("root", ".", "repository root")
+	out := flag.String("out", "", "generate standalone static site in this directory")
+	base := flag.String("base", "/", "static site base path")
+	check := flag.Bool("check", false, "verify the checked-in examples without overwriting them")
+	programs := flag.String("programs", "", "also write standalone programs here for compilation")
+	flag.Parse()
+	pages := collectPages(*root)
 	views, err := showcase.PreviewSource()
 	if err != nil {
 		log.Fatal(err)
 	}
-	write(filepath.Join(*root, "internal/showcase/preview/generated.go"), []byte(views))
+	generated := filepath.Join(*root, "internal/showcase/preview/generated.go")
+	if *check {
+		existing, err := os.ReadFile(generated)
+		if err != nil || !bytes.Equal(bytes.ReplaceAll(existing, []byte("\r\n"), []byte("\n")), []byte(views)) {
+			log.Fatalf("%s is stale. Run task website:build", generated)
+		}
+	} else {
+		write(generated, []byte(views))
+	}
+	if *programs != "" {
+		for _, p := range pages {
+			_, source, err := p.Source(showcase.Settings{})
+			if err != nil {
+				log.Fatal(p.ID, ": ", err)
+			}
+			write(filepath.Join(*programs, p.ID, "main.go"), []byte(source))
+		}
+	}
 	mygo, err := mygoVersion(*root)
 	if err != nil {
 		log.Fatal(err)
 	}
-	primary, neutral := showcase.PrimaryColors(), nui.NeutralPaletteNames()
-	colors, err := swatches(primary, neutral)
-	if err != nil {
-		log.Fatal(err)
+
+	if *out != "" {
+		prefix, err := website.BasePath(*base)
+		if err != nil {
+			log.Fatal(err)
+		}
+		m := references(*out, prefix, mygo, pages)
+		if err := renderSite(*root, *out, m, pages); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Generated %d API references under %s\n", len(m.API), prefix)
 	}
-	data, err := json.MarshalIndent(map[string]any{"components": pages, "schemas": showcase.Schemas(), "primary": primary, "neutral": neutral, "swatches": colors, "mygo": mygo}, "", "  ")
-	if err != nil {
-		log.Fatal(err)
-	}
-	write(filepath.Join(*root, "website/app/data/catalog.json"), append(data, '\n'))
-	fmt.Printf("Generated %d examples, %d bilingual pages and public API tables\n", len(pages), len(pages)*2)
 }
