@@ -616,20 +616,19 @@ func (l *listbox) make() ui.Element {
 		return lk[Root], s.Of(t.Get().fadeColors(), s.MinWidth(0), s.MinHeight(0), sizing, s.Overflow(s.Clip))
 	}))
 	root.Children(func() {
-		ui.Show(func() bool { return opts().Filter }, func() {
-			var field ui.Element
+		filter := ui.NewMemo(func() bool { return opts().Filter })
+		// Move focus before Show removes the field. By cleanup it has already lost focus.
+		ui.Watch(filter.Get, func(on, was bool) {
+			if was && !on && l.field.Focused() {
+				l.holder.Focus()
+			}
+		})
+		ui.Show(filter, func() {
 			// A line below the field, square at its ends, as Nuxt's.
 			ui.Column().Style(s.Dynamic(func() s.Attr {
 				return s.Of(s.MinWidth(0), s.NoShrink(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Get().Border))
-			})).Children(func() { field = l.filter(slots, size) })
-			l.field = field
-			ui.OnCleanup(func() {
-				// The list takes the focus of a search field going.
-				if field.Focused() && l.holder.Valid() {
-					l.holder.Focus()
-				}
-				l.field = ui.Element{}
-			})
+			})).Children(func() { l.field = l.filter(slots, size) })
+			ui.OnCleanup(func() { l.field = ui.Element{} })
 		})
 		ui.Show(l.loading, func() { l.loadingStatus(slots, size) })
 		ui.Show(func() bool { return !l.loading() && len(l.view.Get().items) == 0 }, func() { l.emptyStatus(slots, size) })

@@ -905,3 +905,81 @@ func TestSelectReconcilesOpenOptions(t *testing.T) {
 		})
 	}
 }
+
+func TestSelectMenuFocusWhenClearButtonDisappears(t *testing.T) {
+	for _, kind := range []string{"single", "multiple"} {
+		for _, change := range []string{"value", "clearable", "trailing", "outside", "click"} {
+			t.Run(kind+"/"+change, func(t *testing.T) {
+				value, selected := ui.NewSignal("a"), ui.NewSet("a")
+				clearable, trailing, open := ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(false)
+				clears, changes := 0, 0
+				var after ui.Element
+				tt := tester(t, func() {
+					th := nui.App(nui.AppConfig{DisableAnimations: true})
+					items := []nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+					options := func() nui.SelectMenuOptions {
+						return nui.SelectMenuOptions{
+							Label: "Choice", Clearable: clearable.Get(), ShowTrailing: nui.Set(trailing.Get()), Open: open,
+							OnClear: func() { clears++ }, OnChange: func() { changes++ },
+						}
+					}
+					ui.Column().Style(s.Padding(12), s.Gap(12)).Children(func() {
+						if kind == "multiple" {
+							nui.SelectMenuMultiple(th, selected, items, options)
+						} else {
+							nui.SelectMenu(th, value, items, options)
+						}
+						after = nui.Button(th, "After", nui.ButtonOptions{})
+					})
+				}, 500, 360)
+				defer clean(t, tt)
+				r := bounds(t, tt, "Choice")
+				border := ui.Point{X: r.Center().X, Y: r.Y + r.H - .5}
+				idle := pixel(tt, border)
+				tt.Key(0, ui.KeyTab)
+				ring := pixel(tt, border)
+				if !tt.Focused("Choice") || ring == idle {
+					t.Fatalf("first Tab should show the trigger ring, border %v, idle %v", ring, idle)
+				}
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Clear selection") {
+					t.Fatal("expected second Tab to focus clear button")
+				}
+				switch change {
+				case "value":
+					if kind == "multiple" {
+						selected.Replace()
+					} else {
+						value.Set("")
+					}
+				case "clearable":
+					clearable.Set(false)
+				case "trailing":
+					trailing.Set(false)
+				case "outside":
+					tt.Key(0, ui.KeyTab)
+					clearable.Set(false)
+					tt.Frame()
+					if !tt.Focused("After") || !ui.Untrack(after.FocusVisible) || pixel(tt, border) != idle {
+						t.Fatalf("outside focus=%v, visible=%v, trigger border=%v, idle=%v", tt.Focused("After"), ui.Untrack(after.FocusVisible), pixel(tt, border), idle)
+					}
+					return
+				case "click":
+					click(t, tt, "Clear selection")
+					if clears != 1 || changes != 1 || !tt.Focused("Choice") || pixel(tt, border) != idle {
+						t.Fatal("clear click should focus the trigger without a ring")
+					}
+					return
+				}
+				tt.Frame()
+				if !tt.Focused("Choice") || clears != 0 || changes != 0 || pixel(tt, border) != ring {
+					t.Fatalf("focused trigger=%v, clears=%d, changes=%d, border=%v, want %v", tt.Focused("Choice"), clears, changes, pixel(tt, border), ring)
+				}
+				tt.Key(0, ui.KeyDown)
+				if !open.Peek() {
+					t.Fatal("Down did not open the menu")
+				}
+			})
+		}
+	}
+}

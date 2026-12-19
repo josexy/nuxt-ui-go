@@ -140,7 +140,10 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 	resetQuery := func() { query.Set("") }
 	root := ui.Column().Group().Style(s.MinWidth(0)).Disabled(func() bool { return opts().Disabled })
 	var anchor ui.Element
-	clearShown := func() bool { return opts().Clearable && hasSelection() && valueOr(opts().ShowTrailing, true) }
+	clearShown := ui.NewMemo(func() bool {
+		o := opts()
+		return o.Clearable && hasSelection() && valueOr(o.ShowTrailing, true)
+	})
 	root.Children(func() {
 		anchor = ui.ButtonBase().Role(ui.RolePopUpButton).FocusRing(false).Expanded(open).Busy(func() bool { return opts().Loading })
 		shown := func() string {
@@ -156,10 +159,10 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 			o := opts()
 			return SelectOptions{Label: o.Label, Disabled: o.Disabled, Invalid: o.Invalid, ErrorMessage: o.ErrorMessage, Color: o.Color, Variant: o.Variant, Size: o.Size, Leading: o.Leading, Trailing: o.Trailing, Avatar: o.Avatar, Loading: o.Loading, LoadingTrailing: o.LoadingTrailing, LoadingIcon: o.LoadingIcon, Highlight: o.Highlight, Decoration: o.Decoration}
 		}
-		pointer := styleSelectTrigger(t, anchor, label, shown, trigger, props, ComponentSelectMenu, func() bool { return valueOr(opts().ShowTrailing, true) && !clearShown() })
+		pointer := styleSelectTrigger(t, anchor, label, shown, trigger, props, ComponentSelectMenu, func() bool { return valueOr(opts().ShowTrailing, true) && !clearShown.Get() })
 		anchor.Style(s.Width(s.Fill), partStyle(t, ComponentSelectMenu, Trigger, func() Slots { return opts().Slots }, func() (look, s.Attr) {
 			l := fieldOverlay(ComponentSelectMenu)
-			if clearShown() {
+			if clearShown.Get() {
 				return l, s.PaddingEnd(buttonMetrics(t.Get(), t.sizeIn(opts().Size)).Icon + t.Get().spacing(20))
 			}
 			return l, s.Attr{}
@@ -176,8 +179,14 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 			}
 			return false
 		})
+		var clear ui.Element
+		// An app update can remove the focused button without a click.
+		ui.Watch(clearShown.Get, func(on, was bool) {
+			if was && !on && clear.Focused() {
+				anchor.Focus()
+			}
+		})
 		ui.Show(clearShown, func() {
-			var clear ui.Element
 			clear = Button(t, "", func() ButtonOptions {
 				o := opts()
 				b := ButtonOptions{Variant: LinkVariant, Color: Neutral, Size: o.Size, Square: true}
@@ -207,11 +216,7 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 					o.OnClear()
 				}
 			}).Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.InsetEnd(4), partStyle(t, ComponentSelectMenu, Close, func() Slots { return opts().Slots }, func() (look, s.Attr) { return look{}, s.Attr{} }))
-			ui.OnCleanup(func() {
-				if clear.Focused() {
-					anchor.Focus()
-				}
-			})
+			ui.OnCleanup(func() { clear = ui.Element{} })
 		})
 	})
 	ui.Watch(open.Get, func(on, was bool) {

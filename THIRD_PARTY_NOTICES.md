@@ -20,7 +20,7 @@ MIT License, Copyright (c) Tailwind Labs, Inc. The full license is in [tailwindc
 
 ## MyGo
 
-Native layout, input, text, drawing, focus, selection, and overlay capabilities come from [egoist/mygo](https://github.com/egoist/mygo) as a Go module dependency. See [go.mod](go.mod) and [go.sum](go.sum) for the exact version and transitive dependencies, each of which keeps its own license.
+Native layout, input, text, drawing, focus, selection, and overlay capabilities come from [egoist/mygo](https://github.com/egoist/mygo). The runtime and the MyGo CLI use the same Go module. See [go.mod](go.mod) and [go.sum](go.sum) for the exact version and transitive dependencies, each of which keeps its own license.
 
 MIT License, Copyright (c) 2026 MyGo contributors. The full license is in the module's `LICENSE` file.
 

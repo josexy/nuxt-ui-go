@@ -187,7 +187,14 @@ func (p *commandPalette) editor(t Theme, size func() Size) {
 				return b
 			}).OnClick(p.back)
 		})
-		ui.Show(func() bool { return valueOr(opts().SearchInput, true) }, func() {
+		search := ui.NewMemo(func() bool { return valueOr(opts().SearchInput, true) })
+		// Hand off focus before Show removes the editor, only while this palette stays open.
+		ui.Watch(search.Get, func(on, was bool) {
+			if was && !on && p.list == l && p.open.Peek() && l.field.Focused() {
+				l.holder.Focus()
+			}
+		})
+		ui.Show(search, func() {
 			searchName := namedMessage("searchNamed", p.title)
 			placeholder := message("searchActions")
 			input := Input(t, p.query, func() InputOptions {
@@ -265,9 +272,6 @@ func (p *commandPalette) editor(t Theme, size func() Size) {
 				return false
 			})
 			ui.OnCleanup(func() {
-				if p.list == l && p.open.Peek() && input.Focused() {
-					l.holder.Focus()
-				}
 				p.input = nil
 				l.field = ui.Element{}
 			})

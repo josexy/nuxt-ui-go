@@ -422,6 +422,38 @@ func TestCommandGroupsFuzzyFieldsLimitAndStableEditor(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestCommandHidingSearchPreservesKeyboardFocus(t *testing.T) {
+	open, search := ui.NewSignal(false), ui.NewSignal(true)
+	ring := s.Hex("#ff00ff")
+	var trigger ui.Element
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		trigger = nui.Button(th, "Open commands", nui.ButtonOptions{}).OnClick(func() { open.Set(true) })
+		nui.CommandPalette(th, open, ui.NewSignal(""), commandActions(), func() nui.CommandPaletteOptions {
+			return nui.CommandPaletteOptions{
+				Title: "Commands", SearchInput: nui.Set(search.Get()),
+				// The results normally suppress the native ring. Expose the focus style on their padding.
+				Slots: nui.Slots{nui.List: s.FocusVisible(s.Background(ring))},
+			}
+		})
+	}, 800, 700)
+	defer clean(t, tt)
+	click(t, tt, "Open commands")
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused("Search Commands") || !lit(tt, "Appearance") {
+		t.Fatal("Down should move the highlight while the editor keeps focus")
+	}
+	search.Set(false)
+	tt.Frame()
+	if !tt.Focused("Commands results") || !lit(tt, "Appearance") || !shows(pixel(tt, edge(t, tt, "Commands results")), ring) {
+		t.Fatal("hiding search lost keyboard focus, its indicator or the highlighted command")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open.Peek() || !tt.Focused("Open commands") || !ui.Untrack(trigger.FocusVisible) {
+		t.Fatal("Escape did not return visible keyboard focus to the trigger")
+	}
+}
+
 func TestCommandSlotsStyleVisibleParts(t *testing.T) {
 	for _, slot := range []nui.Slot{nui.Root, nui.Editor, nui.BackSlot, nui.Panel, nui.List, nui.Label, nui.Item, nui.Body, nui.ItemLeadingSlot, nui.ItemLabelSlot, nui.ItemLabelPrefixSlot, nui.ItemLabelSuffixSlot, nui.Description, nui.ItemTrailingSlot, nui.Indicator, nui.EmptySlot} {
 		t.Run(string(slot), func(t *testing.T) {

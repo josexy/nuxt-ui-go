@@ -52,20 +52,33 @@ func TestListboxFocusRingFollowsFirstFocusAndReplacement(t *testing.T) {
 			}).Style(s.Width(260))
 		})
 	}, 340, 320)
-	check := func() { checkListboxRing(t, tt, root) }
+	defer clean(t, tt)
+	check := func(name string) {
+		t.Helper()
+		if !tt.Focused(name) {
+			t.Fatalf("expected keyboard focus on %q", name)
+		}
+		checkListboxRing(t, tt, root)
+	}
 	tt.Key(0, ui.KeyTab)
-	check()
+	check("Choices")
 	filter.Set(true)
 	tt.Frame()
-	if err := tt.Focus("Search Choices"); err != nil {
-		t.Fatal(err)
-	}
-	check()
+	tt.Key(ui.Shift, ui.KeyTab)
+	check("Search Choices")
 	filter.Set(false)
 	horizontal.Set(true)
 	tt.Frame()
-	check()
-	clean(t, tt)
+	check("Choices")
+
+	// Hiding the filter again must transfer focus to the current viewport.
+	filter.Set(true)
+	tt.Frame()
+	tt.Key(ui.Shift, ui.KeyTab)
+	check("Search Choices")
+	filter.Set(false)
+	tt.Frame()
+	check("Choices")
 }
 
 func TestListboxRevealsExternalSelectionAcrossOrientationChanges(t *testing.T) {
