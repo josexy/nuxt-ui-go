@@ -14,6 +14,8 @@ Enter a verification code or fixed-length short code cell by cell.
 
 PinInput binds a string signal and uses MyGo’s native code editor and renderer. Length is 1–32, defaulting to five. Numeric accepts digits; native input folds full-width Latin characters and digits to ASCII.
 
+The editor requests one-time code suggestions by default. For a personal PIN, call `code.Autofill(ui.AutofillNone)` on the returned editor at creation. Masking leaves this request unchanged. Actual suggestions depend on the system.
+
 ## Things to know
 
 - Style Root for the whole editor. MyGo draws its cells and separators. OnComplete runs when the code fills or a full code is pasted. Replacing a single occupied cell in a full code does not repeat it.
@@ -69,6 +71,14 @@ From the library documentation. Links point to other component references in thi
 Length is 1–32, defaulting to five. Numeric accepts ASCII digits after native full-width Latin/digit folding; otherwise printable Unicode is accepted. SeparatorEvery and Separator split the native cells into groups. Cells stay left to right, including in an RTL window. Native editing overwrites occupied cells, and pasting a complete code replaces the whole value. Mask hides characters from copying and assistive technology.
 
 OnChange runs once per effective native edit. OnComplete runs when the last cell fills or a full code replaces another code. Replacing one cell in a full code does not complete it again. App assignments and native undo/redo are silent. Publish values that fit Length and Numeric. Static numeric options request a number keyboard. A getter allows live changes to Numeric and uses the default keyboard. System autofill depends on the platform.
+
+The returned editor requests one-time code suggestions by default (`ui.AutofillOneTimeCode`). For a PIN chosen by the user, call `Autofill(ui.AutofillNone)` when creating the field. `Mask` controls how the code is displayed and leaves this request unchanged.
+
+```go
+nui.PinInput(theme, app.PIN, nui.PinInputOptions{
+    Label: "PIN", Length: 4, Numeric: true, Mask: true,
+}).Autofill(ui.AutofillNone)
+```
 
 Use Disabled to prevent editing. For selectable, copyable read-only text, use ordinary Input with ReadOnly. The native code widget's inherited Element.ReadOnly method declares accessibility metadata only; it does not block edits.
 

@@ -14,6 +14,8 @@ Multiline text input that can grow automatically with content.
 
 `Textarea` binds a `*ui.Signal[string]` and inherits shared settings from `InputOptions`. `Rows` sets the starting height, `AutoResize` grows with new lines, and `MaxRows` caps growth.
 
+For a device entering batches of codes on desktop, call `area.InputMethod(false)` on the returned editor to take keystrokes directly. Composition is enabled by default. Turning it off discards unfinished composition. Browsers, Android and iOS ignore this setting.
+
 ## Things to know
 
 - `Rows` defaults to 3 for nonpositive values. With `AutoResize`, a positive `MaxRows` is at least `Rows`. Other values allow unlimited growth.
@@ -120,6 +122,15 @@ MyGo's native editor handles editing, selection, clipboard, undo, and IME. It ap
 The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo restore text without OnChange and do not repeat OnClear. As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
 
 When Input or Textarea loses focus during IME composition, it commits the text before the next control handles the click. A Send button that takes focus can read the completed message from the bound signal.
+
+For a desktop scanner that sends keystrokes, call `InputMethod(false)` on the returned editor to take keys directly. Both editors accept a bool, signal or getter. Composition is enabled by default. Turning it off discards any unfinished composition and leaves the editor focused. Browsers, Android and iOS ignore this setting.
+
+```go
+nui.Input(theme, app.Barcode, nui.InputOptions{Label: "Barcode"}).InputMethod(false)
+nui.Textarea(theme, app.Batch, nui.TextareaOptions{
+    InputOptions: nui.InputOptions{Label: "Batch codes"},
+}).InputMethod(app.AllowComposition)
+```
 
 **Known IME issue:** if you select text, start an IME composition, and cancel it, the selection is lost; undo restores it.
 

@@ -133,6 +133,14 @@ Length is 1–32, defaulting to five. Numeric accepts ASCII digits after native 
 
 OnChange runs once per effective native edit. OnComplete runs when the last cell fills or a full code replaces another code. Replacing one cell in a full code does not complete it again. App assignments and native undo/redo are silent. Publish values that fit Length and Numeric. Static numeric options request a number keyboard. A getter allows live changes to Numeric and uses the default keyboard. System autofill depends on the platform.
 
+The returned editor requests one-time code suggestions by default (`ui.AutofillOneTimeCode`). For a PIN chosen by the user, call `Autofill(ui.AutofillNone)` when creating the field. `Mask` controls how the code is displayed and leaves this request unchanged.
+
+```go
+nui.PinInput(theme, app.PIN, nui.PinInputOptions{
+    Label: "PIN", Length: 4, Numeric: true, Mask: true,
+}).Autofill(ui.AutofillNone)
+```
+
 Use Disabled to prevent editing. For selectable, copyable read-only text, use ordinary Input with ReadOnly. The native code widget's inherited Element.ReadOnly method declares accessibility metadata only; it does not block edits.
 
 ### InputRating

@@ -410,6 +410,73 @@ func TestScrollAreaRevealsNewKeyboardFocus(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestScrollAreaTargetUntilSettled(t *testing.T) {
+	state, shown := ui.NewScrollState(), ui.NewSignal(false)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{})
+		ui.Show(shown, func() {
+			nui.ScrollArea(th, nui.ScrollAreaOptions{State: state}, func() {
+				ui.Box().Style(s.Height(800))
+			}).Style(s.Width(240), s.Height(160))
+		})
+	}, 320, 240)
+	defer clean(t, tt)
+	state.ScrollTo(0, 240)
+	tt.Frame()
+	if x, y, ok := state.Target(); !ok || x != 0 || y != 240 || state.Y() != 0 {
+		t.Fatalf("pending scroll before mount: target=%v/%v ok=%t", x, y, ok)
+	}
+	shown.Set(true)
+	tt.Frame()
+	if _, _, ok := state.Target(); ok || state.Y() != 240 {
+		t.Fatal("mount did not consume the pending scroll")
+	}
+	state.ScrollTo(0, 400, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.Linear})
+	tt.Frame()
+	tt.Advance(48 * time.Millisecond)
+	if _, y, ok := state.Target(); !ok || y != 400 || state.Y() <= 240 || state.Y() >= y {
+		t.Fatalf("scroll in progress: position=%v target=%v ok=%t", state.Y(), y, ok)
+	}
+	tt.Advance(time.Second)
+	if _, _, ok := state.Target(); ok || state.Y() != 400 {
+		t.Fatal("settled scroll retained a pending target")
+	}
+}
+
+func TestScrollAreaKeyboardDismissOnPan(t *testing.T) {
+	for _, dismiss := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dismiss=%t", dismiss), func(t *testing.T) {
+			draft := ui.NewSignal("draft")
+			state := ui.NewScrollState()
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				ui.Column().Children(func() {
+					area := nui.ScrollArea(th, nui.ScrollAreaOptions{State: state}, func() {
+						ui.Box().Style(s.Height(800))
+					}).Style(s.Width(260), s.Height(160))
+					if dismiss {
+						area.KeyboardDismiss()
+					}
+					nui.Input(th, draft, nui.InputOptions{Label: "Draft"})
+				})
+			}, 320, 260)
+			defer clean(t, tt)
+			click(t, tt, "Draft")
+			at := ui.Point{X: 80, Y: 120}
+			tt.FingerDown(at)
+			if !tt.Focused("Draft") {
+				t.Fatal("finger down dismissed the editor before a pan")
+			}
+			at.Y -= 60
+			tt.FingerMove(at)
+			tt.FingerUp(at)
+			if state.Y() <= 0 || tt.Focused("Draft") == dismiss || draft.Peek() != "draft" {
+				t.Fatalf("after pan: y=%g focus=%t draft=%q", state.Y(), tt.Focused("Draft"), draft.Peek())
+			}
+		})
+	}
+}
+
 func TestScrollAreaAxesAndStableState(t *testing.T) {
 	state := ui.NewScrollState()
 	direction, width := ui.NewSignal(nui.ScrollBoth), ui.NewSignal(float32(6))

@@ -167,7 +167,7 @@ Horizontal children reuse DropdownMenu, including native focus restoration and d
 
 #### Tooltip (excerpt)
 
-Keep one Tooltip mounted per anchor and bind its text and Disabled option. A disabled anchor may still show a native explanation; set TooltipOptions.Disabled when that help should be hidden. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening, placement or interactive content, use Popover.
+Use `row.TooltipFollowsPointer(s.Horizontal)` for a tip that moves with the pointer. Keep one Tooltip mounted per anchor and bind its text and Disabled option. A disabled anchor may still show a native explanation. Set TooltipOptions.Disabled to hide it. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening or interactive content, use Popover.
 
 ### Compatibility and known limitations
 
@@ -179,7 +179,7 @@ Pass the inner theme from Form, FormField or FieldGroup. Disabling the container
 
 #### Accessibility and motion › Native tooltip control (excerpt)
 
-MyGo owns tooltip placement and delay. Disabled anchors can show help. Set `TooltipOptions.Disabled` to suppress it. Keep one tooltip per anchor and bind the text, shortcut labels and visibility. Use Popover for controlled placement or interactive content.
+MyGo owns tooltip placement and delay. For [pointer-relative help](tooltip.md), configure the anchor with `TooltipAtPointer` or `TooltipFollowsPointer`. Keyboard help stays relative to the anchor. Disabled anchors can show help. Set `TooltipOptions.Disabled` to suppress it. Keep one tooltip per anchor and bind the text, shortcut labels and visibility. Use Popover for interactive content.
 
 ## Complete example
 

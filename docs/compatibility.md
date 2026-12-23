@@ -126,11 +126,11 @@ Pass the inner theme from Form, FormField or FieldGroup. Disabling the container
 
 ### Native tooltip control
 
-MyGo owns tooltip placement and delay. Disabled anchors can show help. Set `TooltipOptions.Disabled` to suppress it. Keep one tooltip per anchor and bind the text, shortcut labels and visibility. Use Popover for controlled placement or interactive content.
+MyGo owns tooltip placement and delay. For [pointer-relative help](overlays-navigation.md#tooltip), configure the anchor with `TooltipAtPointer` or `TooltipFollowsPointer`. Keyboard help stays relative to the anchor. Disabled anchors can show help. Set `TooltipOptions.Disabled` to suppress it. Keep one tooltip per anchor and bind the text, shortcut labels and visibility. Use Popover for interactive content.
 
 ### Native PIN input
 
-The native editor folds full-width letters and digits to ASCII. A full-length paste replaces the entire code. Native undo/redo restores values silently. Platform autofill varies.
+The native editor folds full-width letters and digits to ASCII. A full-length paste replaces the entire code. Native undo/redo restores values silently. One-time code suggestions depend on the platform. A [personal PIN](forms-data.md#pininput) can opt out with `Autofill(ui.AutofillNone)` independently of masking.
 
 The native code widget's Element.ReadOnly method only adds accessibility metadata: typing still edits its value. Use Disabled to prevent editing, or ordinary Input with ReadOnly when selection and copying must remain available.
 

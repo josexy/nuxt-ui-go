@@ -240,6 +240,43 @@ func TestAddTagsPreservesOrderAndExistingDuplicates(t *testing.T) {
 	}
 }
 
+func TestPinInputAutofillIndependentOfMask(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want ui.AutofillKind
+	}{
+		{"verification code", ui.AutofillOneTimeCode},
+		{"personal PIN", ui.AutofillNone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			value, mask := ui.NewSignal(""), ui.NewSignal(false)
+			completed := 0
+			tt := tester(t, func() {
+				code := nui.PinInput(nui.App(nui.AppConfig{}), value, func() nui.PinInputOptions {
+					return nui.PinInputOptions{Label: "Code", Numeric: true, Length: 4, Mask: mask.Get(), OnComplete: func(string) { completed++ }}
+				})
+				if tc.want == ui.AutofillNone {
+					code.Autofill(ui.AutofillNone)
+				}
+			}, 300, 120)
+			defer clean(t, tt)
+			click(t, tt, "Code")
+			for _, masked := range []bool{false, true} {
+				mask.Set(masked)
+				tt.Frame()
+				traits := tt.TextInputState().Traits
+				if traits.Autofill != tc.want || traits.Secure != masked {
+					t.Fatalf("masked=%t: autofill=%v secure=%t", masked, traits.Autofill, traits.Secure)
+				}
+			}
+			tt.Type("１２３４")
+			if value.Peek() != "1234" || completed != 1 {
+				t.Fatalf("code=%q completions=%d", value.Peek(), completed)
+			}
+		})
+	}
+}
+
 func TestPinInputNativeEditingAndReactiveOptions(t *testing.T) {
 	value := ui.NewSignal("")
 	large, mask, numeric, disabled := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)

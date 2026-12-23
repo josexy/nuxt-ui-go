@@ -3,6 +3,7 @@ package nui_test
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"runtime"
 	"slices"
 	"strings"
@@ -327,6 +328,46 @@ func TestSlideoverSidesGeometryAndLiveContent(t *testing.T) {
 			}
 			clean(t, tt)
 		})
+	}
+}
+
+func TestTooltipAtPointerKeepsItsOpeningPosition(t *testing.T) {
+	var anchor ui.Element
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		ui.Column().Style(s.Padding(80, 20)).Children(func() {
+			anchor = nui.Button(th, "Wide row", nui.ButtonOptions{}).Style(s.Width(s.Fill))
+			anchor.TooltipAtPointer(s.Horizontal)
+			nui.Tooltip(th, anchor, "Preview", nui.TooltipOptions{})
+		})
+	}, 480, 260)
+	defer clean(t, tt)
+	row := anchor.Bounds()
+	check := func(x float32) {
+		t.Helper()
+		tt.Advance(time.Second)
+		r := bounds(t, tt, "Preview")
+		if math.Abs(float64(r.Center().X-x)) > .5 || r.Y+r.H > row.Y {
+			t.Fatalf("expected help above the row at x=%g, got %+v", x, r)
+		}
+	}
+	left, right := row.Center(), row.Center()
+	left.X -= 100
+	right.X += 100
+	tt.MoveTo(left)
+	check(left.X)
+	tt.MoveTo(right)
+	check(left.X)
+	tt.MoveTo(ui.Point{})
+	tt.Advance(time.Second)
+	tt.MoveTo(right)
+	check(right.X)
+	tt.MoveTo(ui.Point{})
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeyTab)
+	check(row.Center().X)
+	if !anchor.Focused() || !anchor.FocusVisible() {
+		t.Fatal("keyboard help lost the anchor focus or ring")
 	}
 }
 

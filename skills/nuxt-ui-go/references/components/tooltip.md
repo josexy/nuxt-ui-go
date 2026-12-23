@@ -14,6 +14,8 @@ Show a short text and shortcut hint on hover or keyboard focus.
 
 `Tooltip(theme, anchor, text, props)` registers native help on a mounted element. Text accepts a string, signal or getter; MaxWidth, Kbds and Slots configure appearance.
 
+Call `anchor.TooltipAtPointer(s.Horizontal)` on a wide row to position the tip at the pointer’s x coordinate when it appears and keep it there. Omit the axis to use both coordinates. Use `anchor.TooltipFollowsPointer()` for continuous tracking. Keyboard focus still positions help relative to the anchor.
+
 ## Things to know
 
 - MyGo controls timing, placement and dismissal. Mount one tooltip per anchor and bind its text and Disabled option.
@@ -73,7 +75,15 @@ Use Slots and the usual [override order](theme.md). Modal, Slideover and Tooltip
 | Kbds | Displays formatted shortcut labels; does not install shortcuts |
 | Slots | Panel, Label and Trailing appearance |
 
-Keep one Tooltip mounted per anchor and bind its text and Disabled option. A disabled anchor may still show a native explanation; set TooltipOptions.Disabled when that help should be hidden. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening, placement or interactive content, use [Popover](popover.md).
+For a wide row, use `TooltipAtPointer` on the anchor to keep help at the pointer's position when it appears. Passing `s.Horizontal` uses only the pointer's x coordinate and keeps the tip beside the row. Omit the axis to use both coordinates. Leaving and returning picks a new position. Keyboard focus still places help relative to the anchor.
+
+```go
+row := nui.Button(theme, "Quarterly report", nui.ButtonOptions{}).Style(s.Width(s.Fill))
+row.TooltipAtPointer(s.Horizontal)
+nui.Tooltip(theme, row, "Open the quarterly report", nui.TooltipOptions{})
+```
+
+Use `row.TooltipFollowsPointer(s.Horizontal)` for a tip that moves with the pointer. Keep one Tooltip mounted per anchor and bind its text and Disabled option. A disabled anchor may still show a native explanation. Set TooltipOptions.Disabled to hide it. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening or interactive content, use [Popover](popover.md).
 
 Native hover delay is independent of animation preference.
 
@@ -89,7 +99,7 @@ Native hover delay is independent of animation preference.
 
 | Component | Common options and behavior |
 | --- | --- |
-| Tooltip | Native hover/focus timing and placement; only Disabled, MaxWidth, Kbds and Slots remain. Use Popover for controlled opening or positioning |
+| Tooltip | Native hover/focus timing. Use Disabled, MaxWidth, Kbds and Slots for presentation and configure pointer placement on the anchor |
 
 ### Advanced interaction, charts, and layout
 

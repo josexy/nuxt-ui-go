@@ -91,7 +91,15 @@ Backdrop Background overrides affect its paint. Overlay false removes only the p
 | Kbds | Displays formatted shortcut labels; does not install shortcuts |
 | Slots | Panel, Label and Trailing appearance |
 
-Keep one Tooltip mounted per anchor and bind its text and Disabled option. A disabled anchor may still show a native explanation; set TooltipOptions.Disabled when that help should be hidden. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening, placement or interactive content, use [Popover](inputs.md#popover-show-content-next-to-a-control).
+For a wide row, use `TooltipAtPointer` on the anchor to keep help at the pointer's position when it appears. Passing `s.Horizontal` uses only the pointer's x coordinate and keeps the tip beside the row. Omit the axis to use both coordinates. Leaving and returning picks a new position. Keyboard focus still places help relative to the anchor.
+
+```go
+row := nui.Button(theme, "Quarterly report", nui.ButtonOptions{}).Style(s.Width(s.Fill))
+row.TooltipAtPointer(s.Horizontal)
+nui.Tooltip(theme, row, "Open the quarterly report", nui.TooltipOptions{})
+```
+
+Use `row.TooltipFollowsPointer(s.Horizontal)` for a tip that moves with the pointer. Keep one Tooltip mounted per anchor and bind its text and Disabled option. A disabled anchor may still show a native explanation. Set TooltipOptions.Disabled to hide it. A tooltip takes no pointer or keyboard input and unmounts with its anchor. For controlled opening or interactive content, use [Popover](inputs.md#popover-show-content-next-to-a-control).
 
 Native hover delay is independent of animation preference.
 

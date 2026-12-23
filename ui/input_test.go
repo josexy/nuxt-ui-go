@@ -126,6 +126,42 @@ func TestCompositionInputEnterAndEscapeDoNotSubmit(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestInputMethodFollowsNativeEditor(t *testing.T) {
+	for _, name := range []string{"Input", "Textarea"} {
+		t.Run(name, func(t *testing.T) {
+			value, enabled := ui.NewSignal(""), ui.NewSignal(true)
+			changes := 0
+			var composing func() bool
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				opts := nui.InputOptions{Label: "Code", OnChange: func(string) { changes++ }}
+				if name == "Input" {
+					composing = nui.Input(th, value, opts).InputMethod(enabled).Composing
+				} else {
+					composing = nui.Textarea(th, value, nui.TextareaOptions{InputOptions: opts}).InputMethod(enabled).Composing
+				}
+			}, 360, 200)
+			defer clean(t, tt)
+			click(t, tt, "Code")
+			tt.Compose("ni", 2)
+			if !composing() {
+				t.Fatal("composition did not start")
+			}
+			enabled.Set(false)
+			tt.Frame()
+			if active, off := tt.TextInputActive(); !active || !off || composing() || value.Peek() != "" || changes != 0 {
+				t.Fatal("disabling composition should discard preedit without committing or blurring")
+			}
+			tt.Type("ab")
+			enabled.Set(true)
+			tt.Frame()
+			if active, off := tt.TextInputActive(); !active || off || !tt.Focused("Code") || value.Peek() != "ab" || changes != 1 {
+				t.Fatalf("restoring composition: active=%t off=%t text=%q changes=%d", active, off, value.Peek(), changes)
+			}
+		})
+	}
+}
+
 func TestInputCompositionCommitsBeforeButtonClick(t *testing.T) {
 	for _, kind := range []string{"Input", "Textarea"} {
 		t.Run(kind, func(t *testing.T) {

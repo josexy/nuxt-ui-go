@@ -14,6 +14,8 @@ Wrap overflowing content in a scrollable viewport with customizable scrollbars.
 
 Give the returned element a constrained size with `Style(s.Height(...))` or fill/grow attributes to establish the viewport. Use `Direction` for vertical, horizontal, or both-axis scrolling, and pass an independent state made with `ui.NewScrollState()` per instance to read or control scroll offsets.
 
+While waiting for layout or scrolling smoothly, `x, y, pending := app.Scroll.Target()` reports the requested destination. Read `X()` and `Y()` when `pending` is false. Call `area.KeyboardDismiss()` on the returned element to clear focus and hide the software keyboard when a finger begins panning. The default keeps focus.
+
 ## Things to know
 
 - `ScrollArea` builds all children without virtualization, edge fades, or infinite loading; use `Listbox` or `Table` for large datasets.
@@ -77,6 +79,27 @@ ScrollArea scrolls ScrollVertical (default), ScrollHorizontal, or ScrollBoth. Pa
 **Constrain the returned element with `Style(s.Height(...))`, fill or grow attributes** to constrain its size, and put padding and gaps on the Body part. Root's radius clips the content, and Root draws the theme background unless you set a `Root` slot background. ScrollbarColor defaults to BorderAccented and ScrollbarWidth to 6 DIP; a transparent color hides the bar but not its hit area. When an inner area reaches its bound, leftover wheel input scrolls the outer one.
 
 The state binding is chosen at mount. Keyboard navigation reveals the focused caret; theme, palette and scrollbar changes preserve the user's position.
+
+`Target()` reports a requested scroll destination while the view waits for layout or moves toward it. Once the scroll settles or is interrupted, use the actual offsets. For a touch interface, call `KeyboardDismiss()` on the returned area to clear focus and hide the software keyboard when a finger starts panning. The default keeps focus.
+
+```go
+scroll := ui.NewScrollState()
+nui.ScrollArea(theme, nui.ScrollAreaOptions{State: scroll}, func() {
+    for i := range 40 {
+        ui.Textf("Message %d", i+1)
+    }
+}).Style(s.Height(180)).KeyboardDismiss()
+nui.Button(theme, "Scroll to top", nui.ButtonOptions{}).OnClick(func() {
+    scroll.ScrollTo(0, 0, ui.Smooth)
+})
+ui.Text(func() string {
+    x, y, pending := scroll.Target()
+    if !pending {
+        x, y = scroll.X(), scroll.Y()
+    }
+    return fmt.Sprintf("Position (%.0f, %.0f)", x, y)
+})
+```
 
 ScrollArea builds its content once and has no virtualization, edge shadows, or infinite loading. For long lists, use Listbox or Table.
 
