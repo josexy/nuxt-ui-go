@@ -482,22 +482,32 @@ func TestChipCornersInsetAndDirection(t *testing.T) {
 	}
 }
 
-// The chip's width takes its text and the Indicator slot's font and
-// padding.
+func checkChipLabelCenter(t *testing.T, marker, label ui.Rect) {
+	t.Helper()
+	m, l := marker.Center(), label.Center()
+	if math.Abs(float64(l.X-m.X)) > .5 || math.Abs(float64(l.Y-m.Y)) > .5 {
+		t.Fatalf("chip text is off center: marker=%+v label=%+v", marker, label)
+	}
+}
+
+// The slot's font and padding set the width. Even a line taller than the
+// marker stays centered.
 func TestChipTextWidthIncludesIndicatorSlot(t *testing.T) {
 	var want float32
 	tt := tester(t, func() {
 		th := nui.App(nui.DefaultApp())
 		attrs := s.Of(s.Font(nui.Light().MonoFont), s.FontSize(24), s.FontWeight(s.Bold))
 		want = ui.Current().ShapeText("99+", attrs, 0).Width
-		ui.Column().Style(s.Align(s.Start)).Children(func() {
+		ui.Column().Style(s.Padding(20), s.Align(s.Start)).Children(func() {
 			nui.Chip(th, nui.ChipOptions{Text: "99+", Slots: nui.Slots{nui.Indicator: s.Of(attrs, s.PaddingX(4))}}, nil).
 				Role(ui.RoleGroup).Label("Standalone")
 		})
 	}, 180, 100)
-	if got := bounds(t, tt, "Standalone").W; math.Abs(float64(got-want-8)) > .5 {
+	marker := bounds(t, tt, "Standalone")
+	if got := marker.W; math.Abs(float64(got-want-8)) > .5 {
 		t.Fatalf("chip width %g, want the text's %g + padding 8", got, want)
 	}
+	checkChipLabelCenter(t, marker, bounds(t, tt, "99+"))
 	clean(t, tt)
 }
 
@@ -514,10 +524,7 @@ func TestChipLabelStaysCenteredAtEverySize(t *testing.T) {
 						nui.Chip(th, nui.ChipOptions{Text: "3", Size: size}, nil).Role(ui.RoleGroup).Label("Marker")
 					})
 				}, 160, 100)
-				marker, label := bounds(t, tt, "Marker"), bounds(t, tt, "3")
-				if dy := (label.Y + label.H/2) - (marker.Y + marker.H/2); math.Abs(float64(dy)) > .5 {
-					t.Fatalf("chip text is displaced vertically by %g DIP: marker=%+v label=%+v", dy, marker, label)
-				}
+				checkChipLabelCenter(t, bounds(t, tt, "Marker"), bounds(t, tt, "3"))
 				clean(t, tt)
 			})
 		}
