@@ -373,6 +373,16 @@ nui.Table(theme, tasks, func(row TaskRow) string { return row.ID }, columns, nui
 
 The returned `TableElement` embeds the outer element and exposes the native table through `.Table`. Configure native HeaderMenu, CellMenu and selection presentation there. Use `.Table.Rows.ScrollTo(key)` and `.Table.Rows.ScrollToEnd()` from handlers to scroll. The active row follows its key across sorting and item replacement; removing it prevents Enter from activating another record. With Cells, clicking a `RowHeader` column selects whole rows; row-header columns never sort.
 
+In row selection mode, a plain click selects one row. Ctrl-click (Cmd-click on macOS) toggles a row and Shift-click extends the range. To toggle a row without holding a modifier, call `table.Table.Toggles()` just after creating the table. To limit toggling to a region, use `ToggleAt` instead. This example uses the leftmost 28 DIP of each row, measured from the physical left edge even in RTL.
+
+```go
+table.Table.ToggleAt(func(_ TaskRow, at ui.Point) bool {
+    return at.X < 28
+})
+```
+
+Outside that region a plain click selects only the clicked row. Shift-click still extends the range in both modes. With `Cells` enabled, toggling also affects clicks on row headers inside the toggle region. Leave row headers outside that region if clicking one should replace the previous selection.
+
 The header and body reserve the same space for the vertical scrollbar, on the left in RTL. Right-clicking a row to open its menu returns focus to the list. Focus changes alone trigger no callbacks. Typing to edit is off by default.
 
 In row selection mode, hovering over an unselected row fills it with `Elevated` at 50% opacity. Selected rows keep their selection color and use the accent while the table has focus. A [popup on the table root](compatibility.md#table-popup-selection) can temporarily dim selection. Call `.Table.Rows.KeepAccent()` to keep the accent outside the table. Custom cells inherit the selection style unless explicitly styled.

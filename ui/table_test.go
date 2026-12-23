@@ -308,6 +308,53 @@ func TestTableCursorChangeKeepsSelection(t *testing.T) {
 	clean(t, h.Tester)
 }
 
+func TestTableRowClickTogglesAreOptIn(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		configure func(*ui.TableElement[tableFile, string])
+		second    string
+		again     string
+		outside   string
+	}{
+		{"default", nil, "b", "a", "c"},
+		{"whole row", func(table *ui.TableElement[tableFile, string]) { table.Toggles() }, "ab", "b", "bc"},
+		{"left edge", func(table *ui.TableElement[tableFile, string]) {
+			table.ToggleAt(func(_ tableFile, at ui.Point) bool { return at.X < 28 })
+		}, "ab", "b", "c"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selected, active := ui.NewSet[string](), ui.NewSignal("")
+			changes := 0
+			tt := tester(t, func() {
+				columns := []nui.TableColumn[tableFile]{{ID: "name", Title: "Name", Width: 240, Value: func(f tableFile) string { return f.Name }}}
+				table := nui.Table(nui.App(nui.AppConfig{}), tableFiles, tableFileID, columns, nui.TableOptions{
+					Label: "Files", Selected: selected, Active: active, OnChange: func() { changes++ },
+				})
+				if tc.configure != nil {
+					tc.configure(table.Table)
+				}
+			}, 360, 340)
+			defer clean(t, tt)
+			press := func(file tableFile, x float32, want string) {
+				t.Helper()
+				row := fullyVisibleBounds(t, tt, ui.RoleRow, file.Name)
+				before := changes
+				tt.ClickAt(ui.Point{X: row.X + x, Y: row.Center().Y})
+				if got := strings.Join(chosen(selected), ""); got != want || active.Peek() != file.ID || changes != before+1 {
+					t.Fatalf("click %s at %g: selected %q, active %q, changes %d, want %q, %q, 1", file.Name, x, got, active.Peek(), changes-before, want, file.ID)
+				}
+			}
+			press(tableFiles[0], 10, "a")
+			press(tableFiles[1], 10, tc.second)
+			press(tableFiles[0], 10, tc.again)
+			press(tableFiles[2], 90, tc.outside)
+			tt.HoldModifiers(ui.Shift)
+			press(tableFiles[0], 10, "abc")
+			tt.HoldModifiers(0)
+		})
+	}
+}
+
 func TestTableRowHoverKeepsSelection(t *testing.T) {
 	h := newTableHarness(t)
 	defer clean(t, h.Tester)
