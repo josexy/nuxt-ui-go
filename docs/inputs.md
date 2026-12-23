@@ -105,6 +105,8 @@ MyGo's native editor handles editing, selection, clipboard, undo, and IME. It ap
 
 The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo restore text without OnChange and do not repeat OnClear; see [the native notification limitation](compatibility.md#undo-and-redo-notifications). As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
 
+When Input or Textarea loses focus during IME composition, it commits the text before the next control handles the click. A Send button that takes focus can read the completed message from the bound signal.
+
 **Known IME issue:** if you select text, start an IME composition, and cancel it, the selection is lost; undo restores it. See [Canceling IME composition](compatibility.md#canceling-ime-composition).
 
 ### Textarea rows

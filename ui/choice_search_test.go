@@ -465,18 +465,21 @@ func useHeldWorker(t *testing.T) *heldChoiceSearch {
 	return held
 }
 
-// awaitText advances tt until it shows text.
-func awaitText(t *testing.T, tt *ui.Tester, text string) {
+// The search field can already show the result's label while the worker runs.
+// Wait for a visible row before pressing Enter.
+func awaitSearchResult(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tt.Advance(16 * time.Millisecond)
-		if tt.HasText(text) {
-			return
+		for _, row := range tt.AccessAll() {
+			if (row.Role == ui.RoleListItem || row.Role == ui.RoleMenuItem) && row.Name == label && !row.Offscreen {
+				return
+			}
 		}
 		time.Sleep(time.Millisecond)
 	}
-	t.Fatalf("%q did not show: %v", text, tt.Texts())
+	t.Fatalf("no visible result for %q: %v", label, tt.Texts())
 }
 
 // While a background search runs, the query stays editable, and Enter
@@ -506,7 +509,7 @@ func TestListboxTypingStaysAvailableWhileSearching(t *testing.T) {
 		t.Fatal("Enter while searching chose an old row, or the typing was lost")
 	}
 	held.release()
-	awaitText(t, tt, "Item 009999")
+	awaitSearchResult(t, tt, "Item 009999")
 	if tt.HasText("Item 000000") {
 		t.Fatal("the superseded query's result showed")
 	}
@@ -532,7 +535,7 @@ func TestListboxWaitingSearchDoesNotPoll(t *testing.T) {
 		t.Fatal("a waiting search painted or made something")
 	}
 	held.release()
-	awaitText(t, tt, "Item 000000")
+	awaitSearchResult(t, tt, "Item 000000")
 	clean(t, tt)
 }
 
@@ -567,7 +570,7 @@ func TestListboxSearchStopsWithItsComponent(t *testing.T) {
 	click(t, tt, "Search")
 	tt.Type("Current")
 	// The new search must finish before the old worker returns.
-	awaitText(t, tt, "Current target")
+	awaitSearchResult(t, tt, "Current target")
 	held.release()
 	waitChoiceWorker(t, held.worker)
 	tt.Advance(50 * time.Millisecond)
@@ -696,7 +699,7 @@ func TestChoicePopupsRejectObsoleteSearchAndCancelOnClose(t *testing.T) {
 						t.Fatal("closed search reopened")
 					}
 				} else {
-					awaitText(t, tt, "New")
+					awaitSearchResult(t, tt, "New")
 					tt.Key(0, ui.KeyEnter)
 					if selected.Peek() != "new" || changes != 1 || creates != 0 {
 						t.Fatalf("fresh selection: %q, notifications %d creation %d", selected.Peek(), changes, creates)
@@ -758,7 +761,7 @@ func TestCommandBackgroundRejectsStaleAndCancels(t *testing.T) {
 			held.release()
 			waitChoiceWorker(t, held.worker)
 			if finish == "replace" || finish == "external" {
-				awaitText(t, tt, "New")
+				awaitSearchResult(t, tt, "New")
 				tt.Key(0, ui.KeyEnter)
 				if calls != 1 || selected != "new" {
 					t.Fatal("fresh action", calls, selected, tt.Texts())
@@ -858,7 +861,7 @@ func TestListboxTypedQueryHighlightsFirstResult(t *testing.T) {
 					}
 					held.release()
 				}
-				awaitText(t, tt, "Apple")
+				awaitSearchResult(t, tt, "Apple")
 				tt.Key(0, ui.KeyEnter)
 				if value.Peek() != "exact" || !slices.Equal(highlights, []string{"exact"}) {
 					t.Fatalf("selected=%q highlights=%q", value.Peek(), highlights)

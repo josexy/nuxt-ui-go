@@ -126,6 +126,36 @@ func TestCompositionInputEnterAndEscapeDoNotSubmit(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestInputCompositionCommitsBeforeButtonClick(t *testing.T) {
+	for _, kind := range []string{"Input", "Textarea"} {
+		t.Run(kind, func(t *testing.T) {
+			value := ui.NewSignal("")
+			var changes []string
+			var sent string
+			tt := tester(t, func() {
+				th := nui.App(nui.DefaultApp())
+				opts := nui.InputOptions{Label: "Message", OnChange: func(s string) { changes = append(changes, s) }}
+				if kind == "Textarea" {
+					nui.Textarea(th, value, nui.TextareaOptions{InputOptions: opts})
+				} else {
+					nui.Input(th, value, opts)
+				}
+				nui.Button(th, "Send", nui.ButtonOptions{}).OnClick(func() { sent = value.Peek() })
+			}, 400, 240)
+			click(t, tt, "Message")
+			tt.Compose("你好", 2)
+			if value.Peek() != "" || len(changes) != 0 {
+				t.Fatalf("composition committed early: value %q, changes %q", value.Peek(), changes)
+			}
+			click(t, tt, "Send")
+			if sent != "你好" || value.Peek() != sent || !slices.Equal(changes, []string{sent}) {
+				t.Fatalf("sent %q, value %q, changes %q", sent, value.Peek(), changes)
+			}
+			clean(t, tt)
+		})
+	}
+}
+
 // docs/compatibility.md documents that cancelling a composition over selected
 // text loses the selection, and that undo restores it. This fails once MyGo
 // keeps the selection; update that section with it. (PinInput's case waits

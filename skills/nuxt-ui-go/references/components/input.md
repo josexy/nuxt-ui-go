@@ -19,6 +19,7 @@ Bind a `*ui.Signal[string]` from the app model with `nui.Input`: typing writes i
 - `Loading` keeps the field editable. Setting `Leading` pins the spinner to the leading side.
 - `MaxLength` counts UTF-16 code units for user edits. Rejected input preserves the caret and undo history and skips `OnChange`. App writes are unrestricted.
 - `Tab` skips the clear button. Clearing keeps focus in the editor and can be undone.
+- If a button takes focus during IME composition, the field commits the text before the button runs its `OnClick` handler.
 - Undo and redo restore text without `OnChange`. Watch the bound signal for all changes, including app writes.
 - Letters edit text before matching window shortcuts. Windows disables IME composition in password fields.
 - If no control, shortcut or overlay handles `Escape`, focus stays in the field. The next `Tab` continues from there.
@@ -175,6 +176,8 @@ If `ui.DynamicOn` rebuilds a focused field in the same position, MyGo carries ov
 MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app writes are not truncated and fire no notifications.
 
 The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo restore text without OnChange and do not repeat OnClear. As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
+
+When Input or Textarea loses focus during IME composition, it commits the text before the next control handles the click. A Send button that takes focus can read the completed message from the bound signal.
 
 **Known IME issue:** if you select text, start an IME composition, and cancel it, the selection is lost; undo restores it.
 

@@ -779,20 +779,19 @@ func TestProgressAccessibleValue(t *testing.T) {
 			return nui.ProgressOptions{Label: "Upload", Max: nui.Set(maximum.Get()), Indeterminate: indeterminate.Get()}
 		})
 	}, 240, 60)
-	tree := func() string { return fmt.Sprintf("%+v", tt.Access()) }
 	a, ok := tt.AccessByRole(ui.RoleProgress, "Upload")
-	if !ok || a.Value != "" || !strings.Contains(tree(), "200") {
+	if !ok || a.Value != "" || a.Min != 0 || a.Max != 200 || a.Now != 25 {
 		t.Fatalf("the progress is %+v", a)
 	}
 	value.Set(500)
 	maximum.Set(400)
 	tt.Frame()
-	if !strings.Contains(tree(), "400") {
-		t.Fatal("the maximum did not follow the options")
+	if a, ok := tt.AccessByRole(ui.RoleProgress, "Upload"); !ok || a.Max != 400 || a.Now != 400 {
+		t.Fatalf("the progress did not clamp to the new maximum: %+v", a)
 	}
 	indeterminate.Set(true)
 	tt.Frame()
-	if a, _ := tt.AccessByRole(ui.RoleProgress, "Upload"); a.Value != "In progress" || a.Description != "In progress" {
+	if a, ok := tt.AccessByRole(ui.RoleProgress, "Upload"); !ok || a.Now >= a.Min || a.Value != "In progress" || a.Description != "In progress" {
 		t.Fatalf("an indeterminate progress reads %+v", a)
 	}
 	clean(t, tt)

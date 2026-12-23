@@ -24,4 +24,6 @@ Native layout, input, text, drawing, focus, selection, and overlay capabilities 
 
 MIT License, Copyright (c) 2026 MyGo contributors. The full license is in the module's `LICENSE` file.
 
+MyGo includes an adapted copy of [golang.org/x/net/publicsuffix](https://pkg.go.dev/golang.org/x/net/publicsuffix) for its Windows content rules. Copyright 2012 The Go Authors. All rights reserved. See the [Go Authors' BSD license](third_party/licenses/go-net.txt).
+
 This project's own code is released under the [MIT License](LICENSE), copyright NuxtUI Go contributors. The third-party materials above keep their own copyright and license notices, and this project's license does not replace them.
