@@ -199,6 +199,7 @@ func inputNumber[V NumberValue, P InputNumberProps](t Theme, value *ui.Signal[V]
 	seen := peek()
 	draft := ui.NewSignal(numberText(seen))
 	e := ui.TextInputBase(draft).Keyboard(ui.KeyboardDecimal)
+	bindFormEditor(t, e)
 	c := ui.Current()
 	invalid := message("invalidNumber")
 	parse := func(text string, o InputNumberOptions) (Optional[float64], bool) {

@@ -127,7 +127,27 @@ type iconPart struct {
 // Button shows label in a Nuxt UI button. label is a string, or a function,
 // signal or memo giving one, which it follows; so are props.
 func Button[L ui.StringValue, P ButtonProps](t Theme, label L, props P) ui.Element {
-	return makeButton(t, label, props, nil)
+	button := makeButton(t, label, props, nil)
+	commitOnTap(button)
+	return button
+}
+
+// MyGo moves focus after a touch click. Finish composition on release
+// before OnClick reads the text, leaving focus and KeepFocus to MyGo.
+// ObserveInput alone also sees releases over a button that never took
+// the press. OnPress alone also sees cancellations and Space.
+func commitOnTap(button ui.Element) {
+	c := ui.Current()
+	var released bool
+	button.ObserveInput(func(ev ui.InputEvent) {
+		released = ev.Kind == ui.InputPointerUp && ev.Pointer == ui.PointerTouch && ev.Button == 0 && !ev.Canceled
+	})
+	button.OnPress(func(down bool) {
+		if !down && released {
+			released = false
+			commitComposition(c)
+		}
+	})
 }
 
 func makeButton[L ui.StringValue, P ButtonProps](t Theme, label L, props P, pointerFocus func() bool) ui.Element {

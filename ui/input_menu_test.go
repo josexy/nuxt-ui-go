@@ -129,6 +129,52 @@ func TestInputMenuSearchSelectionAndSilentUpdates(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestInputMenuCompositionOnBlur(t *testing.T) {
+	for _, tc := range []struct {
+		name                          string
+		multiple, openOnClick, custom bool
+		wantQuery                     string
+	}{
+		{"single", false, false, false, "Go"},
+		{"multiple", true, true, false, ""},
+		{"custom", false, true, true, "你好"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open, query, next := ui.NewSignal(false), ui.NewSignal(""), ui.NewSignal("")
+			var edits []string
+			tt := tester(t, func() {
+				th := nui.App(nui.DefaultApp())
+				items := []nui.Option[string]{{Value: "go", Label: "Go"}}
+				opts := nui.InputMenuOptions{
+					Label: "Language", Open: open, SearchTerm: query,
+					OpenOnClick: nui.Set(tc.openOnClick), AllowCustom: tc.custom,
+					OnChange: func(s string) { edits = append(edits, s) },
+				}
+				ui.Row().Style(s.Gap(16)).Children(func() {
+					if tc.multiple {
+						nui.InputMenuMultiple(th, ui.NewSignalFunc([]string{}, nil), items, opts).Style(s.Width(200))
+					} else {
+						nui.InputMenu(th, ui.NewSignal("go"), items, opts).Style(s.Width(200))
+					}
+					nui.Input(th, next, nui.InputOptions{Label: "Next"}).Style(s.Width(200))
+				})
+			}, 480, 280)
+			defer clean(t, tt)
+			click(t, tt, "Language")
+			tt.Compose("你好", 2)
+			if open.Peek() != tc.openOnClick || len(edits) != 0 {
+				t.Fatal("preedit changed the popup or reported an edit")
+			}
+			click(t, tt, "Next")
+			tt.Advance(time.Second)
+			tt.Type("X")
+			if open.Peek() || !tt.Focused("Next") || next.Peek() != "X" || query.Peek() != tc.wantQuery || !slices.Equal(edits, []string{"你好"}) {
+				t.Fatalf("open=%t focused=%t next=%q query=%q edits=%q", open.Peek(), tt.Focused("Next"), next.Peek(), query.Peek(), edits)
+			}
+		})
+	}
+}
+
 func TestInputMenuCompositionReadOnlyAndAncestorDisabling(t *testing.T) {
 	value := ui.NewSignal("")
 	readOnly, disabled, open := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)

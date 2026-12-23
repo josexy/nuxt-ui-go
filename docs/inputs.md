@@ -105,7 +105,7 @@ MyGo's native editor handles editing, selection, clipboard, undo, and IME. It ap
 
 The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo restore text without OnChange and do not repeat OnClear; see [the native notification limitation](compatibility.md#undo-and-redo-notifications). As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
 
-When Input or Textarea loses focus during IME composition, it commits the text before the next control handles the click. A Send button that takes focus can read the completed message from the bound signal.
+When a mouse click moves focus from Input or Textarea to a `nui.Button`, the field commits IME text before `OnClick`. A touch tap commits the text on release, also before `OnClick`. A button with `KeepFocus()` leaves the editor focused after the tap. If you replace the button's native `ObserveInput` or `OnPress` handler, use `c.Post` to read the value after the touch event.
 
 For a desktop scanner that sends keystrokes, call `InputMethod(false)` on the returned editor to take keys directly. Both editors accept a bool, signal or getter. Composition is enabled by default. Turning it off discards any unfinished composition and leaves the editor focused. Browsers, Android and iOS ignore this setting.
 
@@ -288,6 +288,8 @@ SelectMultiple takes the same options. Choosing toggles a value and keeps the po
 `InputMenu(theme, selected, items, props)` binds a string ID; empty means no selection and option IDs must be nonempty. `InputMenuMultiple` instead binds an ordered string slice signal. SearchTerm and Open optionally borrow app signals at mount; nil uses local state. The returned `InputMenuElement` exposes the native editor as Input; style its embedded Element to constrain the compound field's width. Mounted elements must not be stored in long-lived app models.
 
 Clicking focuses by default. Typing, arrows or the trailing button open suggestions; OpenOnClick/OpenOnFocus opt into opening on those events. The editor retains focus while choosing. Changing items updates the open list without discarding the draft. Disabled/read-only blocks edits and closes the popup.
+
+If leaving InputMenu or InputMenuMultiple commits an IME edit, `OnChange` receives the text once. Suggestions stay closed and focus stays on the new control. The usual [query reset settings](options.md#opening-and-resetting) apply.
 
 The popup fits its measured suggestions, including descriptions and custom rows, up to `Popup.MaxHeight` (240 DIP by default). Filtering to fewer matches or an empty status shrinks it in place. Longer results scroll within that limit and the available window space. This also applies to InputMenuMultiple and SearchSelect.
 

@@ -68,6 +68,7 @@ func Form[P FormProps](t Theme, state *FormState, props P, content func(Theme)) 
 			content(inner)
 		}
 	})
+	canSubmit := func() bool { return !disabled() && !state.Submitting.Peek() && !state.dispatching }
 	ui.Watch(state.requests.Get, func(request, _ uint64) {
 		if request == 0 {
 			return
@@ -78,8 +79,15 @@ func Form[P FormProps](t Theme, state *FormState, props P, content func(Theme)) 
 			if m.closed || state.requests.Peek() != request {
 				return
 			}
+			if canSubmit() {
+				state.commitInput()
+				// An edit handler may cancel the request or remove the form.
+				if m.closed || state.requests.Peek() != request {
+					return
+				}
+			}
 			state.requests.Set(0)
-			if !disabled() && !state.Submitting.Peek() && !state.dispatching {
+			if canSubmit() {
 				state.submit(ui.Untrack(opts))
 			}
 		})
@@ -101,6 +109,22 @@ func Form[P FormProps](t Theme, state *FormState, props P, content func(Theme)) 
 		state.Cancel()
 	})
 	return root
+}
+
+// Keep the editor and the window on the mounted side of the form. Only
+// the editor composing in this form should lose focus on a shortcut.
+func bindFormEditor(t Theme, editor interface {
+	Focused() bool
+	Composing() bool
+}) {
+	if m := t.inScope().form; m != nil {
+		mounted := m.state.commit.Peek()
+		ui.Watch(m.state.commit.Get, func(request, _ uint64) {
+			if request != mounted && editor.Focused() && editor.Composing() {
+				m.c.Blur()
+			}
+		})
+	}
 }
 
 // BindFormControl associates a custom native control with its enclosing

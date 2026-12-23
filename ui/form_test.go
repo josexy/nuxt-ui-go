@@ -432,6 +432,110 @@ func TestFormSubmitWithChangingMembership(t *testing.T) {
 	}
 }
 
+func TestFormCompositionBeforeSubmission(t *testing.T) {
+	for _, tc := range []struct {
+		name                       string
+		multiline, direct, invalid bool
+	}{
+		{"shortcut", false, false, false},
+		{"textarea", true, false, false},
+		{"validation", false, false, true},
+		{"direct async", false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			form, draft := nui.NewFormState(), ui.NewSignal("")
+			var validated, submitted string
+			var ticket nui.FormTicket
+			edits, saves := 0, 0
+			tt := tester(t, func() {
+				th := nui.App(nui.DefaultApp())
+				ui.Shortcut(ui.Ctrl, ui.KeyS, form.Submit)
+				nui.Form(th, form, nui.FormOptions{
+					Validate: func(v nui.FormValues) nui.FormErrors {
+						validated = v["message"]
+						if tc.invalid && validated == "a你好" {
+							return nui.FormErrors{"message": "Not allowed"}
+						}
+						return nil
+					},
+					OnSubmit: func(v nui.FormValues) {
+						saves++
+						submitted = v["message"]
+						ticket = form.BeginAsync()
+					},
+				}, func(inner nui.Theme) {
+					nui.FormField(inner, func() nui.FormFieldOptions {
+						return nui.FormFieldOptions{Name: "message", Value: draft.Get()}
+					}, func(field nui.Theme) {
+						opts := nui.InputOptions{Label: "Message", OnChange: func(string) { edits++ }}
+						if tc.multiline {
+							nui.Textarea(field, draft, nui.TextareaOptions{InputOptions: opts})
+						} else {
+							nui.Input(field, draft, opts)
+						}
+					})
+				})
+			}, 420, 250)
+			defer clean(t, tt)
+			click(t, tt, "Message")
+			tt.Type("a")
+			tt.Compose("你好", 2)
+			if tc.direct {
+				ticket = form.BeginAsync()
+			} else {
+				tt.Key(ui.Ctrl, ui.KeyS)
+			}
+			tt.Advance(time.Second)
+			if draft.Peek() != "a你好" || edits != 2 || !tc.direct && validated != draft.Peek() {
+				t.Fatalf("field=%q edits=%d validated=%q", draft.Peek(), edits, validated)
+			}
+			if tc.invalid {
+				if saves != 0 || !tt.Focused("Message") || form.Field("message").Peek().Error != "Not allowed" {
+					t.Fatal("validation did not reject the committed text and focus the field")
+				}
+				return
+			}
+			if !tc.direct && (saves != 1 || submitted != draft.Peek()) {
+				t.Fatalf("saves=%d submitted=%q", saves, submitted)
+			}
+			if ticket.Values["message"] != draft.Peek() || !form.Submitting.Peek() || !form.CompleteAsync(ticket, nil) {
+				t.Fatalf("ticket=%v pending=%t", ticket.Values, form.Submitting.Peek())
+			}
+		})
+	}
+}
+
+func TestFormCompositionStaysLocalAndCanCancelSubmit(t *testing.T) {
+	form, other := nui.NewFormState(), nui.NewFormState()
+	value := ui.NewSignal("")
+	var editor *ui.TextInputElement
+	saves := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.DefaultApp())
+		nui.Form(th, form, nui.FormOptions{OnSubmit: func(nui.FormValues) { saves++ }}, func(inner nui.Theme) {
+			nui.FormField(inner, func() nui.FormFieldOptions {
+				return nui.FormFieldOptions{Name: "name", Value: value.Get()}
+			}, func(field nui.Theme) {
+				editor = nui.Input(field, value, nui.InputOptions{Label: "Name", OnChange: func(string) { form.Cancel() }})
+			})
+		})
+		nui.Form(th, other, nui.FormOptions{}, nil)
+	}, 400, 220)
+	defer clean(t, tt)
+	click(t, tt, "Name")
+	tt.Compose("张", 1)
+	other.Submit()
+	tt.Frame()
+	if !editor.Focused() || !editor.Composing() || value.Peek() != "" {
+		t.Fatal("submitting another form interrupted composition")
+	}
+	form.Submit()
+	tt.Frame()
+	if value.Peek() != "张" || saves != 0 {
+		t.Fatalf("OnChange canceled submit: value=%q saves=%d", value.Peek(), saves)
+	}
+}
+
 func TestFormAsyncCompletionChecksSameHandlerEdits(t *testing.T) {
 	form, value := nui.NewFormState(), ui.NewSignal("before")
 	var ticket nui.FormTicket

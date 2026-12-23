@@ -83,6 +83,10 @@ From the library documentation. Links point to other component references in thi
 
 InputNumber shares Input's editing options. InputDate and InputTime retain field sizes, variants, colors, disabled state and errors, with native date/time interaction. Styles are listed in the style part index.
 
+#### Form › Validating, hiding, and resetting (excerpt)
+
+If a shortcut calls `Submit` during IME composition in Input, Textarea, InputNumber, InputMenu or InputTags, the form blurs that editor and commits its text before validation. A direct call to `BeginAsync` also finishes composition before taking the snapshot. Other forms keep their focus and draft.
+
 #### Numbers, tags, PINs, and ratings › InputNumber
 
 InputNumber takes a `*ui.Signal[nui.Optional[float64]]` for an optional number, or a `*ui.Signal[float64]` that can also bind to Slider. Each mounted instance owns its unfinished draft. It returns the native `*ui.TextInputElement` for focus and selection.

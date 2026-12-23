@@ -21,7 +21,7 @@ For a scanner on desktop, call `field.InputMethod(false)` on the returned editor
 - `Loading` keeps the field editable. Setting `Leading` pins the spinner to the leading side.
 - `MaxLength` counts UTF-16 code units for user edits. Rejected input preserves the caret and undo history and skips `OnChange`. App writes are unrestricted.
 - `Tab` skips the clear button. Clearing keeps focus in the editor and can be undone.
-- If a button takes focus during IME composition, the field commits the text before the button runs its `OnClick` handler.
+- When a mouse click or touch tap on `nui.Button` moves focus out of the field, `OnClick` reads the committed IME text. A tap commits on release.
 - Undo and redo restore text without `OnChange`. Watch the bound signal for all changes, including app writes.
 - Letters edit text before matching window shortcuts. Windows disables IME composition in password fields.
 - If no control, shortcut or overlay handles `Escape`, focus stays in the field. The next `Tab` continues from there.
@@ -179,7 +179,7 @@ MyGo's native editor handles editing, selection, clipboard, undo, and IME. It ap
 
 The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo restore text without OnChange and do not repeat OnClear. As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
 
-When Input or Textarea loses focus during IME composition, it commits the text before the next control handles the click. A Send button that takes focus can read the completed message from the bound signal.
+When a mouse click moves focus from Input or Textarea to a `nui.Button`, the field commits IME text before `OnClick`. A touch tap commits the text on release, also before `OnClick`. A button with `KeepFocus()` leaves the editor focused after the tap. If you replace the button's native `ObserveInput` or `OnPress` handler, use `c.Post` to read the value after the touch event.
 
 For a desktop scanner that sends keystrokes, call `InputMethod(false)` on the returned editor to take keys directly. Both editors accept a bool, signal or getter. Composition is enabled by default. Turning it off discards any unfinished composition and leaves the editor focused. Browsers, Android and iOS ignore this setting.
 
@@ -211,6 +211,10 @@ Build runs once for each mounted ID. Pass a new slice, signal or getter to reord
 #### Lifecycle and themes (excerpt)
 
 InputNumber shares Input's editing options. InputDate and InputTime retain field sizes, variants, colors, disabled state and errors, with native date/time interaction. Styles are listed in the style part index.
+
+#### Form › Validating, hiding, and resetting (excerpt)
+
+If a shortcut calls `Submit` during IME composition in Input, Textarea, InputNumber, InputMenu or InputTags, the form blurs that editor and commits its text before validation. A direct call to `BeginAsync` also finishes composition before taking the snapshot. Other forms keep their focus and draft.
 
 #### Numbers, tags, PINs, and ratings › InputTags (excerpt)
 

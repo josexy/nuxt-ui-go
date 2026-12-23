@@ -16,6 +16,7 @@ Configure button text and appearance with `nui.Button`, passing `ButtonOptions` 
 
 ## Things to know
 
+- A touch tap commits IME text in Input or Textarea before `OnClick`. Use `KeepFocus()` to leave the editor focused. If you replace `ObserveInput` or `OnPress`, use `c.Post` to read the text after the tap.
 - Icon-only and avatar-only buttons require `AccessibleLabel` for screen readers.
 - Leading icons and leading loaders replace `Avatar`; use `LoadingTrailing` to keep the avatar visible while loading.
 - Set loader colors with `s.TextColor` in the `Leading` or `Trailing` slot.
@@ -121,6 +122,10 @@ ui.Shortcut(ui.Cmd, ui.KeyJ, func() {
 	restore.Focus(ui.FocusOptions{FocusVisible: true})
 })
 ```
+
+#### Input and Textarea › Editing and clearing (excerpt)
+
+When a mouse click moves focus from Input or Textarea to a `nui.Button`, the field commits IME text before `OnClick`. A touch tap commits the text on release, also before `OnClick`. A button with `KeepFocus()` leaves the editor focused after the tap. If you replace the button's native `ObserveInput` or `OnPress` handler, use `c.Post` to read the value after the touch event.
 
 #### FormField and FieldGroup › FieldGroup: join several controls (excerpt)
 

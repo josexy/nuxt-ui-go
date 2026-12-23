@@ -163,31 +163,174 @@ func TestInputMethodFollowsNativeEditor(t *testing.T) {
 }
 
 func TestInputCompositionCommitsBeforeButtonClick(t *testing.T) {
-	for _, kind := range []string{"Input", "Textarea"} {
-		t.Run(kind, func(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		multiline, touch bool
+	}{
+		{"Input/mouse", false, false},
+		{"Input/touch", false, true},
+		{"Textarea/mouse", true, false},
+		{"Textarea/touch", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			value := ui.NewSignal("")
 			var changes []string
-			var sent string
+			var sent []string
+			var send ui.Element
 			tt := tester(t, func() {
 				th := nui.App(nui.DefaultApp())
 				opts := nui.InputOptions{Label: "Message", OnChange: func(s string) { changes = append(changes, s) }}
-				if kind == "Textarea" {
+				if tc.multiline {
 					nui.Textarea(th, value, nui.TextareaOptions{InputOptions: opts})
 				} else {
 					nui.Input(th, value, opts)
 				}
-				nui.Button(th, "Send", nui.ButtonOptions{}).OnClick(func() { sent = value.Peek() })
+				send = nui.Button(th, "Send", nui.ButtonOptions{}).OnClick(func() { sent = append(sent, value.Peek()) })
 			}, 400, 240)
+			defer clean(t, tt)
 			click(t, tt, "Message")
 			tt.Compose("你好", 2)
+			at := send.Bounds().Center()
+			if tc.touch {
+				tt.FingerDown(at)
+			}
 			if value.Peek() != "" || len(changes) != 0 {
 				t.Fatalf("composition committed early: value %q, changes %q", value.Peek(), changes)
 			}
-			click(t, tt, "Send")
-			if sent != "你好" || value.Peek() != sent || !slices.Equal(changes, []string{sent}) {
+			if tc.touch {
+				tt.FingerUp(at)
+			} else {
+				click(t, tt, "Send")
+			}
+			if !slices.Equal(sent, []string{"你好"}) || value.Peek() != "你好" || !slices.Equal(changes, sent) {
 				t.Fatalf("sent %q, value %q, changes %q", sent, value.Peek(), changes)
 			}
-			clean(t, tt)
+			if !send.Focused() || send.FocusVisible() {
+				t.Fatal("pointer activation should leave focus on Send without a ring")
+			}
+		})
+	}
+}
+
+func TestInputCompositionRequiresCompletedTap(t *testing.T) {
+	for _, gesture := range []string{"cancel", "pan", "disabled", "tap in scroll area"} {
+		t.Run(gesture, func(t *testing.T) {
+			value := ui.NewSignal("")
+			var input *ui.TextInputElement
+			var send ui.Element
+			var sent []string
+			tt := tester(t, func() {
+				th := nui.App(nui.DefaultApp())
+				input = nui.Input(th, value, nui.InputOptions{Label: "Message"})
+				nui.ScrollArea(th, nui.ScrollAreaOptions{}, func() {
+					ui.Box().Style(s.Height(60))
+					send = nui.Button(th, "Send", nui.ButtonOptions{Disabled: gesture == "disabled"}).
+						OnClick(func() { sent = append(sent, value.Peek()) })
+					ui.Box().Style(s.Height(500))
+				}).Style(s.Width(260), s.Height(140))
+			}, 340, 260)
+			defer clean(t, tt)
+			click(t, tt, "Message")
+			tt.Compose("你好", 2)
+			at := send.Bounds().Center()
+			tt.FingerDown(at)
+			if !input.Focused() || !input.Composing() {
+				t.Fatal("touch down ended composition")
+			}
+			switch gesture {
+			case "cancel":
+				tt.Advance(200 * time.Millisecond)
+				tt.FingerCancel()
+			case "pan":
+				tt.Advance(200 * time.Millisecond)
+				at.Y -= 50
+				tt.FingerMove(at)
+				tt.FingerUp(at)
+			default:
+				tt.FingerUp(at)
+			}
+			switch gesture {
+			case "tap in scroll area":
+				if !slices.Equal(sent, []string{"你好"}) {
+					t.Fatalf("sent %q", sent)
+				}
+			case "disabled":
+				// An inert surface can still dismiss the keyboard on release.
+				if send.Focused() || len(sent) != 0 {
+					t.Fatal("disabled button took focus or sent a message")
+				}
+			default:
+				if !input.Focused() || !input.Composing() || value.Peek() != "" || len(sent) != 0 {
+					t.Fatalf("interrupted edit: focus=%t composing=%t value=%q sent=%q", input.Focused(), input.Composing(), value.Peek(), sent)
+				}
+			}
+		})
+	}
+}
+
+func TestInputCompositionTapStaysInItsWindow(t *testing.T) {
+	makeWindow := func() (*ui.Tester, *ui.Signal[string]) {
+		value := ui.NewSignal("")
+		tt := tester(t, func() {
+			th := nui.App(nui.DefaultApp())
+			nui.Input(th, value, nui.InputOptions{Label: "Draft"})
+			nui.Button(nui.Fixed(nui.Light()), "Send", nui.ButtonOptions{}).OnClick(func() {
+				if value.Peek() != "中" {
+					t.Error("the tap did not commit this window's edit before OnClick")
+				}
+			})
+		}, 360, 180)
+		click(t, tt, "Draft")
+		tt.Compose("中", 1)
+		return tt, value
+	}
+	a, first := makeWindow()
+	defer clean(t, a)
+	b, second := makeWindow()
+	defer clean(t, b)
+	for _, tt := range []*ui.Tester{a, b} {
+		at := bounds(t, tt, "Send").Center()
+		tt.FingerDown(at)
+		tt.FingerUp(at)
+		if first.Peek() != "中" || tt == a && second.Peek() != "" || tt == b && second.Peek() != "中" {
+			t.Fatalf("window A=%q B=%q", first.Peek(), second.Peek())
+		}
+	}
+}
+
+func TestInputCompositionTapKeepsFocusAndCaret(t *testing.T) {
+	for _, multiline := range []bool{false, true} {
+		t.Run(fmt.Sprintf("multiline=%t", multiline), func(t *testing.T) {
+			value := ui.NewSignal("ab")
+			var sent string
+			var send ui.Element
+			edits := 0
+			tt := tester(t, func() {
+				th := nui.App(nui.DefaultApp())
+				opts := nui.InputOptions{Label: "Draft", MaxLength: 4, OnChange: func(string) { edits++ }}
+				if multiline {
+					nui.Textarea(th, value, nui.TextareaOptions{InputOptions: opts})
+				} else {
+					nui.Input(th, value, opts)
+				}
+				send = nui.Button(th, "Send", nui.ButtonOptions{}).KeepFocus().OnClick(func() { sent = value.Peek() })
+			}, 360, 200)
+			defer clean(t, tt)
+			click(t, tt, "Draft")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			tt.Compose("😀X", 2)
+			at := send.Bounds().Center()
+			tt.FingerDown(at)
+			tt.FingerUp(at)
+			if sent != "a😀b" || value.Peek() != sent || edits != 1 || !tt.Focused("Draft") || send.FocusVisible() {
+				t.Fatalf("sent=%q value=%q edits=%d focused=%t", sent, value.Peek(), edits, tt.Focused("Draft"))
+			}
+			checkTextSelection(t, tt, "Draft", 2, "")
+			tt.Command("undo")
+			if value.Peek() != "ab" || edits != 1 {
+				t.Fatalf("undo: value=%q edits=%d", value.Peek(), edits)
+			}
 		})
 	}
 }

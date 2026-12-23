@@ -40,6 +40,7 @@ type FormState struct {
 	unbound      *ui.Signal[FormErrors]
 	membership   ui.Signal[struct{}]
 	requests     *ui.Signal[uint64]
+	commit       ui.Signal[uint64]
 	focus, reset ui.Signal[uint64]
 	identity     *byte
 	version      uint64
@@ -117,6 +118,17 @@ func (s *FormState) Submit() {
 	if !s.dispatching && !s.Submitting.Peek() {
 		s.requests.Set(s.requests.Peek() + 1)
 	}
+}
+
+// Ask the mounted editor to finish composing and publish the resulting
+// field changes before validation or an async snapshot. LoadingAuto would
+// otherwise trigger the edit by disabling the field after the snapshot.
+func (s *FormState) commitInput() {
+	if !s.dispatching {
+		s.commit.Set(s.commit.Peek() + 1)
+	}
+	// BeginAsync in OnSubmit only needs to publish the handler's edits.
+	ui.Flush()
 }
 
 func (s *FormState) SetErrors(errors FormErrors) { s.Cancel(); s.apply(errors) }
@@ -206,7 +218,7 @@ func (s *FormState) Validate(validate FormValidator) bool {
 // ticket.Values, an independent snapshot, and publishes through c.Post.
 func (s *FormState) BeginAsync() FormTicket {
 	s.init()
-	ui.Flush()
+	s.commitInput()
 	s.version++
 	s.Submitting.Set(true)
 	return FormTicket{s.identity, s.version, ui.Untrack(s.Values)}

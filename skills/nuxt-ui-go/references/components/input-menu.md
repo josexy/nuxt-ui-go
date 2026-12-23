@@ -23,6 +23,7 @@ An outside press reaches the underlying control by default. Set `Popup: nui.Popo
 - Read-only and disabled controls do not edit selection. App writes emit no input or selection events.
 - Native undo/redo restores text and caret without OnChange; ordinary user edits notify once.
 - Autocomplete allows free-text submission; selection, query and multiple values remain separate. Closing and reopening may remount the list.
+- An IME edit committed on blur calls `OnChange` once. Suggestions stay closed and the next control keeps focus.
 - Clearing keeps suggestions closed until the next edit. Shift+Tab from the first tag leaves the field.
 - In a form, the default mode tracks selected IDs. With `AllowCustom`, free-text edits also count as changes.
 - `Option.Build` runs once per mounted row. Republishing equal options or filtering keeps its content; a row is made anew only when its Value, Label, Description, Icon or Disabled changes.
@@ -182,6 +183,8 @@ A pending search keeps the query editable and blocks activation of obsolete rows
 
 Clicking focuses by default. Typing, arrows or the trailing button open suggestions; OpenOnClick/OpenOnFocus opt into opening on those events. The editor retains focus while choosing. Changing items updates the open list without discarding the draft. Disabled/read-only blocks edits and closes the popup.
 
+If leaving InputMenu or InputMenuMultiple commits an IME edit, `OnChange` receives the text once. Suggestions stay closed and focus stays on the new control. The usual query reset settings apply.
+
 The popup fits its measured suggestions, including descriptions and custom rows, up to `Popup.MaxHeight` (240 DIP by default). Filtering to fewer matches or an empty status shrinks it in place. Longer results scroll within that limit and the available window space. This also applies to InputMenuMultiple and SearchSelect.
 
 | Action | Notification and state |
@@ -244,6 +247,12 @@ OpenOnClick/OpenOnFocus default false; typing, arrows and the trailing button op
 ResetSearchTermOnSelect/ResetSearchTermOnBlur default true: a single selection restores its label and multiple selection clears the draft. Autocomplete fills the chosen label and retains free text on blur. Use InputMenuMultiple explicitly for multiple IDs; Mode no longer changes the selection type.
 
 ResetModelValueOnClear defaults true and controls the clear button. Autocomplete clears the model on Clear. Deleting query text with the keyboard never clears selection. Read-only or disabled controls reject selection/tag edits. Native undo/redo updates the query without OnChange.
+
+### Forms, dates, and data components
+
+#### Form › Validating, hiding, and resetting (excerpt)
+
+If a shortcut calls `Submit` during IME composition in Input, Textarea, InputNumber, InputMenu or InputTags, the form blurs that editor and commits its text before validation. A direct call to `BeginAsync` also finishes composition before taking the snapshot. Other forms keep their focus and draft.
 
 ### Compatibility and known limitations
 

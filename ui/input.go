@@ -2,6 +2,8 @@ package nui
 
 import (
 	"math"
+	"unicode/utf8"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -92,6 +94,8 @@ func Input[P InputProps](t Theme, value *ui.Signal[string], props P) *ui.TextInp
 	}
 	opts := options[InputOptions](props)
 	e := ui.TextInputBase(value)
+	bindFormEditor(t, e)
+	trackComposition(e, value)
 	_, static := any(props).(InputOptions)
 	if static {
 		if p := ui.Untrack(opts).Password; p {
@@ -124,6 +128,8 @@ func Textarea[P TextareaProps](t Theme, value *ui.Signal[string], props P) *ui.T
 	all := options[TextareaOptions](props)
 	opts := func() InputOptions { return all().InputOptions }
 	e := ui.TextAreaBase(value)
+	bindFormEditor(t, e)
+	trackComposition(e, value)
 	e.OnSubmit(func() {
 		if f := ui.Untrack(opts).OnSubmit; f != nil {
 			f(value.Peek())
@@ -156,6 +162,58 @@ func Textarea[P TextareaProps](t Theme, value *ui.Signal[string], props P) *ui.T
 	}
 	field.make(props)
 	return e
+}
+
+// A button and an editor can have unrelated themes. Look up only the
+// current composition of their window, without owning either lifetime.
+// All reads and writes run on MyGo's UI thread.
+var composingEditors = map[weak.Pointer[ui.Context]]weak.Pointer[pendingEdit]{}
+
+type pendingEdit struct{ commit func() }
+
+func commitComposition(c *ui.Context) {
+	if edit := composingEditors[weak.Make(c)].Value(); edit != nil {
+		edit.commit()
+	}
+}
+
+func trackComposition[T interface {
+	Composing() bool
+	Focused() bool
+	TextSelection() (int, int)
+	SetTextSelection(int, int) T
+}](editor T, value *ui.Signal[string]) {
+	c := ui.Current()
+	ui.Watch(editor.Composing, func(on, _ bool) {
+		if !on {
+			return
+		}
+		window := weak.Make(c)
+		edit := &pendingEdit{}
+		edit.commit = func() {
+			if !editor.Focused() || !editor.Composing() {
+				return
+			}
+			// MyGo commits before moving the caret. Keep the caret after
+			// the accepted runes, including when MaxLength cuts the edit.
+			at, _ := editor.TextSelection()
+			suffix := utf8.RuneCountInString(value.Peek()) - at
+			editor.SetTextSelection(at, at)
+			// OnChange can remove this editor or start a new edit.
+			if composingEditors[window].Value() != edit {
+				return
+			}
+			if end := utf8.RuneCountInString(value.Peek()) - suffix; end > at {
+				editor.SetTextSelection(end, end)
+			}
+		}
+		composingEditors[window] = weak.Make(edit)
+		ui.OnCleanup(func() {
+			if composingEditors[window].Value() == edit {
+				delete(composingEditors, window)
+			}
+		})
+	})
 }
 
 // textField gives a text input or a text area the look, the parts and

@@ -279,6 +279,7 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 				})
 			})
 			editor = ui.TextInputBase(query).Placeholder(func() string { return opts().Placeholder }).ReadOnly(func() bool { return opts().ReadOnly }).Password(func() bool { return opts().Password })
+			bindFormEditor(t, editor)
 			editor.Label(func() string { return opts().Label }).FocusRing(false).Error(func() string {
 				o := opts()
 				if err := inheritedFieldError(t, o.ErrorMessage); err != "" {

@@ -224,6 +224,7 @@ func makeInputMenu(t Theme, single *ui.Signal[string], many *ui.Signal[[]string]
 			ui.Show(func() bool { return len(m.selected.Get().keys) > 0 }, m.makeTags)
 		}
 		m.input = ui.TextInputBase(query)
+		bindFormEditor(t, m.input)
 		m.input.Role(ui.RoleComboBox).Expanded(open).Style(s.Width(s.Fill))
 		in := func() InputOptions {
 			o := opts()
@@ -233,7 +234,9 @@ func makeInputMenu(t Theme, single *ui.Signal[string], many *ui.Signal[[]string]
 			}
 			changed := v.OnChange
 			v.OnChange = func(text string) {
-				if !ui.Untrack(opts).ReadOnly {
+				// Blur can commit an IME edit. Report it without reopening
+				// the popup and taking focus back from the next control.
+				if m.input.Focused() && !ui.Untrack(opts).ReadOnly {
 					m.filtering.Set(true)
 					open.Set(true)
 				}
