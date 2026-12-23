@@ -14,6 +14,8 @@ Type to filter suggestions inside an input and choose or submit a value.
 
 `InputMenu` binds a selected ID signal; `InputMenuMultiple` binds an ordered ID slice signal. Supply SearchTerm and Open signals at mount to borrow query and opening state. Option IDs must be nonempty. `InputMenuElement.Input` exposes the native editor.
 
+An outside press reaches the underlying control by default. Set `Popup: nui.PopoverOptions{SwallowOutside: true}` to consume that press. Changes apply on the next opening.
+
 ## Things to know
 
 - Popup height fits filtered results or status content up to Popup.MaxHeight (240 DIP by default), scrolling beyond that limit or the available window space. Type Rust to see the list shrink, then add unmatched text to see the compact empty state.
@@ -136,6 +138,8 @@ Build runs once for each mounted ID. Pass a new slice, signal or getter to reord
 | Suggestions while typing | `InputMenu`, `*ui.Signal[string]` |
 | Suggestions with selected tags | `InputMenuMultiple`, `*ui.Signal[[]string]` |
 | A trigger with search inside the popup | [SelectMenu / SelectMenuMultiple](select-menu.md), signal / set |
+
+Select, InputMenu and SelectMenu share [Popover](popover.md) settings through `Popup`. Set `Popup: nui.PopoverOptions{SwallowOutside: true}` to close the choices on an outside press without activating the control underneath. The same setting works on their multiple-selection variants.
 
 `Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations. It runs once per mounted row: republishing equal options or filtering keeps its content, and a row is made anew only when its option's Value, Label, Description, Icon or Disabled changes. A different Build function alone does not remake the row; bind changing values inside it.
 

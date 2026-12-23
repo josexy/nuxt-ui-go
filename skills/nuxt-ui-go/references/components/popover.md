@@ -14,10 +14,12 @@ Open a floating content panel anchored to a button or control.
 
 Keep the open flag and durable draft in app-owned signals. Pass a mounted anchor and an Options value/getter to `Popover`; its `func()` content runs once per opening. The anchor click handler toggles open. Share the anchor’s disabled/loading flag with `PopoverOptions.Disabled` so it closes and cannot reopen while disabled.
 
+By default, pressing outside the panel and anchor closes the popover and activates the target underneath. Set `SwallowOutside: true` to consume the press and keep an enclosing dialog open. Each opening reads this setting. `Dismissible` independently controls whether an outside press or Escape can close the panel.
+
 ## Things to know
 
 - A native disabled anchor alone does not close an existing popup. Bind the same application flag to the anchor and PopoverOptions.Disabled.
-- The mounted anchor is fixed. Placement, Offset and MatchAnchor are chosen for each opening. Replace an anchor through close/reopen or a keyed remount; ordinary width, height and styling updates stay in place.
+- The mounted anchor is fixed. Placement, Offset, MatchAnchor and SwallowOutside are chosen for each opening. Replace an anchor through close/reopen or a keyed remount; ordinary width, height and styling updates stay in place.
 - Native MatchAnchor makes the panel match the anchor width. MaxHeight defaults to 320 DIP; compose ScrollArea for overflowing content. Native placement flips or shifts near window edges.
 - Closing may unmount local content immediately. Exiting visuals are inert; reopening creates one interactive panel. Full uses a native fade/scale, Reduced omits movement and Off starts no transition. An exit already underway may finish naturally after motion is disabled.
 - Hover mode owns the anchor’s native OnHover handler; use one hover behavior per anchor and a close delay to cross the gap. Click mode leaves custom hover handlers intact.
@@ -46,6 +48,10 @@ type PopoverOptions struct {
 	Mode                     PopoverMode
 	OpenDelay, CloseDelay    time.Duration
 	Dismissible              Optional[bool]
+	// SwallowOutside stops presses outside the panel and anchor from
+	// reaching controls or dialogs underneath, even when Dismissible is
+	// false. It defaults to false and is read on each opening.
+	SwallowOutside bool
 	// Bind the same application flag as the anchor, including loading when applicable.
 	Disabled bool
 	Decoration
@@ -96,6 +102,10 @@ From the library documentation. Links point to other component references in thi
 
 ### Inputs, selection, and fields
 
+#### Select and InputMenu › Choose an interaction (excerpt)
+
+Select, InputMenu and SelectMenu share Popover settings through `Popup`. Set `Popup: nui.PopoverOptions{SwallowOutside: true}` to close the choices on an outside press without activating the control underneath. The same setting works on their multiple-selection variants.
+
 #### Popover and ScrollArea
 
 ##### Popover: show content next to a control
@@ -122,13 +132,16 @@ The anchor must remain mounted for the Popover's lifetime. Open is a non-nil sig
 
 Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
 
-Popover is non-modal. Native outside presses dismiss it and continue to their target; Escape outside IME composition dismisses it. Tab follows native order after the anchor. Native dismissal returns focus to a still-valid previous target when appropriate; an outside action can focus its own target. Dismissible false refuses native closing while keeping the mounted content; explicit app close still works.
+Popover is non-modal. By default, a press outside both the panel and its anchor closes the panel and reaches the pressed control. Set `SwallowOutside: true` to consume that press. For example, clicking the backdrop of a Modal then closes only the Popover. Pressing the anchor itself still runs its handler.
+
+`Dismissible: nui.Set(false)` independently refuses outside and Escape dismissal, keeping the same content mounted. The outside press still reaches its target unless `SwallowOutside` is true. The application can always close the panel. Escape respects IME composition, and Tab follows native order after the anchor. Dismissal can restore the previous focus or let the outside control take focus.
 
 | Option | Default and update behavior |
 | --- | --- |
 | Placement | BottomStart; 12 positions. Chosen on each opening |
 | Offset | 8 DIP scaled by density. Chosen on each opening |
 | MatchAnchor | False; true matches the anchor width. Chosen on each opening |
+| SwallowOutside | False by default. Changes apply the next time the panel opens |
 | Width | Fits content; explicit DIP width updates in place unless MatchAnchor controls it |
 | MaxHeight | 320 DIP, updates in place; compose ScrollArea for overflowing content |
 | Mode | PopoverClick, or PopoverHover with cancellable OpenDelay/CloseDelay |
@@ -153,7 +166,7 @@ Full uses a basic native fade/scale transition, Reduced only fades and Off start
 
 | Component | Common options and behavior |
 | --- | --- |
-| Popover | Mode PopoverClick (default) or PopoverHover; OpenDelay and CloseDelay apply only in hover mode. In hover mode the pointer can cross the gap to the panel |
+| Popover | PopoverClick by default. In PopoverHover, OpenDelay and CloseDelay let the pointer cross the gap. SwallowOutside defaults to false and applies on the next opening, independently of Dismissible |
 
 ### Advanced interaction, charts, and layout
 
@@ -161,7 +174,7 @@ Full uses a basic native fade/scale transition, Reduced only fades and Off start
 
 The defaults are Primary and Soft (pill); LinkVariant gives the link style. Highlight adds an active indicator line. An active descendant emphasizes its ancestors. In compact mode, tooltips and side popovers are on by default; turn them off with `Tooltip: nui.Set(false)` or `Popover: nui.Set(false)`, and move the popovers with PopupPlacement.
 
-Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. They use the same 4 DIP padding as DropdownMenu at default density. Override the `Panel` slot on NavigationMenu to adjust this inset without changing the distance from the trigger. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline. Non-nil `PopoverOptions` replace the compact defaults in full, including zero delays and click mode. Item options override menu options. `PopupPlacement` takes precedence over both. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
+Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. They use the same 4 DIP padding as DropdownMenu at default density. Override the `Panel` slot on NavigationMenu to adjust this inset without changing the distance from the trigger. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline.
 
 ### Overlays, menus, and navigation
 
@@ -175,7 +188,7 @@ Use `row.TooltipFollowsPointer(s.Horizontal)` for a tip that moves with the poin
 
 Pass the inner theme from Form, FormField or FieldGroup. Disabling the container closes its popups, even while searching in SelectMenu. Submitting a form also closes them when `LoadingAuto` is enabled. Disabling a native anchor alone can leave its popup open. Bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
-`Placement`, `Offset` and `MatchAnchor` apply on opening. `MatchAnchor` matches the trigger width. Moving or resizing the same anchor, changing panel size or restyling keeps the editor mounted. Replacing the anchor requires reopening or remounting. Application signals survive, but local focus, selection and scroll position can reset.
+`Placement`, `Offset`, `MatchAnchor` and `SwallowOutside` apply on opening. `MatchAnchor` matches the trigger width. Outside presses pass through by default, even if `Dismissible` is false. Enable `SwallowOutside` to keep them from reaching the underlying control or dialog. Moving or resizing the same anchor, changing panel size or restyling keeps the editor mounted. Replacing the anchor requires reopening or remounting. Application signals survive, but local focus, selection and scroll position can reset.
 
 #### Accessibility and motion › Native tooltip control (excerpt)
 

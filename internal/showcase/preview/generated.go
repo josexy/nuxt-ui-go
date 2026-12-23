@@ -1080,7 +1080,7 @@ func (app *popoverExample) View(theme nui.Theme, cfg showcase.Config) {
 				if cfg.Bool("styled") {
 					parts[nui.Panel] = s.Of(s.Background(popupTheme.Get().Elevated), s.TextColor(popupTheme.Get().Info), s.FontSize(18), s.LineHeight(1.5), s.Gap(12))
 				}
-				return showcase.Options(cfg, "PopoverOptions", nui.PopoverOptions{Label: "Details panel", Disabled: cfg.Bool("disabled"), Dismissible: cfg.OptionalBool("dismissible"), Mode: showcase.Select(cfg, "mode", map[string]nui.PopoverMode{"click": nui.PopoverClick, "hover": nui.PopoverHover}), Placement: showcase.Select(cfg, "placement", map[string]nui.Placement{"bottom-start": nui.BottomStart, "top-start": nui.TopStart, "right-start": nui.RightStart, "left-start": nui.LeftStart}), OpenDelay: 150 * time.Millisecond, CloseDelay: 200 * time.Millisecond, Width: nui.Set(float32(cfg.Number("width"))), Decoration: nui.Decoration{Slots: parts}}, &app.Live)
+				return showcase.Options(cfg, "PopoverOptions", nui.PopoverOptions{Label: "Details panel", Disabled: cfg.Bool("disabled"), Dismissible: cfg.OptionalBool("dismissible"), SwallowOutside: cfg.Bool("swallowOutside"), Mode: showcase.Select(cfg, "mode", map[string]nui.PopoverMode{"click": nui.PopoverClick, "hover": nui.PopoverHover}), Placement: showcase.Select(cfg, "placement", map[string]nui.Placement{"bottom-start": nui.BottomStart, "top-start": nui.TopStart, "right-start": nui.RightStart, "left-start": nui.LeftStart}), OpenDelay: 150 * time.Millisecond, CloseDelay: 200 * time.Millisecond, Width: nui.Set(float32(cfg.Number("width"))), Decoration: nui.Decoration{Slots: parts}}, &app.Live)
 			}, func() {
 				ui.Text("Additional information")
 				nui.Input(popupTheme, app.Draft, nui.InputOptions{Label: "Popover draft"}).Style(s.Width(s.Fill))

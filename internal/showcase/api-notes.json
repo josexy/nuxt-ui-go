@@ -399,6 +399,10 @@
     "en": "False by default. Native MatchWidth makes the panel match the anchor width; the setting is chosen for each opening.",
     "zh": "默认 false。原生 MatchWidth 使面板与锚点等宽，每次打开时确定。"
   },
+  "PopoverOptions.SwallowOutside": {
+    "zh": "默认 false。启用后，面板和锚点以外的点击不会传给下方控件或外层对话框。每次打开时读取，即使 Dismissible 为 false 也可拦截。",
+    "en": "False by default. Consume presses outside the panel and anchor so they do not reach a control or dialog beneath, even when Dismissible is false. Read on each opening."
+  },
   "PopoverOptions.OpenDelay": {
     "zh": "悬停后打开的延迟时间（仅 PopoverHover 模式生效；编辑器单位为毫秒，Go 中为 time.Duration）。",
     "en": "Delay before opening on hover (PopoverHover only; milliseconds in the editor, time.Duration in Go)."

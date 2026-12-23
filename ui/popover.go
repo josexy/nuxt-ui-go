@@ -41,6 +41,10 @@ type PopoverOptions struct {
 	Mode                     PopoverMode
 	OpenDelay, CloseDelay    time.Duration
 	Dismissible              Optional[bool]
+	// SwallowOutside stops presses outside the panel and anchor from
+	// reaching controls or dialogs underneath, even when Dismissible is
+	// false. It defaults to false and is read on each opening.
+	SwallowOutside bool
 	// Bind the same application flag as the anchor, including loading when applicable.
 	Disabled bool
 	Decoration
@@ -56,7 +60,10 @@ func popupStyle(t Tokens) part {
 }
 
 func nativePlacement(t Tokens, o PopoverOptions) ui.Placement {
-	p := ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: valueOr(o.Offset, t.spacing(8)), MatchWidth: o.MatchAnchor}
+	p := ui.Placement{
+		Side: ui.SideBottom, Align: s.Start, Offset: valueOr(o.Offset, t.spacing(8)),
+		MatchWidth: o.MatchAnchor, SwallowOutside: o.SwallowOutside,
+	}
 	switch o.Placement {
 	case BottomStart:
 	case BottomEnd:

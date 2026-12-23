@@ -178,7 +178,7 @@ RangeSlider now takes two `*ui.Signal[float64]` values and bound `RangeSliderOpt
 Call `Popover(theme, anchor, open, props, func() { ... })` with a mounted anchor. Style `Panel` through Slots. Content mounts once per opening, so keep durable drafts in application signals.
 
 - Pass the inner form theme to inherit disabled and submission state. For a separately disabled or loading anchor, bind the same flag to `PopoverOptions.Disabled`.
-- Placement, Offset and MatchAnchor apply on the next opening. MatchAnchor sets the exact width. Replacing the anchor requires remounting the Popover.
+- Placement, Offset, MatchAnchor and SwallowOutside apply on the next opening. MatchAnchor sets the exact width. Outside presses still pass through unless SwallowOutside is enabled. Replacing the anchor requires remounting the Popover.
 - Hover mode owns the anchor’s OnHover handler. A close delay lets the pointer cross the gap.
 - A closing panel can finish its exit animation after the content unmounts. See [Popover](inputs.md#popover-show-content-next-to-a-control) and [native boundaries](compatibility.md#popover-native-boundaries).
 

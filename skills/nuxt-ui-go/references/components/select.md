@@ -14,6 +14,8 @@ Open a dropdown list to pick one or more options.
 
 `Select(theme, value, items, props)` binds a `*ui.Signal[T]`; `SelectMultiple` binds an ordered `*ui.Signal[[]T]`. Supply immutable items as a slice, signal, memo or getter and publish a replacement to update them. Keys retain their type, including zero; represent absence explicitly with `Optional[T]`.
 
+An outside press reaches the underlying control by default. Set `Popup: nui.PopoverOptions{SwallowOutside: true}` to consume that press. Changes apply on the next opening.
+
 ## Things to know
 
 - App assignments and item updates are silent; an effective user change calls OnChange once. Loading shows a waiting status and blocks selection.
@@ -98,6 +100,8 @@ Build runs once for each mounted ID. Pass a new slice, signal or getter to reord
 | Suggestions while typing | `InputMenu`, `*ui.Signal[string]` |
 | Suggestions with selected tags | `InputMenuMultiple`, `*ui.Signal[[]string]` |
 | A trigger with search inside the popup | [SelectMenu / SelectMenuMultiple](select-menu.md), signal / set |
+
+Select, InputMenu and SelectMenu share [Popover](popover.md) settings through `Popup`. Set `Popup: nui.PopoverOptions{SwallowOutside: true}` to close the choices on an outside press without activating the control underneath. The same setting works on their multiple-selection variants.
 
 `Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations. It runs once per mounted row: republishing equal options or filtering keeps its content, and a row is made anew only when its option's Value, Label, Description, Icon or Disabled changes. A different Build function alone does not remake the row; bind changing values inside it.
 

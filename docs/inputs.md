@@ -226,6 +226,8 @@ Disabling the slider or a parent cancels a drag without OnCommit. With `Tooltip:
 | Suggestions with selected tags | `InputMenuMultiple`, `*ui.Signal[[]string]` |
 | A trigger with search inside the popup | [SelectMenu / SelectMenuMultiple](forms-data.md#selectmenu-searchable-popup), signal / set |
 
+Select, InputMenu and SelectMenu share [Popover](#popover-show-content-next-to-a-control) settings through `Popup`. Set `Popup: nui.PopoverOptions{SwallowOutside: true}` to close the choices on an outside press without activating the control underneath. The same setting works on their multiple-selection variants.
+
 `Option[T]` holds Value, Label, Description, Disabled, Icon and `Build func(Theme)`. Values are unique, reflexive typed identities; labels never replace keys. Supply Label even with Build, for search and accessibility. Build runs for visible rows and overscan, so it must not perform business operations. It runs once per mounted row: republishing equal options or filtering keeps its content, and a row is made anew only when its option's Value, Label, Description, Icon or Disabled changes. A different Build function alone does not remake the row; bind changing values inside it.
 
 ### Reactive items and selection
@@ -346,13 +348,16 @@ The anchor must remain mounted for the Popover's lifetime. Open is a non-nil sig
 
 Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
 
-Popover is non-modal. Native outside presses dismiss it and continue to their target; Escape outside IME composition dismisses it. Tab follows native order after the anchor. Native dismissal returns focus to a still-valid previous target when appropriate; an outside action can focus its own target. Dismissible false refuses native closing while keeping the mounted content; explicit app close still works.
+Popover is non-modal. By default, a press outside both the panel and its anchor closes the panel and reaches the pressed control. Set `SwallowOutside: true` to consume that press. For example, clicking the backdrop of a Modal then closes only the Popover. Pressing the anchor itself still runs its handler.
+
+`Dismissible: nui.Set(false)` independently refuses outside and Escape dismissal, keeping the same content mounted. The outside press still reaches its target unless `SwallowOutside` is true. The application can always close the panel. Escape respects IME composition, and Tab follows native order after the anchor. Dismissal can restore the previous focus or let the outside control take focus.
 
 | Option | Default and update behavior |
 | --- | --- |
 | Placement | BottomStart; 12 positions. Chosen on each opening |
 | Offset | 8 DIP scaled by density. Chosen on each opening |
 | MatchAnchor | False; true matches the anchor width. Chosen on each opening |
+| SwallowOutside | False by default. Changes apply the next time the panel opens |
 | Width | Fits content; explicit DIP width updates in place unless MatchAnchor controls it |
 | MaxHeight | 320 DIP, updates in place; compose ScrollArea for overflowing content |
 | Mode | PopoverClick, or PopoverHover with cancellable OpenDelay/CloseDelay |

@@ -14,6 +14,8 @@ Render primary app navigation and submenus in horizontal, vertical, or compact l
 
 `NavigationMenu(theme, active, expanded, items, options)` takes an active-ID signal, expansion set and immutable navigation snapshots. A nil expanded set is instance-local. IDs are unique across the tree; labels and order may change. The application handles destinations.
 
+Compact side panels pass outside presses through by default. Enable `SwallowOutside` in the menu or item `PopoverOptions` for the next opening. Supplying these options replaces all compact panel defaults.
+
 ## Things to know
 
 - Expansion uses ui.Set[string]. DefaultOpen initializes new IDs. Single keeps one open sibling per level. Initialization and app writes are silent.
@@ -140,7 +142,9 @@ The defaults are Primary and Soft (pill); LinkVariant gives the link style. High
 
 The expanded set holds vertical state. DefaultOpen only initializes IDs newly introduced to this mounted instance; updating an existing node does not reopen it. `Single: true` allows one open branch per level, and with it `Collapsible: false` keeps the current branch open. OnExpandedChange reports sorted IDs after user changes. Initialization, app writes and removed-ID pruning are silent. Full uses the native collapse and chevron transitions; Reduced/Off immediately settle height and arrow orientation, while native color feedback can still fade under Reduced. Collapsing, switching to compact mode, and removing focused nodes restore focus to a surviving parent or first available root item. Native vertical focus groups wrap Up/Down; horizontal Left/Right clamp at the ends. Home/End and writing direction are supported.
 
-Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. They use the same 4 DIP padding as DropdownMenu at default density. Override the `Panel` slot on NavigationMenu to adjust this inset without changing the distance from the trigger. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline. Non-nil `PopoverOptions` replace the compact defaults in full, including zero delays and click mode. Item options override menu options. `PopupPlacement` takes precedence over both. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
+Horizontal children reuse DropdownMenu, including native focus restoration and disabled behavior. Compact panels reuse Popover and sample placement on opening. They use the same 4 DIP padding as DropdownMenu at default density. Override the `Panel` slot on NavigationMenu to adjust this inset without changing the distance from the trigger. Clicking into a compact panel or selecting a destination moves focus without an outline. Keyboard navigation shows the outline.
+
+Non-nil `PopoverOptions` replace the compact defaults in full, including zero delays and click mode. Item options override menu options. `PopupPlacement` takes precedence over both. Enable `PopoverOptions.SwallowOutside` to consume outside presses in compact panels. Tooltip timing and placement are native. A successfully activated leaf, including the current destination, emits one OnNavigate after its cancellable OnSelect. App assignments and presentation changes are silent. There is no shared mega-menu viewport, route matching or sliding indicator.
 
 ##### Toggles, side, and callbacks
 

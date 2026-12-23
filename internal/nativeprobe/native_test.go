@@ -438,6 +438,23 @@ func (c *client) checkRangeAndTagFocus() {
 	}
 	c.capture("range-separated")
 	c.navigate("popover", "Popover")
+	c.parameters("Prevent click-through")
+	const outside = "Disable popup motion"
+	c.click("Open details")
+	c.expect("Popover draft")
+	c.click(outside)
+	if c.has("Popover draft") || !slices.Contains(c.find(outside).States, "checked") {
+		c.t.Fatal("default outside press did not close the popover and toggle the switch")
+	}
+	c.press("Parameter Prevent click-through")
+	c.click("Open details")
+	c.expect("Popover draft")
+	c.click(outside)
+	if c.has("Popover draft") || !slices.Contains(c.find(outside).States, "checked") {
+		c.t.Fatal("outside press should close only the popover")
+	}
+	c.click(outside)
+	c.press("Parameter Prevent click-through")
 	c.parameters("Trigger mode")
 	c.choose("Parameter Trigger mode", "hover")
 	c.focus("Open details")

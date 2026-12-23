@@ -122,7 +122,7 @@ When you supply custom content, keep control names, focus, and interaction seman
 
 Pass the inner theme from Form, FormField or FieldGroup. Disabling the container closes its popups, even while searching in SelectMenu. Submitting a form also closes them when `LoadingAuto` is enabled. Disabling a native anchor alone can leave its popup open. Bind the same flag to `PopoverOptions.Disabled` or `MenuOptions.Disabled`.
 
-`Placement`, `Offset` and `MatchAnchor` apply on opening. `MatchAnchor` matches the trigger width. Moving or resizing the same anchor, changing panel size or restyling keeps the editor mounted. Replacing the anchor requires reopening or remounting. Application signals survive, but local focus, selection and scroll position can reset.
+`Placement`, `Offset`, `MatchAnchor` and `SwallowOutside` apply on opening. `MatchAnchor` matches the trigger width. Outside presses pass through by default, even if `Dismissible` is false. Enable `SwallowOutside` to keep them from reaching the underlying control or dialog. Moving or resizing the same anchor, changing panel size or restyling keeps the editor mounted. Replacing the anchor requires reopening or remounting. Application signals survive, but local focus, selection and scroll position can reset.
 
 ### Native tooltip control
 

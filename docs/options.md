@@ -189,7 +189,7 @@ Near the first or last page more pages show, and with few pages there is no elli
 
 | Component | Common options and behavior |
 | --- | --- |
-| Popover | Mode PopoverClick (default) or PopoverHover; OpenDelay and CloseDelay apply only in hover mode. In hover mode the pointer can cross the gap to the panel |
+| Popover | PopoverClick by default. In PopoverHover, OpenDelay and CloseDelay let the pointer cross the gap. SwallowOutside defaults to false and applies on the next opening, independently of Dismissible |
 | Tooltip | Native hover/focus timing. Use Disabled, MaxWidth, Kbds and Slots for presentation and [configure pointer placement on the anchor](overlays-navigation.md#tooltip) |
 | Modal / Slideover | CloseButton, Close, and CloseIcon configure the close button; `Transition: nui.Set(false)` skips the animation; OnClosePrevent reports blocked closes |
 | Toast | One native action closes before OnAction; the native close button is always available. Common styling belongs to ToastViewport Slots |

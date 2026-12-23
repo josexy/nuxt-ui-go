@@ -3,6 +3,7 @@ package preview
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,6 +153,40 @@ func TestPopoverPreviewPreservesDraftAcrossGeometry(t *testing.T) {
 		t.Fatal("closing did not return to the mounted anchor")
 	}
 	clean(t, r.tt)
+}
+
+func TestPopoverPreviewOutsidePress(t *testing.T) {
+	r := start(t, "popover", nil)
+	defer clean(t, r.tt)
+	const outside = "Disable popup motion"
+	open := func() {
+		t.Helper()
+		click(t, r.tt, "Open details")
+		r.tt.Advance(time.Second)
+		if !r.tt.HasText("Additional information") {
+			t.Fatal("popover did not open")
+		}
+	}
+	open()
+	r.value(t, "swallowOutside", true)
+	click(t, r.tt, outside)
+	if !r.tt.Checked(outside) || !r.tt.HasText("Open: false") {
+		t.Fatal("the current panel should still pass the click to the switch")
+	}
+	open()
+	click(t, r.tt, outside)
+	if !r.tt.Checked(outside) || !r.tt.HasText("Open: false") {
+		t.Fatal("the next panel should close without toggling the switch")
+	}
+	fragment, program, err := r.demo.Source(r.cfg.Settings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, src := range []string{fragment, program} {
+		if !strings.Contains(src, "SwallowOutside: true") {
+			t.Fatalf("missing click setting in copied example:\n%s", src)
+		}
+	}
 }
 
 func TestPopoverPreviewPositionOverridesWaitForNextOpening(t *testing.T) {

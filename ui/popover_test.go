@@ -99,6 +99,120 @@ func TestPopoverBindingsDisableAndControlledDismissal(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestPopoverOutsidePress(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		opts       nui.PopoverOptions
+		wantOpen   bool
+		wantClicks int
+	}{
+		{"default", nui.PopoverOptions{}, false, 1},
+		{"swallow", nui.PopoverOptions{SwallowOutside: true}, false, 0},
+		{"refuse", nui.PopoverOptions{Dismissible: nui.Set(false)}, true, 1},
+		{"refuse and swallow", nui.PopoverOptions{Dismissible: nui.Set(false), SwallowOutside: true}, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			mounts, clicks := 0, 0
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				ui.Row().Style(s.Gap(180)).Children(func() {
+					anchor := nui.Button(th, "Open", nui.ButtonOptions{}).OnClick(func() { open.Set(!open.Peek()) })
+					nui.Button(th, "Outside", nui.ButtonOptions{}).OnClick(func() { clicks++ })
+					nui.Popover(th, anchor, open, tc.opts, func() {
+						mounts++
+						nui.Input(th, ui.NewSignal("draft"), nui.InputOptions{Label: "Draft"}).Style(s.Width(160))
+					})
+				})
+			}, 440, 250)
+			defer clean(t, tt)
+			click(t, tt, "Open")
+			click(t, tt, "Draft")
+			click(t, tt, "Outside")
+			if open.Peek() != tc.wantOpen || clicks != tc.wantClicks || mounts != 1 {
+				t.Fatalf("open=%t outside clicks=%d mounts=%d", open.Peek(), clicks, mounts)
+			}
+			if tc.wantOpen && tc.opts.SwallowOutside && !tt.Focused("Draft") {
+				t.Fatal("refusing and swallowing the press lost editor focus")
+			}
+			if open.Peek() {
+				click(t, tt, "Open")
+			}
+			click(t, tt, "Outside")
+			if open.Peek() || clicks != tc.wantClicks+1 || !tt.Focused("Outside") {
+				t.Fatal("anchor toggle or subsequent outside click was blocked")
+			}
+		})
+	}
+}
+
+func TestPopoverSwallowOutsideAppliesOnOpen(t *testing.T) {
+	dialog, open, swallow := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(true)
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		nui.Modal(th, dialog, nui.ModalOptions{Title: "Workspace"}, func(inner nui.Theme) {
+			anchor := nui.Button(inner, "Details", nui.ButtonOptions{}).OnClick(func() { open.Set(true) })
+			nui.Popover(inner, anchor, open, func() nui.PopoverOptions {
+				return nui.PopoverOptions{SwallowOutside: swallow.Get()}
+			}, func() { ui.Text("Details panel") })
+		})
+	}, 780, 460)
+	defer clean(t, tt)
+	click(t, tt, "Details")
+	swallow.Set(false)
+	tt.Frame()
+	backdrop := ui.Point{X: 5, Y: 5}
+	tt.ClickAt(backdrop)
+	if open.Peek() || !dialog.Peek() {
+		t.Fatal("the first backdrop press should close only the popover")
+	}
+	click(t, tt, "Details")
+	if !open.Peek() {
+		t.Fatal("popover did not reopen in the dialog")
+	}
+	tt.ClickAt(backdrop)
+	if open.Peek() || dialog.Peek() {
+		t.Fatal("reopening did not restore backdrop dismissal")
+	}
+}
+
+func TestPopoverOutsidePressInCompoundControls(t *testing.T) {
+	for _, name := range []string{"Select", "SelectMenu", "InputMenu", "NavigationMenu"} {
+		t.Run(name, func(t *testing.T) {
+			value := ui.NewSignal("")
+			clicks := 0
+			tt := tester(t, func() {
+				th := nui.App(nui.AppConfig{DisableAnimations: true})
+				popup := nui.PopoverOptions{SwallowOutside: true}
+				items := []nui.Option[string]{{Value: "a", Label: "Alpha"}}
+				ui.Column().Style(s.Width(220), s.Padding(12)).Children(func() {
+					switch name {
+					case "Select":
+						nui.Select(th, value, items, nui.SelectOptions{Label: "Choice", Popup: popup})
+					case "SelectMenu":
+						nui.SelectMenu(th, value, []nui.ListboxItem{{ID: "a", Label: "Alpha"}}, nui.SelectMenuOptions{Label: "Choice", Popup: popup})
+					case "InputMenu":
+						nui.InputMenu(th, value, items, nui.InputMenuOptions{Label: "Choice", OpenOnClick: nui.Set(true), Popup: popup})
+					case "NavigationMenu":
+						nav := []nui.NavigationItem{{ID: "group", Label: "Choice", Children: []nui.NavigationItem{{ID: "a", Label: "Alpha"}}}}
+						nui.NavigationMenu(th, value, nil, nav, nui.NavigationOptions{Vertical: true, Compact: true, PopoverOptions: &popup})
+					}
+				})
+				nui.Button(th, "Outside", nui.ButtonOptions{}).Style(s.Position(s.Absolute), s.Right(16), s.Top(16)).OnClick(func() { clicks++ })
+			}, 540, 360)
+			defer clean(t, tt)
+			click(t, tt, "Choice")
+			if !tt.HasText("Alpha") {
+				t.Fatal("popup did not open")
+			}
+			click(t, tt, "Outside")
+			if tt.HasText("Alpha") || clicks != 0 || value.Peek() != "" {
+				t.Fatalf("outside press: visible=%t clicks=%d value=%q", tt.HasText("Alpha"), clicks, value.Peek())
+			}
+		})
+	}
+}
+
 func TestPopoverCreationTimePlacementAndReachableContent(t *testing.T) {
 	open := ui.NewSignal(false)
 	place := ui.NewSignal(nui.BottomStart)
@@ -306,9 +420,18 @@ func TestPopoverExternalCloseCancelsPendingHoverOpen(t *testing.T) {
 }
 
 func TestPopoverNestedIMEAndScopedTheme(t *testing.T) {
+	for _, swallow := range []bool{false, true} {
+		t.Run(fmt.Sprintf("swallow=%t", swallow), func(t *testing.T) {
+			checkNestedPopoverIME(t, swallow)
+		})
+	}
+}
+
+func checkNestedPopoverIME(t *testing.T, swallow bool) {
 	first, second, off := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	draft := ui.NewSignal("draft")
 	mounts, hovered := 0, 0
+	var more ui.Element
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{}).Derive(func(tk nui.Tokens) nui.Tokens { tk.Motion.Disabled = off.Get(); return tk })
 		a := nui.Button(th, "Open", nui.ButtonOptions{}).OnHover(func(in bool) {
@@ -319,8 +442,8 @@ func TestPopoverNestedIMEAndScopedTheme(t *testing.T) {
 		nui.Popover(th, a, first, nui.PopoverOptions{Label: "First", Width: nui.Set(float32(280))}, func() {
 			mounts++
 			nui.Input(th, draft, nui.InputOptions{Label: "Draft"})
-			b := nui.Button(th, "More", nui.ButtonOptions{}).OnClick(func() { second.Set(true) })
-			nui.Popover(th, b, second, nui.PopoverOptions{Label: "Second", Placement: nui.RightStart}, func() { ui.TextInput(ui.NewSignal("")).Label("Nested draft") })
+			more = nui.Button(th, "More", nui.ButtonOptions{}).OnClick(func() { second.Set(true) })
+			nui.Popover(th, more, second, nui.PopoverOptions{Label: "Second", Placement: nui.RightStart, SwallowOutside: swallow}, func() { ui.TextInput(ui.NewSignal("")).Label("Nested draft") })
 		})
 	}, 640, 360)
 	a := bounds(t, tt, "Open")
@@ -348,7 +471,7 @@ func TestPopoverNestedIMEAndScopedTheme(t *testing.T) {
 	}
 	tt.Compose("", 0)
 	tt.Key(0, ui.KeyEscape)
-	if second.Peek() || !first.Peek() || !tt.Focused("More") {
+	if second.Peek() || !first.Peek() || !tt.Focused("More") || !more.FocusVisible() {
 		t.Fatalf("nested Escape: second=%t first=%t More focus=%t Nested focus=%t", second.Peek(), first.Peek(), tt.Focused("More"), tt.Focused("Nested draft"))
 	}
 	tt.Key(0, ui.KeyEscape)

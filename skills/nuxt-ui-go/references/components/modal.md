@@ -147,6 +147,12 @@ Root styles the dialog panel; Editor, BackSlot and Panel style the editor, retur
 
 Slots cover Backdrop, ContainerSlot, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer and Close. The Width, MaxHeight and Fullscreen fields inherited from Modal do not determine this sheet's size.
 
+### Inputs, selection, and fields
+
+#### Popover and ScrollArea › Popover: show content next to a control (excerpt)
+
+Popover is non-modal. By default, a press outside both the panel and its anchor closes the panel and reaches the pressed control. Set `SwallowOutside: true` to consume that press. For example, clicking the backdrop of a Modal then closes only the Popover. Pressing the anchor itself still runs its handler.
+
 ### Compatibility and known limitations
 
 #### Accessibility and motion (excerpt)
