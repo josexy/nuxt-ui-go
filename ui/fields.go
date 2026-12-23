@@ -32,19 +32,19 @@ type fieldControl struct {
 }
 
 type fieldScope struct {
-	label       ui.Element
-	controls    []*fieldControl
-	revision    *ui.Signal[int]
-	opts        func() FormFieldOptions
-	post        func(func())
-	closed      bool
-	rawOpts     func() FormFieldOptions
-	disabled    func() bool
-	root        ui.Element
-	form        *formMount
-	formName    string
-	formOwner   *byte
-	formFocused bool
+	label           ui.Element
+	controls        []*fieldControl
+	controlsChanged ui.Signal[struct{}]
+	opts            func() FormFieldOptions
+	post            func(func())
+	closed          bool
+	rawOpts         func() FormFieldOptions
+	disabled        func() bool
+	root            ui.Element
+	form            *formMount
+	formName        string
+	formOwner       *byte
+	formFocused     bool
 }
 
 func (f *fieldScope) first() *fieldControl {
@@ -52,6 +52,13 @@ func (f *fieldScope) first() *fieldControl {
 		return nil
 	}
 	return f.controls[0]
+}
+
+// Run after mounting or cleanup so readers see the new first control.
+func (f *fieldScope) notifyControls() {
+	if !f.closed {
+		f.controlsChanged.Notify()
+	}
 }
 
 // bindField associates the first mounted control with the field's caption.
@@ -82,14 +89,10 @@ func bindFieldAction(t Theme, e ui.Element, name func() string, activate func())
 	if f.first() == control {
 		f.associate(control)
 	}
-	f.post(func() {
-		if !f.closed {
-			f.revision.Set(f.revision.Peek() + 1)
-		}
-	})
+	f.post(f.notifyControls)
 	required := message("required")
 	e.Description(func() string {
-		f.revision.Get()
+		f.controlsChanged.Get()
 		if f.first() != control {
 			return ""
 		}
@@ -117,11 +120,7 @@ func bindFieldAction(t Theme, e ui.Element, name func() string, activate func())
 				f.label.OnClick(nil)
 			}
 		}
-		f.post(func() {
-			if !f.closed {
-				f.revision.Set(f.revision.Peek() + 1)
-			}
-		})
+		f.post(f.notifyControls)
 	})
 	return control
 }
@@ -140,7 +139,7 @@ func inheritedFieldError(t Theme, own string) string {
 // error and label association; disabled state is inherited by the native tree.
 func FormField[P FormFieldProps](t Theme, props P, content func(Theme)) ui.Element {
 	rawOpts := options[FormFieldOptions](props)
-	f := &fieldScope{rawOpts: rawOpts, revision: ui.NewSignal(0), post: ui.Current().Post, form: t.inScope().form, formOwner: new(byte)}
+	f := &fieldScope{rawOpts: rawOpts, post: ui.Current().Post, form: t.inScope().form, formOwner: new(byte)}
 	opts := func() FormFieldOptions {
 		o := rawOpts()
 		if o.Error == "" {
@@ -213,7 +212,7 @@ func FormField[P FormFieldProps](t Theme, props P, content func(Theme)) ui.Eleme
 		})
 	})
 	f.label.Label(func() string {
-		f.revision.Get()
+		f.controlsChanged.Get()
 		if first := f.first(); first != nil && first.name != nil {
 			if name := first.name(); name != "" {
 				return name

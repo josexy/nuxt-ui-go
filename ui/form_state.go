@@ -35,13 +35,15 @@ type FormTicket struct {
 // in bindings; call its action methods from handlers or posted UI callbacks.
 // The zero value is usable after mounting; NewFormState initializes it eagerly.
 type FormState struct {
-	Submitting                         *ui.Signal[bool]
-	fields                             map[string]*formFieldModel
-	unbound                            *ui.Signal[FormErrors]
-	membership, requests, focus, reset *ui.Signal[uint64]
-	identity                           *byte
-	version                            uint64
-	dispatching                        bool
+	Submitting   *ui.Signal[bool]
+	fields       map[string]*formFieldModel
+	unbound      *ui.Signal[FormErrors]
+	membership   ui.Signal[struct{}]
+	requests     *ui.Signal[uint64]
+	focus, reset ui.Signal[uint64]
+	identity     *byte
+	version      uint64
+	dispatching  bool
 }
 
 func NewFormState() *FormState { s := &FormState{}; s.init(); return s }
@@ -53,7 +55,7 @@ func (s *FormState) init() {
 	s.Submitting = ui.NewSignal(false)
 	s.fields = make(map[string]*formFieldModel)
 	s.unbound = ui.NewSignalFunc(FormErrors{}, maps.Equal[FormErrors, FormErrors])
-	s.membership, s.requests, s.focus, s.reset = ui.NewSignal(uint64(0)), ui.NewSignal(uint64(0)), ui.NewSignal(uint64(0)), ui.NewSignal(uint64(0))
+	s.requests = ui.NewSignal(uint64(0))
 	s.identity = new(byte)
 }
 

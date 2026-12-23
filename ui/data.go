@@ -236,7 +236,7 @@ type table[T any, K TableKey] struct {
 	// changes counts the changes MyGo's table reported as the user's;
 	// reported is the count the callbacks told. resorted marks a sort among
 	// those not yet told.
-	changes  *ui.Signal[int]
+	changes  ui.Signal[int]
 	reported int
 	resorted bool
 }
@@ -260,7 +260,6 @@ func (tb *table[T, K]) bind(first KeyedTableOptions[K]) {
 		start = tb.active.Peek()
 	}
 	tb.cursor, tb.seen = ui.NewSignal(start), start
-	tb.changes = ui.NewSignal(0)
 	tb.sort = first.Sort
 	if tb.sort == nil {
 		tb.sort = ui.NewSignal(ui.SortOrder{})

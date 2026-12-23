@@ -390,8 +390,13 @@ func TestFormSubmitWithChangingMembership(t *testing.T) {
 			t.Run(fmt.Sprintf("shown=%v/submitFirst=%v", initiallyShown, submitFirst), func(t *testing.T) {
 				form, shown := nui.NewFormState(), ui.NewSignal(initiallyShown)
 				var ticket nui.FormTicket
+				var hasExtra *ui.Memo[bool]
 				calls := 0
 				tt := tester(t, func() {
+					hasExtra = ui.NewMemo(func() bool {
+						_, ok := form.Values()["extra"]
+						return ok
+					})
 					nui.Form(nui.Fixed(nui.Light()), form, nui.FormOptions{OnSubmit: func(nui.FormValues) {
 						calls++
 						ticket = form.BeginAsync()
@@ -409,9 +414,15 @@ func TestFormSubmitWithChangingMembership(t *testing.T) {
 						})
 					})
 				}, 480, 300)
+				if hasExtra.Peek() != initiallyShown {
+					t.Fatal("the values reader missed the initial fields")
+				}
 				click(t, tt, "Save")
 				tt.Frame()
 				_, included := ticket.Values["extra"]
+				if hasExtra.Peek() != included {
+					t.Fatalf("the values reader and submitted fields disagree: %v", ticket.Values)
+				}
 				if calls != 1 || ticket.Values["fixed"] != "kept" || included == initiallyShown || !form.CompleteAsync(ticket, nil) {
 					t.Fatalf("calls=%d ticket=%v pending=%v", calls, ticket.Values, form.Submitting.Peek())
 				}

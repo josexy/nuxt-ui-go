@@ -35,7 +35,8 @@ func NewSelection[K comparable](values ...K) *SelectionState[K] {
 // signal returns the selection's signal, made as it is first used.
 func (s *SelectionState[K]) signal() *ui.Signal[selection[K]] {
 	if s.sig == nil {
-		s.sig = ui.NewSignalFunc(selection[K]{}, func(a, b selection[K]) bool { return slices.Equal(a.values, b.values) })
+		// replace compares the ordered keys before publishing a new snapshot.
+		s.sig = new(ui.Signal[selection[K]])
 	}
 	return s.sig
 }

@@ -123,7 +123,7 @@ func (t Theme) popupDisabled() bool {
 
 func (f *fieldScope) formInput() formFieldInput {
 	o := f.rawOpts()
-	f.revision.Get()
+	f.controlsChanged.Get()
 	v := formFieldInput{name: o.Name, value: o.Value, disabled: f.disabled(), focused: f.root.FocusWithin(), reset: f.form.state.reset.Get()}
 	for _, control := range f.controls {
 		if control.edit != nil {
@@ -180,7 +180,7 @@ func (m *formMount) release(f *fieldScope) {
 	value.Visible = false
 	model.data.Set(value)
 	m.state.Submitting.Set(false)
-	m.state.membership.Set(m.state.membership.Peek() + 1)
+	m.state.membership.Notify()
 }
 
 func (m *formMount) publish(f *fieldScope, next formFieldInput) {
@@ -248,7 +248,7 @@ func (m *formMount) publish(f *fieldScope, next formFieldInput) {
 	}
 	model.data.Set(v)
 	if joined {
-		state.membership.Set(state.membership.Peek() + 1)
+		state.membership.Notify()
 	}
 }
 
