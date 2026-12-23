@@ -3,6 +3,7 @@ package nui_test
 import (
 	"image"
 	"image/color"
+	"math"
 	"testing"
 	"unicode/utf8"
 
@@ -150,10 +151,14 @@ func accessByRole(t testing.TB, tt *ui.Tester, role ui.AccessRole, name string) 
 func fullyVisibleBounds(t testing.TB, tt *ui.Tester, role ui.AccessRole, name string) ui.Rect {
 	t.Helper()
 	a := accessByRole(t, tt, role, name)
-	if a.Offscreen || a.Bounds.Empty() || a.Bounds != a.UnclippedBounds {
-		t.Fatalf("%q is not fully visible: shown %v, layout %v, offscreen %v", name, a.Bounds, a.UnclippedBounds, a.Offscreen)
+	shown, layout := a.Bounds, a.UnclippedBounds
+	// Rect.Intersect subtracts float32 edges, which can round even without clipping.
+	same := func(x, y float32) bool { return math.Abs(float64(x-y)) <= 0.001 }
+	if a.Offscreen || shown.Empty() || !same(shown.X, layout.X) || !same(shown.Y, layout.Y) ||
+		!same(shown.W, layout.W) || !same(shown.H, layout.H) {
+		t.Fatalf("%q is not fully visible: shown %v, layout %v, offscreen %v", name, shown, layout, a.Offscreen)
 	}
-	return a.Bounds
+	return shown
 }
 
 func popupBounds(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) ui.Rect {

@@ -356,6 +356,9 @@ func TestCommandPreviewLocalAndExternalResults(t *testing.T) {
 	r.value(t, "manual", true)
 	click(t, r.tt, "Complete search")
 	click(t, r.tt, "Search Command palette")
+	// End scrolled to the protected command. Reveal the first row before
+	// testing that it stays inert while the next search is pending.
+	r.tt.Key(0, ui.KeyHome)
 	r.tt.Type("invoice")
 	r.tt.Type("x")
 	click(t, r.tt, "Try stale result")
@@ -363,7 +366,7 @@ func TestCommandPreviewLocalAndExternalResults(t *testing.T) {
 		t.Fatal("obsolete publication accepted")
 	}
 	click(t, r.tt, "File Create document Local")
-	if app.Calls.Peek() != 1 {
+	if app.Calls.Peek() != 1 || !app.Open.Peek() {
 		t.Fatal("pending result activated")
 	}
 	click(t, r.tt, "Fail search")

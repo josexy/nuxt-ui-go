@@ -303,7 +303,10 @@ func click(t *testing.T, tt *ui.Tester, name string) {
 	if !ok {
 		t.Fatalf("nothing is named %q: %v", name, tt.Texts())
 	}
-	tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
+	if a.Offscreen || a.Bounds.Empty() {
+		t.Fatalf("cannot click %q outside the viewport: shown %v, layout %v", name, a.Bounds, a.UnclippedBounds)
+	}
+	tt.ClickAt(a.Bounds.Center())
 	tt.Frame()
 }
 
