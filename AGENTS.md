@@ -63,7 +63,7 @@ Start with [README.md](README.md) for setup, [go.mod](go.mod) for the toolchain 
 
 ## Website synchronization
 
-For changes to component APIs, defaults, behavior or appearance, update affected demos, option editors, bilingual docs and copyable Go examples. Edit [catalog.json](internal/showcase/catalog.json) for examples and guides, [api-notes.json](internal/showcase/api-notes.json) for field descriptions, [internal/website/](internal/website/) for the interactive site and localization, and [website/](website/) for the HTML template, loading script and CSS. Follow the [website guide](website/README.md) for setup and generated output. Use `task website:dev` for local previews. If the site needs no change, explain why in the summary.
+For changes to component APIs, defaults, behavior or appearance, update affected demos, option editors, bilingual docs and copyable Go examples. Edit [catalog.json](internal/showcase/catalog.json) for examples and guides, [api-notes.json](internal/showcase/api-notes.json) for field descriptions, [internal/website/](internal/website/) for the interactive site and localization, and [website/](website/) for the HTML template, loading script and CSS. Follow the [website guide](website/README.md) for setup and generated output. If the site needs no change, explain why in the summary.
 
 ## Formatting and verification
 
@@ -78,16 +78,23 @@ Run Task commands from the repository root. Task sets `CGO_ENABLED=0`. Use the s
 
 ### Checks by change
 
-| Change | Checks |
+Batch related edits before testing. During iteration, run related tests together, e.g. `task test -- ./ui -run '^Test(Button|Select)'`. The filter limits execution, but Go still compiles the whole test package when its inputs change. Check that the filter matched the intended tests.
+
+Apply the relevant rows below once the change is ready. Reuse passing checks while their inputs are unchanged, including when preparing a commit. After a fix, rerun failed checks and any checks affected by the fix.
+
+| Change | Local checks |
 | --- | --- |
-| Docs or comments only | Check links, commands, examples and consistency with configuration. Skip full tests and native windows. |
-| Code | Run targeted tests, e.g. `task test -- ./ui -run TestSelect`, then `task lint:go` and `task verify`. |
-| Component or website code | Also run `task website:check` and `task website:build`. Verify affected interactions in a browser. |
+| Docs or comments only | Check links, commands, examples, configuration and any affected generated references. Skip full tests, site builds and native windows. |
+| Isolated Go implementation or test changes | Check formatting and run focused tests in the affected packages. For MyGo lifecycle changes, check the affected directory, e.g. `go tool mygo vet ./ui`. |
+| Shared or cross-package logic, public APIs, dependencies, generators, build tools or scripts | Run `task lint:go` and `task verify` once for the batch. Apply the same checks before a code commit or PR. Verification already covers `task test` and MyGo vet. |
+| Changes affecting the website, demos or published API | Run `task website:check`. If interactions or appearance change, use `task website:check -- -out website/dist` instead, run `go run ./internal/cmd/buildwebsite serve` and verify the affected flows in a browser. Skip site builds for tests and internal changes with no site impact. |
 | Layout or platform interaction | Inspect rendered output and exercise native behavior on the target desktop. `task test:native` runs Gallery interactions. `task test:native -- --hidden-smoke` checks only the first frame. Both need a desktop session. |
-| Shared state or concurrency | Run race checks where supported. |
+| Shared state or concurrency | Run race checks on the affected packages where supported. |
 | Scripts | Use the Python standard library, Python 3.9 syntax and LF endings. Pass argument lists to subprocesses. Account for path case, `.exe` suffixes, socket path limits and platform signals. Run `python3 scripts/test-native.py --help` in addition to verification. |
 
-`task verify` checks Python syntax, gofmt, Go tests with `-vet=all`, MyGo lifecycle rules and files produced by `go generate ./...`. Use `task verify -- --full` for uncached tests and builds for Windows amd64, Linux amd64 and macOS arm64.
+`task verify` checks Python syntax, gofmt, Go tests with `-vet=all`, MyGo lifecycle rules and files produced by `go generate ./...`. [CI](.github/workflows/check.yml) runs the full check with fresh test results and builds for Windows amd64, Linux amd64 and macOS arm64. Run `task verify -- --full` locally in place of `task verify` only for explicit requests, release validation or cross-platform issues.
+
+Reuse the configured Go build cache across runs. Use `-count=1` only when fresh test results matter, such as when investigating a flaky test. Do not clear shared caches or change global Go settings unless the user asks.
 
 Use `task --list` for all commands and `task modernize` to preview Go updates. `task fmt`, `task fmt:website`, `task lint:go -- --fix` and `task modernize:fix` edit files. Review the diff for unrelated changes. Report skipped or unavailable checks and why. Never claim an unexecuted check passed.
 
@@ -98,8 +105,8 @@ Edit sources or pinned inputs and regenerate. Never edit generated files by hand
 | Output | How to regenerate |
 | --- | --- |
 | `ui/palette_gen.go`, generated Go files in `icons/lucide/`, `internal/showcase/field_types_gen.go` | `go generate ./...` runs `genpalettes`, `genicons` and `genshowcase`. These are the outputs checked for drift by `task verify`. |
-| `internal/showcase/preview/generated.go` and `internal/showcase/field_types_gen.go` | `task website:build` runs `genshowcase` and `genwebsite` and builds the static website in `website/dist/`. Include changed Go outputs. Run `task website:check` to verify them without rewriting either file. Keep generated site assets out of Git. |
-| `skills/nuxt-ui-go/references/components/*.md` | After API, doc or catalog changes, run `go run ./internal/cmd/genskill` and `go run ./internal/cmd/genskill -check` separately from `task verify`. |
+| `internal/showcase/field_types_gen.go` and `internal/showcase/preview/generated.go` | To refresh stale Go files without building WASM, run `go run ./internal/cmd/genshowcase` then `go run ./internal/cmd/genwebsite`. Review and include changed Go outputs. The website check verifies both files and builds WASM. A separate `task website:build` is unnecessary. Keep generated site assets out of Git. |
+| `skills/nuxt-ui-go/references/components/*.md` | After changes to component APIs, component guides or the catalog, run `go run ./internal/cmd/genskill` and `go run ./internal/cmd/genskill -check` separately from `task verify`. |
 
 - Keep the distributable skill self-contained. Link only to files within the skill and omit repository paths.
 - Keep palette and icon generation offline, deterministic and gofmt-clean. Review generated diffs and run relevant tests. Upgrade SVGs, manifest and license together. Preserve copyright notices and update [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) whenever a source or asset version changes.

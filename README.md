@@ -130,10 +130,12 @@ Install [Task](https://taskfile.dev/docs/installation) and Python 3.9 or later. 
 | `task test -- ./ui -run TestSelect` | Run matching tests in one package |
 | `task test` | Run the Go suite with normal test caching |
 | `task verify` | Check formatting, Go tests and vet, MyGo lifecycle rules and generated sources |
-| `task verify -- --full` | Repeat the [CI checks](.github/workflows/check.yml) with fresh test results and builds for Windows, Linux and macOS |
+| `task verify -- --full` | Reproduce [CI](.github/workflows/check.yml) for release or platform checks with fresh test results and builds for Windows, Linux and macOS |
 | `task test:native` | Exercise the Gallery in a desktop session |
 
-For component changes, also run `task lint:go`, `task website:check` and `task website:build`. See the [website guide](website/README.md) for the Go build commands and browser checks.
+Group related edits and run focused tests while developing. Run `task lint:go` and `task verify` once for shared changes or before submitting code. Verification includes the Go test suite. See [checks by change](AGENTS.md#checks-by-change) for details.
+
+For changes affecting the website or published API, run `task website:check`. To test in a browser, use `task website:check -- -out website/dist` instead. This keeps the verified build for [local preview](website/README.md#local-development).
 
 ## License
 
