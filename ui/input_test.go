@@ -735,9 +735,9 @@ func TestInputRebuildKeepsSelectionAndUndoHistory(t *testing.T) {
 			if !tt.Focused("Draft") || !editor.FocusVisible() {
 				t.Fatal("the replacement editor lost keyboard focus or its ring")
 			}
-			tt.Command("copy")
-			if tt.Clipboard() != "d" || value.Peek() != "abcd" || changes != 1 {
-				t.Fatalf("after rebuild: selection=%q value=%q changes=%d", tt.Clipboard(), value.Peek(), changes)
+			checkTextSelection(t, tt, "Draft", 3, "d")
+			if value.Peek() != "abcd" || changes != 1 {
+				t.Fatalf("after rebuild: value=%q changes=%d", value.Peek(), changes)
 			}
 			tt.Command("undo")
 			if value.Peek() != "abc" || changes != 1 {
@@ -763,9 +763,9 @@ func TestLocaleSwitchPreservesInputFocusAndSelection(t *testing.T) {
 	if !tt.Focused("Name") || !zh || en {
 		t.Fatal("the input lost the focus or kept its English clear button")
 	}
-	tt.Command("copy")
-	if tt.Clipboard() != value.Peek() || value.Peek() != "中文 draft" || changes != 0 {
-		t.Fatal("the language change modified the value, the selection or the callbacks")
+	checkTextSelection(t, tt, "Name", 0, "中文 draft")
+	if value.Peek() != "中文 draft" || changes != 0 {
+		t.Fatal("the language change modified the value or triggered a callback")
 	}
 	tt.SetLocale("en")
 	click(t, tt, "Clear Name")

@@ -104,8 +104,8 @@ func TestListboxRevealsExternalSelectionAcrossOrientationChanges(t *testing.T) {
 	for _, h := range []bool{false, true, false} {
 		horizontal.Set(h)
 		tt.Advance(50 * time.Millisecond)
-		r, ok := tt.Find("Option 97")
-		if !ok || !tt.Focused("Choices") || !bounds(t, tt, "Choices").Contains(r.Center()) || changes != 0 {
+		r := fullyVisibleBounds(t, tt, ui.RoleListItem, "Option 97")
+		if !tt.Focused("Choices") || !bounds(t, tt, "Choices").Contains(r.Center()) || changes != 0 {
 			t.Errorf("horizontal=%v: selection out of view or focus lost, row=%+v changes=%d, texts=%v", h, r, changes, tt.Texts())
 		}
 	}
@@ -335,6 +335,7 @@ func TestLargeListboxKeyboardVirtualization(t *testing.T) {
 			if value.Peek() != fmt.Sprint(count-1) {
 				t.Fatalf("End and Enter chose %q", value.Peek())
 			}
+			fullyVisibleBounds(t, tt, ui.RoleListItem, items[count-1].Label)
 			if n > 200 {
 				t.Fatalf("going to the end made %d nodes", n)
 			}

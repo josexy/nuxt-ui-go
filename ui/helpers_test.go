@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"testing"
+	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -53,6 +54,17 @@ func click(t testing.TB, tt *ui.Tester, label string) {
 	t.Helper()
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// MyGo reports selection offsets in runes. An empty selection checks the caret.
+func checkTextSelection(t testing.TB, tt *ui.Tester, name string, start int, selected string) {
+	t.Helper()
+	a := accessByRole(t, tt, ui.RoleTextField, name)
+	end := start + utf8.RuneCountInString(selected)
+	text := []rune(a.Value)
+	if a.SelStart != start || a.SelEnd != end || end > len(text) || string(text[start:end]) != selected {
+		t.Fatalf("%q selection [%d:%d] in %q, want [%d:%d] %q", name, a.SelStart, a.SelEnd, a.Value, start, end, selected)
 	}
 }
 
@@ -125,13 +137,28 @@ func countWhere(im *image.RGBA, r ui.Rect, ok func(color.RGBA) bool) int {
 	return n
 }
 
-func popupBounds(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) ui.Rect {
+func accessByRole(t testing.TB, tt *ui.Tester, role ui.AccessRole, name string) ui.AccessInfo {
 	t.Helper()
 	a, ok := tt.AccessByRole(role, name)
 	if !ok {
 		t.Fatalf("missing %q with role %v", name, role)
 	}
+	return a
+}
+
+// A mounted row can be partly clipped or entirely outside its viewport.
+func fullyVisibleBounds(t testing.TB, tt *ui.Tester, role ui.AccessRole, name string) ui.Rect {
+	t.Helper()
+	a := accessByRole(t, tt, role, name)
+	if a.Offscreen || a.Bounds.Empty() || a.Bounds != a.UnclippedBounds {
+		t.Fatalf("%q is not fully visible: shown %v, layout %v, offscreen %v", name, a.Bounds, a.UnclippedBounds, a.Offscreen)
+	}
 	return a.Bounds
+}
+
+func popupBounds(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) ui.Rect {
+	t.Helper()
+	return accessByRole(t, tt, role, name).Bounds
 }
 
 func reportViewWork(b *testing.B, tt *ui.Tester, before ui.Stats) {

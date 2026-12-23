@@ -359,7 +359,9 @@ func TestUploadNativeBoundedPreviews(t *testing.T) {
 			if count < 1 || count > 30 {
 				t.Fatal("unbounded visible actions", count)
 			}
-			if bounds(t, tt, "File previews").H != 320 {
+			fullyVisibleBounds(t, tt, ui.RoleButton, "Remove File 00000")
+			r := bounds(t, tt, "File previews")
+			if r.H != 320 {
 				t.Fatal("default viewport")
 			}
 			before := tt.Stats().Made
@@ -369,13 +371,13 @@ func TestUploadNativeBoundedPreviews(t *testing.T) {
 			if tt.Stats().Made != before {
 				t.Fatal("offscreen progress constructed rows")
 			}
-			r := bounds(t, tt, "File previews")
-			tt.Scroll(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 1e8)
+			tt.Scroll(r.Center(), 0, 1e8)
 			tt.Frame()
 			tt.Frame()
 			if !tt.HasText("offscreen failure") {
 				t.Fatal("offscreen metadata not revealed", tt.Texts())
 			}
+			fullyVisibleBounds(t, tt, ui.RoleButton, "Remove File 09999")
 			click(t, tt, "Remove File 09999")
 			if len(st.Files.Peek()) != 9999 || !tt.Focused("Choose files") {
 				t.Fatal("scrolled removal focus")

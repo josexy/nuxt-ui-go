@@ -207,37 +207,29 @@ func TestSelectPopupFitsContentAndCapsLongLists(t *testing.T) {
 			return nui.SelectOptions{Label: "Appearance", Popup: nui.PopoverOptions{MaxHeight: nui.Set(limit.Get())}, OnChange: func() { calls++ }}
 		}).Style(s.Width(260))
 	}, 400, 480)
-	access := func(role ui.AccessRole, name string) ui.AccessInfo {
-		t.Helper()
-		if a, ok := tt.AccessByRole(role, name); ok {
-			return a
-		}
-		t.Fatalf("missing role %v named %q", role, name)
-		return ui.AccessInfo{}
-	}
 	click(t, tt, "Appearance")
 	tt.Advance(time.Second)
-	list := access(ui.RoleList, "Appearance")
-	last := access(ui.RoleListItem, "System")
-	if list.Bounds.H <= 0 || list.Bounds.Y+list.Bounds.H-last.Bounds.Y-last.Bounds.H > 4 {
-		t.Fatalf("short popup leaves blank space: list %+v last %+v", list.Bounds, last.Bounds)
+	list := fullyVisibleBounds(t, tt, ui.RoleList, "Appearance")
+	last := fullyVisibleBounds(t, tt, ui.RoleListItem, "System")
+	if list.Y+list.H-last.Y-last.H > 4 {
+		t.Fatalf("short popup leaves blank space: list %+v last %+v", list, last)
 	}
-	shortHeight := list.Bounds.H
+	shortHeight := list.H
 	long := make([]nui.Option[int], 1000)
 	for i := range long {
 		long[i] = nui.Option[int]{Value: i, Label: fmt.Sprintf("Choice %d", i)}
 	}
 	items.Set(long)
 	tt.Frame()
-	list = access(ui.RoleList, "Appearance")
-	if list.Bounds.H <= shortHeight || list.Bounds.H > limit.Peek() {
-		t.Fatalf("long popup not capped: %+v", list.Bounds)
+	list = fullyVisibleBounds(t, tt, ui.RoleList, "Appearance")
+	if list.H <= shortHeight || list.H > limit.Peek() {
+		t.Fatalf("long popup not capped: %+v", list)
 	}
 	limit.Set(160)
 	tt.Frame()
-	list = access(ui.RoleList, "Appearance")
-	if list.Bounds.H > 160 || !tt.Focused("Appearance") || calls != 0 {
-		t.Fatalf("resizing lost focus or changed selection: %+v calls %d", list.Bounds, calls)
+	list = fullyVisibleBounds(t, tt, ui.RoleList, "Appearance")
+	if list.H > 160 || !tt.Focused("Appearance") || calls != 0 {
+		t.Fatalf("resizing lost focus or changed selection: %+v calls %d", list, calls)
 	}
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeyEnter)
@@ -246,10 +238,10 @@ func TestSelectPopupFitsContentAndCapsLongLists(t *testing.T) {
 	}
 	items.Set([]nui.Option[int]{{Value: 999, Label: "Detailed option", Description: "A second line"}})
 	click(t, tt, "Appearance")
-	list = access(ui.RoleList, "Appearance")
-	last = access(ui.RoleListItem, "Detailed option")
-	if last.Bounds.H <= shortHeight/3 || list.Bounds.H > last.Bounds.H+4 {
-		t.Fatalf("popup does not fit a taller row: list %+v row %+v", list.Bounds, last.Bounds)
+	list = fullyVisibleBounds(t, tt, ui.RoleList, "Appearance")
+	last = fullyVisibleBounds(t, tt, ui.RoleListItem, "Detailed option")
+	if last.H <= shortHeight/3 || list.H > last.H+4 {
+		t.Fatalf("popup does not fit a taller row: list %+v row %+v", list, last)
 	}
 	clean(t, tt)
 }
@@ -482,11 +474,12 @@ func TestSelectMenuFitsResultsAndPreservesExplicitHeight(t *testing.T) {
 			}, 450, 500)
 			click(t, tt, "Choice")
 			full := bounds(t, tt, "Suggestions")
-			last := popupBounds(t, tt, ui.RoleListItem, "Beta")
+			last := fullyVisibleBounds(t, tt, ui.RoleListItem, "Beta")
 			if full.Y+full.H-last.Y-last.H > 6 {
 				t.Fatalf("short SelectMenu leaves blank space: panel %+v last %+v", full, last)
 			}
 			tt.Type("Alpha")
+			fullyVisibleBounds(t, tt, ui.RoleListItem, "Alpha")
 			if filtered := bounds(t, tt, "Suggestions"); filtered.H >= full.H || !tt.Focused("Search Choice") {
 				t.Fatal("filter did not shrink the popup or lost search focus")
 			}

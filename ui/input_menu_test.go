@@ -30,18 +30,11 @@ func TestInputMenuPopupFitsFilteredContent(t *testing.T) {
 					nui.InputMenu(th, value, items, opts).Style(s.Width(280))
 				}
 			}, 420, 420)
-			access := func(role ui.AccessRole, name string) ui.Rect {
-				t.Helper()
-				a, ok := tt.AccessByRole(role, name)
-				if !ok {
-					t.Fatalf("missing %q with role %v", name, role)
-				}
-				return a.Bounds
-			}
 			fits := func(last string) float32 {
 				t.Helper()
-				list, row := access(ui.RoleList, "Language"), access(ui.RoleListItem, last)
-				if list.H <= 0 || list.Y+list.H-row.Y-row.H > 4 {
+				list := fullyVisibleBounds(t, tt, ui.RoleList, "Language")
+				row := fullyVisibleBounds(t, tt, ui.RoleListItem, last)
+				if list.Y+list.H-row.Y-row.H > 4 {
 					t.Fatalf("popup leaves blank space: list %+v last row %+v", list, row)
 				}
 				return list.H
@@ -55,7 +48,7 @@ func TestInputMenuPopupFitsFilteredContent(t *testing.T) {
 			}
 			items.Set(long)
 			tt.Frame()
-			if height := access(ui.RoleList, "Language").H; height <= full || height > 240 {
+			if height := fullyVisibleBounds(t, tt, ui.RoleList, "Language").H; height <= full || height > 240 {
 				t.Fatalf("long results do not respect the maximum height: %g", height)
 			}
 			tt.Type("Rust")

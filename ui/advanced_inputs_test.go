@@ -683,9 +683,9 @@ func TestPinLocaleNamePreservesSelection(t *testing.T) {
 		tt.Key(ui.Ctrl, ui.KeyA)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
-		tt.Command("copy")
-		if !tt.Focused(chinese) || tt.Clipboard() != initial || value.Peek() != initial || changes != 0 {
-			t.Fatal("PIN locale changed focus/selection/value")
+		checkTextSelection(t, tt, chinese, 0, initial)
+		if !tt.Focused(chinese) || value.Peek() != initial || changes != 0 {
+			t.Fatal("PIN locale changed focus, value or callbacks")
 		}
 		tt.Type("3")
 		if value.Peek() != "3" || changes != 1 {

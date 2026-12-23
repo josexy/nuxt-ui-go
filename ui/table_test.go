@@ -504,28 +504,27 @@ func (h *pageTable) visible() []ui.AccessInfo {
 	box := h.box()
 	var rows []ui.AccessInfo
 	for _, r := range h.rows() {
-		if r.Bounds.W > 0 && r.Bounds.H > 0 && r.Bounds.Y+r.Bounds.H > box.Y && r.Bounds.Y < box.Y+box.H {
+		if !r.Offscreen && !r.Bounds.Intersect(box).Empty() {
 			rows = append(rows, r)
 		}
 	}
 	return rows
 }
 
-// checkRowGeometry checks the interior rows in view are height high and
-// apart.
+// Measure layout even at clipped edges. Interior rows must show in full.
 func (h *pageTable) checkRowGeometry(height float32) {
 	h.t.Helper()
 	visible := h.visible()
 	if len(visible) < 4 {
 		h.t.Fatalf("only %d visible rows: need at least two complete interior rows", len(visible))
 	}
-	interior := visible[1 : len(visible)-1]
-	for i, row := range interior {
-		if row.Bounds.H != height {
-			h.t.Fatalf("interior %s is %v high, want %v", row.Name, row.Bounds.H, height)
+	for i, row := range visible {
+		box := row.UnclippedBounds
+		if box.H != height || i > 0 && i < len(visible)-1 && row.Bounds.H != height {
+			h.t.Fatalf("%s height: layout %v, visible %v, want %v", row.Name, box.H, row.Bounds.H, height)
 		}
-		if i > 0 && row.Bounds.Y-interior[i-1].Bounds.Y != height {
-			h.t.Fatalf("interior row spacing: %s follows %s by %v, want %v", row.Name, interior[i-1].Name, row.Bounds.Y-interior[i-1].Bounds.Y, height)
+		if i > 0 && box.Y-visible[i-1].UnclippedBounds.Y != height {
+			h.t.Fatalf("row spacing: %s follows %s by %v, want %v", row.Name, visible[i-1].Name, box.Y-visible[i-1].UnclippedBounds.Y, height)
 		}
 	}
 }

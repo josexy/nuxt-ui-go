@@ -36,10 +36,12 @@ func TestInputLimitCaretAndSelectedReplacement(t *testing.T) {
 				if replace {
 					tt.Key(ui.Shift, ui.KeyRight)
 					tt.Key(ui.Shift, ui.KeyRight)
+					checkTextSelection(t, tt, "Limited", 1, "bc")
 					tt.Type("XYZ")
 					if value.Peek() != "aXYd" || changes != 1 {
 						t.Fatalf("replacement: %q, changes=%d", value.Peek(), changes)
 					}
+					checkTextSelection(t, tt, "Limited", 3, "")
 					tt.Key(0, ui.KeyBackspace)
 					if value.Peek() != "aXd" || changes != 2 {
 						t.Fatal("replacement moved the caret past the accepted text")
@@ -50,6 +52,7 @@ func TestInputLimitCaretAndSelectedReplacement(t *testing.T) {
 					if value.Peek() != "abcd" || changes != 0 {
 						t.Fatal("a rejected insertion changed the value or notified")
 					}
+					checkTextSelection(t, tt, "Limited", 2, "")
 					tt.Key(0, ui.KeyBackspace)
 					if value.Peek() != "acd" || changes != 1 {
 						t.Fatal("a rejected insertion moved the caret")
@@ -100,6 +103,7 @@ func TestInputLimitPasteHistoryAndComposition(t *testing.T) {
 					tt.SetClipboard("😀X")
 					tt.Command("paste")
 					check("a😀d", 1)
+					checkTextSelection(t, tt, "Limited", 2, "")
 					tt.Command("undo")
 					check("abcd", 1) // Native undo/redo omit OnChange; guarded below.
 					tt.Command("redo")

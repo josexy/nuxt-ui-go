@@ -106,6 +106,7 @@ func TestFormFieldChangesPreserveEditingAndFirstControl(t *testing.T) {
 	if !firstEditor.Focused() || tt.HasText("Supporting help") || !tt.HasText("Field error") {
 		t.Fatal("field options reset the editor or broke error precedence")
 	}
+	checkTextSelection(t, tt, "First editor", 0, "Original first")
 	tt.Type("Replacement")
 	if first.Peek() != "Replacement" {
 		t.Fatal("field options discarded the selected text")
@@ -220,6 +221,7 @@ func TestFieldGroupReorderOrientationAndDisabledPreserveDraft(t *testing.T) {
 	if !editor.Focused() || builds != 2 {
 		t.Fatal("group presentation/reorder remounted the controls")
 	}
+	checkTextSelection(t, tt, "Draft", 0, "Original")
 	tt.Type("Replacement")
 	if value.Peek() != "Replacement" {
 		t.Fatal("group reorder lost the selected text")
@@ -390,12 +392,20 @@ func TestScrollAreaRevealsNewKeyboardFocus(t *testing.T) {
 			last = nui.Input(th, ui.NewSignal(""), nui.InputOptions{Label: "Last"}).Element
 		}).Style(s.Width(260), s.Height(120))
 	}, 300, 160)
+	lastField := accessByRole(t, tt, ui.RoleTextField, "Last")
+	if !lastField.Offscreen || !lastField.Bounds.Empty() || lastField.UnclippedBounds.Empty() {
+		t.Fatalf("last field should start below the viewport: %+v", lastField)
+	}
 	click(t, tt, "First")
 	tt.Key(0, ui.KeyTab)
 	tt.Advance(time.Second)
+	// The caret must be visible even if the viewport clips the field's padding.
+	lastField = accessByRole(t, tt, ui.RoleTextField, "Last")
+	visible := lastField.Bounds
 	caret, active := tt.TextCaret()
-	if !last.Focused() || !active || ui.Untrack(state.Y) <= 0 || caret.Y < 0 || caret.Y+caret.H > 120 {
-		t.Fatalf("keyboard focus was not revealed: focused=%v y=%v caret=%v", last.Focused(), ui.Untrack(state.Y), caret)
+	if !last.Focused() || !active || ui.Untrack(state.Y) <= 0 || lastField.Offscreen || visible.Empty() ||
+		caret.Y < visible.Y || caret.Y+caret.H > visible.Y+visible.H || visible.Y+visible.H > 120 {
+		t.Fatalf("keyboard focus was not revealed: focused=%v y=%v caret=%v visible=%v", last.Focused(), ui.Untrack(state.Y), caret, visible)
 	}
 	clean(t, tt)
 }
@@ -480,6 +490,7 @@ func TestScrollAreaDirectionKeepsEditorIdentity(t *testing.T) {
 	if !tt.Focused("Draft") {
 		t.Fatal("scroll direction change lost focus")
 	}
+	checkTextSelection(t, tt, "Draft", 0, "Original")
 	tt.Type("Replaced")
 	if value.Peek() != "Replaced" {
 		t.Fatal("scroll direction change lost the selection")
