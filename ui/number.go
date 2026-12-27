@@ -224,7 +224,7 @@ func inputNumber[V NumberValue, P InputNumberProps](t Theme, value *ui.Signal[V]
 	}
 	// A callback can restore the old model in the same batch. Observe the
 	// draft too, so even that unchanged model takes precedence over the edit.
-	// Native history and drafts made valid by new bounds sync silently.
+	// Changing the bounds can make a draft valid without a user edit.
 	type edit struct {
 		model, parsed Optional[float64]
 		text          string

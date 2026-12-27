@@ -124,7 +124,7 @@ func Timeline[I ui.ListValue[TimelineItem], P TimelineProps](t Theme, items I, p
 								}
 							}
 							return o
-						}, nil, true, partAttrs(t, ComponentTimeline, Indicator, slots, func() (look, s.Attr) {
+						}, nil, true).Style(partStyle(t, ComponentTimeline, Indicator, slots, func() (look, s.Attr) {
 							tk := t.Get()
 							bg, fg := tk.Elevated, tk.Muted
 							if active() || completed() {

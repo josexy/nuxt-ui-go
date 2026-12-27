@@ -126,11 +126,42 @@ func overlayMotion(t Tokens, d time.Duration) s.Attr {
 // app's signals. Toggle open in the anchor's click handler. Native positioning
 // options take effect on the next opening; ordinary presentation binds in place.
 func Popover[P PopoverProps](t Theme, anchor ui.Element, open *ui.Signal[bool], props P, content func()) {
-	popover(t, anchor, open, popupStyle, options[PopoverOptions](props), content, nil, nil)
+	native := popover(t, &popoverAnchor{Element: anchor}, open, popupStyle, options[PopoverOptions](props), content, nil, nil)
+	bindPopupExpanded(anchor, native)
 }
 
-// dismissed reports only accepted native dismissal, never application writes.
-func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], panelStyle func(Tokens) part, read func() PopoverOptions, content func(), dismissed func(), allowHover func() bool) {
+// A caller's anchor can outlive its popup. Clear its accessible state
+// when the binding goes away without changing the app's open signal.
+func bindPopupExpanded(anchor ui.Element, open *ui.Signal[bool]) {
+	anchor.Expanded(open)
+	ui.OnCleanup(func() { anchor.Expanded(false) })
+}
+
+// MyGo chains hover handlers for the life of the element. A navigation
+// button can outlive several compact popups, so route hover only to the
+// current popup while its hover mode is active.
+type popoverAnchor struct {
+	ui.Element
+	listening bool
+	hover     *ui.Signal[bool]
+}
+
+func (a *popoverAnchor) trackHover(hover *ui.Signal[bool]) {
+	a.hover = hover
+	if !a.listening {
+		a.listening = true
+		a.OnHover(func(in bool) {
+			if a.hover != nil {
+				a.hover.Set(in)
+			}
+		})
+	}
+}
+
+// popover returns the panel's visibility. SelectMenu and NavigationMenu
+// already bind Expanded on their own triggers. dismissed reports only
+// accepted native dismissal, never application writes.
+func popover(t Theme, anchor *popoverAnchor, open *ui.Signal[bool], panelStyle func(Tokens) part, read func() PopoverOptions, content func(), dismissed func(), allowHover func() bool) *ui.Signal[bool] {
 	if open == nil {
 		panic("nui: Popover requires an open signal")
 	}
@@ -142,9 +173,7 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], panelStyle func(
 	c := ui.Current()
 	nativeOpen, panelIntent := ui.NewSignal(false), ui.NewSignal(false)
 	var escape escapeFocus
-	anchor.Expanded(nativeOpen)
 	anchorHover := ui.NewSignal(false)
-	hoverHook := false
 	suppressed := false
 	var cancel func()
 	var generation uint64
@@ -192,9 +221,7 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], panelStyle func(
 	})
 	ui.OnCleanup(func() {
 		stop()
-		if hoverHook {
-			anchor.OnHover(nil)
-		}
+		anchor.hover = nil
 	})
 	type hoverState struct {
 		intent, disabled, allowed bool
@@ -215,14 +242,11 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], panelStyle func(
 		return hoverState{intent, o.Disabled, allowHover == nil || allowHover(), o.Mode, delay}
 	}, func(v, _ hoverState) {
 		stop()
-		if want := v.mode == PopoverHover; want != hoverHook {
-			hoverHook = want
-			if want {
-				anchor.OnHover(anchorHover.Set)
-			} else {
-				anchor.OnHover(nil)
-				anchorHover.Set(false)
-			}
+		if v.mode == PopoverHover {
+			anchor.trackHover(anchorHover)
+		} else if anchor.hover != nil {
+			anchor.hover = nil
+			anchorHover.Set(false)
 		}
 		if !v.intent {
 			suppressed = false
@@ -252,7 +276,7 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], panelStyle func(
 	ui.Themed(func() *ui.Theme { return t.Get().Native() }).IgnoreInput(true).Style(s.Position(s.Absolute), s.Width(0), s.Height(0), s.Background(s.Transparent)).Children(func() {
 		ui.Show(nativeOpen, func() {
 			place := nativePlacement(t.Peek(), ui.Untrack(opts))
-			ui.PopoverBase(anchor, nativeOpen, func(panel ui.Element) {
+			ui.PopoverBase(anchor.Element, nativeOpen, func(panel ui.Element) {
 				escape.observe(panel)
 				panel.Label(func() string { return opts().Label }).Style(partStyle(t, ComponentPopover, Panel, func() Slots { return opts().Slots }, func() (look, s.Attr) {
 					tk, o := t.Get(), opts()
@@ -271,4 +295,5 @@ func popover(t Theme, anchor ui.Element, open *ui.Signal[bool], panelStyle func(
 			}, place)
 		})
 	})
+	return nativeOpen
 }

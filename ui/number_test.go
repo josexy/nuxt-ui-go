@@ -352,41 +352,43 @@ func numberDraft(tt *ui.Tester, label string) string {
 	return a.Value
 }
 
-// If native undo starts reporting text changes, update docs/compatibility.md,
-// docs/forms-data.md, docs/migration.md and the bilingual InputNumber reference.
-func TestInputNumberNativeUndoRestoresModelWithoutCallbacks(t *testing.T) {
+func TestInputNumberHistoryNotifiesDraftAndValidValue(t *testing.T) {
 	value := ui.NewSignal(nui.Set(2.0))
 	changes, texts, clears := 0, 0, 0
 	tt := tester(t, func() {
 		nui.InputNumber(nui.Fixed(nui.Light()), value, nui.InputNumberOptions{Label: "Count", Clearable: true, OnChange: func(string) { texts++ }, OnClear: func() { clears++ }, OnValueChange: func(nui.Optional[float64]) { changes++ }}).Style(s.Width(300))
 	}, 360, 100)
+	check := func(draft string, want nui.Optional[float64], edits, commits int) {
+		t.Helper()
+		if got := numberDraft(tt, "Count"); got != draft || value.Peek() != want || changes != commits || texts != edits {
+			t.Fatalf("draft=%q value=%v OnChange=%d OnValueChange=%d, want %q %v %d %d", got, value.Peek(), texts, changes, draft, want, edits, commits)
+		}
+	}
 	click(t, tt, "Count")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("7")
-	if value.Peek() != nui.Set(7.0) || changes != 1 || texts != 1 {
-		t.Fatal("typed change count")
-	}
+	check("7", nui.Set(7.0), 1, 1)
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if value.Peek() != nui.Set(2.0) || numberDraft(tt, "Count") != "2" || changes != 1 || texts != 1 {
-		t.Fatal("native undo behavior changed; revisit the named docs")
-	}
+	check("2", nui.Set(2.0), 2, 2)
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
-	if value.Peek() != nui.Set(7.0) || changes != 1 || texts != 1 {
-		t.Fatal("native redo behavior changed; revisit the named docs")
-	}
+	check("7", nui.Set(7.0), 3, 3)
 	click(t, tt, "Clear Count")
-	if value.Peek().Set || changes != 2 || texts != 2 || clears != 1 {
-		t.Fatalf("clear %v changes%d texts%d clears%d", value.Peek(), changes, texts, clears)
-	}
+	check("", nui.Optional[float64]{}, 4, 4)
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if value.Peek() != nui.Set(7.0) || changes != 2 || texts != 2 {
-		t.Fatal("undo clear should restore silently")
+	check("7", nui.Set(7.0), 5, 5)
+	if clears != 1 {
+		t.Fatalf("OnClear fired %d times", clears)
 	}
 	value.Set(nui.Set(9.0))
 	tt.Frame()
-	if numberDraft(tt, "Count") != "9" || changes != 2 || texts != 2 {
-		t.Fatal("application write notified")
-	}
+	check("9", nui.Set(9.0), 5, 5)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("-")
+	check("-", nui.Set(9.0), 6, 5)
+	tt.Command("undo")
+	check("9", nui.Set(9.0), 7, 5)
+	tt.Command("redo")
+	check("-", nui.Set(9.0), 8, 5)
 	clean(t, tt)
 }
 

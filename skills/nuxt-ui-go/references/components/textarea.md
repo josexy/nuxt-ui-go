@@ -23,7 +23,7 @@ For a device entering batches of codes on desktop, call `area.InputMethod(false)
 - `MaxLength` counts UTF-16 code units for user edits. Rejected input preserves the caret and undo history and skips `OnChange`. App writes are unrestricted.
 - `Tab` skips the clear button. Clearing keeps focus in the editor and can be undone.
 - When a mouse click or touch tap on `nui.Button` moves focus out of the field, `OnClick` reads the committed IME text. A tap commits on release.
-- Undo and redo restore text without `OnChange`. Watch the bound signal for all changes, including app writes.
+- Undo and redo call `OnChange` once per text change. Replaying a clear leaves the `OnClear` count unchanged. Watch the bound signal for all changes, including app writes.
 - Dragging the scrollbar leaves focus on the current control.
 - If no control, shortcut or overlay handles `Escape`, focus stays in the field. The next `Tab` continues from there.
 
@@ -119,7 +119,7 @@ If `ui.DynamicOn` rebuilds a focused field in the same position, MyGo carries ov
 
 MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app writes are not truncated and fire no notifications.
 
-The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo restore text without OnChange and do not repeat OnClear. As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
+The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo report the restored text through `OnChange` without repeating `OnClear`. As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
 
 When a mouse click moves focus from Input or Textarea to a `nui.Button`, the field commits IME text before `OnClick`. A touch tap commits the text on release, also before `OnClick`. A button with `KeepFocus()` leaves the editor focused after the tap. If you replace the button's native `ObserveInput` or `OnPress` handler, use `c.Post` to read the value after the touch event.
 
@@ -162,7 +162,7 @@ If a shortcut calls `Submit` during IME composition in Input, Textarea, InputNum
 
 #### Undo and redo notifications (excerpt)
 
-In Input and Textarea, native undo and redo restore text, caret and history **without calling `OnChange`**. This includes undoing a clear. Typing, accepted paste, cutting and clearing notify once per effective edit. Programmatic writes stay silent.
+Undo and redo restore the text and selection. Input and Textarea call `OnChange` once when the text changes, even when undoing a clear. Replaying history never repeats `OnClear`. When there is nothing to undo or redo, no callback runs. Application writes stay silent.
 
 #### Accessibility and motion (excerpt)
 

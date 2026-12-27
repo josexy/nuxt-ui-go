@@ -608,17 +608,21 @@ func constant(x s.Attr) (ok bool) {
 // instance's slots over it. look and slots run in the part's one binding,
 // so options given as a function restyle the part in place when the slots
 // they return change.
-func partStyle(t Theme, id Component, slot Slot, slots func() Slots, look func() (look, s.Attr)) s.Attr {
-	return s.Dynamic(partAttrs(t, id, slot, slots, look))
+func partStyle(t Theme, id Component, slot Slot, slots func() Slots, look func() (look, s.Attr), aliases ...Slot) s.Attr {
+	return s.Dynamic(partAttrs(t, id, slot, slots, look, aliases...))
 }
 
-// partAttrs is what partStyle's binding gives: for a part that a component
-// holding another styles on top of the other's own part, given to the
-// other to put in its one binding (see avatar).
-func partAttrs(t Theme, id Component, slot Slot, slots func() Slots, look func() (look, s.Attr)) func() s.Attr {
+// A shared element (for example Breadcrumb's Item and Trigger) applies
+// all its slots in order before resolving hover and focus overrides.
+func partAttrs(t Theme, id Component, slot Slot, slots func() Slots, look func() (look, s.Attr), aliases ...Slot) func() s.Attr {
 	return func() s.Attr {
 		l, extra := look()
-		return s.Of(extra, l.attr(slotOverride(t, id, slot, slots())))
+		instance := slots()
+		over := slotOverride(t, id, slot, instance)
+		for _, alias := range aliases {
+			over = s.Of(over, slotOverride(t, id, alias, instance))
+		}
+		return s.Of(extra, l.attr(over))
 	}
 }
 

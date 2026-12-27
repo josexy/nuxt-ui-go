@@ -146,7 +146,7 @@ nui.DropdownMenu(theme, anchor, open, items, nui.MenuOptions{Label: "Document ac
 
 ContextMenu pointer requests keep their original window point while open. Keyboard requests use MyGo’s point near the current target’s top; opening only through the application signal instead anchors to that target. Placement is chosen when opening, and native collision handling keeps content reachable.
 
-Mount DropdownMenu once with its anchor. It owns the anchor's OnClick and registers keyboard handlers. Control visibility through the open signal. Passing nil creates instance state. Application writes are silent. Use OnOpenChange for user opening and dismissal.
+Mount DropdownMenu once with its anchor. It owns the anchor's OnClick and registers keyboard handlers. If you unmount just the menu, the anchor reports a collapsed state and the app keeps its open signal value. Control visibility through the open signal. Passing nil creates instance state. Application writes are silent. Use OnOpenChange for user opening and dismissal.
 
 DropdownMenu and ContextMenu inherit disabling from the supplied form theme. For an independently disabled or loading dropdown trigger, bind the same flag to `MenuOptions.Disabled`. A disabled ContextMenu leaves ordinary clicks on its target intact.
 
@@ -172,7 +172,7 @@ Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native
 
 ### Filtering and navigation
 
-Type a label prefix to move the highlight, including text committed by an input method. A focused editor receives the text first. Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
+Type a label prefix to move the highlight, including text committed by an input method. A focused editor receives the text first. Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports typing, undo, redo and Escape clearing after updating the query signal. Application writes stay silent.
 
 `FilterFields` matches case-insensitive substrings in source order. It searches the label by default and also accepts description, ID and shortcut. Set `IgnoreFilter` for app-filtered data and `Content.Filter` for submenu search. The [search worker](inputs.md#search-in-large-lists) cancels obsolete queries and stops on unmount. Pending results cannot activate.
 

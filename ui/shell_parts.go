@@ -148,12 +148,18 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 							row.popup.Set(false)
 						}
 					})
+					anchor := &popoverAnchor{Element: b}
+					var hoverSuppressed *ui.Signal[bool]
+					b.OnPointerMove(func(_, _ float32) {
+						if hoverSuppressed != nil && !row.popup.Peek() {
+							hoverSuppressed.Set(false)
+						}
+					})
 					ui.DynamicOn(kind.Get, func(kind int) {
 						enterPopup = nil
 						menuKeys = nil
 						b.Role(ui.RoleButton)
 						b.OnClick(nil)
-						b.OnPointerMove(nil)
 						switch kind {
 						case 1:
 							menuItems := ui.NewMemoFunc(func() []MenuItem { return n.menuItems(record().children, func() { menuKeys.dismiss() }, after) }, nil)
@@ -177,11 +183,8 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 									suppressed.Set(false)
 								}
 							})
-							b.OnPointerMove(func(_, _ float32) {
-								if !row.popup.Peek() {
-									suppressed.Set(false)
-								}
-							})
+							hoverSuppressed = suppressed
+							ui.OnCleanup(func() { hoverSuppressed = nil })
 							closePopup := func() {
 								if n.closed {
 									return
@@ -207,7 +210,7 @@ func (n *navigation) render(ids func() []string, mode func() navigationMode, pop
 									enterPopup()
 								}
 							})
-							popover(n.t, b, row.popup, menuPopupStyle, func() PopoverOptions {
+							popover(n.t, anchor, row.popup, menuPopupStyle, func() PopoverOptions {
 								it, o := item(), n.opts()
 								place := RightStart
 								if n.direction.Get() == ui.RightToLeft {

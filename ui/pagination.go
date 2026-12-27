@@ -51,7 +51,7 @@ func Pagination[P PaginationProps](t Theme, page *ui.Signal[int], props P) ui.El
 		o := opts()
 		return configure(t.Get(), ComponentPagination, ComponentTheme{Color: Neutral, Variant: Outline, Size: MD}, ComponentTheme{Color: o.Color, Variant: o.Variant, Size: o.Size})
 	}
-	root := ui.Row().Role(ui.RoleGroup).Label(func() string { return opts().Label }).Disabled(func() bool { return opts().Disabled }).Style(navigationStyle(t, ComponentPagination, Root, slots, func() (look, s.Attr) {
+	root := ui.Row().Role(ui.RoleGroup).Label(func() string { return opts().Label }).Disabled(func() bool { return opts().Disabled }).Style(partStyle(t, ComponentPagination, Root, slots, func() (look, s.Attr) {
 		tk := t.Get()
 		return look{base: part{Gap: Set(tk.spacing(4)), Font: Set(tk.Font)}}, s.Of(s.Wrap(true), s.MinWidth(0), s.Align(s.Center))
 	}, List))

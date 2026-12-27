@@ -105,18 +105,18 @@ func TestInputLimitPasteHistoryAndComposition(t *testing.T) {
 					check("a😀d", 1)
 					checkTextSelection(t, tt, "Limited", 2, "")
 					tt.Command("undo")
-					check("abcd", 1) // Native undo/redo omit OnChange; guarded below.
+					check("abcd", 2)
 					tt.Command("redo")
-					check("a😀d", 1)
+					check("a😀d", 3)
 					tt.Key(0, ui.KeyBackspace)
-					check("ad", 2)
+					check("ad", 4)
 				case "rejected-history":
 					tt.Type("abcd")
 					tt.Type("X")
 					tt.Command("undo")
-					check("", 1)
+					check("", 2)
 					tt.Command("redo")
-					check("abcd", 1)
+					check("abcd", 3)
 				case "composition":
 					tt.Compose("😀XY", 4)
 					check("a", 0)
@@ -134,10 +134,7 @@ func TestInputLimitPasteHistoryAndComposition(t *testing.T) {
 	}
 }
 
-// Native undo and redo restore the value without OnChange. When this changes,
-// revisit docs/compatibility.md, docs/inputs.md, docs/migration.md and the
-// bilingual Input/Textarea catalog notes, plus the native-text-editing spec.
-func TestInputUndoRedoNativeLimitation(t *testing.T) {
+func TestInputUndoRedoNotifiesOncePerEdit(t *testing.T) {
 	for _, multiline := range []bool{false, true} {
 		for _, dark := range []bool{false, true} {
 			for _, keyboard := range []bool{false, true} {
@@ -176,27 +173,31 @@ func TestInputUndoRedoNativeLimitation(t *testing.T) {
 					check := func(want string, count int) {
 						t.Helper()
 						if value.Peek() != want || changes != count || !tt.Focused("Limited") {
-							t.Fatalf("value=%q changes=%d focused=%v; want %q/%d; revisit native undo/redo documentation if notifications changed", value.Peek(), changes, tt.Focused("Limited"), want, count)
+							t.Fatalf("value=%q changes=%d focused=%v; want %q/%d", value.Peek(), changes, tt.Focused("Limited"), want, count)
 						}
 					}
 					tt.Key(0, ui.KeyTab)
 					tt.Type("abc")
 					check("abc", 1)
 					history(false)
-					check("", 1)
+					check("", 2)
+					history(false) // No earlier edit.
+					check("", 2)
 					history(true)
-					check("abc", 1)
+					check("abc", 3)
 					tt.Key(0, ui.KeyBackspace)
-					check("ab", 2)
+					check("ab", 4)
 					click(t, tt, "Clear limited")
-					check("", 3)
+					check("", 5)
 					history(false)
-					check("ab", 3)
+					check("ab", 6)
 					history(true)
-					check("", 3)
+					check("", 7)
+					history(true) // No further edit.
+					check("", 7)
 					value.Set("from app")
 					tt.Frame()
-					check("from app", 3)
+					check("from app", 7)
 					if clears != 1 {
 						t.Fatal("history replay invoked the clear callback")
 					}

@@ -1975,10 +1975,10 @@ func (app *input_numberExample) Dispose()    { app.Live.Dispose(nil) }
 func (app *input_numberExample) Deactivate() { app.Dispose() }
 
 type input_tagsExample struct {
-	Live                              showcase.Runtime
-	Values                            *ui.Signal[[]string]
-	Changes, Added, Removed, Rejected *ui.Signal[int]
-	LastRejected                      *ui.Signal[string]
+	Live                                          showcase.Runtime
+	Values                                        *ui.Signal[[]string]
+	DraftEdits, Changes, Added, Removed, Rejected *ui.Signal[int]
+	LastRejected                                  *ui.Signal[string]
 }
 
 func (app *input_tagsExample) View(theme nui.Theme, cfg showcase.Config) {
@@ -1995,10 +1995,11 @@ func (app *input_tagsExample) View(theme nui.Theme, cfg showcase.Config) {
 		if cfg.Bool("customDelete") {
 			deleteIcon = lucide.Minus()
 		}
-		return showcase.Options(cfg, "InputTagsOptions", nui.InputTagsOptions{InputOptions: nui.InputOptions{Label: cfg.String("label"), Placeholder: cfg.String("placeholder"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "none": nui.None}), Disabled: cfg.Bool("disabled"), ReadOnly: cfg.Bool("readOnly"), Loading: cfg.Bool("loading")}, MaxTags: cfg.Int("maximum"), MaxLength: cfg.Int("maxLength"), AddOnPaste: cfg.OptionalBool("paste"), AddOnTab: cfg.Bool("addOnTab"), AddOnBlur: cfg.Bool("addOnBlur"), Duplicate: cfg.Bool("duplicate"), DeleteIcon: deleteIcon, ConvertValue: convert, DisplayValue: display, OnTagsChange: func([]string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnAddTag: func(string) { app.Added.Set(app.Added.Peek() + 1) }, OnRemoveTag: func(string) { app.Removed.Set(app.Removed.Peek() + 1) }, OnInvalid: func(value string) { app.Rejected.Set(app.Rejected.Peek() + 1); app.LastRejected.Set(value) }}, &app.Live)
+		return showcase.Options(cfg, "InputTagsOptions", nui.InputTagsOptions{InputOptions: nui.InputOptions{Label: cfg.String("label"), Placeholder: cfg.String("placeholder"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "none": nui.None}), Disabled: cfg.Bool("disabled"), ReadOnly: cfg.Bool("readOnly"), Loading: cfg.Bool("loading"), OnChange: func(string) { app.DraftEdits.Update(func(n int) int { return n + 1 }) }}, MaxTags: cfg.Int("maximum"), MaxLength: cfg.Int("maxLength"), AddOnPaste: cfg.OptionalBool("paste"), AddOnTab: cfg.Bool("addOnTab"), AddOnBlur: cfg.Bool("addOnBlur"), Duplicate: cfg.Bool("duplicate"), DeleteIcon: deleteIcon, ConvertValue: convert, DisplayValue: display, OnTagsChange: func([]string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnAddTag: func(string) { app.Added.Set(app.Added.Peek() + 1) }, OnRemoveTag: func(string) { app.Removed.Set(app.Removed.Peek() + 1) }, OnInvalid: func(value string) { app.Rejected.Set(app.Rejected.Peek() + 1); app.LastRejected.Set(value) }}, &app.Live)
 	})
 	nui.Button(theme, "Leave tag input", nui.ButtonOptions{Variant: nui.Outline})
 	nui.Button(theme, "Reverse tags", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { next := slices.Clone(app.Values.Peek()); slices.Reverse(next); app.Values.Set(next) })
+	ui.Textf("Draft edits: %d", app.DraftEdits)
 	ui.Textf("Changes: %d · Added: %d · Removed: %d · Rejected: %d", app.Changes, app.Added, app.Removed, app.Rejected)
 	ui.Text(func() string { return "Last rejected: " + app.LastRejected.Get() }).Hidden(func() bool { return app.LastRejected.Get() == "" })
 }
@@ -3698,6 +3699,7 @@ func New(id string) (Example, error) {
 	case "input-tags":
 		app := &input_tagsExample{}
 		app.Values = ui.NewSignalFunc([]string{"go", "vue"}, slices.Equal)
+		app.DraftEdits = ui.NewSignal(0)
 		app.Changes, app.Added, app.Removed, app.Rejected = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 		app.LastRejected = ui.NewSignal("")
 		return app, nil

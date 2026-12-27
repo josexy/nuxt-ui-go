@@ -121,8 +121,8 @@ func (l *listbox) option(it ListboxItem, slots func() Slots, size func() Size, w
 			}))
 		case it.Avatar != nil:
 			o := *it.Avatar
-			avatar(t, func() AvatarOptions { return o }, func() (float32, bool) { return m().Icon, o.Size == SizeDefault }, true,
-				partAttrs(t, ComponentListbox, Leading, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
+			avatar(t, func() AvatarOptions { return o }, func() float32 { return m().Icon }, true).
+				Style(partStyle(t, ComponentListbox, Leading, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
 		case it.Chip != nil:
 			o := *it.Chip
 			o.Inset = true

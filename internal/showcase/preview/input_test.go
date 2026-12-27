@@ -70,6 +70,19 @@ func TestInputPreviewNativeLengthCaret(t *testing.T) {
 			if r.tt.Clipboard() != "acd" {
 				t.Fatalf("the edit gave %q, want acd", r.tt.Clipboard())
 			}
+			click(t, r.tt, "Clear Project name")
+			r.tt.Command("undo")
+			if a, _ := r.tt.AccessByRole(ui.RoleTextField, "Project name"); !a.Focused || a.Value != "acd" {
+				t.Fatal("undo failed to restore the focused draft", a)
+			}
+			r.tt.Command("redo")
+			want = "Changes: 5 · Clears: 1"
+			if id == "input" {
+				want = "Changes: 5 · Submits: 0 · Clears: 1"
+			}
+			if !r.tt.HasText(want) {
+				t.Fatal("clear history counters", r.tt.Texts())
+			}
 			_, source, err := r.demo.Source(r.cfg.Settings())
 			if err != nil || !strings.Contains(source, "MaxLength: 4") {
 				t.Fatalf("the copied program lost the limit: %v\n%s", err, source)
@@ -186,6 +199,23 @@ func TestInputNumberPreviewDraftAndSharedSignal(t *testing.T) {
 	click(t, r.tt, "Increase Quantity")
 	if !r.tt.HasText("Value: 50 · Changes: 1") {
 		t.Fatal("disabled number changed")
+	}
+	clean(t, r.tt)
+}
+
+func TestTagsPreviewSeparatesHistoryFromTagChanges(t *testing.T) {
+	r := start(t, "input-tags", nil)
+	click(t, r.tt, "Tags")
+	r.tt.SetClipboard("rust,zig")
+	r.tt.Command("paste")
+	r.tt.Command("undo")
+	r.tt.Command("redo")
+	if !r.tt.HasText("Draft edits: 3") || !r.tt.HasText("Changes: 0 · Added: 0 · Removed: 0 · Rejected: 0") {
+		t.Fatal("restoring the draft changed tags", r.tt.Texts())
+	}
+	r.tt.Type(",")
+	if !r.tt.HasText("Draft edits: 4") || !r.tt.HasText("Changes: 1 · Added: 2 · Removed: 0 · Rejected: 0") {
+		t.Fatal("typed separator did not add the restored tags", r.tt.Texts())
 	}
 	clean(t, r.tt)
 }

@@ -42,7 +42,7 @@ Editable fields show focus for both pointer and keyboard input. Read-only fields
 
 If no control, shortcut or overlay handles Escape, focus stays on the current control. The next Tab continues from there.
 
-`OnClick`, `OnChange` and `OnSubmit` report user actions. Input writes its signal and calls `OnChange` once per effective edit. [Native undo and redo](compatibility.md#undo-and-redo-notifications) and app writes update the value silently.
+`OnClick`, `OnChange` and `OnSubmit` report user actions. Input writes its signal and calls `OnChange` once per effective edit. This includes [undo and redo](compatibility.md#undo-and-redo-notifications). Application writes stay silent.
 
 `Focus()` and `AutoFocus()` preserve the current ring state. By default, moving focus scrolls just enough to reveal the control and its ring, prioritizing the control in a small viewport. Pointer presses and unrelated theme or signal changes leave scrolling alone.
 
@@ -103,7 +103,7 @@ If `ui.DynamicOn` rebuilds a focused field in the same position, MyGo carries ov
 
 MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app writes are not truncated and fire no notifications.
 
-The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo restore text without OnChange and do not repeat OnClear; see [the native notification limitation](compatibility.md#undo-and-redo-notifications). As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
+The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo report the restored text through `OnChange` without repeating `OnClear`. As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
 
 When a mouse click moves focus from Input or Textarea to a `nui.Button`, the field commits IME text before `OnClick`. A touch tap commits the text on release, also before `OnClick`. A button with `KeepFocus()` leaves the editor focused after the tap. If you replace the button's native `ObserveInput` or `OnPress` handler, use `c.Post` to read the value after the touch event.
 
@@ -295,7 +295,7 @@ The popup fits its measured suggestions, including descriptions and custom rows,
 
 | Action | Notification and state |
 | --- | --- |
-| Ordinary native text edit | OnChange(text) once; [undo/redo](compatibility.md#undo-and-redo-notifications) updates text without this callback |
+| Text edit, including [undo and redo](compatibility.md#undo-and-redo-notifications) | OnChange(text) once per changed draft. Restoring text leaves the selection unchanged |
 | Choose a suggestion | OnSelect(ID); multiple edits also call OnValuesChange once |
 | Enter without a chosen suggestion, AllowCustom true | OnSubmit(query), without selecting a business ID |
 | Clear | Clears query; resets selection unless ResetModelValueOnClear is false; OnClear once |
@@ -346,7 +346,7 @@ nui.Popover(theme, anchor, app.Help, func() nui.PopoverOptions {
 })
 ```
 
-The anchor must remain mounted for the Popover's lifetime. Open is a non-nil signal, and content runs once per opening. Popover returns no panel element; style its Panel slot and build the content with the app's captured theme. When called from inside a FormField or FieldGroup, capture the outer theme for independent popup controls.
+Mount Popover once with its anchor and control visibility through the non-nil open signal. If you replace the anchor, remount both together. If the anchor outlives the Popover, it reports a collapsed state after unmount and the app keeps its signal value. Content runs once per opening. Popover returns no panel element. Use the Panel slot for styling and the app's captured theme for content. When called from inside a FormField or FieldGroup, capture the outer theme for independent popup controls.
 
 Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
 
@@ -368,7 +368,7 @@ Popover is non-modal. By default, a press outside both the panel and its anchor 
 
 The same anchor moving/resizing, panel width/height changes and theme/style changes retain the open editor's draft, selection and focus. Different anchor identity uses close/reopen or a keyed remount. Changes to native Placement, Offset or MatchAnchor take effect at the next opening; they do not silently replace the focused editor. Local state can start fresh after closing; preserve durable drafts in app signals.
 
-Native positioning flips or shifts at the window edge; top/bottom start and end follow writing direction. The panel has 16 DIP padding; override `Slots[Panel]` for custom spacing. Use ScrollArea for content beyond the native available height. Hover mode owns the anchor's native OnHover slot; use one hover behavior per anchor and a close delay to cross the gap. Click mode leaves custom hover handlers intact.
+Native positioning flips or shifts at the window edge; top/bottom start and end follow writing direction. The panel has 16 DIP padding; override `Slots[Panel]` for custom spacing. Use ScrollArea for content beyond the native available height. Both modes preserve the anchor's own `OnHover` handlers. Hover mode responds to pointer entry and keyboard focus. A close delay lets the pointer cross the gap. Switching to click mode cancels pending hover timers.
 
 Full uses a basic native fade/scale transition, Reduced only fades and Off starts no transition. Departing visuals are inert and absent from accessibility. An exit already underway when motion turns Off may finish naturally; it cannot hold a live editor or intercept input. Reopening creates at most one interactive panel. See [native boundaries](compatibility.md#popover-native-boundaries).
 

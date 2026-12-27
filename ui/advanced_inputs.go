@@ -201,6 +201,7 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 		return l.root, s.Of(t.Get().fadeColors(), s.MinWidth(0), s.PaddingX(l.m.X), s.Gap(l.m.Gap), s.Align(s.Center))
 	}))
 	var tagFocused Optional[tagKey]
+	typing := false
 	root.Children(func() {
 		adornment := func(leading bool) {
 			slot := Trailing
@@ -224,12 +225,17 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 			})
 			if leading {
 				ui.Show(func() bool { return field.parts(t.Get(), inputOpts()).avatarShown }, func() {
-					avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return lk.Get().m.Icon, true }, false, partAttrs(t, ComponentInputTags, Leading, slots, func() (look, s.Attr) { return look{}, s.Attr{} }))
+					avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() float32 { return lk.Get().m.Icon }, false).
+						Style(partStyle(t, ComponentInputTags, Leading, slots, func() (look, s.Attr) { return look{}, s.Attr{} }))
 				})
 			}
 		}
 		adornment(true)
-		ui.Row().Style(partStyle(t, ComponentInputTags, Body, slots, func() (look, s.Attr) {
+		// Observe the private row so callers can observe the editor too.
+		// History can restore pasted separators without typing them.
+		ui.Row().ObserveInput(func(ev ui.InputEvent) {
+			typing = ev.Kind == ui.InputText || ev.Kind == ui.InputCompose
+		}).Style(partStyle(t, ComponentInputTags, Body, slots, func() (look, s.Attr) {
 			return look{}, s.Of(s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(lk.Get().m.Gap))
 		})).Children(func() {
 			ui.For(func() []tagKey { return data.Get().keys }, func(key tagKey) tagKey { return key }, func(key tagKey) {
@@ -329,18 +335,18 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 		})
 		adornment(false)
 	})
-	previous, pasted := "", false
+	previous := ""
 	root.OnClick(func() { editor.Focus() })
 	editor.OnChange(func() {
 		text := query.Peek()
 		o := ui.Untrack(opts)
 		active.Set(Optional[tagKey]{})
-		if !pasted && insertedSeparator(previous, text, o.separators()) {
+		if typing && insertedSeparator(previous, text, o.separators()) {
 			if !add(text, true) {
 				query.Set(strings.TrimFunc(text, func(r rune) bool { return strings.ContainsRune(o.separators(), r) }))
 			}
 		}
-		previous, pasted = query.Peek(), false
+		previous, typing = query.Peek(), false
 		if o.OnChange != nil {
 			o.OnChange(text)
 		}
@@ -355,8 +361,6 @@ func InputTags[P InputTagsProps](t Theme, value *ui.Signal[[]string], props P) *
 	})
 	editor.OnPaste(func(text string) bool {
 		if !valueOr(ui.Untrack(opts).AddOnPaste, false) {
-			pasted = text != ""
-			c.Post(func() { pasted = false })
 			return false
 		}
 		if !mutable() {

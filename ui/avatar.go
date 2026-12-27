@@ -57,21 +57,10 @@ type avatarKind struct {
 	spin  time.Duration
 }
 
-// avatar shows opts as a Nuxt UI avatar, following them. A component
-// holding one may give its default diameter (diameter returns it and true),
-// which an explicit Size still overrides, and outer, the attributes of its
-// own part on the avatar (from partAttrs), which go over the avatar's. A
-// decorative avatar, as in a button its label names, is no image to
-// assistive technology: its alt would repeat in the name of what holds it.
-//
-// outer goes in the avatar's one binding rather than a second Style: MyGo
-// stops restyling an element by one s.Dynamic when a later one first gives
-// nothing, as an empty slot does (TestMyGoLaterEmptyDynamic).
-func avatar(t Theme, opts func() AvatarOptions, diameter func() (float32, bool), decorative bool, outer func() s.Attr) ui.Element {
+// The host may set a default diameter. An explicit avatar size wins.
+// Decorative avatars leave the accessible name to their host.
+func avatar(t Theme, opts func() AvatarOptions, diameter func() float32, decorative bool) ui.Element {
 	c := ui.Current()
-	if diameter == nil {
-		diameter = func() (float32, bool) { return 0, false }
-	}
 	al := ui.NewMemoFunc(func() avatarLook {
 		tk, o := t.Get(), opts()
 		text := avatarText(o)
@@ -84,8 +73,9 @@ func avatar(t Theme, opts func() AvatarOptions, diameter func() (float32, bool),
 		})
 		size := avatarSize(tk, config.Size)
 		fontSize := tk.text([5]float32{12, 14, 16, 18, 20}[sizeIndex(config.Size)])
-		if d, ok := diameter(); ok && o.Size == SizeDefault {
-			size, fontSize = d, d/2
+		if diameter != nil && o.Size == SizeDefault {
+			size = diameter()
+			fontSize = size / 2
 		}
 		if text != "" {
 			// Long initials shrink to three quarters of the avatar.
@@ -97,14 +87,10 @@ func avatar(t Theme, opts func() AvatarOptions, diameter func() (float32, bool),
 		return avatarLook{root: l[Root], size: size, fontSize: fontSize}
 	}, nil)
 	slots := func() Slots { return opts().Slots }
-	own := partAttrs(t, ComponentAvatar, Root, slots, func() (look, s.Attr) {
+	e := ui.Box().Style(partStyle(t, ComponentAvatar, Root, slots, func() (look, s.Attr) {
 		l := al.Get()
 		return l.root, s.Of(s.Width(l.size), s.Height(l.size), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Overflow(s.Clip))
-	})
-	if outer == nil {
-		outer = func() s.Attr { return s.Attr{} }
-	}
-	e := ui.Box().Style(s.Dynamic(func() s.Attr { return s.Of(own(), outer()) }))
+	}))
 	alt := func() string {
 		o := opts()
 		if o.Alt != "" {

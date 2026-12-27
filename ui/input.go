@@ -48,9 +48,8 @@ type InputOptions struct {
 	// less is no limit. It does not cut a value the app sets.
 	MaxLength int
 	// OnChange runs with the text after each change of the user's:
-	// typing, pasting, cutting, clearing. The app's writes to the value
-	// run nothing. Native undo and redo currently restore the value
-	// without OnChange (the documented native limitation).
+	// typing, pasting, cutting, clearing, undoing or redoing an edit.
+	// Application writes are silent.
 	OnChange func(string)
 	// OnSubmit runs with the text as Enter is pressed in an Input, or
 	// Cmd+Enter (Ctrl+Enter) in a Textarea.
@@ -553,8 +552,8 @@ func (f textField) make(props any) {
 				case p.icon != nil:
 					buttonIcon(p).Style(iconStyle(Leading, func(l fieldLook) look { return l.leading }))
 				case p.avatar:
-					avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return lk.Get().m.Icon, true }, false,
-						partAttrs(t, f.id, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
+					avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() float32 { return lk.Get().m.Icon }, false).
+						Style(partStyle(t, f.id, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
 				}
 			})
 		})

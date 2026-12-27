@@ -705,14 +705,23 @@ func TestSelectMenuLoadingEmptyAndRefusedDismissal(t *testing.T) {
 	clean(t, tt)
 }
 
-func TestChoiceBorrowedQueryUndoKeepsNativeNotificationLimit(t *testing.T) {
+func TestChoiceBorrowedQueryHistoryNotifiesOnce(t *testing.T) {
 	for _, popup := range []bool{false, true} {
-		t.Run(fmt.Sprint(popup), func(t *testing.T) {
+		t.Run(fmt.Sprintf("popup=%v", popup), func(t *testing.T) {
 			query, value := ui.NewSignal(""), ui.NewSignal("")
 			edits := 0
+			reject := false
 			tt := tester(t, func() {
 				th := nui.App(nui.AppConfig{DisableAnimations: true})
-				o := nui.ListboxOptions{Label: "Choice", Filter: true, SearchTerm: query, OnSearchTermChange: func(string) { edits++ }}
+				o := nui.ListboxOptions{Label: "Choice", Filter: true, SearchTerm: query, OnSearchTermChange: func(text string) {
+					edits++
+					if query.Peek() != text {
+						t.Errorf("callback saw stale query %q, want %q", query.Peek(), text)
+					}
+					if reject {
+						query.Set("Draft")
+					}
+				}}
 				if popup {
 					nui.SelectMenu(th, value, []nui.ListboxItem{}, nui.SelectMenuOptions{ListboxOptions: o}).Style(s.Width(300))
 				} else {
@@ -726,12 +735,23 @@ func TestChoiceBorrowedQueryUndoKeepsNativeNotificationLimit(t *testing.T) {
 			}
 			tt.Type("Draft")
 			tt.Command("undo")
-			if query.Peek() != "" || edits != 1 {
-				t.Fatalf("query undo: %q, callbacks %d; update docs/inputs.md, docs/forms-data.md and docs/compatibility.md if native undo notifications change", query.Peek(), edits)
+			if query.Peek() != "" || edits != 2 {
+				t.Fatalf("query undo: %q, callbacks %d", query.Peek(), edits)
 			}
 			tt.Command("redo")
-			if query.Peek() != "Draft" || edits != 1 {
-				t.Fatal("redo did not restore the borrowed query silently")
+			if query.Peek() != "Draft" || edits != 3 {
+				t.Fatalf("query redo: %q, callbacks %d", query.Peek(), edits)
+			}
+			reject = true
+			tt.Command("undo")
+			field := accessByRole(t, tt, ui.RoleTextField, "Search Choice")
+			if query.Peek() != "Draft" || field.Value != "Draft" || !field.Focused || edits != 4 {
+				t.Fatalf("rejected undo: term=%q editor=%q focused=%t callbacks=%d", query.Peek(), field.Value, field.Focused, edits)
+			}
+			query.Set("from app")
+			tt.Frame()
+			if edits != 4 || accessByRole(t, tt, ui.RoleTextField, "Search Choice").Value != "from app" {
+				t.Fatal("application query must update the editor silently")
 			}
 			clean(t, tt)
 		})

@@ -231,7 +231,7 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 			resetQuery()
 		}
 	})
-	popover(t, anchor, open, popupStyle, func() PopoverOptions {
+	popover(t, &popoverAnchor{Element: anchor}, open, popupStyle, func() PopoverOptions {
 		o := opts()
 		p := o.Popup
 		p.Disabled = p.Disabled || o.Disabled

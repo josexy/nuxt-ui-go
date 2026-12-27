@@ -221,7 +221,7 @@ OpenOnClick/OpenOnFocus default false; typing, arrows and the trailing button op
 
 ResetSearchTermOnSelect/ResetSearchTermOnBlur default true: a single selection restores its label and multiple selection clears the draft. Autocomplete fills the chosen label and retains free text on blur. Use InputMenuMultiple explicitly for multiple IDs; Mode no longer changes the selection type.
 
-ResetModelValueOnClear defaults true and controls the clear button. Autocomplete clears the model on Clear. Deleting query text with the keyboard never clears selection. Read-only or disabled controls reject selection/tag edits. Native undo/redo updates the query without OnChange; see [compatibility](compatibility.md#undo-and-redo-notifications).
+ResetModelValueOnClear defaults true and controls the clear button. Autocomplete clears the model on Clear. Deleting query text with the keyboard never clears selection. Read-only or disabled controls reject selection/tag edits. [Undo and redo](compatibility.md#undo-and-redo-notifications) report query edits through OnChange and leave selected IDs unchanged.
 
 ## Examples
 

@@ -19,10 +19,10 @@ By default, pressing outside the panel and anchor closes the popover and activat
 ## Things to know
 
 - A native disabled anchor alone does not close an existing popup. Bind the same application flag to the anchor and PopoverOptions.Disabled.
-- The mounted anchor is fixed. Placement, Offset, MatchAnchor and SwallowOutside are chosen for each opening. Replace an anchor through close/reopen or a keyed remount; ordinary width, height and styling updates stay in place.
+- Mount Popover once with its anchor. Remount both to replace the anchor. Unmounting just the Popover leaves the anchor collapsed and preserves the app’s open signal. Placement, Offset, MatchAnchor and SwallowOutside apply on each opening. Width, height and styling update in place.
 - Native MatchAnchor makes the panel match the anchor width. MaxHeight defaults to 320 DIP; compose ScrollArea for overflowing content. Native placement flips or shifts near window edges.
 - Closing may unmount local content immediately. Exiting visuals are inert; reopening creates one interactive panel. Full uses a native fade/scale, Reduced omits movement and Off starts no transition. An exit already underway may finish naturally after motion is disabled.
-- Hover mode owns the anchor’s native OnHover handler; use one hover behavior per anchor and a close delay to cross the gap. Click mode leaves custom hover handlers intact.
+- Both modes preserve the anchor’s OnHover handlers. A close delay lets the pointer cross the gap. Switching to click mode cancels pending hover timers.
 - No modal mode, arrow, portal or virtual anchor is provided.
 - Pass the inner theme from Form, FormField or FieldGroup. Disabling that container closes the popup silently.
 
@@ -128,7 +128,7 @@ nui.Popover(theme, anchor, app.Help, func() nui.PopoverOptions {
 })
 ```
 
-The anchor must remain mounted for the Popover's lifetime. Open is a non-nil signal, and content runs once per opening. Popover returns no panel element; style its Panel slot and build the content with the app's captured theme. When called from inside a FormField or FieldGroup, capture the outer theme for independent popup controls.
+Mount Popover once with its anchor and control visibility through the non-nil open signal. If you replace the anchor, remount both together. If the anchor outlives the Popover, it reports a collapsed state after unmount and the app keeps its signal value. Content runs once per opening. Popover returns no panel element. Use the Panel slot for styling and the app's captured theme for content. When called from inside a FormField or FieldGroup, capture the outer theme for independent popup controls.
 
 Pass the enclosing Form, FormField or FieldGroup theme to inherit its disabled state. If the anchor has its own disabled or loading flag, bind it to `PopoverOptions.Disabled` too. Disabling the popup closes it even with `Dismissible: Set(false)`.
 
@@ -150,7 +150,7 @@ Popover is non-modal. By default, a press outside both the panel and its anchor 
 
 The same anchor moving/resizing, panel width/height changes and theme/style changes retain the open editor's draft, selection and focus. Different anchor identity uses close/reopen or a keyed remount. Changes to native Placement, Offset or MatchAnchor take effect at the next opening; they do not silently replace the focused editor. Local state can start fresh after closing; preserve durable drafts in app signals.
 
-Native positioning flips or shifts at the window edge; top/bottom start and end follow writing direction. The panel has 16 DIP padding; override `Slots[Panel]` for custom spacing. Use ScrollArea for content beyond the native available height. Hover mode owns the anchor's native OnHover slot; use one hover behavior per anchor and a close delay to cross the gap. Click mode leaves custom hover handlers intact.
+Native positioning flips or shifts at the window edge; top/bottom start and end follow writing direction. The panel has 16 DIP padding; override `Slots[Panel]` for custom spacing. Use ScrollArea for content beyond the native available height. Both modes preserve the anchor's own `OnHover` handlers. Hover mode responds to pointer entry and keyboard focus. A close delay lets the pointer cross the gap. Switching to click mode cancels pending hover timers.
 
 Full uses a basic native fade/scale transition, Reduced only fades and Off starts no transition. Departing visuals are inert and absent from accessibility. An exit already underway when motion turns Off may finish naturally; it cannot hold a live editor or intercept input. Reopening creates at most one interactive panel. See native boundaries.
 

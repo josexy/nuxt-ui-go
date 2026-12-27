@@ -194,7 +194,7 @@ Black has no 11-shade palette, so it is not in `PrimaryPaletteNames()` and `Pale
 
 #### CommandPalette › Search, navigation and activation (excerpt)
 
-OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Native query undo/redo updates the signal without OnSearchTermChange; use Watch when every query change must be observed.
+OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Undo and redo report each changed query through OnSearchTermChange. Use `ui.Watch` on the query signal to include app writes.
 
 #### NavigationMenu and Sidebar › What navigation and layout each handle (excerpt)
 
@@ -208,11 +208,11 @@ OnChange fires once for an effective user or autoplay change. App assignments an
 
 #### Numbers, tags, PINs, and ratings › PinInput (excerpt)
 
-OnChange runs once per effective native edit. OnComplete runs when the last cell fills or a full code replaces another code. Replacing one cell in a full code does not complete it again. App assignments and native undo/redo are silent. Publish values that fit Length and Numeric. Static numeric options request a number keyboard. A getter allows live changes to Numeric and uses the default keyboard. System autofill depends on the platform.
+OnChange runs once per effective native edit. OnComplete runs when the last cell fills or a full code replaces another code. Replacing one cell in a full code does not complete it again. Undo and redo call OnChange for changed text without repeating OnComplete. App assignments stay silent. Publish values that fit Length and Numeric. Static numeric options request a number keyboard. A getter allows live changes to Numeric and uses the default keyboard. System autofill depends on the platform.
 
 #### Listbox, SelectMenu, and async search › SelectMenu: searchable popup (excerpt)
 
-OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits. App writes, query resets and native undo/redo are silent.
+OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits, including undo and redo. App writes and automatic query resets stay silent.
 
 #### Table › Sorting, selection, and custom cells (excerpt)
 

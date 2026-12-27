@@ -350,6 +350,7 @@ func TestMenuQuerySignalLendingAndNativeUndo(t *testing.T) {
 	open, alternate := ui.NewSignal(false), ui.NewSignal(false)
 	first, second := ui.NewSignal(""), ui.NewSignal("Second")
 	notifications := 0
+	reject := false
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{DisableAnimations: true})
 		anchor := nui.Button(th, "Query menu", nui.ButtonOptions{})
@@ -358,7 +359,15 @@ func TestMenuQuerySignalLendingAndNativeUndo(t *testing.T) {
 			if alternate.Get() {
 				query = second
 			}
-			return nui.MenuOptions{Filter: true, SearchTerm: query, FilterInput: &nui.InputOptions{Label: "Query editor"}, OnSearchTermChange: func(string) { notifications++ }}
+			return nui.MenuOptions{Filter: true, SearchTerm: query, FilterInput: &nui.InputOptions{Label: "Query editor"}, OnSearchTermChange: func(text string) {
+				notifications++
+				if query.Peek() != text {
+					t.Errorf("callback saw stale query %q, want %q", query.Peek(), text)
+				}
+				if reject {
+					query.Set("Other")
+				}
+			}}
 		})
 	}, 500, 400)
 	click(t, tt, "Query menu")
@@ -373,8 +382,23 @@ func TestMenuQuerySignalLendingAndNativeUndo(t *testing.T) {
 	tt.Type("Other")
 	before := notifications
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if second.Peek() != "Second" || first.Peek() != "First" || notifications != before {
-		t.Fatalf("native undo lending/notification: %q %q %d/%d", second.Peek(), first.Peek(), notifications, before)
+	if second.Peek() != "Second" || first.Peek() != "First" || notifications != before+1 {
+		t.Fatalf("undo: second=%q first=%q notifications=%d", second.Peek(), first.Peek(), notifications)
+	}
+	tt.Command("redo")
+	if second.Peek() != "Other" || first.Peek() != "First" || notifications != before+2 {
+		t.Fatalf("redo: second=%q first=%q notifications=%d", second.Peek(), first.Peek(), notifications)
+	}
+	reject = true
+	tt.Command("undo")
+	field := accessByRole(t, tt, ui.RoleTextField, "Query editor")
+	if second.Peek() != "Other" || field.Value != "Other" || !field.Focused || notifications != before+3 {
+		t.Fatalf("rejected undo: term=%q editor=%q focused=%t notifications=%d", second.Peek(), field.Value, field.Focused, notifications)
+	}
+	reject = false
+	tt.Key(0, ui.KeyEscape)
+	if second.Peek() != "" || notifications != before+4 || !open.Peek() {
+		t.Fatalf("clear: second=%q notifications=%d open=%t", second.Peek(), notifications, open.Peek())
 	}
 	clean(t, tt)
 }
@@ -394,8 +418,8 @@ func TestMenuSubmenuUnmountRestoresFocus(t *testing.T) {
 	shown.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if !tt.Focused("Unmount menu") {
-		t.Fatal("unmount from submenu lost trigger focus")
+	if trigger := accessByRole(t, tt, ui.RoleMenuButton, "Unmount menu"); !trigger.Focused || trigger.Expanded || !open.Peek() {
+		t.Fatalf("trigger after submenu unmount: focused=%t expanded=%t app open=%t", trigger.Focused, trigger.Expanded, open.Peek())
 	}
 	if _, ok := tt.AccessByRole(ui.RoleMenuItem, "Child"); ok {
 		t.Fatal("departed submenu remains accessible")

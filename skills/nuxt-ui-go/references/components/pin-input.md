@@ -21,7 +21,7 @@ The editor requests one-time code suggestions by default. For a personal PIN, ca
 - Style Root for the whole editor. MyGo draws its cells and separators. OnComplete runs when the code fills or a full code is pasted. Replacing a single occupied cell in a full code does not repeat it.
 - Disabled prevents edits. Use ordinary Input with ReadOnly for selectable, copyable read-only text. Element.ReadOnly on the native code widget is accessibility metadata, not an editing lock.
 - A full-length paste replaces the entire code; cells stay left to right. Applications should publish values fitting Length and Numeric; app writes are not truncated.
-- Masking prevents copying and hides the value from assistive technology. Undo/redo restores values without OnChange or OnComplete. Composition and system autofill follow native platform support; SMS autofill is not promised on every desktop or browser.
+- Masking prevents copying and hides the value from assistive technology. Undo and redo call OnChange for changed codes without repeating OnComplete. Composition and system autofill follow native platform support; SMS autofill is not promised on every desktop or browser.
 
 ## API
 
@@ -70,7 +70,7 @@ From the library documentation. Links point to other component references in thi
 
 Length is 1–32, defaulting to five. Numeric accepts ASCII digits after native full-width Latin/digit folding; otherwise printable Unicode is accepted. SeparatorEvery and Separator split the native cells into groups. Cells stay left to right, including in an RTL window. Native editing overwrites occupied cells, and pasting a complete code replaces the whole value. Mask hides characters from copying and assistive technology.
 
-OnChange runs once per effective native edit. OnComplete runs when the last cell fills or a full code replaces another code. Replacing one cell in a full code does not complete it again. App assignments and native undo/redo are silent. Publish values that fit Length and Numeric. Static numeric options request a number keyboard. A getter allows live changes to Numeric and uses the default keyboard. System autofill depends on the platform.
+OnChange runs once per effective native edit. OnComplete runs when the last cell fills or a full code replaces another code. Replacing one cell in a full code does not complete it again. Undo and redo call OnChange for changed text without repeating OnComplete. App assignments stay silent. Publish values that fit Length and Numeric. Static numeric options request a number keyboard. A getter allows live changes to Numeric and uses the default keyboard. System autofill depends on the platform.
 
 The returned editor requests one-time code suggestions by default (`ui.AutofillOneTimeCode`). For a PIN chosen by the user, call `Autofill(ui.AutofillNone)` when creating the field. `Mask` controls how the code is displayed and leaves this request unchanged.
 
@@ -97,6 +97,13 @@ InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX
 #### Canceling IME composition (excerpt)
 
 **Canceling composition over selected text loses the selection’s contents.** Undo restores the text. This affects Input, Textarea, InputMenu, InputTags, PinInput, Listbox and SelectMenu filters, ColorPicker’s HEX field and CommandPalette. Test this flow with the IMEs you support.
+
+#### Undo and redo notifications (excerpt)
+
+- InputNumber reports a changed draft through `OnChange`. It also calls `OnValueChange` when the restored draft changes the committed value.
+- PinInput reports edits through `OnChange` without repeating `OnComplete`.
+- InputMenu and InputTags report draft edits independently of the selection or tags. Filter fields report restored queries through `OnSearchTermChange`.
+- ColorPicker reports a changed color from HEX or RGBA history through its usual throttled `OnChange`.
 
 ### Internationalization
 

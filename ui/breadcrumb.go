@@ -54,7 +54,7 @@ func Breadcrumb[I ui.ListValue[BreadcrumbItem], P BreadcrumbProps](t Theme, item
 		return out
 	}, slices.Equal)
 	slots := func() Slots { return opts().Slots }
-	root := ui.Row().Role(ui.RoleNavigation).Label(func() string { return cmp.Or(opts().Label, label()) }).Style(navigationStyle(t, ComponentBreadcrumb, Root, slots, func() (look, s.Attr) {
+	root := ui.Row().Role(ui.RoleNavigation).Label(func() string { return cmp.Or(opts().Label, label()) }).Style(partStyle(t, ComponentBreadcrumb, Root, slots, func() (look, s.Attr) {
 		tk := t.Get()
 		return look{base: part{Gap: Set(tk.spacing(6)), Font: Set(tk.Font), FontSize: Set(tk.text(14)), LineHeight: Set(float32(20.0 / 14))}}, s.Of(s.MinWidth(0), s.Align(s.Center), s.NoWrap(true))
 	}, List))
@@ -112,7 +112,7 @@ func Breadcrumb[I ui.ListValue[BreadcrumbItem], P BreadcrumbProps](t Theme, item
 					} else {
 						e = ui.Row()
 					}
-					e.Disabled(func() bool { return item().Disabled }).Style(navigationStyle(t, ComponentBreadcrumb, Item, partSlots, func() (look, s.Attr) {
+					e.Disabled(func() bool { return item().Disabled }).Style(partStyle(t, ComponentBreadcrumb, Item, partSlots, func() (look, s.Attr) {
 						tk := t.Get()
 						v := configure(tk, ComponentBreadcrumb, ComponentTheme{Color: Primary}, ComponentTheme{Color: opts().Color})
 						fg, weight := tk.Muted, 500

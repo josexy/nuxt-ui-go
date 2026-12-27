@@ -344,6 +344,36 @@ func TestShellCompactPopupFocusAndDisabling(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestShellCompactHoverSurvivesRepeatedModeChanges(t *testing.T) {
+	compact := ui.NewSignal(false)
+	active, expanded := ui.NewSignal(""), ui.NewSet[string]()
+	tt := tester(t, func() {
+		nui.NavigationMenu(nui.App(nui.AppConfig{DisableAnimations: true}), active, expanded, shellItems(), func() nui.NavigationOptions {
+			return nui.NavigationOptions{Vertical: true, Compact: compact.Get()}
+		}).Style(s.Width(200))
+	}, 540, 500)
+	defer clean(t, tt)
+	outside := ui.Point{X: 520, Y: 480}
+	for range 3 {
+		tt.MoveTo(outside)
+		compact.Set(true)
+		tt.Frame()
+		tt.MoveTo(bounds(t, tt, "Tools").Center())
+		tt.Advance(time.Second)
+		if !tt.HasText("Export report") {
+			t.Fatal("compact hover did not open")
+		}
+		compact.Set(false)
+		tt.Frame()
+		tt.MoveTo(outside)
+		tt.MoveTo(bounds(t, tt, "Tools").Center())
+		tt.Advance(time.Second)
+		if tt.HasText("Export report") || expanded.PeekHas("tools") {
+			t.Fatal("compact hover leaked into expanded navigation")
+		}
+	}
+}
+
 func TestShellLayoutsKeepBuildersAndFooterLinks(t *testing.T) {
 	title, description, draft := ui.NewSignal("Workspace"), ui.NewSignal("Overview"), ui.NewSignal("")
 	leading, extra := ui.NewSignal(false), ui.NewSignal(false)

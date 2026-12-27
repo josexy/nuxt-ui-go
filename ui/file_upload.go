@@ -317,7 +317,7 @@ func (b *uploadView) body(shape uploadShape) {
 							icon = lucide.Upload()
 						}
 						return AvatarOptions{Icon: icon, Size: opts().Size}
-					}, nil, true, partAttrs(t, ComponentFileUpload, Leading, b.slots, func() (look, s.Attr) { return look{}, s.MarginBottom(t.Get().spacing(4)) }))
+					}, nil, true).Style(partStyle(t, ComponentFileUpload, Leading, b.slots, func() (look, s.Attr) { return look{}, s.MarginBottom(t.Get().spacing(4)) }))
 				})
 				ui.Show(func() bool { return opts().Label != "" }, func() {
 					ui.Text(func() string { return opts().Label }).Style(partStyle(t, ComponentFileUpload, Label, b.slots, func() (look, s.Attr) {

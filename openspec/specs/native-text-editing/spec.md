@@ -25,7 +25,7 @@ Input, Textarea, and input-shell consumers exposing MaxLength SHALL enforce it a
 - **AND** subsequent user editing follows the current native insertion limit
 
 ### Requirement: Input notifications reflect accepted edits
-Each effective edit SHALL notify once except for native text undo and redo. Rejected insertions SHALL NOT notify. Undo and redo SHALL restore text without `OnChange`. ColorPicker HEX history uses its native color callback. Tests and docs SHALL cover the exception without upstream patches or synthetic callbacks from signal writes. Clear, paste, submission and IME commits SHALL keep their documented notifications. Read-only and disabled fields SHALL block prohibited edits.
+Each effective edit SHALL notify once, including native undo and redo. Rejected insertions, empty history and programmatic writes SHALL NOT notify. Restoring text SHALL NOT repeat a clear, selection, tag creation or PIN completion action. Clear, paste, submission and IME commits SHALL keep their documented notifications. Read-only and disabled fields SHALL block prohibited edits.
 
 #### Scenario: Rejected and accepted edits
 - **WHEN** a full field rejects an insertion and the user subsequently clears it and types a fitting value
@@ -38,16 +38,16 @@ Each effective edit SHALL notify once except for native text undo and redo. Reje
 - **AND** the wrapper does not rewrite the editor value afterward to impose a second limit
 - **AND** unrelated upstream composition-cancellation limitations remain documented until independently fixed
 
-#### Scenario: Native undo and redo omit OnChange
+#### Scenario: Native undo and redo report restored text
 - **WHEN** a user types or pastes into Input or Textarea and then undoes and redoes the edit
-- **THEN** the bound value, caret and editing history restore correctly while OnChange remains silent for undo and redo
+- **THEN** the bound value, caret and editing history restore correctly and OnChange reports each restored value once
 - **AND** subsequent ordinary effective edits still notify once, and application assignments stay silent
-- **AND** a focused regression names the documentation to revisit if native notifications change
+- **AND** a restored number draft reports its text even if invalid, with a value notification only if the committed value changes
 
-#### Scenario: Native ColorPicker HEX history reports color changes
-- **WHEN** native HEX undo or redo restores a different valid color
-- **THEN** ColorPicker reports it through its native color-change callback, subject to the documented notification throttle
-- **AND** RGBA number history synchronizes silently, while application assignments emit neither callback
+#### Scenario: ColorPicker history reports color changes
+- **WHEN** undo or redo in HEX or an RGBA channel restores a different valid color
+- **THEN** ColorPicker reports it through its color-change callback, subject to the documented notification throttle
+- **AND** application assignments remain silent
 
 ### Requirement: Shared input consumers retain focus and drafts
 

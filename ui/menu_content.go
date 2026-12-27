@@ -162,6 +162,19 @@ func (l *menuLevel) focus() {
 func (l *menuLevel) filter(slots func() Slots, size func() Size) {
 	opts, t := l.opts, l.t
 	name := message("searchActions")
+	edit := func(text string) {
+		l.child.Set("")
+		o := ui.Untrack(opts)
+		if o.SearchTerm != nil {
+			o.SearchTerm.Set(text)
+		}
+		if o.FilterInput != nil && o.FilterInput.OnChange != nil {
+			o.FilterInput.OnChange(text)
+		}
+		if fn := ui.Untrack(opts).OnSearchTermChange; fn != nil {
+			fn(text)
+		}
+	}
 	input := Input(t, l.query, func() InputOptions {
 		o := opts()
 		in := InputOptions{}
@@ -180,16 +193,8 @@ func (l *menuLevel) filter(slots func() Slots, size func() Size) {
 		if in.Variant == VariantDefault {
 			in.Variant = None
 		}
-		changed, submitted := in.OnChange, in.OnSubmit
-		in.OnChange = func(text string) {
-			l.child.Set("")
-			if changed != nil {
-				changed(text)
-			}
-			if fn := ui.Untrack(opts).OnSearchTermChange; fn != nil {
-				fn(text)
-			}
-		}
+		submitted := in.OnSubmit
+		in.OnChange = edit
 		in.OnSubmit = func(text string) {
 			if !l.view.Peek().pending {
 				showKeyboardFocus(l.field)
@@ -215,15 +220,8 @@ func (l *menuLevel) filter(slots func() Slots, size func() Size) {
 		case ui.KeyEscape:
 			showKeyboardFocus(l.field)
 			if l.query.Peek() != "" {
-				l.child.Set("")
 				l.query.Set("")
-				o := ui.Untrack(opts)
-				if o.FilterInput != nil && o.FilterInput.OnChange != nil {
-					o.FilterInput.OnChange("")
-				}
-				if o.OnSearchTermChange != nil {
-					o.OnSearchTermChange("")
-				}
+				edit("")
 			} else {
 				l.close()
 			}
@@ -454,7 +452,8 @@ func (l *menuLevel) content(get func() MenuItem, slots func() Slots, size func()
 				}
 				return AvatarOptions{}
 			}
-			avatar(t, avatarOptions, func() (float32, bool) { return optionRecipe(t.Get(), size()).Icon, avatarOptions().Size == SizeDefault }, true, partAttrs(t, id, Leading, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
+			avatar(t, avatarOptions, func() float32 { return optionRecipe(t.Get(), size()).Icon }, true).
+				Style(partStyle(t, id, Leading, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
 		})
 	})
 	ui.Column().Style(partStyle(t, id, Body, slots, func() (look, s.Attr) { return look{}, s.Of(s.Grow(1), s.MinWidth(0)) })).Children(func() {

@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Upgrade MyGo and its CLI from v0.10.0 to v1.0.0-beta.15. macOS now requires 13 or later. Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
+- Upgrade MyGo and its CLI from v0.10.0 to v1.0.0-beta.17. macOS now requires 13 or later. Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
+- **Callback change**. Undo and redo now report each effective text edit, including edits in filters, PIN fields and numeric drafts. ColorPicker reports changes from HEX and RGBA history using the same throttle. App writes remain silent. Remove any manual undo notifications to avoid duplicate work.
+- Popover and NavigationMenu preserve the anchor’s own hover handlers across mode changes. When Popover or DropdownMenu unmounts, a surviving trigger reports that it is collapsed.
+- Avatar styles continue updating when an outer style initially has no attributes. ColorPicker’s hue and opacity sliders now follow the locale.
 - Input and Textarea commit IME text before a Button handles a mouse click or touch tap. Leaving InputMenu during composition keeps focus on the new control.
 - Form commits active text edits before validating a submission or starting an async request, so disabling the form while saving keeps the request valid.
 - Keep keyboard focus on the results when Listbox or CommandPalette hides its focused search field. SelectMenu and SelectMenuMultiple return focus to the trigger when their focused clear button disappears.
@@ -17,7 +20,7 @@
 - Generated skill references omit per-component version records, so a version-only upgrade leaves them unchanged.
 - **Breaking changes** across the component library. Views run once per mount. Pass a theme, signals or sets for app state, immutable collection snapshots and options as values or getters. Use mounted elements for focus and geometry. See the [migration guide](docs/migration.md).
 - `Tokens` holds theme values. `App` returns a reactive `Theme`. Use `Slots` on components and themes in place of `UI`, `PartStyle` and style callbacks.
-- Native editors, calendars, overlays and virtualized collections now own their interaction lifetimes. Date and time fields use regional formats. PIN completion follows the native editor. See [compatibility](docs/compatibility.md) for undo, IME, read-only and motion limitations.
+- Native editors, calendars, overlays and virtualized collections now own their interaction lifetimes. Date and time fields use regional formats. PIN completion follows the native editor. See [compatibility](docs/compatibility.md) for editing behavior and IME, read-only and motion limitations.
 - Preserve menu editing and submenu focus across item updates, support dragging overlapping range thumbs apart, and report compound form errors once per field.
 - Keep rejected tag drafts when Tab moves focus away. Reveal the active Listbox row after a selection or orientation change.
 - Close form popups when disabled or locked for submission. SelectMenu search and label updates leave the form value and dirty state unchanged.

@@ -160,25 +160,33 @@ func TestConstant(t *testing.T) {
 	}
 }
 
-// MyGo stops restyling an element by one s.Dynamic when a later s.Dynamic
-// on it first gives nothing: the earlier one's changes no longer show.
-// avatar therefore takes the part of the component holding it (outer) into
-// its own binding. A MyGo that restyles here fails this test: avatar's
-// comment and outer parameter can then go, its holders giving a second
-// Style.
-func TestMyGoLaterEmptyDynamic(t *testing.T) {
+func TestDynamicStyleUpdatesThroughEmptyOverride(t *testing.T) {
 	red, blue := s.RGB(255, 0, 0), s.RGB(0, 0, 255)
-	c, other := ui.NewSignal(red), ui.NewSignal(0)
-	tt := ui.NewTester(func() {
-		ui.Box().Style(s.Dynamic(func() s.Attr { return s.Of(s.Background(c.Get()), s.Width(20), s.Height(20)) })).
-			Style(s.Dynamic(func() s.Attr { other.Get(); return s.Of() }))
+	base, override := ui.NewSignal(red), ui.NewSignal(false)
+	tt := tester(t, func() {
+		ui.Box().Style(s.Dynamic(func() s.Attr { return s.Of(s.Background(base.Get()), s.Width(20), s.Height(20)) })).
+			Style(s.Dynamic(func() s.Attr {
+				if override.Get() {
+					return s.Background(red)
+				}
+				return s.Attr{}
+			}))
 	}, 40, 40)
-	defer tt.Close()
-	c.Set(blue)
-	tt.Frame()
-	if got := colorAt(tt, 10, 10); !is(got, red) {
-		t.Fatalf("MyGo restyles past a later empty s.Dynamic now (%v): simplify avatar", got)
+	check := func(want s.Color) {
+		t.Helper()
+		tt.Frame()
+		if got := colorAt(tt, 10, 10); !is(got, want) {
+			t.Fatalf("background=%v, want %v", got, want)
+		}
 	}
+	check(red)
+	base.Set(blue)
+	check(blue)
+	override.Set(true)
+	check(red)
+	override.Set(false)
+	check(blue)
+	clean(t, tt)
 }
 
 func TestLineRect(t *testing.T) {

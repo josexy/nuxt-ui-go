@@ -371,6 +371,71 @@ func TestPopoverHoverDelaysEscapeAndUnmount(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestPopoverHoverTracksOnlyActiveMode(t *testing.T) {
+	mode, open, mounted := ui.NewSignal(nui.PopoverHover), ui.NewSignal(false), ui.NewSignal(true)
+	enters := 0
+	tt := tester(t, func() {
+		th := nui.App(nui.AppConfig{DisableAnimations: true})
+		anchor := nui.Button(th, "Anchor", nui.ButtonOptions{}).OnHover(func(in bool) {
+			if in {
+				enters++
+			}
+		})
+		ui.Show(mounted, func() {
+			nui.Popover(th, anchor, open, func() nui.PopoverOptions {
+				return nui.PopoverOptions{Mode: mode.Get(), OpenDelay: 100 * time.Millisecond}
+			}, func() { ui.Text("Details") })
+		})
+	}, 360, 220)
+	defer clean(t, tt)
+	inside, outside := bounds(t, tt, "Anchor").Center(), ui.Point{X: 350, Y: 210}
+	tt.MoveTo(outside)
+	for i := range 3 {
+		mode.Set(nui.PopoverClick)
+		tt.Frame()
+		tt.MoveTo(inside)
+		mode.Set(nui.PopoverHover)
+		tt.Frame()
+		tt.Advance(time.Second)
+		if open.Peek() || enters != 2*i+1 {
+			t.Fatalf("click-mode hover replayed on switch: open=%t enters=%d", open.Peek(), enters)
+		}
+		tt.MoveTo(outside)
+		tt.MoveTo(inside)
+		tt.Advance(time.Second)
+		if !open.Peek() || enters != 2*i+2 {
+			t.Fatalf("fresh hover: open=%t enters=%d", open.Peek(), enters)
+		}
+		tt.MoveTo(outside)
+		tt.Advance(time.Second)
+		if open.Peek() {
+			t.Fatal("hover did not end")
+		}
+	}
+	tt.MoveTo(inside)
+	mounted.Set(false)
+	tt.Frame()
+	tt.MoveTo(outside)
+	tt.MoveTo(inside)
+	tt.Advance(time.Second)
+	if open.Peek() || enters != 8 {
+		t.Fatalf("anchor outlived popover: open=%t enters=%d", open.Peek(), enters)
+	}
+	mounted.Set(true)
+	tt.Frame()
+	tt.MoveTo(outside)
+	tt.MoveTo(inside)
+	tt.Advance(time.Second)
+	if !open.Peek() || !accessByRole(t, tt, ui.RoleButton, "Anchor").Expanded || enters != 9 {
+		t.Fatal("remounted hover popup did not expand the anchor once")
+	}
+	mounted.Set(false)
+	tt.Frame()
+	if !open.Peek() || accessByRole(t, tt, ui.RoleButton, "Anchor").Expanded || tt.HasText("Details") {
+		t.Fatal("unmount should collapse the anchor without changing the app signal")
+	}
+}
+
 func TestPopoverExpandedTracksActualOpenState(t *testing.T) {
 	open, disabled := ui.NewSignal(false), ui.NewSignal(false)
 	tt := tester(t, func() {

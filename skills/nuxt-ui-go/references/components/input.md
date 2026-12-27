@@ -22,7 +22,7 @@ For a scanner on desktop, call `field.InputMethod(false)` on the returned editor
 - `MaxLength` counts UTF-16 code units for user edits. Rejected input preserves the caret and undo history and skips `OnChange`. App writes are unrestricted.
 - `Tab` skips the clear button. Clearing keeps focus in the editor and can be undone.
 - When a mouse click or touch tap on `nui.Button` moves focus out of the field, `OnClick` reads the committed IME text. A tap commits on release.
-- Undo and redo restore text without `OnChange`. Watch the bound signal for all changes, including app writes.
+- Undo and redo call `OnChange` once per text change. Replaying a clear leaves the `OnClear` count unchanged. Watch the bound signal for all changes, including app writes.
 - Letters edit text before matching window shortcuts. Windows disables IME composition in password fields.
 - If no control, shortcut or overlay handles `Escape`, focus stays in the field. The next `Tab` continues from there.
 
@@ -79,9 +79,8 @@ type InputOptions struct {
 	// less is no limit. It does not cut a value the app sets.
 	MaxLength int
 	// OnChange runs with the text after each change of the user's:
-	// typing, pasting, cutting, clearing. The app's writes to the value
-	// run nothing. Native undo and redo currently restore the value
-	// without OnChange (the documented native limitation).
+	// typing, pasting, cutting, clearing, undoing or redoing an edit.
+	// Application writes are silent.
 	OnChange func(string)
 	// OnSubmit runs with the text as Enter is pressed in an Input, or
 	// Cmd+Enter (Ctrl+Enter) in a Textarea.
@@ -118,7 +117,7 @@ Input, Textarea, Select, and InputMenu support these variants:
 
 #### State, themes, and events › Focus and callbacks (excerpt)
 
-`OnClick`, `OnChange` and `OnSubmit` report user actions. Input writes its signal and calls `OnChange` once per effective edit. Native undo and redo and app writes update the value silently.
+`OnClick`, `OnChange` and `OnSubmit` report user actions. Input writes its signal and calls `OnChange` once per effective edit. This includes undo and redo. Application writes stay silent.
 
 Use `PreventScroll` to focus the Input without scrolling and `FocusVisible` to show a keyboard ring on the Button. You can set either or both on any focusable element.
 
@@ -177,7 +176,7 @@ If `ui.DynamicOn` rebuilds a focused field in the same position, MyGo carries ov
 
 MyGo's native editor handles editing, selection, clipboard, undo, and IME. It applies MaxLength as text is inserted: a partly accepted paste never splits a character, and a rejected insertion changes nothing and fires no OnChange. Values your app writes are not truncated and fire no notifications.
 
-The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo restore text without OnChange and do not repeat OnClear. As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
+The clear button appears only when there is text and the input is not read-only. Each clear empties the field as one undoable edit, calls OnChange and OnClear once, and leaves the focus in the field. Undo and redo report the restored text through `OnChange` without repeating `OnClear`. As in MyGo's SearchField, the clear button is no stop of Tab: keyboard users select the text and delete it, and assistive technology can still press the button by its name.
 
 When a mouse click moves focus from Input or Textarea to a `nui.Button`, the field commits IME text before `OnClick`. A touch tap commits the text on release, also before `OnClick`. A button with `KeepFocus()` leaves the editor focused after the tap. If you replace the button's native `ObserveInput` or `OnPress` handler, use `c.Post` to read the value after the touch event.
 
@@ -236,7 +235,7 @@ Native Calendar and TimeInput treat Element.ReadOnly as accessibility metadata, 
 
 #### Undo and redo notifications (excerpt)
 
-In Input and Textarea, native undo and redo restore text, caret and history **without calling `OnChange`**. This includes undoing a clear. Typing, accepted paste, cutting and clearing notify once per effective edit. Programmatic writes stay silent.
+Undo and redo restore the text and selection. Input and Textarea call `OnChange` once when the text changes, even when undoing a clear. Replaying history never repeats `OnClear`. When there is nothing to undo or redo, no callback runs. Application writes stay silent.
 
 #### Accessibility and motion (excerpt)
 

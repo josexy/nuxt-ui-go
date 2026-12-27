@@ -2,6 +2,7 @@ package nui_test
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -153,6 +154,44 @@ func TestTagsSignalCommitPoliciesAndIdentity(t *testing.T) {
 		t.Fatal("text changes not reported")
 	}
 	clean(t, tt)
+}
+
+func TestTagsPasteHistoryRestoresDraftWithoutAddingTags(t *testing.T) {
+	for _, keyboard := range []bool{false, true} {
+		t.Run(fmt.Sprintf("keyboard=%v", keyboard), func(t *testing.T) {
+			values := ui.NewSignalFunc([]string{}, slices.Equal)
+			var edits []string
+			var typed string
+			tt := tester(t, func() {
+				field := nui.InputTags(nui.App(nui.DefaultApp()), values, nui.InputTagsOptions{
+					Label: "Tags", OnChange: func(s string) { edits = append(edits, s) },
+				})
+				field.Input.ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputText {
+						typed = ev.Text
+					}
+				})
+			}, 400, 180)
+			click(t, tt, "Tags")
+			tt.SetClipboard("go,rust")
+			tt.Command("paste")
+			if keyboard {
+				tt.Key(ui.Cmd, ui.KeyZ)
+				tt.Key(ui.Cmd|ui.Shift, ui.KeyZ)
+			} else {
+				tt.Command("undo")
+				tt.Command("redo")
+			}
+			if !slices.Equal(edits, []string{"go,rust", "", "go,rust"}) || len(values.Peek()) != 0 || numberDraft(tt, "Tags") != "go,rust" {
+				t.Fatalf("edits=%q tags=%q", edits, values.Peek())
+			}
+			tt.Type(",")
+			if typed != "," || !slices.Equal(values.Peek(), []string{"go", "rust"}) {
+				t.Fatalf("observed %q, tags after separator %q", typed, values.Peek())
+			}
+			clean(t, tt)
+		})
+	}
 }
 
 func TestTagsRejectedTabKeepsDraftAndLetsFocusLeave(t *testing.T) {
@@ -317,8 +356,12 @@ func TestPinInputNativeEditingAndReactiveOptions(t *testing.T) {
 		t.Fatal("native whole-code paste")
 	}
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if value.Peek() != "12345" || changes != 3 || complete != 2 {
-		t.Fatal("native undo notification changed; revisit compatibility and PinInput docs")
+	if value.Peek() != "12345" || changes != 4 || complete != 2 {
+		t.Fatal("PIN undo", value.Peek(), changes, complete)
+	}
+	tt.Command("redo")
+	if value.Peek() != "ABCDE" || changes != 5 || complete != 2 {
+		t.Fatal("PIN redo", value.Peek(), changes, complete)
 	}
 	numeric.Set(true)
 	tt.Frame()
@@ -596,8 +639,8 @@ func TestPinInputNativeSelectedCompositionCancellation(t *testing.T) {
 		}
 		beforeUndo := changes
 		tt.Key(ui.Ctrl, ui.KeyZ)
-		if value.Peek() != "12345" || changes != beforeUndo {
-			t.Fatal("native undo did not quietly restore selected code", value.Peek(), changes)
+		if value.Peek() != "12345" || changes != beforeUndo+1 {
+			t.Fatal("undo should restore and report the selected code once", value.Peek(), changes)
 		}
 		clean(t, tt)
 	}

@@ -1060,8 +1060,8 @@
     "en": "Application callback when a navigation item is activated."
   },
   "OnQuery": {
-    "zh": "用户编辑搜索词时通知。应用赋值和自动重置不触发回调。",
-    "en": "Reports user edits to the search field. App writes and automatic resets are silent."
+    "zh": "用户编辑搜索词时通知，包括撤销和重做。应用赋值和自动重置不触发回调。",
+    "en": "Reports user edits to the search field, including undo and redo. App writes and automatic resets are silent."
   },
   "OnRemove": {
     "zh": "移除项目时通知应用的回调。",
@@ -1736,8 +1736,8 @@
     "en": "Native placement and appearance, matching the trigger width. Height fits filtered results or status content up to MaxHeight (240 DIP by default), scrolling beyond the limit or available window space. Position changes apply on the next opening."
   },
   "PopoverOptions.Mode": {
-    "en": "Click is default; the anchor handler controls open. Hover uses native OnHover and keyboard focus with cancellable delays. It owns that anchor hover-handler slot.",
-    "zh": "默认 Click，由锚点回调控制开关。Hover 使用原生 OnHover、键盘焦点及可取消延迟，并使用锚点的悬停回调槽。"
+    "en": "Click is the default and leaves opening to the anchor. Hover follows pointer entry and keyboard focus with cancellable delays. Both preserve the anchor’s OnHover handlers.",
+    "zh": "默认 Click，由锚点控制开关。Hover 响应指针进入和键盘焦点，支持可取消的延迟。两种模式都保留锚点原有的 OnHover 回调。"
   },
   "ScrollAreaOptions.Direction": {
     "zh": "滚动方向：默认纵向，可选横向或双向；无效枚举值会 panic。",
@@ -1984,8 +1984,8 @@
     "en": "InputOptions for the filter. Defaults to the current size, None variant and localized search name."
   },
   "MenuOptions.OnSearchTermChange": {
-    "zh": "原生输入和 Escape 清空通知；撤销重做更新值但不报告此回调。",
-    "en": "Native edits and Escape clearing notify; undo/redo changes values without this callback."
+    "zh": "用户编辑、撤销、重做或按 Escape 清空查询后通知。应用赋值不触发。",
+    "en": "Reports filter edits, including undo, redo and Escape clearing. App writes are silent."
   },
   "MenuOptions.OnOpenChange": {
     "zh": "报告用户打开和关闭一次；应用开关写入不通知。",
@@ -2664,12 +2664,12 @@
     "en": "Disables only the decrement control; keys and wheel continue to follow field bounds."
   },
   "InputNumberOptions.OnValueChange": {
-    "zh": "用户编辑使数值变化时通知一次。应用赋值、放宽限制使草稿生效、原生撤销和重做都静默同步。float64 信号不会提交空值。",
-    "en": "Fires once per effective user edit. App writes, drafts accepted after bounds change, and native undo and redo sync silently. A float64 signal never commits an empty value."
+    "zh": "用户编辑、撤销或重做使提交的数值变化时触发一次。应用赋值和放宽范围使草稿生效时不触发。float64 信号不会提交空值。",
+    "en": "Fires once when a user edit, undo or redo changes the committed value. App writes and drafts accepted after a bounds change are silent. A float64 signal never commits an empty value."
   },
   "InputNumberOptions.OnChange": {
-    "zh": "键入、粘贴、剪切或清空原生草稿时通知；无效草稿也通知，增减和程序赋值不通知。原生撤销/重做不触发。",
-    "en": "Reports native draft typing, paste, cut and clear, including invalid text. Stepping and application writes are silent; native undo/redo does not notify."
+    "zh": "草稿变化时通知，包括无效文本、撤销和重做。步进和程序赋值不触发。",
+    "en": "Reports draft edits, including invalid text, undo and redo. Stepping and app writes are silent."
   },
   "InputNumberOptions.OnSubmit": {
     "zh": "原生扩展：按 Enter 时收到规范化或恢复后的文本；失焦保留草稿。",
@@ -2732,8 +2732,8 @@
     "en": "Receives a slice copy when values change. A paste batch emits at most once; per-item events report individual candidates."
   },
   "InputTagsOptions.OnChange": {
-    "zh": "原生草稿事件，收到添加处理前的编辑文字；标签变化使用 OnTagsChange。",
-    "en": "Native draft event receiving edited text before addition handling; use OnTagsChange for tag values."
+    "zh": "报告草稿编辑文字，包括撤销和重做。恢复已粘贴的分隔符不会创建标签。使用 OnTagsChange 观察标签列表。",
+    "en": "Reports draft edits, including undo and redo. Restoring pasted separators leaves the tags unchanged. Use OnTagsChange for the tag list."
   },
   "InputTagsOptions.OnSubmit": {
     "zh": "按 Enter 时报告提交的草稿，组件已先尝试添加；非空 AddOnTab 不触发此回调。",
@@ -2752,12 +2752,12 @@
     "en": "Defaults to false. True adds a color border to every cell. Field errors take precedence and only the current cell receives the focus outline."
   },
   "PinInputOptions.OnChange": {
-    "zh": "有效原生用户编辑通知一次；应用写入保持原值且静默，不因长度或模式改变裁剪。撤销/重做不触发。",
-    "en": "Notifies once per effective native user edit. App assignments stay unchanged and silent; length/mode changes do not truncate the model. Undo/redo does not notify."
+    "zh": "用户编辑使验证码变化时通知一次，包括撤销和重做。应用赋值不触发，长度或模式改变不会截断现有值。",
+    "en": "Reports each code edit once, including undo and redo. App writes are silent. Changing length or mode leaves the model intact."
   },
   "PinInputOptions.OnComplete": {
-    "zh": "首次填满或用完整验证码替换时通知。单独改写已填满的一格不会再次通知。",
-    "en": "Runs when an edit fills the code or a whole code replaces it. Changing one occupied cell in a full code does not repeat the callback."
+    "zh": "首次填满或用完整验证码替换时通知。单独改写已填满的一格、撤销或重做都不会再次通知。",
+    "en": "Runs when an edit fills the code or replaces the whole code. Editing one occupied cell, undo and redo do not repeat this callback."
   },
   "InputRatingOptions.Label": {
     "zh": "评分控件的无障碍名称；不会在星标旁额外绘制文字。",
@@ -2852,8 +2852,8 @@
     "en": "Reports a changed highlight after navigation, hover or typing. A pending search keeps the previous highlight until the first enabled match is available. Initialization and external assignments are silent."
   },
   "ListboxOptions.OnSearchTermChange": {
-    "zh": "用户编辑筛选词时通知。应用赋值和原生撤销、重做不触发回调。",
-    "en": "Reports edits to the filter. App writes, native undo and redo are silent."
+    "zh": "用户编辑、撤销或重做使筛选词变化时通知。应用赋值不触发。",
+    "en": "Reports filter edits, including undo and redo. App writes are silent."
   },
   "ListboxOptions.Height": {
     "zh": "列表和筛选框的总高度（DIP）。默认纵向 224，横向 64。SelectMenu 的纵向列表默认随内容调整，高度受 Popup.MaxHeight 限制。",
@@ -3196,8 +3196,8 @@
     "en": "Runs once per mounted empty-result region with Theme and a reactive getter for the result query; retained while the next search is pending. Configure in Go."
   },
   "CommandPaletteOptions.OnSearchTermChange": {
-    "zh": "原生文字编辑或用户切换层级清空查询时通知；应用写入及原生撤销/重做不通知。",
-    "en": "Reports native edits and user level changes that clear the query; app writes and native undo/redo are silent."
+    "zh": "输入、撤销、重做或用户切换层级清空查询时通知。应用赋值不触发。",
+    "en": "Reports query edits, including undo and redo, and user navigation that clears the query. App writes are silent."
   },
   "CommandPaletteOptions.OnHighlight": {
     "zh": "键盘导航、悬停或输入后的搜索结果使高亮 ID 变化时通知。输入后的首个可用结果会自动高亮。",
@@ -4088,8 +4088,8 @@
     "en": "Supports item and label, overriding the table styles for those parts."
   },
   "InputOptions.OnChange": {
-    "zh": "用户有效输入、粘贴、剪切或清空后通知一次；程序赋值保持静默。原生撤销、重做会更新值但不触发本回调，属于已知限制。",
-    "en": "Reports each effective user insertion, paste, cut or clear once. Application assignments stay silent. Native undo/redo updates the value without this callback, a known limitation."
+    "zh": "每次有效的用户编辑触发一次，包括输入、粘贴、剪切、清空、撤销和重做。应用赋值不触发。",
+    "en": "Reports each effective user edit once, including typing, paste, cut, clear, undo and redo. App writes are silent."
   },
   "FormFieldOptions.Slots": {
     "zh": "支持 Root、Header（标签/提示/说明区）、Body（控件/帮助/错误区），以及 Label、Description、Hint、Help、Error。",
@@ -4164,8 +4164,8 @@
     "en": "Overrides actual component parts; see the slot editor for available parts."
   },
   "InputMenuOptions.SearchTerm": {
-    "zh": "挂载时借用的查询信号；nil 使用内部查询。应用赋值静默，原生撤销/重做同步值但不触发 OnChange。",
-    "en": "Query signal borrowed at mount; nil uses local query. App writes are silent; native undo/redo updates its value without OnChange."
+    "zh": "挂载时借用的查询信号，nil 使用内部查询。撤销和重做使查询变化时触发 OnChange。应用赋值不触发。",
+    "en": "Query signal borrowed at mount. Nil uses a local query. Undo and redo report changed text through OnChange. App writes are silent."
   },
   "TooltipOptions.Slots": {
     "zh": "支持 Panel、Label、Trailing；打开时机和定位由原生 TooltipBase 决定。",
@@ -4388,8 +4388,8 @@
     "en": "Unset uses 50 ms; zero reports every effective edit. Values update immediately; the latest pending notification follows the interval. App overwrite, disabling and unmount cancel pending delivery."
   },
   "ColorPickerOptions.OnChange": {
-    "zh": "在有效用户编辑后接收最新具体颜色，遵循 Throttle。应用赋值静默。回调可替换模型，新值优先于排队中的通道更新。",
-    "en": "Receives the latest concrete color after an effective user edit, subject to Throttle. App assignments are silent. A callback may replace the model; that new value wins over queued channel updates."
+    "zh": "颜色变化时按 Throttle 通知，包括撤销和重做 HEX 或 RGBA 编辑。应用赋值不触发。回调可以替换颜色。",
+    "en": "Receives color changes subject to Throttle, including undo and redo in HEX or RGBA. App writes are silent. The callback may replace the color."
   },
   "ColorPickerOptions.Slots": {
     "zh": "Root、Panel、Body、Item、Label。Panel 设置原生选择器容器样式，Body/Item/Label 设置 RGBA 字段样式；不提供原生内部部件样式。",

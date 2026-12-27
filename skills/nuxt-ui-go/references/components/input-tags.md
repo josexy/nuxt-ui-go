@@ -19,6 +19,7 @@ Store tags in `ui.NewSignalFunc(values, slices.Equal)` and publish a fresh slice
 - Conversion, duplicate checks and limits follow candidate order. OnTagsChange runs once per effective batch with an independent slice.
 - Identity is the string value plus duplicate occurrence. DisplayValue changes presentation only; equal duplicate copies are indistinguishable.
 - Option getters preserve the editor. Read-only permits selection and copying. Unmount drops the draft; composing keys do not submit or remove tags.
+- Undo and redo report draft edits through OnChange. Restoring pasted separators leaves the tags unchanged.
 - MaxLength limits draft UTF-16 units. Batch paste bypasses this limit. ClearLabel names the clear button.
 
 ## API
@@ -84,7 +85,7 @@ If a shortcut calls `Submit` during IME composition in Input, Textarea, InputNum
 
 `InputTags(theme, values, props)` binds a `*ui.Signal[[]string]`. Publish immutable slices with `ui.NewSignalFunc(initial, slices.Equal)`; the component never mutates a published slice. The returned InputTagsElement sizes the complete field, and its Input exposes native focus and text selection. Draft and active-tag state belong to the mounted instance and are dropped on unmount.
 
-Enter commits the draft. Backspace at its start selects the last tag, then removes it on the next press. Left/Right follow writing direction; Home/End move the active tag. Deletion returns focus to the input. Reordering unique values retains tag identities, and removing a focused tag restores editor focus. Duplicate copies use value plus occurrence as their key and are otherwise indistinguishable; DisplayValue changes only the visible label.
+Enter commits the draft. Undo and redo report restored draft text through `OnChange`. Restoring pasted separators leaves the tag list unchanged. Backspace at its start selects the last tag, then removes it on the next press. Left/Right follow writing direction; Home/End move the active tag. Deletion returns focus to the input. Reordering unique values retains tag identities, and removing a focused tag restores editor focus. Duplicate copies use value plus occurrence as their key and are otherwise indistinguishable; DisplayValue changes only the visible label.
 
 Each candidate is trimmed, passed through ConvertValue, checked for case-sensitive duplicates and admitted up to MaxTags. OnTagsChange reports a separate slice once per effective batch; OnAddTag, OnRemoveTag and OnInvalid describe individual candidates. Application writes and display changes are silent. Composing Enter, Tab and Backspace do not submit or remove tags.
 
@@ -133,6 +134,13 @@ In InputMenuMultiple and InputTags, hovering over an enabled tag removal button 
 
 **Canceling composition over selected text loses the selection’s contents.** Undo restores the text. This affects Input, Textarea, InputMenu, InputTags, PinInput, Listbox and SelectMenu filters, ColorPicker’s HEX field and CommandPalette. Test this flow with the IMEs you support.
 
+#### Undo and redo notifications (excerpt)
+
+- InputNumber reports a changed draft through `OnChange`. It also calls `OnValueChange` when the restored draft changes the committed value.
+- PinInput reports edits through `OnChange` without repeating `OnComplete`.
+- InputMenu and InputTags report draft edits independently of the selection or tags. Filter fields report restored queries through `OnSearchTermChange`.
+- ColorPicker reports a changed color from HEX or RGBA history through its usual throttled `OnChange`.
+
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.
@@ -151,17 +159,18 @@ import (
 )
 
 type model struct {
-	Values                            *ui.Signal[[]string]
-	Changes, Added, Removed, Rejected *ui.Signal[int]
-	LastRejected                      *ui.Signal[string]
+	Values                                        *ui.Signal[[]string]
+	DraftEdits, Changes, Added, Removed, Rejected *ui.Signal[int]
+	LastRejected                                  *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	nui.InputTags(theme, app.Values, func() nui.InputTagsOptions {
-		return nui.InputTagsOptions{InputOptions: nui.InputOptions{Label: "Tags", Placeholder: "Type something…"}, MaxTags: 6, OnTagsChange: func([]string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnAddTag: func(string) { app.Added.Set(app.Added.Peek() + 1) }, OnRemoveTag: func(string) { app.Removed.Set(app.Removed.Peek() + 1) }, OnInvalid: func(value string) { app.Rejected.Set(app.Rejected.Peek() + 1); app.LastRejected.Set(value) }}
+		return nui.InputTagsOptions{InputOptions: nui.InputOptions{Label: "Tags", Placeholder: "Type something…", OnChange: func(string) { app.DraftEdits.Update(func(n int) int { return n + 1 }) }}, MaxTags: 6, OnTagsChange: func([]string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnAddTag: func(string) { app.Added.Set(app.Added.Peek() + 1) }, OnRemoveTag: func(string) { app.Removed.Set(app.Removed.Peek() + 1) }, OnInvalid: func(value string) { app.Rejected.Set(app.Rejected.Peek() + 1); app.LastRejected.Set(value) }}
 	})
 	nui.Button(theme, "Leave tag input", nui.ButtonOptions{Variant: nui.Outline})
 	nui.Button(theme, "Reverse tags", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { next := slices.Clone(app.Values.Peek()); slices.Reverse(next); app.Values.Set(next) })
+	ui.Textf("Draft edits: %d", app.DraftEdits)
 	ui.Textf("Changes: %d · Added: %d · Removed: %d · Rejected: %d", app.Changes, app.Added, app.Removed, app.Rejected)
 	ui.Text(func() string { return "Last rejected: " + app.LastRejected.Get() }).Hidden(func() bool { return app.LastRejected.Get() == "" })
 }
@@ -169,6 +178,7 @@ func (app *model) view(theme nui.Theme) {
 func main() {
 	app := &model{}
 	app.Values = ui.NewSignalFunc([]string{"go", "vue"}, slices.Equal)
+	app.DraftEdits = ui.NewSignal(0)
 	app.Changes, app.Added, app.Removed, app.Rejected = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	app.LastRejected = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()

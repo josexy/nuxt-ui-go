@@ -263,8 +263,8 @@ func renderButton(t Theme, e ui.Element, l label, opts func() ButtonOptions, id 
 			case p.icon != nil:
 				buttonIcon(p).Style(iconStyle(Leading, func(l buttonLook) look { return l.leading }, false))
 			case p.avatar:
-				avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return lk.Get().icon, true }, true,
-					partAttrs(t, id, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
+				avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() float32 { return lk.Get().icon }, true).
+					Style(partStyle(t, id, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
 			}
 		})
 		ui.Show(func() bool { return text() != "" }, func() {

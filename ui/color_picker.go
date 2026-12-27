@@ -60,7 +60,6 @@ func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P
 	// a display value so application assignments keep their exact model and
 	// never become native user-change notifications.
 	nativeValue := ui.NewSignal(colorRGB(value.Peek()))
-	ui.Watch(value.Get, func(v, _ s.Color) { nativeValue.Set(colorRGB(v)) })
 	size := func() Size {
 		return configure(t.Get(), ComponentColorPicker, ComponentTheme{Size: MD}, ComponentTheme{Size: t.sizeIn(opts().Size)}).Size
 	}
@@ -188,14 +187,15 @@ func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P
 	for i, n := range bytes(initial) {
 		channels[i] = ui.NewSignal(float64(n))
 	}
-	channelsSeen := initial
-	ui.Watch(value.Get, func(v, _ s.Color) {
-		channelsSeen = v
+	// An OnChange callback can restore the previous color in the same
+	// batch. Refresh both editors even when the final color is unchanged.
+	ui.WatchFunc(value.Get, func(v, _ s.Color) {
+		nativeValue.Set(colorRGB(v))
 		for i, n := range bytes(v) {
 			channels[i].Set(float64(n))
 		}
-	})
-	setChannel := func(i int, n float64) {
+	}, nil)
+	changeChannel := func(i int, n float64) {
 		before := value.Peek()
 		parts := bytes(before)
 		next := uint8(n)
@@ -205,6 +205,7 @@ func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P
 		parts[i] = next
 		// A channel edit produces sRGB, without retaining stale wide-gamut data.
 		value.Set(s.RGBA(parts[0], parts[1], parts[2], float32(parts[3])/255))
+		notify()
 	}
 	root.Children(func() {
 		ui.Column().Direction(ui.LeftToRight).Style(s.Width(s.Fill)).Children(func() {
@@ -239,26 +240,12 @@ func ColorPicker[P ColorPickerProps](t Theme, value *ui.Signal[s.Color], props P
 					editor, edit := inputNumber(channelsTheme, channels[i], func() InputNumberOptions {
 						return InputNumberOptions{Label: strings.TrimSpace(label() + " " + unit), Size: size(), Min: Set(0.0), Max: Set(255.0), Step: 1, OnValueChange: func(v Optional[float64]) {
 							if v.Set {
-								before := value.Peek()
-								setChannel(i, v.Value)
-								if value.Peek() != before {
-									notify()
-								}
+								changeChannel(i, v.Value)
 							}
 						}}
 					})
 					channelEdits[i], editors[i] = edit, editor.Element
 					editor.Invalid(func() bool { return errorText() != "" }).Description(errorText).Style(s.Grow(1), s.MinWidth(0))
-					// Native number undo/redo updates its value without OnValueChange.
-					// Keep the color consistent while preserving that callback silence.
-					ui.Watch(channels[i].Get, func(n, _ float64) {
-						// An application write (including an OnChange rewrite) wins over
-						// an already queued channel update from the preceding edit.
-						if value.Peek() != channelsSeen || n != channels[i].Peek() {
-							return
-						}
-						setChannel(i, n)
-					})
 				})
 			}
 		})

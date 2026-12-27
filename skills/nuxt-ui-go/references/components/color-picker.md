@@ -18,8 +18,8 @@ ColorPicker binds a concrete s.Color signal. The native panel provides saturatio
 
 - Use ui.NewSignal(s.Color); colors should be concrete sRGB values, not palette tokens. An unset zero color is shown as transparent without changing the model. Wide-gamut application values remain unchanged and silent; the panel displays their sRGB representation, and user edits produce sRGB.
 - Size changes the width from 152–184 DIP and text size; the native saturation area retains its 160-DIP height. Root, Panel, Body, Item and Label are supported; native inner cells/tracks/HEX/swatches have no independent styling API.
-- Pending notifications are cancelled on app overwrite, explicit/nui-scope disabling or unmount. Channel undo/redo restores the color silently; native HEX history follows the picker’s own change notifications and may notify. Invalid HEX keeps the last valid color and normalizes on blur.
-- Native saturation/HEX/swatches and nui numeric controls follow locale. Native Hue and Opacity labels currently remain English. The native text composition-cancel limitation also affects HEX.
+- Pending notifications are cancelled on app overwrite, explicit/nui-scope disabling or unmount. Undo and redo in HEX or RGBA use the same throttle for color changes as typing. If OnChange restores the previous color, both editors follow it without another notification. Invalid HEX keeps the last valid color and normalizes on blur.
+- Saturation, hue, opacity, HEX, swatches and numeric controls all use localized labels. The native text composition-cancel limitation also affects HEX.
 - FormField treats the color as one control and includes invalid channel drafts in validation.
 
 ## API
@@ -71,11 +71,11 @@ Tab outlines each native color control. After a click, keyboard adjustments to t
 
 Size defaults to MD. XS–XL widths are 152, 160, 168, 176 and 184 DIP, and text follows the field size. The native saturation area keeps a 160-DIP height. Theme, size and supported part changes retain editing state and do not change sibling native themes.
 
-The value updates immediately. OnChange defaults to a 50 ms leading/trailing throttle; `Throttle: nui.Set(time.Duration(0))` reports every effective change. Application writes are silent and cancel a pending notification. Explicit/nui-scope disabling and unmount also cancel it. A callback may rewrite the color; its new value takes precedence over queued channel changes.
+The value updates immediately. OnChange defaults to a 50 ms leading/trailing throttle; `Throttle: nui.Set(time.Duration(0))` reports every effective change. Application writes are silent and cancel a pending notification. Explicit/nui-scope disabling and unmount also cancel it. Both HEX and RGBA fields follow a color set by the callback, even when it restores the previous color. This update sends no second notification.
 
-HEX accepts 3, 4, 6 or 8 digits; invalid text retains the last valid color and normalizes on blur. Native HEX undo/redo can notify through the picker's own change path. RGBA number undo/redo keeps the color synchronized without notifications, following InputNumber's native-history boundary. A channel edit produces sRGB and discards stale wide-gamut metadata.
+HEX accepts 3, 4, 6 or 8 digits; invalid text retains the last valid color and normalizes on blur. Undo or redo in HEX or any RGBA field uses the same notification throttle as typing when the color changes. A channel edit produces sRGB and discards stale wide-gamut metadata.
 
-A FormField tracks the channel drafts together. Validation focuses the first invalid channel, or the red channel for a field-level error. Clicking the caption focuses the native saturation control. The native panel stays LTR inside an RTL form so its pointer, keys, gradients and thumbs agree. Saturation/brightness, HEX, swatches and nui numeric controls follow locale; native Hue and Opacity labels currently remain English.
+A FormField tracks the channel drafts together. Validation focuses the first invalid channel, or the red channel for a field-level error. Clicking the caption focuses the native saturation control. The native panel stays LTR inside an RTL form so its pointer, keys, gradients and thumbs agree. The saturation/brightness control, hue and opacity sliders, HEX field, swatches and numeric controls follow the locale.
 
 Styles are Root, Panel, Body (RGBA fields), Item (channel row) and Label. Native internal axes, tracks, HEX and swatches are not independently styleable. There is no HSL/CMYK/Lab, wide-gamut editing or screen color picking. The app owns color serialization.
 
@@ -105,8 +105,10 @@ InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX
 
 #### Undo and redo notifications (excerpt)
 
-- InputNumber restores the draft and valid numeric value without `OnChange` or `OnValueChange`.
-- ColorPicker’s RGBA fields sync silently. Its HEX editor tracks the draft separately, so undo or redo can trigger a color change notification.
+- InputNumber reports a changed draft through `OnChange`. It also calls `OnValueChange` when the restored draft changes the committed value.
+- PinInput reports edits through `OnChange` without repeating `OnComplete`.
+- InputMenu and InputTags report draft edits independently of the selection or tags. Filter fields report restored queries through `OnSearchTermChange`.
+- ColorPicker reports a changed color from HEX or RGBA history through its usual throttled `OnChange`.
 
 #### Feature scope › Appearance, input, and overlays (excerpt)
 

@@ -19,7 +19,7 @@ An outside press reaches the underlying control by default. Set `Popup: nui.Popo
 ## Things to know
 
 - The vertical popup fits its rows and search field up to Popup.MaxHeight (240 DIP by default). Set Height for a fixed list height.
-- Open and SearchTerm borrow signals at mount. Update their values in place. User edits trigger OnQuery and OnSearchTermChange. Automatic resets are silent.
+- Open and SearchTerm borrow signals at mount. Update their values in place. User edits, including undo and redo, trigger OnQuery and OnSearchTermChange. Automatic resets are silent.
 - Selection follows IDs. Multiple labels follow option order, then missing IDs in lexical order with their last known labels.
 - With ExternalFilter, the app owns remote cancellation, errors and stale results.
 - Use the inner form theme. A disabled field or a pending submission with LoadingAuto closes the popup. Editing the filter or renaming an option leaves the field clean.
@@ -150,7 +150,7 @@ The default vertical popup fits the measured rows, group headings and search/sta
 | OnCreate / CreateWhenAlways / CreateAtTop | Keyboard-reachable creation request; never inserts/selects automatically |
 | Loading / Error / EmptyText | Pending status that blocks selection, error status and empty text |
 
-OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits. App writes, query resets and native undo/redo are silent.
+OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits, including undo and redo. App writes and automatic query resets stay silent.
 
 In a FormField, use the selected ID as `Value`. Renaming an option or editing the popup search leaves the field clean. Disabling the enclosing field or submitting with the default `LoadingAuto` closes the popup without changing the selection or firing OnOpenChange.
 

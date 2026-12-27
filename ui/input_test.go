@@ -328,7 +328,7 @@ func TestInputCompositionTapKeepsFocusAndCaret(t *testing.T) {
 			}
 			checkTextSelection(t, tt, "Draft", 2, "")
 			tt.Command("undo")
-			if value.Peek() != "ab" || edits != 1 {
+			if value.Peek() != "ab" || edits != 2 {
 				t.Fatalf("undo: value=%q edits=%d", value.Peek(), edits)
 			}
 		})
@@ -919,7 +919,7 @@ func TestInputRebuildKeepsSelectionAndUndoHistory(t *testing.T) {
 				t.Fatalf("after rebuild: value=%q changes=%d", value.Peek(), changes)
 			}
 			tt.Command("undo")
-			if value.Peek() != "abc" || changes != 1 {
+			if value.Peek() != "abc" || changes != 2 {
 				t.Fatalf("undo after rebuild: value=%q changes=%d", value.Peek(), changes)
 			}
 			clean(t, tt)

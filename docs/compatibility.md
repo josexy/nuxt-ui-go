@@ -46,10 +46,12 @@ On Windows and macOS, InputNumber starts in alphanumeric mode with the IME avail
 
 ## Undo and redo notifications
 
-In Input and Textarea, native undo and redo restore text, caret and history **without calling `OnChange`**. This includes undoing a clear. Typing, accepted paste, cutting and clearing notify once per effective edit. Programmatic writes stay silent.
+Undo and redo restore the text and selection. Input and Textarea call `OnChange` once when the text changes, even when undoing a clear. Replaying history never repeats `OnClear`. When there is nothing to undo or redo, no callback runs. Application writes stay silent.
 
-- InputNumber restores the draft and valid numeric value without `OnChange` or `OnValueChange`.
-- ColorPicker’s RGBA fields sync silently. Its HEX editor tracks the draft separately, so undo or redo can trigger a color change notification.
+- InputNumber reports a changed draft through `OnChange`. It also calls `OnValueChange` when the restored draft changes the committed value.
+- PinInput reports edits through `OnChange` without repeating `OnComplete`.
+- InputMenu and InputTags report draft edits independently of the selection or tags. Filter fields report restored queries through `OnSearchTermChange`.
+- ColorPicker reports a changed color from HEX or RGBA history through its usual throttled `OnChange`.
 
 Use `ui.Watch` on the bound signal to observe every change, including app writes.
 
@@ -72,7 +74,7 @@ Try **Open table popup** in the Table example. To keep the accent outside the ta
 | ColorPicker | sRGB channels, HEX/HEXA, alpha, swatches, sizes, change throttling | Horizontal tracks; internal parts are not styleable. No HSL/CMYK/Lab or wide-gamut editing |
 | Overlays | Tooltip, Popover, Modal, Slideover, menus | Use supported native transitions and mounting lifetimes. Reduced omits spatial movement; Off starts no transition. Departing visuals take no input or accessible focus. Local content may start fresh after close; exact timing and interrupted trajectories are not guaranteed |
 | Notifications | Native Toast queue, one action, close button, timeout and pause | Newest three show; hidden entries keep timing. Hiding the window does not promise a timeout pause, and OnClose can run while hidden. Hover or native button focus pauses queue timers. Same-ID replacement may rebuild controls. Notifications can cover modal controls; the application chooses placement or explicitly closes old notices. No countdown, custom limit, per-toast decoration or multiple actions; common Slots belong to ToastViewport |
-| Styling a component's element | `.Style(…)` on the element a component returns, over nui's look | An `s.Dynamic` given there whose function first returns nothing stops MyGo from applying nui's later changes of look to that element, such as a theme or option change. Return at least one attribute from it, or restyle the part through its slot |
+| Styling a component's element | `.Style(…)` on the element a component returns, over nui's look | A later `s.Dynamic` may start empty. Theme and option changes still apply. Use a part slot to style an inner element |
 
 ### Data and files
 
@@ -130,7 +132,7 @@ MyGo owns tooltip placement and delay. For [pointer-relative help](overlays-navi
 
 ### Native PIN input
 
-The native editor folds full-width letters and digits to ASCII. A full-length paste replaces the entire code. Native undo/redo restores values silently. One-time code suggestions depend on the platform. A [personal PIN](forms-data.md#pininput) can opt out with `Autofill(ui.AutofillNone)` independently of masking.
+The native editor folds full-width letters and digits to ASCII. A full-length paste replaces the entire code. Undo and redo report changed text through `OnChange` without repeating `OnComplete`. One-time code suggestions depend on the platform. A [personal PIN](forms-data.md#pininput) can opt out with `Autofill(ui.AutofillNone)` independently of masking.
 
 The native code widget's Element.ReadOnly method only adds accessibility metadata: typing still edits its value. Use Disabled to prevent editing, or ordinary Input with ReadOnly when selection and copying must remain available.
 

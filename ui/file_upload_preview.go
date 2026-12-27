@@ -160,7 +160,7 @@ func (b *uploadView) row(id string, grid bool, bind func(ui.Element)) ui.Element
 				}
 			}
 			return a
-		}, nil, true, partAttrs(t, ComponentFileUpload, ItemLeadingSlot, b.slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
+		}, nil, true).Style(partStyle(t, ComponentFileUpload, ItemLeadingSlot, b.slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Dynamic(func() s.Attr { return s.Gap(t.Get().spacing(4)) })).Children(func() {
 			ui.Text(func() string { return file().Name }).Description(func() string { return file().Path }).Style(partStyle(t, ComponentFileUpload, ItemLabelSlot, b.slots, func() (look, s.Attr) {
 				tk := t.Get()

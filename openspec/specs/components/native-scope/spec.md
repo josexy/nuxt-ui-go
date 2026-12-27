@@ -15,7 +15,7 @@ The existing 75 cataloged components SHALL retain Nuxt UI-like palettes, typogra
 - **AND** an intentional native rendering difference has a recorded explanation rather than an arbitrary pixel-equality exception
 
 ### Requirement: Basic interaction remains dependable
-Supported controls SHALL preserve ordinary keyboard and pointer actions, controlled values, disabled/read-only behavior, valid focus restoration, basic roles and names, IME safety and instance isolation. Programmatic writes SHALL be silent and effective user actions SHALL notify once, except the documented native text undo/redo OnChange limitation. Removed advanced behavior SHALL NOT excuse other failures of these contracts.
+Supported controls SHALL preserve ordinary keyboard and pointer actions, controlled values, disabled/read-only behavior, valid focus restoration, basic roles and names, IME safety and instance isolation. Programmatic writes SHALL be silent and effective user actions SHALL notify once, including effective text changes from native undo and redo. Removed advanced behavior SHALL NOT excuse other failures of these contracts.
 
 #### Scenario: Disable and update a controlled input
 - **WHEN** an application changes the value of a disabled input and the user attempts to edit it

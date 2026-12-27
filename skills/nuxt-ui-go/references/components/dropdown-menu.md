@@ -20,12 +20,12 @@ Filter uses the shared local-search worker; a pending result cannot activate. Qu
 
 ## Things to know
 
-- The menu handles trigger clicks. Use `OnOpenChange` for open and close events. Share the trigger’s disabled signal with `Disabled`.
+- The menu handles trigger clicks. Unmounting just the menu leaves the trigger collapsed and preserves the app’s open signal. Use `OnOpenChange` for open and close events. Share the trigger’s disabled signal with `Disabled`.
 - `Placement` and `Offset` apply on the next opening.
 - Menus resize with filtered results and scroll at `MaxHeight` or the available window height. The virtual list calls `Build` only for mounted rows. Keep it free of side effects.
 - Use arrows, `Home` and `End` to move the highlight. Letters and spaces edit a focused filter without triggering window shortcuts. Outside the editor, typing a prefix moves the highlight, including text committed by an input method.
 - Hover opens a submenu immediately and preserves focus. Keyboard opening moves focus into it. `Escape` clears the query before closing a level. `Tab` closes the menu and restores trigger focus.
-- Reopening may reset the query and highlight. Bind `SearchTerm` to keep the query. Undo and redo update the signal without `OnSearchTermChange`.
+- Reopening may reset the query and highlight. Bind `SearchTerm` to keep the query. Undo and redo update the query signal before calling `OnSearchTermChange` once per edit.
 - Pass the inner theme from `Form`, `FormField` or `FieldGroup` so disabling it closes the menu silently.
 
 ## API
@@ -209,7 +209,7 @@ nui.DropdownMenu(theme, anchor, open, items, nui.MenuOptions{Label: "Document ac
 
 ContextMenu pointer requests keep their original window point while open. Keyboard requests use MyGo’s point near the current target’s top; opening only through the application signal instead anchors to that target. Placement is chosen when opening, and native collision handling keeps content reachable.
 
-Mount DropdownMenu once with its anchor. It owns the anchor's OnClick and registers keyboard handlers. Control visibility through the open signal. Passing nil creates instance state. Application writes are silent. Use OnOpenChange for user opening and dismissal.
+Mount DropdownMenu once with its anchor. It owns the anchor's OnClick and registers keyboard handlers. If you unmount just the menu, the anchor reports a collapsed state and the app keeps its open signal value. Control visibility through the open signal. Passing nil creates instance state. Application writes are silent. Use OnOpenChange for user opening and dismissal.
 
 DropdownMenu and ContextMenu inherit disabling from the supplied form theme. For an independently disabled or loading dropdown trigger, bind the same flag to `MenuOptions.Disabled`. A disabled ContextMenu leaves ordinary clicks on its target intact.
 
@@ -235,7 +235,7 @@ Dropdown menus default to BottomStart with 8 DIP offset. ContextMenu uses native
 
 ##### Filtering and navigation
 
-Type a label prefix to move the highlight, including text committed by an input method. A focused editor receives the text first. Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports edits and Escape clearing. Native undo and redo update the signal silently.
+Type a label prefix to move the highlight, including text committed by an input method. A focused editor receives the text first. Set `Filter` to show a search field. Bind `SearchTerm` to keep the query across openings. `OnSearchTermChange` reports typing, undo, redo and Escape clearing after updating the query signal. Application writes stay silent.
 
 `FilterFields` matches case-insensitive substrings in source order. It searches the label by default and also accepts description, ID and shortcut. Set `IgnoreFilter` for app-filtered data and `Content.Filter` for submenu search. The [search worker](select.md) cancels obsolete queries and stops on unmount. Pending results cannot activate.
 

@@ -274,23 +274,7 @@ func newListbox(t Theme, sel listboxSelection, source *ui.Memo[*listboxSource], 
 	// The query follows the signal SearchTerm lends, whichever it is now;
 	// the filter field writes the user's typing back to it.
 	if first.SearchTerm != nil || reflect.TypeOf(props).Kind() == reflect.Func {
-		ui.Watch(func() lentQuery {
-			if term := opts().SearchTerm; term != nil {
-				return lentQuery{term: term, value: term.Get()}
-			}
-			return lentQuery{}
-		}, func(n, _ lentQuery) {
-			if n.term != nil {
-				query.Set(n.value)
-			}
-		})
-		// Mirror native edits through the borrowed binding independently of
-		// OnChange, which native undo/redo currently omits.
-		ui.Watch(query.Get, func(value, _ string) {
-			if term := ui.Untrack(opts).SearchTerm; term != nil {
-				term.Set(value)
-			}
-		})
+		followSearchTerm(query, func() *ui.Signal[string] { return opts().SearchTerm })
 	}
 	l.lit = ui.NewSelector(l.highlight)
 	search := newChoiceSearch(func() choiceSearchKey {
@@ -313,10 +297,15 @@ func newListbox(t Theme, sel listboxSelection, source *ui.Memo[*listboxSource], 
 	return l
 }
 
-// lentQuery is the signal SearchTerm lends and its value.
-type lentQuery struct {
-	term  *ui.Signal[string]
-	value string
+// Reapply even an unchanged term. The app may restore it in the edit
+// callback before this batch ends, while the editor still has the edit.
+func followSearchTerm(query *ui.Signal[string], term func() *ui.Signal[string]) {
+	ui.WatchFunc(func() string {
+		if current := term(); current != nil {
+			return current.Get()
+		}
+		return query.Get()
+	}, func(text, _ string) { query.Set(text) }, nil)
 }
 
 // enabled reports whether the user can choose items now: not while the
@@ -699,6 +688,9 @@ func (l *listbox) filter(slots func() Slots, size func() Size) ui.Element {
 		changed, submitted := in.OnChange, in.OnSubmit
 		in.OnChange = func(v string) {
 			l.typing = Set(v)
+			if term := ui.Untrack(opts).SearchTerm; term != nil {
+				term.Set(v)
+			}
 			if changed != nil {
 				changed(v)
 			}

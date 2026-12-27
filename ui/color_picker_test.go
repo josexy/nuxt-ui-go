@@ -2,6 +2,7 @@ package nui_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -35,11 +36,11 @@ func TestColorPickerSignalsAndNativeEditing(t *testing.T) {
 		t.Fatal("RGBA", value.Peek(), calls)
 	}
 	tt.Command("undo")
-	if value.Peek() != s.Hex("#11223344") || calls != 2 {
-		t.Fatal("channel undo was not silent/consistent", value.Peek(), calls)
+	if value.Peek() != s.Hex("#11223344") || calls != 3 {
+		t.Fatal("channel undo", value.Peek(), calls)
 	}
 	tt.Command("redo")
-	if value.Peek().R != 100 || calls != 2 {
+	if value.Peek().R != 100 || calls != 4 {
 		t.Fatal("channel redo", value.Peek(), calls)
 	}
 	for i, n := range []nui.Size{nui.XS, nui.SM, nui.MD, nui.LG, nui.XL} {
@@ -52,7 +53,7 @@ func TestColorPickerSignalsAndNativeEditing(t *testing.T) {
 	tt.SetDirection(ui.RightToLeft)
 	value.Set(s.RGBA(10, 20, 30, .5))
 	tt.Frame()
-	if calls != 2 {
+	if calls != 4 {
 		t.Fatal("external assignment notified")
 	}
 	a, ok := tt.AccessNamed("Opacity")
@@ -294,9 +295,36 @@ func TestColorPickerInstancesAndCallbackRewrite(t *testing.T) {
 	clean(t, tt)
 }
 
-// Native HEX history observes the draft separately from TextInput.OnChange.
-// Update forms-data, compatibility, migration and the bilingual catalog if
-// native history notifications or localization changes.
+func TestColorPickerCallbackCanRejectUndo(t *testing.T) {
+	for _, tc := range []struct{ field, text string }{{"Brand R", "68"}, {"Hex", "#442233"}} {
+		t.Run(tc.field, func(t *testing.T) {
+			initial, accepted := s.Hex("#112233"), s.Hex("#442233")
+			value := ui.NewSignal(initial)
+			var edits []s.Color
+			tt := tester(t, func() {
+				nui.ColorPicker(nui.App(nui.AppConfig{}), value, nui.ColorPickerOptions{
+					Label: "Brand", Throttle: nui.Set(time.Duration(0)), OnChange: func(v s.Color) {
+						edits = append(edits, v)
+						value.Set(accepted)
+					},
+				})
+			}, 400, 650)
+			click(t, tt, tc.field)
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type(tc.text)
+			tt.Command("undo")
+			tt.Advance(time.Second)
+			if !slices.Equal(edits, []s.Color{accepted, initial}) || value.Peek() != accepted || !tt.Focused(tc.field) {
+				t.Fatalf("rejected undo: edits=%v value=%v focused=%t", edits, value.Peek(), tt.Focused(tc.field))
+			}
+			if r, hex := numberDraft(tt, "Brand R"), numberDraft(tt, "Hex"); r != "68" || hex != "#442233" {
+				t.Fatalf("editors after rejected undo: R=%q Hex=%q", r, hex)
+			}
+			clean(t, tt)
+		})
+	}
+}
+
 func TestColorPickerNativeHistoryLocaleAndZero(t *testing.T) {
 	value := ui.NewSignal(s.Hex("#336699"))
 	calls := 0
@@ -311,16 +339,16 @@ func TestColorPickerNativeHistoryLocaleAndZero(t *testing.T) {
 	}
 	tt.Command("undo")
 	if calls != 2 || value.Peek() != s.Hex("#336699") {
-		t.Fatal("native HEX undo boundary changed; revisit the named docs", calls, value.Peek())
+		t.Fatal("HEX undo", calls, value.Peek())
 	}
 	tt.Command("redo")
 	if calls != 3 || value.Peek() != s.Hex("#11223344") {
 		t.Fatal("native HEX redo", calls, value.Peek())
 	}
 	tt.SetLocale("zh-Hans")
-	for _, name := range []string{"Hue", "Opacity"} {
-		if _, ok := tt.AccessNamed(name); !ok {
-			t.Fatal("native color-axis localization changed; revisit forms-data and bilingual catalog", name)
+	for _, name := range []string{"色相", "不透明度"} {
+		if _, ok := tt.AccessByRole(ui.RoleSlider, name); !ok {
+			t.Fatal("missing localized color slider", name)
 		}
 	}
 	if a, ok := tt.AccessByRole(ui.RoleTextField, "十六进制"); !ok || !a.Focused {

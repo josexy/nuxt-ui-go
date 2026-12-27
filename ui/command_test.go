@@ -2,6 +2,7 @@ package nui_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,28 @@ func commandActions() []nui.CommandAction {
 		{ID: "locked", Label: "Locked command", Group: "Files", Disabled: true},
 		{ID: "theme", Label: "Appearance", Group: "Settings", Children: []nui.CommandAction{{ID: "light", Label: "Light workspace"}, {ID: "dark", Label: "Dark workspace"}}},
 	}
+}
+
+func TestCommandSearchHistoryNotifiesOnce(t *testing.T) {
+	open, query := ui.NewSignal(true), ui.NewSignal("")
+	var edits []string
+	tt := tester(t, func() {
+		nui.CommandPalette(nui.App(nui.AppConfig{DisableAnimations: true}), open, query, commandActions(), nui.CommandPaletteOptions{
+			Title: "Commands", OnSearchTermChange: func(v string) { edits = append(edits, v) },
+		})
+	}, 800, 700)
+	tt.Type("new")
+	tt.Command("undo")
+	tt.Command("redo")
+	if !slices.Equal(edits, []string{"new", "", "new"}) || query.Peek() != "new" || !tt.Focused("Search Commands") {
+		t.Fatalf("search history: query %q edits %q", query.Peek(), edits)
+	}
+	query.Set("app")
+	tt.Frame()
+	if len(edits) != 3 {
+		t.Fatal("application query notified")
+	}
+	clean(t, tt)
 }
 
 func TestCommandUpdatesShortcutsAndPendingEmptyState(t *testing.T) {

@@ -78,7 +78,8 @@ type MenuContentOptions struct {
 func DropdownMenu[I ui.ListValue[MenuItem], P MenuProps](t Theme, anchor ui.Element, open *ui.Signal[bool], items I, props P) {
 	opts := options[MenuOptions](props)
 	trigger := menu(t, anchor, open, items, opts, false)
-	anchor.Role(ui.RoleMenuButton).Expanded(trigger.open).OnClick(trigger.click)
+	anchor.Role(ui.RoleMenuButton).OnClick(trigger.click)
+	bindPopupExpanded(anchor, trigger.open)
 	// OnKey chains live as long as the anchor. The menu can be mounted
 	// independently, so scope the arrow shortcuts to this focused trigger.
 	ui.Show(func() bool { return anchor.Focused() && !trigger.open.Get() && !opts().Disabled && !t.popupDisabled() }, func() {
@@ -309,23 +310,7 @@ func (l *menuLevel) ownsFocus() bool {
 
 func newMenuLevel(t Theme, id Component, panel ui.Element, source func() *menuLevelSource, opts func() MenuOptions, close, closeAll func()) *menuLevel {
 	query := ui.NewSignal("")
-	ui.Watch(func() lentQuery {
-		if term := opts().SearchTerm; term != nil {
-			return lentQuery{term, term.Get()}
-		}
-		return lentQuery{value: query.Get()}
-	}, func(next, _ lentQuery) {
-		if next.term != nil {
-			query.Set(next.value)
-		}
-	})
-	// Mirror the native value independently of edit notifications, including
-	// native undo/redo, which currently does not report OnChange.
-	ui.Watch(query.Get, func(value, _ string) {
-		if term := ui.Untrack(opts).SearchTerm; term != nil {
-			term.Set(value)
-		}
-	})
+	followSearchTerm(query, func() *ui.Signal[string] { return opts().SearchTerm })
 	direction := *ui.Current()
 	l := &menuLevel{t: t, id: id, panel: panel, source: source, opts: opts, query: query, active: ui.NewSignal(""), child: ui.NewSignal(""), close: close, closeAll: closeAll, c: ui.Current(), direction: direction.Direction}
 	l.lit = ui.NewSelector(l.active)

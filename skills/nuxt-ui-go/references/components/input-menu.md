@@ -21,7 +21,7 @@ An outside press reaches the underlying control by default. Set `Popup: nui.Popo
 - Popup height fits filtered results or status content up to Popup.MaxHeight (240 DIP by default), scrolling beyond that limit or the available window space. Type Rust to see the list shrink, then add unmatched text to see the compact empty state.
 - Tags are virtualized in a viewport capped at 96 text-scaled DIP; the editor stays outside it.
 - Read-only and disabled controls do not edit selection. App writes emit no input or selection events.
-- Native undo/redo restores text and caret without OnChange; ordinary user edits notify once.
+- Undo and redo restore the text and caret. Each query change fires OnChange once and leaves selected IDs unchanged.
 - Autocomplete allows free-text submission; selection, query and multiple values remain separate. Closing and reopening may remount the list.
 - An IME edit committed on blur calls `OnChange` once. Suggestions stay closed and the next control keeps focus.
 - Clearing keeps suggestions closed until the next edit. Shift+Tab from the first tag leaves the field.
@@ -189,7 +189,7 @@ The popup fits its measured suggestions, including descriptions and custom rows,
 
 | Action | Notification and state |
 | --- | --- |
-| Ordinary native text edit | OnChange(text) once; undo/redo updates text without this callback |
+| Text edit, including undo and redo | OnChange(text) once per changed draft. Restoring text leaves the selection unchanged |
 | Choose a suggestion | OnSelect(ID); multiple edits also call OnValuesChange once |
 | Enter without a chosen suggestion, AllowCustom true | OnSubmit(query), without selecting a business ID |
 | Clear | Clears query; resets selection unless ResetModelValueOnClear is false; OnClear once |
@@ -246,7 +246,7 @@ OpenOnClick/OpenOnFocus default false; typing, arrows and the trailing button op
 
 ResetSearchTermOnSelect/ResetSearchTermOnBlur default true: a single selection restores its label and multiple selection clears the draft. Autocomplete fills the chosen label and retains free text on blur. Use InputMenuMultiple explicitly for multiple IDs; Mode no longer changes the selection type.
 
-ResetModelValueOnClear defaults true and controls the clear button. Autocomplete clears the model on Clear. Deleting query text with the keyboard never clears selection. Read-only or disabled controls reject selection/tag edits. Native undo/redo updates the query without OnChange.
+ResetModelValueOnClear defaults true and controls the clear button. Autocomplete clears the model on Clear. Deleting query text with the keyboard never clears selection. Read-only or disabled controls reject selection/tag edits. Undo and redo report query edits through OnChange and leave selected IDs unchanged.
 
 ### Forms, dates, and data components
 
@@ -259,6 +259,13 @@ If a shortcut calls `Submit` during IME composition in Input, Textarea, InputNum
 #### Canceling IME composition (excerpt)
 
 **Canceling composition over selected text loses the selection’s contents.** Undo restores the text. This affects Input, Textarea, InputMenu, InputTags, PinInput, Listbox and SelectMenu filters, ColorPicker’s HEX field and CommandPalette. Test this flow with the IMEs you support.
+
+#### Undo and redo notifications (excerpt)
+
+- InputNumber reports a changed draft through `OnChange`. It also calls `OnValueChange` when the restored draft changes the committed value.
+- PinInput reports edits through `OnChange` without repeating `OnComplete`.
+- InputMenu and InputTags report draft edits independently of the selection or tags. Filter fields report restored queries through `OnSearchTermChange`.
+- ColorPicker reports a changed color from HEX or RGBA history through its usual throttled `OnChange`.
 
 ## Complete example
 

@@ -93,8 +93,8 @@ func Badge[L ui.StringValue, P BadgeProps](t Theme, label L, props P) ui.Element
 			case p.icon != nil:
 				ui.Icon(p.icon).Style(icon(Leading, func(bl badgeLook) look { return bl.leading }))
 			case p.avatar:
-				avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return lk.Get().avatar, true }, false,
-					partAttrs(t, ComponentBadge, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
+				avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() float32 { return lk.Get().avatar }, false).
+					Style(partStyle(t, ComponentBadge, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
 			}
 		})
 		// An empty label must not reserve a gap beside an icon-only badge.
@@ -122,7 +122,7 @@ type AvatarProps interface {
 // Image, Icon, Text and the initials of Alt that is set. Alt names it to
 // assistive technology.
 func Avatar[P AvatarProps](t Theme, props P) ui.Element {
-	return avatar(t, options[AvatarOptions](props), nil, false, nil)
+	return avatar(t, options[AvatarOptions](props), nil, false)
 }
 
 // Initials returns up to two Unicode initials; a one-word CJK name uses its first two runes.
@@ -214,7 +214,7 @@ func AvatarGroup[I ui.ListValue[AvatarItem], P AvatarGroupProps](t Theme, items 
 	}))
 	// Nuxt's ring is outside the avatar, unlike an inset border; the Item
 	// slot can change or remove it with s.Shadow.
-	item := partAttrs(t, ComponentAvatarGroup, Item, slots, func() (look, s.Attr) {
+	item := partStyle(t, ComponentAvatarGroup, Item, slots, func() (look, s.Attr) {
 		tk := t.Get()
 		ring := [5]float32{1, 2, 2, 2, 3}[sizeIndex(config.Get().Size)]
 		return look{}, s.Shadow(s.BoxShadow{Spread: ring, Color: tk.Background})
@@ -225,7 +225,7 @@ func AvatarGroup[I ui.ListValue[AvatarItem], P AvatarGroupProps](t Theme, items 
 			avatar(t, func() AvatarOptions {
 				cfg := config.Get()
 				return AvatarOptions{Text: "+" + strconv.Itoa(run.Get().more), Size: cfg.Size, Color: cfg.Color, Alt: more()}
-			}, nil, false, item)
+			}, nil, false).Style(item)
 		})
 		ui.For(func() []AvatarItem { return run.Get().visible }, func(i AvatarItem) string { return i.ID }, func(i AvatarItem) {
 			avatar(t, func() AvatarOptions {
@@ -237,7 +237,7 @@ func AvatarGroup[I ui.ListValue[AvatarItem], P AvatarGroupProps](t Theme, items 
 					o.Color = cfg.Color
 				}
 				return o
-			}, nil, false, item)
+			}, nil, false).Style(item)
 		})
 	})
 	return e
@@ -626,7 +626,7 @@ func User[P UserProps](t Theme, props P) ui.Element {
 						a.Alt = o.Name
 					}
 					return a
-				}, nil, false, partAttrs(t, ComponentUser, Leading, slots, func() (look, s.Attr) {
+				}, nil, false).Style(partStyle(t, ComponentUser, Leading, slots, func() (look, s.Attr) {
 					return lk.Get().leading, scale()
 				}))
 			}

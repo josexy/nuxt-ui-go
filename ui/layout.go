@@ -332,8 +332,8 @@ func separator(t Theme, opts func() SeparatorOptions, hairline bool) ui.Element 
 						return look{base: part{Foreground: Set(tk.Text)}}, s.Of(s.Width(size), s.Height(size), s.NoShrink(true))
 					}))
 				case k.avatar:
-					avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return t.Get().text(20), true }, false,
-						partAttrs(t, ComponentSeparator, Leading, slots, func() (look, s.Attr) { return look{}, s.Attr{} }))
+					avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() float32 { return t.Get().text(20) }, false).
+						Style(partStyle(t, ComponentSeparator, Leading, slots, func() (look, s.Attr) { return look{}, s.Attr{} }))
 				}
 			})
 		})

@@ -113,17 +113,17 @@ func TestInputMenuSearchSelectionAndSilentUpdates(t *testing.T) {
 		t.Fatalf("clear callbacks/state: query %q selected %q edits %d selections %d", query.Peek(), value.Peek(), edits, selections)
 	}
 	tt.Command("undo")
-	if query.Peek() != "Go" || edits != 2 || selections != 2 {
+	if query.Peek() != "Go" || value.Peek() != "" || edits != 3 || selections != 2 {
 		t.Fatalf("undo clear: query=%q edits=%d selections=%d", query.Peek(), edits, selections)
 	}
 	tt.Command("redo")
-	if query.Peek() != "" || edits != 2 || selections != 2 {
-		t.Fatal("redo clear notified or failed to restore the empty draft")
+	if query.Peek() != "" || value.Peek() != "" || edits != 4 || selections != 2 {
+		t.Fatalf("redo clear: query=%q edits=%d selections=%d", query.Peek(), edits, selections)
 	}
 	open.Set(false)
 	tt.Frame()
 	tt.Type("next")
-	if !open.Peek() || query.Peek() != "next" || edits != 3 {
+	if !open.Peek() || query.Peek() != "next" || edits != 5 {
 		t.Fatal("input after clear did not reopen suggestions")
 	}
 	clean(t, tt)

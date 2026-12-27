@@ -42,12 +42,8 @@ func navigationLeading(t Theme, id Component, slot Slot, slots func() Slots, ico
 		if p.icon != nil {
 			ui.Icon(p.icon).Style(style)
 		} else if p.avatar {
-			avatar(t, avatarIn(avatarOptions), func() (float32, bool) {
-				if o := avatarOptions(); o != nil && o.Size != SizeDefault {
-					return 0, false
-				}
-				return size(), true
-			}, true, partAttrs(t, id, slot, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
+			avatar(t, avatarIn(avatarOptions), size, true).
+				Style(partStyle(t, id, slot, slots, func() (look, s.Attr) { return look{}, s.NoShrink(true) }))
 		}
 	})
 }
@@ -60,18 +56,5 @@ func navigationGroupDirection(e ui.Element, vertical func() bool) {
 			axis = ui.Vertical
 		}
 		e.FocusGroup(axis)
-	})
-}
-
-// An element shared by two named parts needs one style binding. A second
-// binding whose attributes make no change can freeze the earlier native style.
-func navigationStyle(t Theme, id Component, primary Slot, slots func() Slots, recipe func() (look, s.Attr), aliases ...Slot) s.Attr {
-	return s.Dynamic(func() s.Attr {
-		l, extra := recipe()
-		over := slotOverride(t, id, primary, slots())
-		for _, alias := range aliases {
-			over = s.Of(over, slotOverride(t, id, alias, slots()))
-		}
-		return s.Of(extra, l.attr(over))
 	})
 }

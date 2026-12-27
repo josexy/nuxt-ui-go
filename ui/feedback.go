@@ -119,8 +119,8 @@ func Alert[P AlertProps](t Theme, props P) ui.Element {
 		}, func(p iconPart) {
 			switch {
 			case p.avatar:
-				avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() (float32, bool) { return lk.Get().avatar, true }, false,
-					partAttrs(t, ComponentAlert, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
+				avatar(t, avatarIn(func() *AvatarOptions { return opts().Avatar }), func() float32 { return lk.Get().avatar }, false).
+					Style(partStyle(t, ComponentAlert, Leading, slots, func() (look, s.Attr) { return lk.Get().leading, s.Attr{} }))
 			case p.icon != nil:
 				// An icon centres itself across a row: align it as the row does.
 				ui.Icon(p.icon).Style(style(Leading, func(l alertLook) look { return l.leading }, func() s.Attr {
@@ -338,7 +338,7 @@ func Empty[P EmptyProps](t Theme, props P) ui.Element {
 							ui.Column().Style(style(Leading, func(l emptyLook) look { return l.leading }, s.Align(s.Center))).Children(ui.Untrack(opts).Leading)
 						case k.avatar:
 							ui.Box().Style(s.Dynamic(func() s.Attr { return s.MarginBottom(t.Get().spacing(8)) })).Children(func() {
-								avatar(t, avatarOpts.Get, func() (float32, bool) { return lk.Get().avatar, true }, false, nil)
+								avatar(t, avatarOpts.Get, func() float32 { return lk.Get().avatar }, false)
 							})
 						}
 					})

@@ -20,7 +20,7 @@ Bind `InputNumber` to `*ui.Signal[nui.Optional[float64]]` to distinguish empty f
 - Use ASCII decimals or scientific notation. `AllowInvalid` relaxes bounds only. `NaN`, `Inf`, locale separators and currency symbols remain invalid.
 - Windows and macOS start in alphanumeric mode and restore the previous mode on blur. The IME remains available. Only valid committed numbers update the model.
 - Clearing an optional field resets its value. A blank `float64` draft keeps the previous number. Drafts survive blur until unmount or a different app value replaces them silently.
-- Undo and redo restore the draft and valid value without `OnChange` or `OnValueChange`. Other effective user edits notify once.
+- Undo and redo call `OnChange` when the draft changes and `OnValueChange` when the committed value changes.
 - Restoring the previous value in `OnValueChange` restores the displayed number. If wider bounds make a draft valid, the model and form adopt it silently.
 
 ## API
@@ -110,13 +110,9 @@ Step defaults to 1 and must be finite and positive. StepSnapping defaults to tru
 
 Valid typing updates the model. If OnValueChange restores the previous value, the editor shows that value again. If new bounds make a draft valid, the model and form adopt it without another user callback. Enter snaps valid text or restores an invalid draft. AllowInvalid permits finite out-of-range numbers but does not accept malformed text, NaN or infinity. ParseNumber accepts empty input and ASCII decimal/scientific notation, without locale or currency formatting. The native text editor handles composition normally; composing keys do not step or submit. float64 is not an exact currency type.
 
-OnValueChange reports each effective user numeric change once. OnChange reports native text edits, including invalid drafts; stepping does not report a text edit. Application assignments are silent. Native undo/redo restores the draft and any valid numeric value without either callback.
+`OnChange` reports each draft edit, including invalid text and undo and redo. `OnValueChange` runs once if the edit changes the committed number or clears an optional value. Stepping calls only `OnValueChange` when the number changes. Application assignments are silent.
 
 Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. With `FocusOnChange: nui.Set(false)`, clicking a step button leaves focus there without a ring. Tab or Space shows keyboard focus. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
-
-#### ColorPicker (excerpt)
-
-HEX accepts 3, 4, 6 or 8 digits; invalid text retains the last valid color and normalizes on blur. Native HEX undo/redo can notify through the picker's own change path. RGBA number undo/redo keeps the color synchronized without notifications, following InputNumber's native-history boundary. A channel edit produces sRGB and discards stale wide-gamut metadata.
 
 #### Style part index (excerpt)
 
@@ -142,8 +138,10 @@ On Windows and macOS, InputNumber starts in alphanumeric mode with the IME avail
 
 #### Undo and redo notifications (excerpt)
 
-- InputNumber restores the draft and valid numeric value without `OnChange` or `OnValueChange`.
-- ColorPicker’s RGBA fields sync silently. Its HEX editor tracks the draft separately, so undo or redo can trigger a color change notification.
+- InputNumber reports a changed draft through `OnChange`. It also calls `OnValueChange` when the restored draft changes the committed value.
+- PinInput reports edits through `OnChange` without repeating `OnComplete`.
+- InputMenu and InputTags report draft edits independently of the selection or tags. Filter fields report restored queries through `OnSearchTermChange`.
+- ColorPicker reports a changed color from HEX or RGBA history through its usual throttled `OnChange`.
 
 ## Complete example
 

@@ -499,6 +499,16 @@ func (c *client) checkButtonInputAndSwitch() {
 	c.press("Parameter Disabled")
 	c.navigate("input", "Input")
 	c.edit("Project name", "native draft")
+	c.key("CmdOrCtrl+Z")
+	if field := c.find("Project name"); field.Value != "" || c.tree().Focus != field.ID {
+		c.t.Fatal("undo did not restore the focused input")
+	}
+	c.expect("Changes: 2 · Submits: 0 · Clears: 0")
+	c.key("CmdOrCtrl+Shift+Z")
+	if field := c.find("Project name"); field.Value != "native draft" || c.tree().Focus != field.ID {
+		c.t.Fatal("redo did not restore the focused draft")
+	}
+	c.expect("Changes: 3 · Submits: 0 · Clears: 0")
 	c.key("Enter")
 	c.expect("Submits: 1")
 	c.parameters("Highlight")
@@ -554,10 +564,12 @@ func (c *client) checkDialogsAndToast() {
 		c.call("input", map[string]any{"events": []any{ev}}, nil)
 		c.idle()
 	}
-	if c.find("Resize Quick actions").Bounds.Y >= grip.Y || c.tree().Focus != c.find("Drawer draft").ID {
-		c.t.Fatal("native drawer resize failed or moved focus away from the editor")
-	}
 	c.capture("drawer-native")
+	after := c.find("Resize Quick actions").Bounds
+	focus, editor := c.tree().Focus, c.find("Drawer draft").ID
+	if after.Y >= grip.Y || focus != editor {
+		c.t.Fatalf("drawer grip y=%v after dragging from %v, focus=%v, want editor %v", after.Y, grip.Y, focus, editor)
+	}
 	c.press("Done")
 	c.press("Open drawer")
 	if c.find("Drawer draft").Value != "native drawer" {

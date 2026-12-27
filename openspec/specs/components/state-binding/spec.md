@@ -20,7 +20,7 @@ A component that lets the user change a value SHALL take that value as a signal 
 - **THEN** `name` holds "Adam"
 
 ### Requirement: Change callbacks run for user edits only
-Callbacks that report a change SHALL run once for each effective user edit, except the documented native text undo/redo limitation: Input/Textarea undo and redo update the bound value without OnChange. Callbacks SHALL NOT run for application assignments or initial display. The library SHALL NOT synthesize undo/redo callbacks by observing every signal assignment.
+Callbacks that report a change SHALL run once for each effective user edit, including native text undo and redo. Callbacks SHALL NOT run for application assignments or initial display. The library SHALL NOT synthesize undo/redo callbacks by observing every signal assignment.
 
 #### Scenario: App write is silent
 - **GIVEN** a Checkbox bound to `agreed` with an `OnChange` callback
@@ -35,7 +35,7 @@ Callbacks that report a change SHALL run once for each effective user edit, exce
 #### Scenario: Native text undo and redo
 - **WHEN** a user undoes and redoes text in Input or Textarea
 - **THEN** the bound value and native editing history are restored correctly
-- **AND** missing OnChange notifications are accepted only as the documented native limitation, with a regression that identifies the documentation to revisit
+- **AND** each change to the text calls OnChange once with the restored value
 
 ### Requirement: Bound values are shared between components
 Two components bound to the same signal SHALL show the same value at all times. An edit through one SHALL show in the other, without the app relaying it.

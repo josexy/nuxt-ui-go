@@ -161,7 +161,7 @@ For all components, drop the Context argument, pass options directly or as a get
 | Skeleton, Progress | Replace `FillWidth()` with `.Style(s.Width(s.Fill))`. Set the background of Root or Progress's Indicator |
 | ProgressGroup | Pass a slice or reactive source of segments. Each Build creates its own legend row |
 | Toggle, ToggleGroup | Bind a boolean or the selected key. Use `NewSelection(keys...)` for ToggleGroupMultiple. Read Values, Has or Len in bindings and their Peek variants in handlers |
-| Input, Textarea | Bind a string signal. Use the returned native editor for focus, selection and styling. Clear is undoable. [Undo and redo](compatibility.md#undo-and-redo-notifications) update the value silently |
+| Input, Textarea | Bind a string signal. Use the returned native editor for focus, selection and styling. Clear is undoable. [Undo and redo](compatibility.md#undo-and-redo-notifications) call `OnChange` for changed text without repeating `OnClear` |
 | Listbox, ListboxMultiple | Replace ListboxState and Multiple with a string signal or a set of IDs. Publish items directly. Lend a query signal through SearchTerm. Build takes one ListboxItem |
 | Table | Replace TableState and SetRows with `Table(theme, items, key, columns, props)`. Bind selection, sorting and layout in options. Scroll with `.Table.Rows`. Cell takes the item. Remove stale selected keys explicitly. See [Table popup selection](compatibility.md#table-popup-selection) |
 
@@ -179,7 +179,7 @@ Call `Popover(theme, anchor, open, props, func() { ... })` with a mounted anchor
 
 - Pass the inner form theme to inherit disabled and submission state. For a separately disabled or loading anchor, bind the same flag to `PopoverOptions.Disabled`.
 - Placement, Offset, MatchAnchor and SwallowOutside apply on the next opening. MatchAnchor sets the exact width. Outside presses still pass through unless SwallowOutside is enabled. Replacing the anchor requires remounting the Popover.
-- Hover mode owns the anchor’s OnHover handler. A close delay lets the pointer cross the gap.
+- Hover mode preserves the anchor’s own `OnHover` handlers. Use a close delay to let the pointer cross the gap.
 - A closing panel can finish its exit animation after the content unmounts. See [Popover](inputs.md#popover-show-content-next-to-a-control) and [native boundaries](compatibility.md#popover-native-boundaries).
 
 ### Select, InputMenu and SelectMenu
@@ -190,7 +190,7 @@ Use InputMenu / InputMenuMultiple with a selected string / ordered slice signal.
 
 Use SelectMenu / SelectMenuMultiple with a string signal / native set and reactive ListboxItem data. SelectMenuState, SetItems and Handles are removed. Open and SearchTerm borrow their signals at mount; OnOpenChange reports user changes only. Both Loading and a pending local search block choosing obsolete results. Item cancellation, groups and virtualized rows remain supported.
 
-Use Slots in place of UI/Style. Popups follow the [native lifetime/placement boundary](compatibility.md#popover-native-boundaries). Keep durable selections/queries in the app; app assignments and option changes are silent. Native query undo/redo updates bound values without change callbacks. Remote scheduling is application-owned; the website simulation demonstrates rejecting obsolete request numbers without QueryState or query tickets.
+Use Slots in place of UI/Style. Popups follow the [native lifetime/placement boundary](compatibility.md#popover-native-boundaries). Keep durable selections/queries in the app; app assignments and option changes are silent. Undo and redo report changes through the editor’s text or search callback. Remove any manual notifications for these edits. Remote scheduling is application-owned; the website simulation demonstrates rejecting obsolete request numbers without QueryState or query tickets.
 
 ### Modal, Slideover and Tooltip
 
@@ -238,13 +238,13 @@ BeginAsync/CompleteAsync/Cancel remain UI-thread actions, with independent ticke
 
 ### Numeric input
 
-Replace `InputNumber(c, theme, &value, &numberState, options)` with `InputNumber(theme, valueSignal, props)`. NumberState and its handles are removed. Use a signal of Optional[float64] for empty values, or float64 to share the same signal directly with Slider. Options accept a value or getter and styling uses Slots. The returned native editor provides Focus and text selection. Its draft lasts only while mounted; app writes stay silent. Native undo/redo updates valid values without OnChange/OnValueChange, as documented in [the native text limitation](compatibility.md#undo-and-redo-notifications).
+Replace `InputNumber(c, theme, &value, &numberState, options)` with `InputNumber(theme, valueSignal, props)`. NumberState and its handles are removed. Use a signal of Optional[float64] for empty values, or float64 to share the same signal directly with Slider. Options accept a value or getter and styling uses Slots. The returned native editor provides Focus and text selection. Its draft lasts only while mounted; app writes stay silent. [Undo and redo](compatibility.md#undo-and-redo-notifications) call OnChange for a changed draft and OnValueChange for a changed committed value.
 
 ### Tags, PIN, rating and mixed checkboxes
 
 InputTags, PinInput, InputRating and CheckboxTri take a theme, value signal and value/getter options, without Context, TagsState or PinState. InputTags uses an immutable string-slice signal; InputRating uses int; CheckboxTri uses CheckState (a native alias). Use Slots instead of UI/Style. App writes and presentation changes are silent. InputTags owns its draft and returns InputTagsElement with a native Input for text operations.
 
-PinInput is the native OneTimeCodeInput. Remove Variant, Placeholder and ReadOnly; remove Item/Label/SeparatorSlot overrides and use Root styling. Native cell geometry, dash separators, full-width digit folding, selection and caret feedback are intentional differences. Use Disabled to stop editing, or ordinary Input with ReadOnly for selectable/copyable read-only text. Native code inputs currently expose only a metadata ReadOnly method, which does not prevent edits. Native undo/redo restores values without OnChange/OnComplete. The component does not truncate app assignments when Length or Numeric changes.
+PinInput is the native OneTimeCodeInput. Remove Variant, Placeholder and ReadOnly; remove Item/Label/SeparatorSlot overrides and use Root styling. Native cell geometry, dash separators, full-width digit folding, selection and caret feedback are intentional differences. Use Disabled to stop editing, or ordinary Input with ReadOnly for selectable/copyable read-only text. Native code inputs currently expose only a metadata ReadOnly method, which does not prevent edits. Undo and redo report changed codes through OnChange without repeating OnComplete. The component does not truncate app assignments when Length or Numeric changes.
 
 Rating application values are no longer normalized during rendering: keep your intended value in the signal; the displayed rating is bounded by Max, and user edits commit in range. Three-state checkboxes use the native mixed-state base; parent-child selection remains application-owned.
 
@@ -262,7 +262,7 @@ Native Calendar/TimeInput ReadOnly metadata does not prevent editing; use Disabl
 
 Replace ColorPickerState and `*ui.Color` with `*ui.Signal[s.Color]`; call `nui.ColorPicker(theme, color, options)`. Options may be a getter. Size, Throttle, callbacks and Root/Panel/Body/Item/Label styles remain. The native SV area now keeps its own fixed height while Size controls width/text. Use Slots instead of UI/Style.
 
-The native panel and nui RGBA inputs share the signal. App assignments stay silent, and stale trailing notifications are cancelled on overwrite, disabling or unmount. RGBA undo/redo synchronizes silently; HEX history follows native ColorPicker notifications. See [ColorPicker guidance](forms-data.md#colorpicker) for native formatting, locale and color-space boundaries.
+The native panel and nui RGBA inputs share the signal. App assignments stay silent, and stale trailing notifications are cancelled on overwrite, disabling or unmount. Undo and redo in RGBA and HEX report color changes through the same throttle. See [ColorPicker guidance](forms-data.md#colorpicker) for native formatting, locale and color-space boundaries.
 
 ### Tree hierarchy and application-owned loading
 
@@ -272,7 +272,7 @@ Remove PropagateSelect, BubbleSelect, Indeterminate, Lazy, OnLoad, TreeTicket, C
 
 ### CommandPalette
 
-Use `CommandPalette(theme, open, query, actions, options)` with app-owned signals and immutable actions. Remove CommandPaletteState, CommandIndex/NewCommandIndex, CommandMatch, QueryState/QueryTicket, Search callbacks and Refresh/Close calls. Local fuzzy matching uses the shared choice-search worker; SearchExecution controls its execution policy. Remote results use `Options.Results *ui.Signal[CommandResults]` and OnParentChange. Applications own filtering, cancellation, generation checks and cleanup; mismatched/pending/error results are inert. See [CommandPalette](advanced.md#commandpalette) and [the remote-search example](../examples/command-search/main.go). Native undo/redo changes the query signal without OnSearchTermChange.
+Use `CommandPalette(theme, open, query, actions, options)` with app-owned signals and immutable actions. Remove CommandPaletteState, CommandIndex/NewCommandIndex, CommandMatch, QueryState/QueryTicket, Search callbacks and Refresh/Close calls. Local fuzzy matching uses the shared choice-search worker; SearchExecution controls its execution policy. Remote results use `Options.Results *ui.Signal[CommandResults]` and OnParentChange. Applications own filtering, cancellation, generation checks and cleanup; mismatched/pending/error results are inert. See [CommandPalette](advanced.md#commandpalette) and [the remote-search example](../examples/command-search/main.go). Undo and redo report query changes through OnSearchTermChange.
 
 ### Navigation and header/footer layouts
 
