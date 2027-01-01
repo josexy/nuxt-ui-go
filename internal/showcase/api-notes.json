@@ -932,8 +932,8 @@
     "en": "Platform used for keyboard shortcut display."
   },
   "URL": {
-    "zh": "打开的外部链接地址，须带协议，例如 https:。",
-    "en": "External URL to open. It needs a scheme, such as https:."
+    "zh": "外部地址。协议名至少两个字符，冒号后须有非空白内容。忽略路径、含 ASCII 控制字符的地址及 javascript:、vbscript:、data:。不可信地址请先用 ui.SafeToOpen 检查。",
+    "en": "External URL with a valid scheme of at least two characters and a nonblank body. Ignores paths, URLs with ASCII control characters, and javascript:, vbscript: and data: URLs. Check untrusted URLs with ui.SafeToOpen first."
   },
   "Indeterminate": {
     "zh": "使用不确定进度状态。",

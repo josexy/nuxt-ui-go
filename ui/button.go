@@ -314,8 +314,9 @@ type LinkProps interface {
 	LinkOptions | func() LinkOptions
 }
 
-// Link shows label as a link. It opens URL only on activation; with URL
-// empty, attach an application OnClick.
+// Link shows label as a link. Activation passes a nonempty URL to
+// [ui.Context.OpenURL]. Check untrusted URLs with [ui.SafeToOpen] first.
+// An OnClick handler on the returned element replaces the default action.
 func Link[L ui.StringValue, P LinkProps](t Theme, label L, props P) ui.Element {
 	opts := options[LinkOptions](props)
 	slots := func() Slots { return opts().Slots }

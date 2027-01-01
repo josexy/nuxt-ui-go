@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Upgrade MyGo and its CLI from v0.10.0 to v1.0.0-beta.20. macOS now requires 13 or later. Linux needs GTK 4.6 or later, with [limits before 4.14](docs/compatibility.md#requirements-and-platforms). Windows, Linux and macOS support [builds without web views](docs/compatibility.md#requirements-and-platforms).
-- Link opens only URLs with a scheme and ignores script schemes such as `javascript:`. Use `OnClick` for in-app paths.
+- Link now requires a valid scheme of at least two characters and a nonblank value after the colon. It ignores paths, URLs containing ASCII control characters, and `javascript:`, `vbscript:` and `data:` URLs. Use `OnClick` for in-app navigation and [check untrusted URLs](docs/foundations.md#buttons-and-links) before passing them to Link.
 - Table cells use their content as the accessible name.
 - **Callback change**. Undo and redo now report each effective text edit, including edits in filters, PIN fields and numeric drafts. ColorPicker reports changes from HEX and RGBA history using the same throttle. App writes remain silent. Remove any manual undo notifications to avoid duplicate work.
 - Popover and NavigationMenu preserve the anchor’s own hover handlers across mode changes. When Popover or DropdownMenu unmounts, a surviving trigger reports that it is collapsed.
