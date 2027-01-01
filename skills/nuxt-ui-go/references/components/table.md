@@ -24,11 +24,11 @@ Lend the table the app's signals in its options: `Selected` (a `*ui.Set[K]`), `A
 
 #### Cells and row headers
 
-Turn on `Cell selection` to choose blocks of cells, and `First column as row header` to choose whole rows from its cells; a row header never sorts. Choose a row, press `Focus outside table`, then Tab back: the chosen rows show in the accent color only while the table has the focus, and the selection and callback counts stay as they were. Sortable headers also take the focus with Tab, and sort with Enter or Space.
+Turn on `Cell selection` to choose blocks of cells, and `First column as row header` to choose whole rows from its cells; a row header never sorts. Choose a row, press `Focus outside table`, then Tab back: the chosen rows show in the accent color only while the table has the focus, and the selection stays as it was. Sortable headers also take the focus with Tab, and sort with Enter or Space.
 
 #### Native popup selection
 
-Choose a project and press `Open table popup`. `PreventScroll` keeps the list in place as it receives focus. While the popup has focus, selected rows use inactive colors. Press `Escape` or `Close table popup` to restore focus and the accent. Selected keys, the active record and callback counts stay unchanged.
+Choose a project and press `Open table popup`. `PreventScroll` keeps the list in place as it receives focus. While the popup has focus, selected rows use inactive colors. Press `Escape` or `Close table popup` to restore focus and the accent. Selected keys and the active record stay unchanged.
 
 ## Things to know
 
@@ -352,13 +352,12 @@ import (
 )
 
 type model struct {
-	Items                *ui.Signal[[]string]
-	Selected             *ui.Set[string]
-	Sort                 *ui.Signal[ui.SortOrder]
-	Orders               *ui.Signal[[]ui.SortOrder]
-	Cells                *ui.Signal[ui.ColumnRange]
-	SortChanges, Changes *ui.Signal[int]
-	Activated            *ui.Signal[string]
+	Items     *ui.Signal[[]string]
+	Selected  *ui.Set[string]
+	Sort      *ui.Signal[ui.SortOrder]
+	Orders    *ui.Signal[[]ui.SortOrder]
+	Cells     *ui.Signal[ui.ColumnRange]
+	Activated *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -409,9 +408,8 @@ func (app *model) view(theme nui.Theme) {
 			table := nui.Table(theme, func() []string {
 				return app.Items.Get()
 			}, func(v string) string { return v }, cols, nui.TableOptions{Label: "Projects", Caption: "Project records", Height: float32(240), LoadingAnimation: nui.TableLoadingCarousel, RowHeight: float32(0), Selected: app.Selected, Sort: app.Sort, SortBy: orders, Cells: cells, BuildCaption: caption, BuildLoading: func() { ui.Text("Loading projects") }, OnSortChange: func(next []ui.SortOrder) {
-				app.SortChanges.Set(app.SortChanges.Peek() + 1)
 				app.Orders.Set(next)
-			}, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnActivate: func(id string) { app.Activated.Set(id) }})
+			}, OnActivate: app.Activated.Set})
 			nui.Button(theme, "Open table popup", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
 				table.Table.Rows.Focus(ui.FocusOptions{PreventScroll: true})
 				popup.Set(true)
@@ -432,7 +430,7 @@ func (app *model) view(theme nui.Theme) {
 		}
 		return fmt.Sprintf("Sort: %s · Selected: %d", sort, app.Selected.Len())
 	})
-	ui.Textf("Sort changes: %d · Table changes: %d · Activated: %s", app.SortChanges, app.Changes, app.Activated)
+	ui.Textf("Activated: %s", app.Activated)
 }
 
 func main() {
@@ -442,7 +440,6 @@ func main() {
 	app.Sort = ui.NewSignal(ui.SortOrder{})
 	app.Orders = ui.NewSignalFunc([]ui.SortOrder(nil), slices.Equal)
 	app.Cells = ui.NewSignal(ui.ColumnRange{})
-	app.SortChanges, app.Changes = ui.NewSignal(0), ui.NewSignal(0)
 	app.Activated = ui.NewSignal("None")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")

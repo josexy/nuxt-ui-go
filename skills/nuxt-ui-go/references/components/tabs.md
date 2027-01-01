@@ -152,7 +152,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"slices"
 
@@ -165,7 +164,6 @@ import (
 type model struct {
 	Value, Draft               *ui.Signal[string]
 	Reversed, OverviewDisabled *ui.Signal[bool]
-	Changes                    *ui.Signal[int]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -183,11 +181,11 @@ func (app *model) view(theme nui.Theme) {
 	nui.Tabs(theme, app.Value, tabItems, func() nui.TabsOptions {
 		var parts nui.Slots
 		mode := nui.ActivationAutomatic
-		return nui.TabsOptions{Label: "Project tabs", Content: nui.Set(true), ActivationMode: mode, OnChange: func(string) { app.Changes.Set(app.Changes.Peek() + 1) }, Decoration: nui.Decoration{Slots: parts}}
+		return nui.TabsOptions{Label: "Project tabs", Content: nui.Set(true), ActivationMode: mode, Decoration: nui.Decoration{Slots: parts}}
 	})
 	nui.Button(theme, "Reverse tabs", nui.ButtonOptions{Variant: nui.Outline}).Style(s.AlignSelf(s.Start)).OnClick(func() { app.Reversed.Set(!app.Reversed.Peek()) })
 	nui.Button(theme, "Toggle Overview disabled", nui.ButtonOptions{Variant: nui.Soft}).Style(s.AlignSelf(s.Start)).OnClick(func() { app.OverviewDisabled.Set(!app.OverviewDisabled.Peek()) })
-	ui.Text(func() string { return fmt.Sprintf("Selected: %s · Changes: %d", app.Value.Get(), app.Changes.Get()) })
+	ui.Textf("Selected: %s", app.Value)
 }
 
 func main() {
@@ -196,7 +194,6 @@ func main() {
 	app.Draft = ui.NewSignal("Retained tab draft")
 	app.Reversed = ui.NewSignal(false)
 	app.OverviewDisabled = ui.NewSignal(false)
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

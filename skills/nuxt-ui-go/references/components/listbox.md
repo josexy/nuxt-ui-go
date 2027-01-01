@@ -325,9 +325,9 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -337,11 +337,9 @@ import (
 )
 
 type model struct {
-	Value                                              *ui.Signal[string]
-	LastHighlight                                      *ui.Signal[string]
-	Many                                               *ui.Set[string]
-	Items                                              *ui.Signal[[]nui.ListboxItem]
-	Changes, Selections, Queries, Attempts, Highlights *ui.Signal[int]
+	Value *ui.Signal[string]
+	Many  *ui.Set[string]
+	Items *ui.Signal[[]nui.ListboxItem]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -358,7 +356,6 @@ func (app *model) view(theme nui.Theme) {
 					if previous != nil {
 						previous(e)
 					}
-					app.Attempts.Set(app.Attempts.Peek() + 1)
 					if ui.Untrack(func() bool { return true }) {
 						e.PreventDefault()
 					}
@@ -368,7 +365,7 @@ func (app *model) view(theme nui.Theme) {
 		}
 		return next
 	}, nil)
-	options := nui.ListboxOptions{SearchExecution: nui.SearchAuto, Label: "Languages", Filter: true, FilterInput: &nui.InputOptions{Label: "Filter languages", Placeholder: "Search languages or cafe"}, SelectedIcon: lucide.Check(), Height: 320, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnHighlight: func(id string) { app.LastHighlight.Set(id); app.Highlights.Set(app.Highlights.Peek() + 1) }}
+	options := nui.ListboxOptions{SearchExecution: nui.SearchAuto, Label: "Languages", Filter: true, FilterInput: &nui.InputOptions{Label: "Filter languages", Placeholder: "Search languages or cafe"}, SelectedIcon: lucide.Check(), Height: 320}
 	ui.DynamicOn(func() bool { return false }, func(multiple bool) {
 		if multiple {
 			nui.ListboxMultiple(theme, app.Many, items, options)
@@ -386,17 +383,14 @@ func (app *model) view(theme nui.Theme) {
 		if v := app.Value.Get(); v != "" {
 			selected = append(selected, v)
 		}
-		return fmt.Sprintf("Selected: %v · Changes: %d · Activations: %d", selected, app.Changes.Get(), app.Selections.Get())
+		return "Selected: " + strings.Join(selected, ", ")
 	})
-	ui.Textf("Queries: %d · Highlights: %d · Attempts: %d · Last ID: %s", app.Queries, app.Highlights, app.Attempts, app.LastHighlight)
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal("")
-	app.LastHighlight = ui.NewSignal("—")
 	app.Many = ui.NewSet[string]()
-	app.Changes, app.Selections, app.Queries, app.Attempts, app.Highlights = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	app.Items = ui.NewSignalFunc([]nui.ListboxItem{
 		{ID: "languages", Label: "Languages", Kind: nui.ListboxLabel},
 		{ID: "go", Label: "Go", Description: "Native applications", Icon: lucide.Code()},

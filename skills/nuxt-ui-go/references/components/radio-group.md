@@ -161,7 +161,6 @@ import (
 type model struct {
 	Value   *ui.Signal[string]
 	Reverse *ui.Signal[bool]
-	Changes *ui.Signal[int]
 	Items   *ui.Signal[[]nui.Option[string]]
 }
 
@@ -185,18 +184,16 @@ func (app *model) view(theme nui.Theme) {
 				slices.Reverse(next)
 			}
 			return next
-		}, nui.RadioGroupOptions{Label: "Languages", Variant: nui.ChoiceList, Indicator: nui.IndicatorStart, Loop: nui.Set(true), OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }})
+		}, nui.RadioGroupOptions{Label: "Languages", Variant: nui.ChoiceList, Indicator: nui.IndicatorStart, Loop: nui.Set(true)})
 	})
 	ui.Textf("Selected: %s", app.Value)
 	nui.Button(theme, "Reverse choices", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })
-	ui.Textf("Changes: %d", app.Changes)
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal("")
 	app.Reverse = ui.NewSignal(false)
-	app.Changes = ui.NewSignal(0)
 	app.Items = ui.NewSignalFunc([]nui.Option[string]{{Value: "go", Label: "Go"}, {Value: "rust", Label: "Rust"}, {Value: "typescript", Label: "TypeScript"}}, nil)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")

@@ -161,34 +161,32 @@ import (
 )
 
 type model struct {
-	Value                                 *ui.Signal[nui.Optional[float64]]
-	Shared                                *ui.Signal[float64]
-	Changes, SharedChanges, SliderChanges *ui.Signal[int]
+	Value  *ui.Signal[nui.Optional[float64]]
+	Shared *ui.Signal[float64]
 }
 
 func (app *model) view(theme nui.Theme) {
 	nui.InputNumber(theme, app.Value, func() nui.InputNumberOptions {
-		return nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: "Quantity", Placeholder: "Enter a number"}, Min: nui.Set(0.0), Max: nui.Set(100.0), Step: 1, StepSnapping: nui.Set(true), StartingValue: nui.Set(float64(0)), FocusOnChange: nui.Set(true), Increment: nui.Set(true), Decrement: nui.Set(true), OnValueChange: func(nui.Optional[float64]) { app.Changes.Set(app.Changes.Peek() + 1) }}
+		return nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: "Quantity", Placeholder: "Enter a number"}, Min: nui.Set(0.0), Max: nui.Set(100.0), Step: 1, StepSnapping: nui.Set(true), StartingValue: nui.Set(float64(0)), FocusOnChange: nui.Set(true), Increment: nui.Set(true), Decrement: nui.Set(true)}
 	})
 	ui.Text(func() string {
 		v := app.Value.Get()
 		if !v.Set {
-			return fmt.Sprintf("Value: empty · Changes: %d", app.Changes.Get())
+			return "Value: empty"
 		}
-		return fmt.Sprintf("Value: %g · Changes: %d", v.Value, app.Changes.Get())
+		return fmt.Sprintf("Value: %g", v.Value)
 	})
 	nui.Button(theme, "Set quantity to 50", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Value.Set(nui.Set(50.0)) })
 	ui.Text("Shared numeric signal")
-	nui.InputNumber(theme, app.Shared, nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: "Shared amount"}, Min: nui.Set(0.0), Max: nui.Set(100.0), OnValueChange: func(nui.Optional[float64]) { app.SharedChanges.Set(app.SharedChanges.Peek() + 1) }})
-	nui.Slider(theme, app.Shared, nui.SliderOptions{Label: "Shared slider", Max: nui.Set(100.0), OnChange: func(float64) { app.SliderChanges.Set(app.SliderChanges.Peek() + 1) }})
-	ui.Textf("Shared: %g · Number: %d · Slider: %d", app.Shared, app.SharedChanges, app.SliderChanges)
+	nui.InputNumber(theme, app.Shared, nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: "Shared amount"}, Min: nui.Set(0.0), Max: nui.Set(100.0)})
+	nui.Slider(theme, app.Shared, nui.SliderOptions{Label: "Shared slider", Max: nui.Set(100.0)})
+	ui.Textf("Shared: %g", app.Shared)
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal(nui.Set(3.0))
 	app.Shared = ui.NewSignal(20.0)
-	app.Changes, app.SharedChanges, app.SliderChanges = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

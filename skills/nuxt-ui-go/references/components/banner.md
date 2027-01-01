@@ -92,7 +92,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
@@ -103,8 +102,8 @@ import (
 )
 
 type model struct {
-	Open                        *ui.Signal[bool]
-	Closed, Actions, Selections *ui.Signal[int]
+	Open   *ui.Signal[bool]
+	Result *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -113,20 +112,18 @@ func (app *model) view(theme nui.Theme) {
 		icon = lucide.Info()
 		var actions func(nui.Theme)
 		actions = func(inner nui.Theme) {
-			nui.Button(inner, "Release notes", nui.ButtonOptions{}).OnClick(func() { app.Actions.Set(app.Actions.Peek() + 1) })
+			nui.Button(inner, "Release notes", nui.ButtonOptions{}).OnClick(func() { app.Result.Set("Release notes opened") })
 		}
-		return nui.BannerOptions{Title: "An update is available", Icon: icon, Actions: actions, OnClose: func() { app.Closed.Set(app.Closed.Peek() + 1) }}
+		return nui.BannerOptions{Title: "An update is available", Icon: icon, Actions: actions}
 	})
 	nui.Button(theme, "Show banner", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Open.Set(true) })
-	ui.Text(func() string {
-		return fmt.Sprintf("Selections: %d · Actions: %d · Closed: %d", app.Selections.Get(), app.Actions.Get(), app.Closed.Get())
-	})
+	ui.Text(app.Result)
 }
 
 func main() {
 	app := &model{}
 	app.Open = ui.NewSignal(true)
-	app.Closed, app.Actions, app.Selections = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
+	app.Result = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

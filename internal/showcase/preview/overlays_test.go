@@ -13,6 +13,8 @@ import (
 
 func TestModalPreviewKeepsDraftAndDismissalCounts(t *testing.T) {
 	r := start(t, "modal", nil)
+	closes := r.record(t, "ModalOptions.OnClose")
+	prevented := r.record(t, "ModalOptions.OnClosePrevent")
 	click(t, r.tt, "Open dialog")
 	r.tt.Advance(time.Second)
 	click(t, r.tt, "Project name")
@@ -33,8 +35,8 @@ func TestModalPreviewKeepsDraftAndDismissalCounts(t *testing.T) {
 	renderChoicePopup(t, r, "modal")
 	click(t, r.tt, "Close Revised project")
 	r.tt.Advance(time.Second)
-	if !r.tt.Focused("Open dialog") || !r.tt.HasText("Close notifications: 1 · Prevented: 1") {
-		t.Fatalf("dismissal notifications/return focus: %v", r.tt.Texts())
+	if !r.tt.Focused("Open dialog") || closes() != 1 || prevented() != 1 {
+		t.Fatalf("dismissal notifications/return focus: %d closes, %d prevented", closes(), prevented())
 	}
 	click(t, r.tt, "Open dialog")
 	r.tt.Advance(time.Second)
@@ -44,7 +46,7 @@ func TestModalPreviewKeepsDraftAndDismissalCounts(t *testing.T) {
 	}
 	click(t, r.tt, "Save")
 	r.tt.Advance(time.Second)
-	if !r.tt.HasText("Close notifications: 1 · Prevented: 1") {
+	if closes() != 1 || prevented() != 1 {
 		t.Fatal("application close manufactured a notification")
 	}
 	clean(t, r.tt)
@@ -52,6 +54,8 @@ func TestModalPreviewKeepsDraftAndDismissalCounts(t *testing.T) {
 
 func TestSlideoverPreviewKeepsDraftAcrossGeometryChanges(t *testing.T) {
 	r := start(t, "slideover", nil)
+	closes := r.record(t, "SlideoverOptions.OnClose")
+	prevented := r.record(t, "SlideoverOptions.OnClosePrevent")
 	click(t, r.tt, "Open panel")
 	r.tt.Advance(time.Second)
 	click(t, r.tt, "Panel draft")
@@ -70,7 +74,7 @@ func TestSlideoverPreviewKeepsDraftAcrossGeometryChanges(t *testing.T) {
 	renderChoicePopup(t, r, "slideover")
 	r.tt.Key(0, ui.KeyEscape)
 	r.tt.Advance(time.Second)
-	if !r.tt.Focused("Open panel") || !r.tt.HasText("Panel notifications: closed=1 prevented=0") {
+	if !r.tt.Focused("Open panel") || closes() != 1 || prevented() != 0 {
 		t.Fatal("sheet dismissal/focus restoration failed")
 	}
 	clean(t, r.tt)
@@ -170,12 +174,12 @@ func TestPopoverPreviewOutsidePress(t *testing.T) {
 	open()
 	r.value(t, "swallowOutside", true)
 	click(t, r.tt, outside)
-	if !r.tt.Checked(outside) || !r.tt.HasText("Open: false") {
+	if !r.tt.Checked(outside) || r.tt.HasText("Additional information") {
 		t.Fatal("the current panel should still pass the click to the switch")
 	}
 	open()
 	click(t, r.tt, outside)
-	if !r.tt.Checked(outside) || !r.tt.HasText("Open: false") {
+	if !r.tt.Checked(outside) || r.tt.HasText("Additional information") {
 		t.Fatal("the next panel should close without toggling the switch")
 	}
 	fragment, program, err := r.demo.Source(r.cfg.Settings())
@@ -216,12 +220,14 @@ func TestPopoverPreviewPositionOverridesWaitForNextOpening(t *testing.T) {
 
 func TestDropdownMenuPreviewSearchChecksAndSubmenu(t *testing.T) {
 	r := start(t, "dropdown-menu", nil)
+	opens := r.record(t, "MenuOptions.OnOpenChange")
+	app := r.example.(*dropdown_menuExample)
 	r.value(t, "filter", true)
 	click(t, r.tt, "Actions")
 	r.tt.Advance(time.Second)
 	r.tt.Type("copy")
 	r.tt.Key(0, ui.KeyEnter)
-	if !r.tt.HasText("Duplicate") || !r.tt.HasText("Actions: 1 · Checked changes: 0 · Open changes: 2") {
+	if !r.tt.HasText("Duplicate") || opens() != 2 {
 		t.Fatalf("filter action: %v", r.tt.Texts())
 	}
 	r.value(t, "filter", false)
@@ -231,7 +237,7 @@ func TestDropdownMenuPreviewSearchChecksAndSubmenu(t *testing.T) {
 	click(t, r.tt, "Pinned")
 	r.value(t, "customIcons", true)
 	renderChoicePopup(t, r, "dropdown-menu")
-	if !r.tt.HasText("Actions: 2 · Checked changes: 1 · Open changes: 3") {
+	if !app.Pinned.Peek() || app.Action.Peek() != "Pinned" || opens() != 3 {
 		t.Fatalf("checked action: %v", r.tt.Texts())
 	}
 	click(t, r.tt, "Export")
@@ -241,7 +247,7 @@ func TestDropdownMenuPreviewSearchChecksAndSubmenu(t *testing.T) {
 	}
 	r.tt.Type("json")
 	r.tt.Key(0, ui.KeyEnter)
-	if !r.tt.Focused("Actions") || !r.tt.HasText("Actions: 3 · Checked changes: 1 · Open changes: 4") {
+	if !r.tt.Focused("Actions") || !r.tt.HasText("JSON") || opens() != 4 {
 		t.Fatal("submenu action/focus")
 	}
 	clean(t, r.tt)
@@ -271,6 +277,7 @@ func TestMenuDescriptorEditorReachesMemoAndSubmenu(t *testing.T) {
 
 func TestContextMenuPreviewKeepsTargetClicksAndNativeCommands(t *testing.T) {
 	r := start(t, "context-menu", func() { ui.Current().SetMenuPresentation(ui.PopoverMenus) })
+	opens := r.record(t, "MenuOptions.OnOpenChange")
 	a, _ := r.tt.AccessNamed("Right click here")
 	r.tt.RightClickAt(a.Bounds.Center())
 	r.tt.Advance(time.Second)
@@ -279,7 +286,7 @@ func TestContextMenuPreviewKeepsTargetClicksAndNativeCommands(t *testing.T) {
 	r.value(t, "disabledMenu", true)
 	click(t, r.tt, "Right click here")
 	r.tt.RightClickAt(a.Bounds.Center())
-	if !r.tt.HasText("Target clicks: 1") || !r.tt.HasText("Actions: 1 · Checked changes: 0 · Open changes: 2") {
+	if !r.tt.HasText("Target clicked") || opens() != 2 {
 		t.Fatal("disabled context target lost its click handler")
 	}
 	r.value(t, "disabledMenu", false)
@@ -289,14 +296,16 @@ func TestContextMenuPreviewKeepsTargetClicksAndNativeCommands(t *testing.T) {
 	r.tt.Key(ui.Shift, ui.KeyF10)
 	r.tt.Advance(time.Second)
 	click(t, r.tt, "Duplicate command")
-	if !r.tt.HasText("Plain actions: 1 · Result: Duplicated · Pinned: false") {
-		t.Fatal("native command callback did not run once")
+	if !r.tt.HasText("Duplicated") {
+		t.Fatal("native command callback did not run")
 	}
 	clean(t, r.tt)
 }
 
 func TestMotionDrawerPreviewResizeAndDraft(t *testing.T) {
 	r := start(t, "drawer", nil)
+	closes := r.record(t, "DrawerOptions.OnClose")
+	prevented := r.record(t, "DrawerOptions.OnClosePrevent")
 	app := r.example.(*drawerExample)
 	click(t, r.tt, "Open drawer")
 	click(t, r.tt, "Drawer draft")
@@ -326,12 +335,12 @@ func TestMotionDrawerPreviewResizeAndDraft(t *testing.T) {
 	renderChoicePopup(t, r, "drawer-inset")
 	r.value(t, "dismissible", false)
 	r.tt.Key(0, ui.KeyEscape)
-	if !app.Open.Peek() || app.Prevented.Peek() != 1 {
+	if !app.Open.Peek() || prevented() != 1 {
 		t.Fatal("close prevention")
 	}
 	click(t, r.tt, "Done")
 	r.tt.Advance(time.Second)
-	if app.Open.Peek() || app.Closed.Peek() != 0 || !r.tt.Focused("Open drawer") {
+	if app.Open.Peek() || closes() != 0 || !r.tt.Focused("Open drawer") {
 		t.Fatal("silent program close/focus")
 	}
 	click(t, r.tt, "Open drawer")
@@ -342,7 +351,7 @@ func TestMotionDrawerPreviewResizeAndDraft(t *testing.T) {
 	r.value(t, "close", true)
 	renderChoicePopup(t, r, "drawer-close-button")
 	click(t, r.tt, "Close Updated actions")
-	if app.Open.Peek() || app.Closed.Peek() != 1 {
+	if app.Open.Peek() || closes() != 1 {
 		t.Fatal("explicit close")
 	}
 	clean(t, r.tt)

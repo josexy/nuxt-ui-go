@@ -181,24 +181,22 @@ import (
 )
 
 type model struct {
-	Date    *ui.Signal[time.Time]
-	Range   *ui.Signal[ui.DateRange]
-	Changes *ui.Signal[int]
+	Date  *ui.Signal[time.Time]
+	Range *ui.Signal[ui.DateRange]
 }
 
 func (app *model) view(theme nui.Theme) {
 	ui.Show(func() bool { return true }, func() {
-		nui.Calendar(theme, app.Date, nui.CalendarOptions{Label: "Date", OnChange: func(time.Time) { app.Changes.Set(app.Changes.Peek() + 1) }})
+		nui.Calendar(theme, app.Date, nui.CalendarOptions{Label: "Date"})
 	})
 	ui.Show(func() bool { return false }, func() {
 		nui.ScrollArea(theme, nui.ScrollAreaOptions{Direction: nui.ScrollHorizontal}, func() {
-			nui.RangeCalendar(theme, app.Range, nui.RangeCalendarOptions{Label: "Date range", Months: 1, OnChange: func(ui.DateRange) { app.Changes.Set(app.Changes.Peek() + 1) }})
+			nui.RangeCalendar(theme, app.Range, nui.RangeCalendarOptions{Label: "Date range", Months: 1})
 		}).Style(s.Width(s.Fill), s.Height(232))
 	})
 	ui.Text(func() string {
 		return "Date: " + app.Date.Get().Format("2006-01-02")
 	})
-	ui.Textf("Changes: %d", app.Changes)
 	nui.Button(theme, "Reset example dates", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
 		app.Date.Set(time.Date(2024, time.February, 15, 11, 55, 42, 0, time.UTC))
 		app.Range.Set(ui.DateRange{Start: time.Date(2024, time.February, 10, 0, 0, 0, 0, time.UTC), End: time.Date(2024, time.February, 12, 0, 0, 0, 0, time.UTC)})
@@ -209,7 +207,6 @@ func main() {
 	app := &model{}
 	app.Date = ui.NewSignal(time.Date(2024, time.February, 15, 11, 55, 42, 0, time.UTC))
 	app.Range = ui.NewSignal(ui.DateRange{Start: time.Date(2024, time.February, 10, 0, 0, 0, 0, time.UTC), End: time.Date(2024, time.February, 12, 0, 0, 0, 0, time.UTC)})
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

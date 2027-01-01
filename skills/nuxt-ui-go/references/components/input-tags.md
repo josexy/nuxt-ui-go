@@ -159,27 +159,22 @@ import (
 )
 
 type model struct {
-	Values                                        *ui.Signal[[]string]
-	DraftEdits, Changes, Added, Removed, Rejected *ui.Signal[int]
-	LastRejected                                  *ui.Signal[string]
+	Values       *ui.Signal[[]string]
+	LastRejected *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	nui.InputTags(theme, app.Values, func() nui.InputTagsOptions {
-		return nui.InputTagsOptions{InputOptions: nui.InputOptions{Label: "Tags", Placeholder: "Type something…", OnChange: func(string) { app.DraftEdits.Update(func(n int) int { return n + 1 }) }}, MaxTags: 6, OnTagsChange: func([]string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnAddTag: func(string) { app.Added.Set(app.Added.Peek() + 1) }, OnRemoveTag: func(string) { app.Removed.Set(app.Removed.Peek() + 1) }, OnInvalid: func(value string) { app.Rejected.Set(app.Rejected.Peek() + 1); app.LastRejected.Set(value) }}
+		return nui.InputTagsOptions{InputOptions: nui.InputOptions{Label: "Tags", Placeholder: "Type something…"}, MaxTags: 6, OnInvalid: app.LastRejected.Set}
 	})
 	nui.Button(theme, "Leave tag input", nui.ButtonOptions{Variant: nui.Outline})
 	nui.Button(theme, "Reverse tags", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { next := slices.Clone(app.Values.Peek()); slices.Reverse(next); app.Values.Set(next) })
-	ui.Textf("Draft edits: %d", app.DraftEdits)
-	ui.Textf("Changes: %d · Added: %d · Removed: %d · Rejected: %d", app.Changes, app.Added, app.Removed, app.Rejected)
 	ui.Text(func() string { return "Last rejected: " + app.LastRejected.Get() }).Hidden(func() bool { return app.LastRejected.Get() == "" })
 }
 
 func main() {
 	app := &model{}
 	app.Values = ui.NewSignalFunc([]string{"go", "vue"}, slices.Equal)
-	app.DraftEdits = ui.NewSignal(0)
-	app.Changes, app.Added, app.Removed, app.Rejected = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	app.LastRejected = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")

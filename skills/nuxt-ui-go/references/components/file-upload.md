@@ -321,9 +321,9 @@ import (
 )
 
 type model struct {
-	Files             *nui.FileUploadState
-	Changes, Rejected *ui.Signal[int]
-	Ticket            nui.UploadTicket
+	Files    *nui.FileUploadState
+	Ticket   nui.UploadTicket
+	Rejected *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -372,18 +372,23 @@ func (app *model) view(theme nui.Theme) {
 					return nil, errors.New("sample selection failed")
 				}
 				return []nui.UploadFile{{Path: "sample/notes.txt", Name: "notes.txt", Size: 512}, {Path: "sample/application.exe", Name: "application.exe", Size: 1024}}, nil
-			}, OnChange: func([]nui.UploadFile) { app.Changes.Set(app.Changes.Peek() + 1) }, OnReject: func(files []nui.UploadFile) { app.Rejected.Set(app.Rejected.Peek() + len(files)) }}
+			}, OnReject: func(files []nui.UploadFile) {
+				names := make([]string, len(files))
+				for i, file := range files {
+					names[i] = file.Name
+				}
+				app.Rejected.Set("Rejected: " + strings.Join(names, ", "))
+			}}
 		})
 	})
-	ui.Textf("Changes: %d · Rejected: %d", app.Changes, app.Rejected)
+	ui.Text(app.Rejected)
 }
 
 func main() {
 	app := &model{}
 	app.Files = nui.NewFileUploadState()
-	app.Changes = ui.NewSignal(0)
-	app.Rejected = ui.NewSignal(0)
 	app.Files.Files.Set([]nui.UploadFile{{ID: "readme", Path: "sample/README.md", Name: "README.md", Size: 2048, Status: nui.UploadDone, Avatar: &nui.AvatarOptions{Text: "MD", Color: nui.Info}}, {ID: "design", Path: "sample/design.png", Name: "design.png", Size: 184320, Status: nui.UploadReady}})
+	app.Rejected = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

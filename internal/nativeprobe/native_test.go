@@ -318,7 +318,7 @@ func (c *client) checkInputMenuSizing() {
 	}
 	c.capture("input-menu-filtered")
 	c.key("Enter")
-	c.expect("Query: Rust · Selected: rust · IDs: []")
+	c.expect("Selected: rust")
 }
 
 func (c *client) checkOtherPopupSizing() {
@@ -327,7 +327,7 @@ func (c *client) checkOtherPopupSizing() {
 	c.edit("Search languages", "Rust")
 	c.capture("select-menu-filtered")
 	c.key("Enter")
-	c.expect("Selected: [rust] · Changes: 1 · Activations: 1")
+	c.expect("Selected: rust")
 	c.navigate("command-palette", "CommandPalette")
 	c.press("Open commands")
 	c.edit("Search Command palette", "invoice")
@@ -503,14 +503,11 @@ func (c *client) checkButtonInputAndSwitch() {
 	if field := c.find("Project name"); field.Value != "" || c.tree().Focus != field.ID {
 		c.t.Fatal("undo did not restore the focused input")
 	}
-	c.expect("Changes: 2 · Submits: 0 · Clears: 0")
 	c.key("CmdOrCtrl+Shift+Z")
 	if field := c.find("Project name"); field.Value != "native draft" || c.tree().Focus != field.ID {
 		c.t.Fatal("redo did not restore the focused draft")
 	}
-	c.expect("Changes: 3 · Submits: 0 · Clears: 0")
-	c.key("Enter")
-	c.expect("Submits: 1")
+	c.expect("Value: native draft")
 	c.parameters("Highlight")
 	c.press("Parameter Highlight")
 	if c.find("Project name").Value != "native draft" {
@@ -527,7 +524,6 @@ func (c *client) checkButtonInputAndSwitch() {
 	if slices.Contains(c.find("Enable notifications").States, "checked") == before {
 		c.t.Fatal("switch did not toggle")
 	}
-	c.expect("Changes: 1")
 	c.navigate("input", "Input")
 	if c.find("Project name").Value != "native draft" {
 		c.t.Fatal("navigation lost app draft")
@@ -539,7 +535,6 @@ func (c *client) checkDialogsAndToast() {
 	c.press("Open dialog")
 	c.edit("Project name", "native modal draft")
 	c.key("Escape")
-	c.expect("Close notifications: 1")
 	if c.tree().Focus != c.find("Open dialog").ID {
 		c.t.Fatal("modal did not restore focus")
 	}
@@ -549,12 +544,16 @@ func (c *client) checkDialogsAndToast() {
 	}
 	c.capture("modal-native")
 	c.press("Save")
-	c.expect("Close notifications: 1")
+	if c.tree().Focus != c.find("Open dialog").ID {
+		c.t.Fatal("saving did not close the modal and restore focus")
+	}
 	c.navigate("slideover", "Slideover")
 	c.press("Open panel")
 	c.edit("Panel draft", "native side panel")
 	c.key("Escape")
-	c.expect("Panel notifications: closed=1")
+	if c.tree().Focus != c.find("Open panel").ID {
+		c.t.Fatal("Escape did not close the slideover and restore focus")
+	}
 	c.navigate("drawer", "Drawer")
 	c.press("Open drawer")
 	c.edit("Drawer draft", "native drawer")
@@ -576,14 +575,16 @@ func (c *client) checkDialogsAndToast() {
 		c.t.Fatal("drawer lost draft")
 	}
 	c.key("Escape")
-	c.expect("Closed: 1")
+	if c.tree().Focus != c.find("Open drawer").ID {
+		c.t.Fatal("Escape did not close the drawer and restore focus")
+	}
 	c.navigate("toast", "Toast")
 	c.parameters("Persistent notification")
 	c.press("Parameter Persistent notification")
 	c.press("Show notification")
 	c.capture("toast-native")
 	c.press("Undo")
-	c.expect("Published: 1 · Actions: 1 · Closed: 1")
+	c.expect("Change undone")
 }
 func (c *client) checkTableAndTree() {
 	c.navigate("table", "Table")
@@ -636,11 +637,11 @@ func (c *client) checkCommandsAndCollections() {
 	c.press("Open commands")
 	c.key("Home")
 	c.key("Enter")
-	c.expect("Command: create · Calls: 1")
+	c.expect("Command: create")
 	c.navigate("carousel", "Carousel")
 	c.edit("Preview Design draft", "slide draft")
 	c.press("Go to slide 2")
-	c.expect("Index: 1 · Changes: 1")
+	c.expect("Index: 1")
 	c.press("Go to slide 1")
 	if c.find("Preview Design draft").Value != "slide draft" {
 		c.t.Fatal("carousel navigation lost draft")
@@ -649,10 +650,10 @@ func (c *client) checkCommandsAndCollections() {
 	c.navigate("file-upload", "FileUpload")
 	c.press("Project files")
 	deadline := time.Now().Add(5 * time.Second)
-	for !c.contains("Rejected: 1") && time.Now().Before(deadline) {
+	for !c.contains("Rejected: application.exe") && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
-	c.expect("Rejected: 1")
+	c.expect("Rejected: application.exe")
 	c.expect("notes.txt")
 	c.press("Load 10,000 previews")
 	if len(c.tree().Nodes) > 700 {
@@ -666,7 +667,7 @@ func (c *client) checkSplittersAndCompositions() {
 	c.edit("Pane draft", "splitter draft")
 	c.focus("Panel divider")
 	c.key("Right")
-	c.expect("Changes: 1")
+	c.expect("Value: 45")
 	if c.find("Pane draft").Value != "splitter draft" {
 		c.t.Fatal("resize lost pane draft")
 	}

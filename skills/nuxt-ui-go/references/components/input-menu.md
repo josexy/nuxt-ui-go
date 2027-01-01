@@ -286,11 +286,10 @@ import (
 )
 
 type model struct {
-	Value, Query, Created                        *ui.Signal[string]
-	Many                                         *ui.Signal[[]string]
-	Items                                        *ui.Signal[[]nui.Option[string]]
-	Open                                         *ui.Signal[bool]
-	Queries, Selections, Values, Clears, Submits *ui.Signal[int]
+	Value, Query, Created *ui.Signal[string]
+	Many                  *ui.Signal[[]string]
+	Items                 *ui.Signal[[]nui.Option[string]]
+	Open                  *ui.Signal[bool]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -301,7 +300,7 @@ func (app *model) view(theme nui.Theme) {
 		selected = lucide.Heart()
 		remove = lucide.Minus()
 		clear = lucide.Eraser()
-		return nui.InputMenuOptions{InputOptions: nui.InputOptions{Avatar: avatar, Label: "Project name", Placeholder: "Type something…", LoadingTrailing: true, Clearable: true, OnChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnClear: func() { app.Clears.Set(app.Clears.Peek() + 1) }, OnSubmit: func(string) { app.Submits.Set(app.Submits.Peek() + 1) }}, SelectedIcon: selected, DeleteIcon: remove, ClearIcon: clear, SearchExecution: nui.SearchAuto, Mode: nui.InputMenuCombobox, SearchTerm: app.Query, Open: app.Open, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnValuesChange: func() { app.Values.Set(app.Values.Peek() + 1) }}
+		return nui.InputMenuOptions{InputOptions: nui.InputOptions{Avatar: avatar, Label: "Project name", Placeholder: "Type something…", LoadingTrailing: true, Clearable: true}, SelectedIcon: selected, DeleteIcon: remove, ClearIcon: clear, SearchExecution: nui.SearchAuto, Mode: nui.InputMenuCombobox, SearchTerm: app.Query, Open: app.Open}
 	}
 	ui.DynamicOn(func() bool { return false }, func(multiple bool) {
 		if multiple {
@@ -310,9 +309,10 @@ func (app *model) view(theme nui.Theme) {
 			nui.InputMenu(theme, app.Value, app.Items, options)
 		}
 	})
-	ui.Textf("Query: %s · Selected: %s · IDs: %v", app.Query, app.Value, app.Many)
-	ui.Textf("Events: query %d · select %d · values %d · clear %d · submit %d", app.Queries, app.Selections, app.Values, app.Clears, app.Submits)
-	ui.Textf("Open: %v · Create request: %s", app.Open, app.Created)
+	ui.Text(func() string {
+		return "Selected: " + app.Value.Get()
+	})
+	ui.Textf("Create request: %s", app.Created).Hidden(func() bool { return app.Created.Get() == "" })
 	nui.Button(theme, "Toggle search list", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Open.Set(!app.Open.Peek()) })
 }
 
@@ -322,7 +322,6 @@ func main() {
 	app.Many = ui.NewSignalFunc([]string{}, slices.Equal)
 	app.Items = ui.NewSignalFunc([]nui.Option[string]{{Value: "go", Label: "Go", Description: "Backend services", Icon: lucide.Code()}, {Value: "rust", Label: "Rust", Description: "Native applications", Icon: lucide.Code()}, {Value: "blocked", Label: "Disabled language", Disabled: true}, {Value: "typescript", Label: "TypeScript", Description: "Web applications", Icon: lucide.Code()}}, nil)
 	app.Open = ui.NewSignal(false)
-	app.Queries, app.Selections, app.Values, app.Clears, app.Submits = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

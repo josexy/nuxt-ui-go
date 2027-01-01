@@ -269,7 +269,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"strings"
 
@@ -280,10 +279,9 @@ import (
 )
 
 type model struct {
-	Form                  *nui.FormState
-	Ticket                nui.FormTicket
-	Name, Status          *ui.Signal[string]
-	Requests, ErrorEvents *ui.Signal[int]
+	Form         *nui.FormState
+	Ticket       nui.FormTicket
+	Name, Status *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -297,11 +295,7 @@ func (app *model) view(theme nui.Theme) {
 				return nui.FormErrors{"name": "Enter a project name"}
 			}
 			return nil
-		}, OnError: func(nui.FormErrors) {
-			app.ErrorEvents.Set(app.ErrorEvents.Peek() + 1)
-			app.Status.Set("Validation failed")
-		}, OnSubmit: func(values nui.FormValues) {
-			app.Requests.Set(app.Requests.Peek() + 1)
+		}, OnError: func(nui.FormErrors) { app.Status.Set("Validation failed") }, OnSubmit: func(values nui.FormValues) {
 			if asynchronous {
 				app.Ticket = app.Form.BeginAsync()
 				app.Status.Set("Request pending")
@@ -331,16 +325,13 @@ func (app *model) view(theme nui.Theme) {
 	ui.Text(func() string { return app.Form.Errors()[""] }).Hidden(func() bool { return app.Form.Errors()[""] == "" }).Style(theme.Style(func(tk nui.Tokens) s.Attr { return s.TextColor(tk.Error) }))
 	nui.Button(theme, "Restore project name", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Name.Set("Restored project"); app.Form.Reset(); app.Status.Set("Form reset") })
 	ui.Text(app.Status)
-	ui.Text(func() string {
-		return fmt.Sprintf("Requests: %d · Errors: %d · Dirty: %t", app.Requests.Get(), app.ErrorEvents.Get(), app.Form.Field("name").Get().Dirty)
-	})
+	ui.Text("Unsaved changes").Hidden(func() bool { return !app.Form.Field("name").Get().Dirty })
 }
 
 func main() {
 	app := &model{}
 	app.Form = nui.NewFormState()
 	app.Name, app.Status = ui.NewSignal(""), ui.NewSignal("")
-	app.Requests, app.ErrorEvents = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

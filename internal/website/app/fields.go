@@ -203,7 +203,6 @@ func (a *App) allFields(t nui.Theme, p *page) {
 			return nui.InputOptions{Label: a.text("searchFields"), Placeholder: a.text("searchFields"), Leading: lucide.Search(), Clearable: true, MaxLength: 500}
 		})
 		a.focusName(search.Element, a.label("searchFields"))
-		note(t, a.label("editorGuide")).Style(s.FontSize(13))
 		values := ui.NewMemoFunc(func() map[string]any { return p.draft.Get().Values }, func(x, y map[string]any) bool { return maps.Equal(x, y) })
 		defaults := ui.NewMemoFunc(func() map[string]any {
 			result := map[string]any{}
@@ -212,9 +211,18 @@ func (a *App) allFields(t nui.Theme, p *page) {
 			}
 			return result
 		}, nil)
+		_, more := p.demo.QuickControls()
+		listed := func(c showcase.Control) bool { return mentions(e.filter(), c.Key, c.Label.ZH, c.Label.EN) }
 		ui.Show(func() bool {
-			return !slices.ContainsFunc(p.bindings, func(b showcase.Binding) bool { return includes(b, e.filter()) })
+			return !slices.ContainsFunc(more, listed) && !slices.ContainsFunc(p.bindings, func(b showcase.Binding) bool { return includes(b, e.filter()) })
 		}, func() { note(t, a.label("noFields")) })
+		ui.Show(func() bool { return slices.ContainsFunc(more, listed) }, func() {
+			ui.Box().Style(s.MinWidth(0), s.GapX(32), s.GapY(8), s.Columns(s.RepeatAutoFill(s.Fr(1).Min(280)))).Children(func() {
+				for _, control := range more {
+					ui.Show(func() bool { return listed(control) }, func() { a.parameter(t, p, control) })
+				}
+			})
+		})
 		for _, b := range p.bindings {
 			ui.Show(func() bool { return includes(b, e.filter()) }, func() {
 				n := e.root(b, func() any { return defaults.Get()[b.ID] })
@@ -229,7 +237,7 @@ func (a *App) allFields(t nui.Theme, p *page) {
 				})
 			})
 		}
-	}).Style(s.MarginTop(10), s.MinWidth(0))
+	}).Style(s.MinWidth(0))
 }
 
 func (n fieldNode) group(t nui.Theme, label func() string, body func(nui.Theme)) {

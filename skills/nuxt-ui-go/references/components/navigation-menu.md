@@ -244,10 +244,9 @@ import (
 )
 
 type model struct {
-	Active, Result      *ui.Signal[string]
-	Expanded            *ui.Set[string]
-	Items               *ui.Signal[[]nui.NavigationItem]
-	Actions, Expansions *ui.Signal[int]
+	Active, Result *ui.Signal[string]
+	Expanded       *ui.Set[string]
+	Items          *ui.Signal[[]nui.NavigationItem]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -268,14 +267,12 @@ func (app *model) view(theme nui.Theme) {
 							app.Result.Set("Navigation prevented")
 						}
 					},
-					OnNavigate:       func(id string) { app.Actions.Set(app.Actions.Peek() + 1); app.Result.Set("Opened " + id) },
-					OnExpandedChange: func([]string) { app.Expansions.Set(app.Expansions.Peek() + 1) }}
+					OnNavigate: func(id string) { app.Result.Set("Opened " + id) }}
 			})
 		})
 	})
 	nui.Button(theme, "Collapse Settings externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Expanded.Delete("settings") })
 	ui.Textf("Active: %s", app.Active)
-	ui.Textf("Actions: %d · Expansion changes: %d", app.Actions, app.Expansions)
 	ui.Text(app.Result)
 }
 
@@ -283,7 +280,6 @@ func main() {
 	app := &model{}
 	app.Active, app.Result = ui.NewSignal("home"), ui.NewSignal("Ready")
 	app.Expanded = ui.NewSet[string]()
-	app.Actions, app.Expansions = ui.NewSignal(0), ui.NewSignal(0)
 	app.Items = ui.NewSignalFunc([]nui.NavigationItem{
 		{ID: "home", Label: "Overview", Icon: lucide.House(), Group: "Workspace", Badge: "4"},
 		{ID: "projects", Label: "Projects", Icon: lucide.Folder(), Chip: &nui.ChipOptions{Color: nui.Success, Inset: true}},

@@ -64,6 +64,45 @@ func TestBindingSearch(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestQuickParameters(t *testing.T) {
+	a, tt := start(t, "slider")
+	quick, more := a.page.Peek().demo.QuickControls()
+	if len(quick) == 0 || len(quick) > showcase.MaxQuick || len(more) == 0 {
+		t.Fatal(len(quick), len(more))
+	}
+	visible := func(c showcase.Control) bool { return slices.Contains(tt.Texts(), c.Label.EN) }
+	for _, c := range quick {
+		if !visible(c) {
+			t.Error("missing quick parameter", c.Key)
+		}
+	}
+	for _, c := range more {
+		if visible(c) {
+			t.Error("parameter shown twice or too early", c.Key)
+		}
+	}
+	activate(t, tt, fmt.Sprintf("All fields · %d", fieldCount(a.page.Peek().bindings)))
+	for _, c := range more {
+		if !visible(c) {
+			t.Error("unreachable parameter", c.Key)
+		}
+	}
+	if err := tt.Focus(a.Route.Peek().Text("searchFields")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("parentDisabled")
+	tt.Advance(time.Second)
+	for _, c := range more {
+		if visible(c) != (c.Key == "parentDisabled") {
+			t.Error("filter", c.Key)
+		}
+	}
+	if tt.HasText("No matching fields") {
+		t.Error("match reported as missing")
+	}
+	clean(t, tt)
+}
+
 func TestAllCatalogFields(t *testing.T) {
 	a, tt := start(t, "")
 	for _, d := range a.Demos {
@@ -162,11 +201,11 @@ func TestExplicitValues(t *testing.T) {
 }
 func TestFieldConditionAndLimits(t *testing.T) {
 	a, tt := start(t, "button")
-	box, ok := tt.Find("Label")
+	input, ok := tt.AccessByRole(ui.RoleTextField, "Label")
 	if !ok {
 		t.Fatal("missing quick label")
 	}
-	tt.ClickAt(ui.Point{X: box.X + 30, Y: box.Y + 60})
+	tt.ClickAt(ui.Point{X: input.Bounds.X + 30, Y: input.Bounds.Y + input.Bounds.H/2})
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type(strings.Repeat("x", 500))
 	tt.Frame()

@@ -81,7 +81,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
@@ -91,21 +90,19 @@ import (
 )
 
 type model struct {
-	Retries, Recoveries *ui.Signal[int]
+	Result *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	nui.ErrorView(theme, func() nui.ErrorOptions {
-		return nui.ErrorOptions{Status: "404", Title: "Project not found", Description: "This example does not make network requests.", OnRetry: func() { app.Retries.Set(app.Retries.Peek() + 1) }}
+		return nui.ErrorOptions{Status: "404", Title: "Project not found", Description: "This example does not make network requests.", OnRetry: func() { app.Result.Set("Retry requested") }}
 	})
-	ui.Text(func() string {
-		return fmt.Sprintf("Retry attempts: %d · Recoveries: %d", app.Retries.Get(), app.Recoveries.Get())
-	})
+	ui.Text(app.Result)
 }
 
 func main() {
 	app := &model{}
-	app.Retries, app.Recoveries = ui.NewSignal(0), ui.NewSignal(0)
+	app.Result = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

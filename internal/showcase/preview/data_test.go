@@ -13,8 +13,10 @@ import (
 
 func TestTablePreviewPreservesSelectionAndReportsUserChanges(t *testing.T) {
 	r := start(t, "table", nil)
+	sorts := r.record(t, "TableOptions.OnSortChange")
+	changes := r.record(t, "TableOptions.OnChange")
 	click(t, r.tt, "Documentation")
-	if !r.tt.HasText("Sort changes: 0 · Table changes: 1 · Activated: None") {
+	if !r.tt.HasText("Activated: None") || sorts() != 0 || changes() != 1 {
 		t.Fatalf("selection callbacks: %v", r.tt.Texts())
 	}
 	for _, a := range r.tt.AccessAll() {
@@ -25,7 +27,7 @@ func TestTablePreviewPreservesSelectionAndReportsUserChanges(t *testing.T) {
 	}
 	click(t, r.tt, "Documentation")
 	r.tt.Key(0, ui.KeyEnter)
-	if !r.tt.HasText("Sort changes: 1 · Table changes: 2 · Activated: Documentation") {
+	if !r.tt.HasText("Activated: Documentation") || sorts() != 1 || changes() != 2 {
 		t.Fatalf("sort and activation: %v", r.tt.Texts())
 	}
 	before := r.tt.Stats().Made
@@ -39,7 +41,7 @@ func TestTablePreviewPreservesSelectionAndReportsUserChanges(t *testing.T) {
 		t.Fatal("parameter changes discarded the selection")
 	}
 	click(t, r.tt, "Add a project")
-	if !r.tt.HasText("Project 4") || !r.tt.HasText("Sort changes: 1 · Table changes: 2 · Activated: Documentation") {
+	if !r.tt.HasText("Project 4") || !r.tt.HasText("Activated: Documentation") || sorts() != 1 || changes() != 2 {
 		t.Fatalf("appending changed callbacks or lost the row: %v", r.tt.Texts())
 	}
 	clean(t, r.tt)
@@ -47,12 +49,14 @@ func TestTablePreviewPreservesSelectionAndReportsUserChanges(t *testing.T) {
 
 func TestTablePreviewAppSortIsSilent(t *testing.T) {
 	r := start(t, "table", nil)
+	sorts := r.record(t, "TableOptions.OnSortChange")
+	changes := r.record(t, "TableOptions.OnChange")
 	click(t, r.tt, "Sort Project descending")
-	if !r.tt.HasText("Sort: name descending · Selected: 0") || !r.tt.HasText("Sort changes: 0 · Table changes: 0 · Activated: None") {
+	if !r.tt.HasText("Sort: name descending · Selected: 0") || sorts() != 0 || changes() != 0 {
 		t.Fatalf("app sort: %v", r.tt.Texts())
 	}
 	click(t, r.tt, "Restore input order")
-	if !r.tt.HasText("Sort: none · Selected: 0") || !r.tt.HasText("Sort changes: 0 · Table changes: 0 · Activated: None") {
+	if !r.tt.HasText("Sort: none · Selected: 0") || sorts() != 0 || changes() != 0 {
 		t.Fatalf("restoring input order: %v", r.tt.Texts())
 	}
 	clean(t, r.tt)
@@ -62,6 +66,8 @@ func TestTablePreviewPopupPreservesSelectionAndReturnsFocus(t *testing.T) {
 	for _, mode := range []string{"light", "dark"} {
 		t.Run(mode, func(t *testing.T) {
 			r := start(t, "table", nil)
+			sorts := r.record(t, "TableOptions.OnSortChange")
+			changes := r.record(t, "TableOptions.OnChange")
 			r.set(t, func(s *showcase.Settings) { s.Mode = mode })
 			click(t, r.tt, "Documentation")
 			for _, closeWithEscape := range []bool{true, false} {
@@ -82,7 +88,7 @@ func TestTablePreviewPopupPreservesSelectionAndReturnsFocus(t *testing.T) {
 					t.Fatal("the closed popup still shows")
 				}
 				r.tt.Key(0, ui.KeyEnter)
-				if !r.tt.HasText("Sort changes: 0 · Table changes: 1 · Activated: Documentation") {
+				if !r.tt.HasText("Activated: Documentation") || sorts() != 0 || changes() != 1 {
 					t.Fatalf("focus or callbacks after popup close: %v", r.tt.Texts())
 				}
 			}
@@ -114,17 +120,18 @@ func TestTablePreviewSeparatorSlot(t *testing.T) {
 
 func TestTreePreviewIndependentSelectionAndPresentation(t *testing.T) {
 	r := start(t, "tree", nil)
+	changes := r.record(t, "TreeOptions.OnChange")
 	r.value(t, "multiple", true)
 	r.value(t, "expandClick", false)
 	click(t, r.tt, "src")
 	click(t, r.tt, "main.go")
 	app := r.example.(*treeExample)
-	if !app.Selected.PeekHas("src") || !app.Selected.PeekHas("main") || app.Selected.PeekLen() != 2 || app.Changes.Peek() != 2 {
+	if !app.Selected.PeekHas("src") || !app.Selected.PeekHas("main") || app.Selected.PeekLen() != 2 || changes() != 2 {
 		t.Fatal("linked selection")
 	}
 	r.value(t, "size", "lg")
 	r.value(t, "color", "secondary")
-	if !r.tt.Focused("Project files") || app.Changes.Peek() != 2 {
+	if !r.tt.Focused("Project files") || changes() != 2 {
 		t.Fatal("presentation lost focus or notified")
 	}
 	renderChoicePopup(t, r, "tree-nested")
@@ -138,7 +145,7 @@ func TestTreePreviewIndependentSelectionAndPresentation(t *testing.T) {
 	r.value(t, "protect", true)
 	click(t, r.tt, "src")
 	r.tt.Key(0, ui.KeyRight)
-	if !app.Expanded.PeekHas("src") || app.Changes.Peek() != 2 {
+	if !app.Expanded.PeekHas("src") || changes() != 2 {
 		t.Fatal("protected node changed")
 	}
 	renderChoicePopup(t, r, "tree-rtl")
@@ -154,12 +161,12 @@ func TestTreePreviewApplicationLoadingCancellationAndDisposal(t *testing.T) {
 	r := start(t, "tree", nil)
 	app := r.example.(*treeExample)
 	click(t, r.tt, "Remote files")
-	if !app.Pending.Peek() || app.Loads.Peek() != 1 {
+	if !app.Pending.Peek() {
 		t.Fatal("app did not start request")
 	}
 	click(t, r.tt, "Collapse remote")
 	r.tt.Advance(3 * time.Second)
-	if app.Pending.Peek() || len(app.Nodes.Peek()[2].Children) != 0 || app.Cancellations.Peek() != 1 {
+	if app.Pending.Peek() || len(app.Nodes.Peek()[2].Children) != 0 {
 		t.Fatal("collapsed request published")
 	}
 	click(t, r.tt, "Publish cached child")
@@ -196,21 +203,24 @@ func TestTreePreviewApplicationLoadingCancellationAndDisposal(t *testing.T) {
 
 func TestChartPreviewSignalsKindsAndPresentation(t *testing.T) {
 	r := start(t, "chart", nil)
+	selects := r.record(t, "ChartOptions.OnSelect")
+	focuses := r.record(t, "ChartOptions.OnFocusChange")
+	legends := r.record(t, "ChartOptions.OnLegendChange")
 	app := r.example.(*chartExample)
 	click(t, r.tt, "Weekly activity")
 	r.tt.Key(0, ui.KeyHome)
 	r.tt.Key(0, ui.KeyEnter)
-	if app.Chart.Selected.Peek() != 0 || app.Selections.Peek() < 1 {
+	if app.Chart.Selected.Peek() != 0 || selects() < 1 {
 		t.Fatal("chart selection")
 	}
-	focuses, selections := app.Focuses.Peek(), app.Selections.Peek()
+	focused, selected := focuses(), selects()
 	r.value(t, "palette", true)
 	r.value(t, "points", true)
 	if !r.tt.Focused("Weekly activity") || app.Chart.Selected.Peek() != 0 {
 		t.Fatal("presentation reset focus/selection")
 	}
 	click(t, r.tt, "Set final selection")
-	if app.Chart.Selected.Peek() != 4 || app.Focuses.Peek() != focuses || app.Selections.Peek() != selections {
+	if app.Chart.Selected.Peek() != 4 || focuses() != focused || selects() != selected {
 		t.Fatal("app selection called back")
 	}
 	renderChoicePopup(t, r, "chart-line")
@@ -233,7 +243,7 @@ func TestChartPreviewSignalsKindsAndPresentation(t *testing.T) {
 		renderChoicePopup(t, r, "chart-"+kind)
 	}
 	click(t, r.tt, "Go")
-	if app.Chart.SliceVisible("go") || app.Legends.Peek() != 1 {
+	if app.Chart.SliceVisible("go") || legends() != 1 {
 		t.Fatal("legend")
 	}
 	click(t, r.tt, "Update data")
@@ -263,6 +273,8 @@ func TestChartPreviewSignalsKindsAndPresentation(t *testing.T) {
 
 func TestUploadPreviewAdmissionLayoutsProgressAndLimits(t *testing.T) {
 	r := start(t, "file-upload", nil)
+	changes := r.record(t, "FileUploadOptions.OnChange")
+	rejections := r.record(t, "FileUploadOptions.OnReject")
 	app := r.example.(*file_uploadExample)
 	wait := func() {
 		t.Helper()
@@ -277,12 +289,12 @@ func TestUploadPreviewAdmissionLayoutsProgressAndLimits(t *testing.T) {
 	}
 	click(t, r.tt, "Project files")
 	wait()
-	if len(app.Files.Files.Peek()) != 4 || app.Changes.Peek() != 1 || app.Rejected.Peek() != 1 {
+	if len(app.Files.Files.Peek()) != 4 || changes() != 1 || rejections() != 1 || app.Rejected.Peek() != "Rejected: application.exe" {
 		t.Fatal("sample admission")
 	}
 	click(t, r.tt, "Project files")
 	wait()
-	if app.Changes.Peek() != 1 {
+	if changes() != 1 {
 		t.Fatal("duplicate callback")
 	}
 	renderChoicePopup(t, r, "upload-list")
@@ -294,20 +306,20 @@ func TestUploadPreviewAdmissionLayoutsProgressAndLimits(t *testing.T) {
 	}
 	renderChoicePopup(t, r, "upload-grid-progress")
 	click(t, r.tt, "Cancel README.md")
-	if app.Files.Files.Peek()[0].Status != nui.UploadCanceled || app.Changes.Peek() != 1 {
+	if app.Files.Files.Peek()[0].Status != nui.UploadCanceled || changes() != 1 {
 		t.Fatal("cancel transport")
 	}
 	r.value(t, "layout", "list")
 	r.value(t, "position", "inside")
 	renderChoicePopup(t, r, "upload-inside")
 	click(t, r.tt, "Remove README.md")
-	if app.Changes.Peek() != 2 || !r.tt.Focused("Project files") {
+	if changes() != 2 || !r.tt.Focused("Project files") {
 		t.Fatal("inside removal focus")
 	}
 	r.value(t, "outcome", "error")
 	click(t, r.tt, "Project files")
 	wait()
-	if app.Files.Error.Peek() != "sample selection failed" || app.Changes.Peek() != 2 {
+	if app.Files.Error.Peek() != "sample selection failed" || changes() != 2 {
 		t.Fatal("error result")
 	}
 	r.value(t, "outcome", "cancel")
@@ -332,9 +344,9 @@ func TestUploadPreviewAdmissionLayoutsProgressAndLimits(t *testing.T) {
 	}
 	r.value(t, "previewHeight", float64(320))
 	r.value(t, "disabled", true)
-	before := app.Changes.Peek()
+	before := changes()
 	click(t, r.tt, "Remove Sample 00000.txt")
-	if app.Changes.Peek() != before {
+	if changes() != before {
 		t.Fatal("disabled removal")
 	}
 	r.tt.SetPreferences(ui.Preferences{TextScale: 1.25})

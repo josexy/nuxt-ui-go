@@ -23,7 +23,7 @@ For a device entering batches of codes on desktop, call `area.InputMethod(false)
 - `MaxLength` counts UTF-16 code units for user edits. Rejected input preserves the caret and undo history and skips `OnChange`. App writes are unrestricted.
 - `Tab` skips the clear button. Clearing keeps focus in the editor and can be undone.
 - When a mouse click or touch tap on `nui.Button` moves focus out of the field, `OnClick` reads the committed IME text. A tap commits on release.
-- Undo and redo call `OnChange` once per text change. Replaying a clear leaves the `OnClear` count unchanged. Watch the bound signal for all changes, including app writes.
+- Undo and redo call `OnChange` once per text change. Replaying a clear does not call `OnClear` again. Watch the bound signal for all changes, including app writes.
 - Dragging the scrollbar leaves focus on the current control.
 - If no control, shortcut or overlay handles `Escape`, focus stays in the field. The next `Tab` continues from there.
 
@@ -187,20 +187,16 @@ import (
 )
 
 type model struct {
-	Value           *ui.Signal[string]
-	Changes, Clears *ui.Signal[int]
+	Value *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
-	nui.Textarea(theme, app.Value, nui.TextareaOptions{InputOptions: nui.InputOptions{Label: "Project name", Placeholder: "Type something…", Clearable: true, OnChange: func(string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnClear: func() { app.Clears.Set(app.Clears.Peek() + 1) }}, Rows: 3, MaxRows: 4, AutoResize: true})
-	ui.Textf("Changes: %d · Clears: %d", app.Changes, app.Clears)
+	nui.Textarea(theme, app.Value, nui.TextareaOptions{InputOptions: nui.InputOptions{Label: "Project name", Placeholder: "Type something…", Clearable: true}, Rows: 3, MaxRows: 4, AutoResize: true})
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal("")
-	app.Changes = ui.NewSignal(0)
-	app.Clears = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

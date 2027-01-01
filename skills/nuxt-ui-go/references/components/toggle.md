@@ -126,18 +126,16 @@ import (
 
 type model struct {
 	Pressed *ui.Signal[bool]
-	Changes *ui.Signal[int]
 }
 
 func (app *model) view(theme nui.Theme) {
-	nui.Toggle(theme, app.Pressed, nui.ToggleButtonOptions{Label: "Favorite", AccessibleLabel: "Favorite", OnChange: func(bool) { app.Changes.Set(app.Changes.Peek() + 1) }})
-	ui.Textf("Pressed: %t · Changes: %d", app.Pressed, app.Changes)
+	nui.Toggle(theme, app.Pressed, nui.ToggleButtonOptions{Label: "Favorite", AccessibleLabel: "Favorite"})
+	ui.Textf("Pressed: %t", app.Pressed)
 }
 
 func main() {
 	app := &model{}
 	app.Pressed = ui.NewSignal(false)
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

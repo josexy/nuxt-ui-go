@@ -289,10 +289,10 @@ import (
 )
 
 type model struct {
-	Chart                                    *nui.ChartState
-	Focuses, Selections, Legends, Generation *ui.Signal[int]
-	Last                                     *ui.Signal[string]
-	Empty                                    *ui.Signal[bool]
+	Chart      *nui.ChartState
+	Generation *ui.Signal[int]
+	Last       *ui.Signal[string]
+	Empty      *ui.Signal[bool]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -320,23 +320,18 @@ func (app *model) view(theme nui.Theme) {
 			nui.Chart(theme, app.Chart, func() nui.ChartOptions {
 				ratio := float32(0)
 				var slots nui.Slots
-				return nui.ChartOptions{Label: "Weekly activity", Description: "Daily views and visits", Kind: nui.ChartLine, XAxis: nui.Set(true), YAxis: nui.Set(true), XLabel: "Weekday", YLabel: "Events", Tooltip: nui.Set(true), Thickness: nui.Set(float32(24)), AspectRatio: ratio, Decoration: nui.Decoration{Slots: slots}, OnFocusChange: func(nui.ChartSelection) { app.Focuses.Set(app.Focuses.Peek() + 1) }, OnSelect: func(point nui.ChartSelection) {
-					app.Selections.Set(app.Selections.Peek() + 1)
+				return nui.ChartOptions{Label: "Weekly activity", Description: "Daily views and visits", Kind: nui.ChartLine, XAxis: nui.Set(true), YAxis: nui.Set(true), XLabel: "Weekday", YLabel: "Events", Tooltip: nui.Set(true), Thickness: nui.Set(float32(24)), AspectRatio: ratio, Decoration: nui.Decoration{Slots: slots}, OnSelect: func(point nui.ChartSelection) {
 					app.Last.Set(fmt.Sprintf("Activated index %d / slice %s", point.Index, point.SliceID))
-				}, OnLegendChange: func(string, bool) { app.Legends.Set(app.Legends.Peek() + 1) }}
+				}}
 			})
 		})
 	})
-	ui.Textf("Focus changes: %d · Selections: %d · Legend changes: %d", app.Focuses, app.Selections, app.Legends)
 	ui.Text(app.Last)
 }
 
 func main() {
 	app := &model{}
 	app.Chart = nui.NewChartState()
-	app.Focuses = ui.NewSignal(0)
-	app.Selections = ui.NewSignal(0)
-	app.Legends = ui.NewSignal(0)
 	app.Generation = ui.NewSignal(0)
 	app.Empty = ui.NewSignal(false)
 	app.Last = ui.NewSignal("No activation")

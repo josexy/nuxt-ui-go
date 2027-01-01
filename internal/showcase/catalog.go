@@ -69,10 +69,14 @@ type Control struct {
 	AppConfig string `json:"appConfig,omitempty"`
 }
 
+// MaxQuick is how many parameters the website shows beside a preview.
+const MaxQuick = 6
+
 // Demo is one catalog entry. State lists the fields of the example's model,
 // Setup fills them once before the view is made, Data makes the example's
 // collections (rerun only when their All fields value changes), and Body is
-// the view.
+// the view. Quick orders the controls the website shows beside the preview; an
+// entry with no more than MaxQuick controls may omit it to show them all.
 type Demo struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -83,11 +87,41 @@ type Demo struct {
 	Symbols     []string  `json:"symbols"`
 	Types       []string  `json:"types"`
 	Controls    []Control `json:"controls"`
+	Quick       []string  `json:"quick,omitempty"`
 	State       string    `json:"state"`
 	Setup       string    `json:"setup"`
 	Data        string    `json:"data,omitempty"`
 	Body        string    `json:"body"`
 	Height      int       `json:"height"`
+}
+
+// QuickControls returns the controls shown beside the preview, in reading
+// order, and the rest in catalog order.
+func (d Demo) QuickControls() (quick, more []Control) {
+	if len(d.Quick) == 0 {
+		return d.Controls, nil
+	}
+	quick = make([]Control, len(d.Quick))
+	for _, c := range d.Controls {
+		if i := slices.Index(d.Quick, c.Key); i >= 0 {
+			quick[i] = c
+		} else {
+			more = append(more, c)
+		}
+	}
+	return quick, more
+}
+
+func (d Demo) validateQuick() error {
+	if quick, _ := d.QuickControls(); len(quick) > MaxQuick {
+		return fmt.Errorf("catalog entry %s shows %d quick parameters, more than %d; choose them in quick", d.ID, len(quick), MaxQuick)
+	}
+	for i, key := range d.Quick {
+		if slices.Contains(d.Quick[:i], key) || !slices.ContainsFunc(d.Controls, func(c Control) bool { return c.Key == key }) {
+			return fmt.Errorf("catalog entry %s has an unknown or repeated quick parameter %s", d.ID, key)
+		}
+	}
+	return nil
 }
 
 func all() []Demo {
@@ -117,6 +151,9 @@ func validateCatalog(demos []Demo, registered []string) error {
 		seen[d.ID] = true
 		if !slices.Contains(registered, d.ID) {
 			return fmt.Errorf("catalog entry %s has no generated descriptor; run genshowcase", d.ID)
+		}
+		if err := d.validateQuick(); err != nil {
+			return err
 		}
 	}
 	if len(registered) != len(demos) {

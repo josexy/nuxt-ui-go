@@ -78,11 +78,11 @@ Each component page SHALL show a breadcrumb above its title: a link to the overv
 - **THEN** the breadcrumb shows the localized "Components" link and the localized category of Button
 
 ### Requirement: Table of contents tracks the current section
-On wide viewports each component page SHALL show an "On this page" list linking to Preview, Parameters, Go code, Usage and API reference. The entry for the section currently in view SHALL be highlighted while scrolling. Following an entry SHALL place the section heading below the sticky header. On narrow viewports the list SHALL be available as a collapsible block above the content.
+On wide viewports each component page SHALL show an "On this page" list linking to Preview, Usage and API reference. Addresses ending in `#parameters` and `#code` SHALL keep working: they lead to the playground card, `#parameters` with its Preview tab and `#code` with its Code tab selected. The entry for the section currently in view SHALL be highlighted while scrolling. Following an entry SHALL place the section heading below the sticky header. On narrow viewports the list SHALL be available as a collapsible block above the content.
 
 #### Scenario: Highlight follows scrolling
 - **WHEN** the visitor scrolls from the preview down to the API reference
-- **THEN** the highlighted entry moves from Preview through the intermediate sections to API reference
+- **THEN** the highlighted entry moves from Preview through Usage to API reference
 
 #### Scenario: Heading not hidden by the header
 - **WHEN** the visitor follows the Usage entry

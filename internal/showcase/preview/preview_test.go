@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -23,6 +24,8 @@ type running struct {
 	demo    showcase.Demo
 	cfg     showcase.Config
 	example Example
+	// calls counts the callbacks record turned on, by Binding.Field.
+	calls map[string]int
 }
 
 // host is the view the website's preview window shows: the example under
@@ -235,7 +238,8 @@ func start(t *testing.T, id string, extra func()) *running {
 		t.Fatal(err)
 	}
 	cfg := demo.NewConfig(settings)
-	r := &running{demo: demo, cfg: cfg, example: example}
+	r := &running{demo: demo, cfg: cfg, example: example, calls: map[string]int{}}
+	example.SetReport(func(name string, _ []string) { r.calls[name]++ })
 	r.tt = ui.NewTester(host(example, cfg, extra), 760, float32(max(demo.Height, 240)))
 	t.Cleanup(func() {
 		r.tt.Close()
@@ -250,6 +254,16 @@ func (r *running) set(t *testing.T, change func(*showcase.Settings)) {
 	t.Helper()
 	settings := r.cfg.Settings()
 	change(&settings)
+	for name := range r.calls {
+		binding, field, _ := strings.Cut(name, ".")
+		patch, _ := settings.Options[binding].(map[string]any)
+		patch = maps.Clone(patch)
+		if patch == nil {
+			patch = map[string]any{}
+		}
+		patch[field] = map[string]any{"mode": "record"}
+		settings.Options[binding] = patch
+	}
 	normalized, err := r.demo.Normalize(settings)
 	if err != nil {
 		t.Fatal(err)
@@ -257,6 +271,16 @@ func (r *running) set(t *testing.T, change func(*showcase.Settings)) {
 	r.cfg.Set(normalized)
 	r.tt.Frame()
 	r.tt.Advance(time.Second) // past colour transitions, which reduced motion keeps
+}
+
+// record counts the calls of a callback, named Binding.Field as in the event
+// log: the examples show values and results, not how often callbacks ran.
+// Recording wraps the example's own callback and outlasts later options.
+func (r *running) record(t *testing.T, name string) func() int {
+	t.Helper()
+	r.calls[name] = 0
+	r.set(t, func(*showcase.Settings) {})
+	return func() int { return r.calls[name] }
 }
 
 func (r *running) value(t *testing.T, key string, v any) {
@@ -670,18 +694,19 @@ func TestButtonPreviewAvatarAndLoaderPriority(t *testing.T) {
 	clean(t, r.tt)
 }
 
-// A Link counts activations, opens nothing, and ignores clicks while
+// A Link reports its activation, opens nothing, and ignores clicks while
 // disabled.
-func TestLinkPreviewCountsActivations(t *testing.T) {
+func TestLinkPreviewActivation(t *testing.T) {
 	r := start(t, "link", nil)
-	click(t, r.tt, "View documentation")
-	if !r.tt.HasText("Activated 1 times") {
-		t.Fatalf("a click: %v", r.tt.Texts())
-	}
 	r.value(t, "disabled", true)
 	click(t, r.tt, "View documentation")
-	if !r.tt.HasText("Activated 1 times") {
+	if r.tt.HasText("Link activated") {
 		t.Fatal("a disabled link activated")
+	}
+	r.value(t, "disabled", false)
+	click(t, r.tt, "View documentation")
+	if !r.tt.HasText("Link activated") {
+		t.Fatalf("a click: %v", r.tt.Texts())
 	}
 	if urls := r.tt.OpenedURLs(); len(urls) > 0 {
 		t.Fatalf("the preview opened %v", urls)

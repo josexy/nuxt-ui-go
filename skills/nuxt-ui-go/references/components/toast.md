@@ -182,7 +182,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"time"
 
@@ -193,8 +192,7 @@ import (
 )
 
 type model struct {
-	Used, Closed, Published *ui.Signal[int]
-	Last                    *ui.Signal[string]
+	Last, Result *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -213,9 +211,8 @@ func (app *model) view(theme nui.Theme) {
 				Timeout: func() time.Duration {
 					return 4 * time.Second
 				}(),
-				OnAction: func() { app.Used.Set(app.Used.Peek() + 1) }, OnClose: func() { app.Closed.Set(app.Closed.Peek() + 1) },
+				OnAction: func() { app.Result.Set("Change undone") },
 			}))
-			app.Published.Set(app.Published.Peek() + 1)
 			return true
 		})
 	}
@@ -224,17 +221,12 @@ func (app *model) view(theme nui.Theme) {
 		return nui.ButtonOptions{Variant: nui.Outline, Disabled: app.Last.Get() == ""}
 	}).OnClick(func() { nui.CloseToast(c, app.Last.Peek()) })
 	nui.Button(theme, "Clear notifications", nui.ButtonOptions{Variant: nui.Ghost}).OnClick(func() { nui.CloseToast(c, "") })
-	ui.Text(func() string {
-		return fmt.Sprintf("Published: %d · Actions: %d · Closed: %d", app.Published.Get(), app.Used.Get(), app.Closed.Get())
-	})
+	ui.Text(app.Result)
 }
 
 func main() {
 	app := &model{}
-	app.Used = ui.NewSignal(0)
-	app.Closed = ui.NewSignal(0)
-	app.Published = ui.NewSignal(0)
-	app.Last = ui.NewSignal("")
+	app.Last, app.Result = ui.NewSignal(""), ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

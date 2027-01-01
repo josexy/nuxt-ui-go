@@ -121,7 +121,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
@@ -131,17 +130,19 @@ import (
 )
 
 type model struct {
-	Value             *ui.Signal[string]
-	Changes, Complete *ui.Signal[int]
+	Value *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	nui.PinInput(theme, app.Value, func() nui.PinInputOptions {
 		var parts nui.Slots
-		return nui.PinInputOptions{Label: "Verification code", Length: 6, Numeric: true, OnChange: func(string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnComplete: func(string) { app.Complete.Set(app.Complete.Peek() + 1) }, Decoration: nui.Decoration{Slots: parts}}
+		return nui.PinInputOptions{Label: "Verification code", Length: 6, Numeric: true, Decoration: nui.Decoration{Slots: parts}}
 	})
 	ui.Text(func() string {
-		return fmt.Sprintf("Characters: %d · Changes: %d · Complete: %d", len([]rune(app.Value.Get())), app.Changes.Get(), app.Complete.Get())
+		if len([]rune(app.Value.Get())) == 6 {
+			return "Code complete"
+		}
+		return ""
 	})
 	nui.Button(theme, "Set code externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Value.Set("123456") })
 }
@@ -149,7 +150,6 @@ func (app *model) view(theme nui.Theme) {
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal("")
-	app.Changes, app.Complete = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

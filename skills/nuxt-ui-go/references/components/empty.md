@@ -110,20 +110,25 @@ import (
 )
 
 type model struct {
-	Created *ui.Signal[int]
+	Created *ui.Signal[bool]
 }
 
 func (app *model) view(theme nui.Theme) {
 	nui.Empty(theme, nui.EmptyOptions{Title: "No projects yet", Description: "Create a project to get started.", Icon: lucide.Folder(), Actions: func() {
-		nui.Button(theme, "Create project", nui.ButtonOptions{}).OnClick(func() { app.Created.Set(app.Created.Peek() + 1) })
+		nui.Button(theme, "Create project", nui.ButtonOptions{}).OnClick(func() { app.Created.Set(true) })
 	}, Footer: func() {
-		ui.Textf("Created: %d", app.Created)
+		ui.Text(func() string {
+			if app.Created.Get() {
+				return "Project created"
+			}
+			return "Your projects appear here."
+		})
 	}})
 }
 
 func main() {
 	app := &model{}
-	app.Created = ui.NewSignal(0)
+	app.Created = ui.NewSignal(false)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

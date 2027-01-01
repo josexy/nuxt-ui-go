@@ -13,32 +13,35 @@ import (
 )
 
 func (a *App) codePanel(t nui.Theme, p *page) {
-	tab := ui.NewSignal("fragment")
 	code := func() string {
-		if tab.Get() == "complete" {
+		if p.tab.Get() == "complete" {
 			return p.program.Get().source
 		}
 		return p.program.Get().snippet
 	}
 	copyCode := a.clipboard(code, p.canCopy)
-	ui.Row().Style(s.Align(s.Center), s.Wrap(true), s.Gap(8), s.MinWidth(0)).Children(func() {
-		nui.Tabs(t, tab, func() []nui.TabItem {
-			return []nui.TabItem{{ID: "fragment", Label: a.text("fragment")}, {ID: "complete", Label: a.text("complete")}}
-		}, func() nui.TabsOptions {
-			return nui.TabsOptions{Label: a.text("code"), Size: nui.SM, Content: nui.Set(false)}
-		}).Style(s.Width(300), s.MinWidth(0))
-		copyCode.button(t, a)
-	})
-	copyCode.failure(t, a)
-	codeBlock(t, a.label("code"), code, 352)
-	note(t, func() string {
-		if p.pending.Get() {
-			return a.text("codePending")
+	ui.Column().Role(ui.RoleTabPanel).Label(func() string {
+		if p.tab.Get() == "complete" {
+			return a.text("complete")
 		}
-		if !p.canCopy() {
-			return a.text("defaultCode")
-		}
-		return a.text("codeHint")
+		return a.text("code")
+	}).Style(s.MinWidth(0), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.MinWidth(0)).Children(func() {
+			note(t, func() string {
+				switch {
+				case p.pending.Get():
+					return a.text("codePending")
+				case !p.canCopy():
+					return a.text("defaultCode")
+				case p.tab.Get() == "complete":
+					return a.text("codeHint")
+				}
+				return ""
+			}).Style(s.Grow(1), s.FontSize(13))
+			copyCode.button(t, a)
+		})
+		copyCode.failure(t, a)
+		codeBlock(t, a.label("code"), code, 420)
 	})
 }
 
@@ -127,11 +130,12 @@ func codeBlock(t nui.Theme, label, code func() string, height float32) {
 	ui.ScrollView().TrackScroll(scroll).Focusable().Label(label).FocusRing(true).OnKey(scrollKeys(scroll)).
 		Style(panel(t), s.MinWidth(0), s.MaxHeight(height), s.Overflow(s.ScrollBoth), s.NoShrink(true)).Children(func() {
 		ui.Spans(func() []ui.Span {
+			text := strings.TrimRight(code(), "\n")
 			lang := syntax.LanguageNamed("go")
 			if lang == nil {
-				return []ui.Span{{Text: code()}}
+				return []ui.Span{{Text: text}}
 			}
-			return highlight(code(), lang.Tokenizer, t.Get())
+			return highlight(text, lang.Tokenizer, t.Get())
 		}).Style(s.Font(nui.Light().MonoFont), s.FontSize(13), s.LineHeight(1.5), s.Padding(15), s.NoWrap(true), s.NoShrink(true)).Selectable()
 	})
 }

@@ -101,7 +101,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"slices"
 
@@ -115,7 +114,6 @@ import (
 type model struct {
 	Step, Draft *ui.Signal[string]
 	Reversed    *ui.Signal[bool]
-	Changes     *ui.Signal[int]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -133,10 +131,10 @@ func (app *model) view(theme nui.Theme) {
 		}
 		return items
 	}, nil)
-	nui.Stepper(theme, app.Step, stepItems, nui.StepperOptions{Label: "Setup", CanSelect: func(id string) bool { return true }, OnChange: func(string) { app.Changes.Set(app.Changes.Peek() + 1) }})
+	nui.Stepper(theme, app.Step, stepItems, nui.StepperOptions{Label: "Setup", CanSelect: func(id string) bool { return true }})
 	nui.Button(theme, "Reverse steps", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reversed.Set(!app.Reversed.Peek()) })
 	nui.Button(theme, "Select review externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Step.Set("review") })
-	ui.Text(func() string { return fmt.Sprintf("Step: %s · Changes: %d", app.Step.Get(), app.Changes.Get()) })
+	ui.Textf("Step: %s", app.Step)
 }
 
 func main() {
@@ -144,7 +142,6 @@ func main() {
 	app.Step = ui.NewSignal("details")
 	app.Draft = ui.NewSignal("Retained step draft")
 	app.Reversed = ui.NewSignal(false)
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

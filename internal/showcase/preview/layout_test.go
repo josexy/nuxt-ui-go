@@ -131,6 +131,7 @@ func TestMainPreviewTitle(t *testing.T) {
 
 func TestResizeSplitterPreviewKeepsEditorsAndCallbacks(t *testing.T) {
 	r := start(t, "splitter", nil)
+	changes := r.record(t, "SplitterOptions.OnChange")
 	app := r.example.(*splitterExample)
 	// The nested percentage panes bind the committed native layout size.
 	r.tt.Frame()
@@ -151,11 +152,11 @@ func TestResizeSplitterPreviewKeepsEditorsAndCallbacks(t *testing.T) {
 	renderChoicePopup(t, r, "splitter-vertical-nested")
 	click(t, r.tt, "Panel divider")
 	r.tt.Key(0, ui.KeyDown)
-	if app.Ratio.Peek() != 45 || app.Changes.Peek() != 1 {
-		t.Fatal("percentage key", app.Ratio.Peek(), app.Changes.Peek())
+	if app.Ratio.Peek() != 45 || changes() != 1 {
+		t.Fatal("percentage key", app.Ratio.Peek(), changes())
 	}
 	click(t, r.tt, "External maximum")
-	if app.Ratio.Peek() != 70 || app.Changes.Peek() != 1 {
+	if app.Ratio.Peek() != 70 || changes() != 1 {
 		t.Fatal("app write callback")
 	}
 	r.value(t, "disabled", true)
@@ -170,7 +171,7 @@ func TestResizeSplitterPreviewKeepsEditorsAndCallbacks(t *testing.T) {
 	renderChoicePopup(t, r, "splitter-rtl-nested")
 	click(t, r.tt, "Panel divider")
 	r.tt.Key(0, ui.KeyRight)
-	if app.Ratio.Peek() != 65 || app.Changes.Peek() != 2 {
+	if app.Ratio.Peek() != 65 || changes() != 2 {
 		t.Fatal("RTL key")
 	}
 	r.value(t, "nested", false)
@@ -180,6 +181,8 @@ func TestResizeSplitterPreviewKeepsEditorsAndCallbacks(t *testing.T) {
 
 func TestResizeSidebarPreviewDesktopAndNativeModes(t *testing.T) {
 	r := start(t, "sidebar", nil)
+	resizes := r.record(t, "SidebarOptions.OnResize")
+	collapses := r.record(t, "SidebarOptions.OnCollapsedChange")
 	app := r.example.(*sidebarExample)
 	click(t, r.tt, "Sidebar draft")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
@@ -193,7 +196,7 @@ func TestResizeSidebarPreviewDesktopAndNativeModes(t *testing.T) {
 	renderChoicePopup(t, r, "sidebar-right")
 	click(t, r.tt, "Resize sidebar")
 	r.tt.Key(0, ui.KeyLeft)
-	if app.Sidebar.Width.Peek().Value != 266 || app.Resizes.Peek() != 1 {
+	if app.Sidebar.Width.Peek().Value != 266 || resizes() != 1 {
 		t.Fatal("trailing resize", app.Sidebar.Width.Peek())
 	}
 	click(t, r.tt, "Toggle sidebar")
@@ -204,11 +207,11 @@ func TestResizeSidebarPreviewDesktopAndNativeModes(t *testing.T) {
 	renderChoicePopup(t, r, "sidebar-compact")
 	click(t, r.tt, "Toggle sidebar")
 	r.tt.Advance(time.Second)
-	if app.Draft.Peek() != "Kept sidebar" || app.Collapses.Peek() != 2 {
+	if app.Draft.Peek() != "Kept sidebar" || collapses() != 2 {
 		t.Fatal("durable draft or collapse count")
 	}
 	click(t, r.tt, "Reset width")
-	if app.Sidebar.Width.Peek().Set || app.Resizes.Peek() != 1 {
+	if app.Sidebar.Width.Peek().Set || resizes() != 1 {
 		t.Fatal("silent width reset")
 	}
 	r.value(t, "breakpoint", float64(1200))
@@ -264,22 +267,24 @@ func TestResizeSidebarPreviewNarrowWorkspace(t *testing.T) {
 
 func TestShellNavigationPreviewModesAndCancellation(t *testing.T) {
 	r := start(t, "navigation-menu", nil)
+	visits := r.record(t, "NavigationOptions.OnNavigate")
+	expansions := r.record(t, "NavigationOptions.OnExpandedChange")
 	app := r.example.(*navigation_menuExample)
 	click(t, r.tt, "Settings")
 	renderChoicePopup(t, r, "navigation-horizontal")
 	click(t, r.tt, "Protected destination")
-	if app.Actions.Peek() != 0 || app.Result.Peek() != "Navigation prevented" {
+	if visits() != 0 || app.Result.Peek() != "Navigation prevented" {
 		t.Fatal("prevented menu")
 	}
 	click(t, r.tt, "Members")
-	if app.Active.Peek() != "members" || app.Actions.Peek() != 1 {
+	if app.Active.Peek() != "members" || visits() != 1 {
 		t.Fatal("menu choice")
 	}
 	r.value(t, "vertical", true)
 	click(t, r.tt, "Members")
 	r.value(t, "variant", "link")
 	r.value(t, "highlight", true)
-	if !r.tt.Focused("Members") || app.Actions.Peek() != 2 {
+	if !r.tt.Focused("Members") || visits() != 2 {
 		t.Fatal("presentation changed focus")
 	}
 	renderChoicePopup(t, r, "navigation-vertical")
@@ -290,12 +295,12 @@ func TestShellNavigationPreviewModesAndCancellation(t *testing.T) {
 	r.tt.Key(0, ui.KeyRight)
 	renderChoicePopup(t, r, "navigation-compact")
 	r.tt.Key(0, ui.KeyEnter)
-	if app.Actions.Peek() != 3 || !r.tt.Focused("Settings") {
+	if visits() != 3 || !r.tt.Focused("Settings") {
 		t.Fatal("compact action")
 	}
 	r.value(t, "compact", false)
 	click(t, r.tt, "Collapse Settings externally")
-	if app.Expanded.PeekHas("settings") || app.Expansions.Peek() != 0 {
+	if app.Expanded.PeekHas("settings") || expansions() != 0 {
 		t.Fatal("external collapse notified")
 	}
 	r.value(t, "rtl", true)
@@ -328,20 +333,21 @@ func TestShellFooterPreviewsCallbacksAndWrapping(t *testing.T) {
 	click(t, r.tt, "Review")
 	r.value(t, "styled", true)
 	r.value(t, "label", "A longer workspace status with actions")
-	if !r.tt.Focused("Review") || !r.tt.HasText("Actions: 1 · Review selected") {
+	if !r.tt.Focused("Review") || !r.tt.HasText("Review selected") {
 		t.Fatal("footer identity")
 	}
 	renderChoicePopup(t, r, "footer-styled")
 	clean(t, r.tt)
 	c := start(t, "footer-columns", nil)
+	visits := c.record(t, "FooterColumnsOptions.OnNavigate")
 	click(t, c.tt, "Examples")
 	c.value(t, "styled", true)
-	if !c.tt.Focused("Examples") || !c.tt.HasText("Active: examples · Selects: 1 · Navigations: 1") {
+	if !c.tt.Focused("Examples") || !c.tt.HasText("Active: examples") || visits() != 1 {
 		t.Fatal("column link identity")
 	}
 	c.value(t, "cancel", true)
 	c.tt.Key(0, ui.KeyEnter)
-	if !c.tt.HasText("Active: examples · Selects: 2 · Navigations: 1") {
+	if !c.tt.HasText("Active: examples") || visits() != 1 {
 		t.Fatal("column cancellation", c.tt.Texts())
 	}
 	c.value(t, "width", 260.0)
@@ -351,6 +357,7 @@ func TestShellFooterPreviewsCallbacksAndWrapping(t *testing.T) {
 
 func TestMotionCarouselPreviewNavigationRemovalAndOptions(t *testing.T) {
 	r := start(t, "carousel", nil)
+	changes := r.record(t, "CarouselOptions.OnChange")
 	app := r.example.(*carouselExample)
 	click(t, r.tt, "Preview Design draft")
 	r.tt.Type("Keep me")
@@ -362,13 +369,13 @@ func TestMotionCarouselPreviewNavigationRemovalAndOptions(t *testing.T) {
 	}
 	renderChoicePopup(t, r, "carousel-custom")
 	click(t, r.tt, "Next Slides")
-	if app.Index.Peek() != 1 || app.Changes.Peek() != 1 {
+	if app.Index.Peek() != 1 || changes() != 1 {
 		t.Fatal("arrow")
 	}
 	r.value(t, "orientation", "vertical")
 	renderChoicePopup(t, r, "carousel-vertical")
 	click(t, r.tt, "Remove Build")
-	if app.Index.Peek() != 1 || app.Changes.Peek() != 1 || !r.tt.Focused("Slides slides") {
+	if app.Index.Peek() != 1 || changes() != 1 || !r.tt.Focused("Slides slides") {
 		t.Fatal("removal focus or callback", r.tt.Texts())
 	}
 	click(t, r.tt, "Restore slides")
@@ -383,7 +390,7 @@ func TestMotionCarouselPreviewNavigationRemovalAndOptions(t *testing.T) {
 	renderChoicePopup(t, r, "carousel-rtl")
 	click(t, r.tt, "Slides slides")
 	r.tt.Key(0, ui.KeyLeft)
-	if app.Index.Peek() != 1 || app.Changes.Peek() != 2 {
+	if app.Index.Peek() != 1 || changes() != 2 {
 		t.Fatal("RTL navigation")
 	}
 	r.option(t, "CarouselOptions", map[string]any{"Height": float64(300)})
@@ -392,7 +399,7 @@ func TestMotionCarouselPreviewNavigationRemovalAndOptions(t *testing.T) {
 	}
 	r.value(t, "disabled", true)
 	r.tt.Key(0, ui.KeyLeft)
-	if app.Changes.Peek() != 2 {
+	if changes() != 2 {
 		t.Fatal("disabled navigation")
 	}
 	clean(t, r.tt)

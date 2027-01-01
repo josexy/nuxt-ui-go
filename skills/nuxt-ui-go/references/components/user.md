@@ -114,20 +114,20 @@ import (
 )
 
 type model struct {
-	Activated *ui.Signal[int]
+	Result *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	ui.Column().Style(s.Gap(16), s.Align(s.Start)).Children(func() {
 		nui.User(theme, nui.UserOptions{Name: "Ada Lovelace", Description: "Maintainer", Avatar: nui.AvatarOptions{Alt: "Ada Lovelace"}})
-		nui.User(theme, nui.UserOptions{Name: "Ada Lovelace", Description: "Opens the profile", Avatar: nui.AvatarOptions{Alt: "Ada Lovelace"}, OnActivate: func() { app.Activated.Set(app.Activated.Peek() + 1) }})
+		nui.User(theme, nui.UserOptions{Name: "Ada Lovelace", Description: "Opens the profile", Avatar: nui.AvatarOptions{Alt: "Ada Lovelace"}, OnActivate: func() { app.Result.Set("Profile opened") }})
 	})
-	ui.Textf("Activated: %d", app.Activated)
+	ui.Text(app.Result)
 }
 
 func main() {
 	app := &model{}
-	app.Activated = ui.NewSignal(0)
+	app.Result = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

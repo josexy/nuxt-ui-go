@@ -196,6 +196,7 @@ package main
 import (
 	"log"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -205,29 +206,27 @@ import (
 )
 
 type model struct {
-	Value                *ui.Signal[string]
-	Many                 *ui.Signal[[]string]
-	Items                *ui.Signal[[]nui.Option[string]]
-	Open, ManyOpen       *ui.Signal[bool]
-	Changes, ManyChanges *ui.Signal[int]
+	Value          *ui.Signal[string]
+	Many           *ui.Signal[[]string]
+	Items          *ui.Signal[[]nui.Option[string]]
+	Open, ManyOpen *ui.Signal[bool]
 }
 
 func (app *model) view(theme nui.Theme) {
 	options := func() nui.SelectOptions {
 		var avatar *nui.AvatarOptions
 		avatar = &nui.AvatarOptions{Text: "GO", Alt: "Language avatar"}
-		return nui.SelectOptions{Label: "Language", Avatar: avatar, Placeholder: "Choose a language", LoadingTrailing: true, Open: app.Open, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }}
+		return nui.SelectOptions{Label: "Language", Avatar: avatar, Placeholder: "Choose a language", LoadingTrailing: true, Open: app.Open}
 	}
 	nui.Select(theme, app.Value, app.Items, options)
-	ui.Textf("Selected: %s · Changes: %d · Open: %v", app.Value, app.Changes, app.Open)
+	ui.Textf("Selected: %s", app.Value)
 	nui.SelectMultiple(theme, app.Many, app.Items, func() nui.SelectOptions {
 		o := options()
 		o.Label = "Multiple languages"
 		o.Open = app.ManyOpen
-		o.OnChange = func() { app.ManyChanges.Set(app.ManyChanges.Peek() + 1) }
 		return o
 	})
-	ui.Textf("Selected IDs: %v · Changes: %d · Open: %v", app.Many, app.ManyChanges, app.ManyOpen)
+	ui.Text(func() string { return "Selected: " + strings.Join(app.Many.Get(), ", ") })
 	nui.Button(theme, "Toggle single select", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Open.Set(!app.Open.Peek()) })
 	nui.Button(theme, "Toggle multiple select", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.ManyOpen.Set(!app.ManyOpen.Peek()) })
 }
@@ -238,7 +237,6 @@ func main() {
 	app.Many = ui.NewSignalFunc([]string{}, slices.Equal)
 	app.Items = ui.NewSignalFunc([]nui.Option[string]{{Value: "go", Label: "Go", Description: "Backend services", Icon: lucide.Code()}, {Value: "rust", Label: "Rust", Description: "Native applications", Icon: lucide.Code()}, {Value: "blocked", Label: "Disabled language", Disabled: true}, {Value: "typescript", Label: "TypeScript", Description: "Web applications", Icon: lucide.Code()}}, nil)
 	app.Open, app.ManyOpen = ui.NewSignal(false), ui.NewSignal(false)
-	app.Changes, app.ManyChanges = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

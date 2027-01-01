@@ -173,10 +173,8 @@ import (
 )
 
 type model struct {
-	Value      *ui.Signal[bool]
-	Changes    *ui.Signal[int]
-	Tri        *ui.Signal[nui.CheckState]
-	TriChanges *ui.Signal[int]
+	Value *ui.Signal[bool]
+	Tri   *ui.Signal[nui.CheckState]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -184,21 +182,17 @@ func (app *model) view(theme nui.Theme) {
 		return nil
 	}
 	nui.FormField(theme, nui.FormFieldOptions{Label: "Notification policy", Help: "Applies to this workspace"}, func(inner nui.Theme) {
-		nui.Checkbox(inner, app.Value, nui.CheckboxOptions{Label: "Enable notifications", Description: "Updates are saved locally in this example.", CheckedIcon: icon(lucide.Heart()), Variant: nui.ChoiceList, Indicator: nui.IndicatorStart, OnChange: func(bool) { app.Changes.Set(app.Changes.Peek() + 1) }})
+		nui.Checkbox(inner, app.Value, nui.CheckboxOptions{Label: "Enable notifications", Description: "Updates are saved locally in this example.", CheckedIcon: icon(lucide.Heart()), Variant: nui.ChoiceList, Indicator: nui.IndicatorStart})
 	})
 	ui.Textf("Enabled: %t", app.Value)
-	ui.Textf("Changes: %d", app.Changes)
-	nui.CheckboxTri(theme, app.Tri, nui.CheckboxTriOptions{CheckboxOptions: nui.CheckboxOptions{Label: "All items", Variant: nui.ChoiceList}, OnStateChange: func(nui.CheckState) { app.TriChanges.Set(app.TriChanges.Peek() + 1) }})
+	nui.CheckboxTri(theme, app.Tri, nui.CheckboxTriOptions{CheckboxOptions: nui.CheckboxOptions{Label: "All items", Variant: nui.ChoiceList}})
 	nui.Button(theme, "Set mixed externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Tri.Set(nui.Indeterminate) })
-	ui.Textf("Mixed state: %d · Changes: %d", app.Tri, app.TriChanges)
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal(false)
-	app.Changes = ui.NewSignal(0)
 	app.Tri = ui.NewSignal(nui.Indeterminate)
-	app.TriChanges = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

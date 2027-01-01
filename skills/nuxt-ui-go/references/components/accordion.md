@@ -141,7 +141,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"slices"
 
@@ -153,10 +152,9 @@ import (
 )
 
 type model struct {
-	Open             *ui.Signal[[]string]
-	Draft            *ui.Signal[string]
-	Reversed         *ui.Signal[bool]
-	Changes, Actions *ui.Signal[int]
+	Open     *ui.Signal[[]string]
+	Draft    *ui.Signal[string]
+	Reversed *ui.Signal[bool]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -166,7 +164,7 @@ func (app *model) view(theme nui.Theme) {
 		items := []nui.AccordionItem{
 			{ID: "install", Label: "Installation", Icon: lucide.Settings(), Decoration: nui.Decoration{Slots: itemSlots}, Content: func(inner nui.Theme) {
 				nui.Input(inner, app.Draft, nui.InputOptions{Label: "Accordion draft"}).Style(s.Width(s.Fill))
-				nui.Button(inner, "Body action", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Actions.Set(app.Actions.Peek() + 1) })
+				nui.Button(inner, "Clear draft", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Draft.Set("") })
 			}},
 			{ID: "usage", Label: "Usage", Content: func(nui.Theme) { ui.Text("Create a window and pass a theme to components.") }},
 			{ID: "empty", Label: "Heading without content"},
@@ -177,7 +175,7 @@ func (app *model) view(theme nui.Theme) {
 		return items
 	}, nil)
 	nui.Accordion(local, app.Open, accordionItems, func() nui.AccordionOptions {
-		return nui.AccordionOptions{OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }}
+		return nui.AccordionOptions{}
 	})
 	nui.Button(theme, "Reverse sections", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reversed.Set(!app.Reversed.Peek()) })
 	nui.Button(theme, "Toggle installation externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
@@ -189,9 +187,6 @@ func (app *model) view(theme nui.Theme) {
 		}
 		app.Open.Set(ids)
 	})
-	ui.Text(func() string {
-		return fmt.Sprintf("Open IDs: %v · Changes: %d · Actions: %d", app.Open.Get(), app.Changes.Get(), app.Actions.Get())
-	})
 }
 
 func main() {
@@ -199,8 +194,6 @@ func main() {
 	app.Open = ui.NewSignalFunc([]string{"install"}, slices.Equal)
 	app.Draft = ui.NewSignal("Retained accordion draft")
 	app.Reversed = ui.NewSignal(false)
-	app.Changes = ui.NewSignal(0)
-	app.Actions = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

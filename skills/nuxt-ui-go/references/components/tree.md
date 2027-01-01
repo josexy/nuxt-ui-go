@@ -187,7 +187,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"slices"
 	"time"
@@ -200,13 +199,12 @@ import (
 )
 
 type model struct {
-	Value                                     *ui.Signal[string]
-	Selected, Expanded                        *ui.Set[string]
-	Nodes                                     *ui.Signal[[]nui.TreeNode]
-	Changes, Expansions, Loads, Cancellations *ui.Signal[int]
-	Pending                                   *ui.Signal[bool]
-	Result                                    *ui.Signal[string]
-	Cleanup                                   func()
+	Value              *ui.Signal[string]
+	Selected, Expanded *ui.Set[string]
+	Nodes              *ui.Signal[[]nui.TreeNode]
+	Pending            *ui.Signal[bool]
+	Result             *ui.Signal[string]
+	Cleanup            func()
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -221,7 +219,6 @@ func (app *model) view(theme nui.Theme) {
 			stop = nil
 		}
 		if app.Pending.Peek() {
-			app.Cancellations.Set(app.Cancellations.Peek() + 1)
 			app.Pending.Set(false)
 		}
 	}
@@ -248,7 +245,6 @@ func (app *model) view(theme nui.Theme) {
 		cancel()
 		request := version
 		app.Pending.Set(true)
-		app.Loads.Set(app.Loads.Peek() + 1)
 		app.Result.Set("Loading remote files")
 		stop = c.After(2*time.Second, func() {
 			if closed || request != version || !app.Expanded.PeekHas("remote") {
@@ -272,8 +268,7 @@ func (app *model) view(theme nui.Theme) {
 					e.PreventDefault()
 					app.Result.Set("src toggle prevented")
 				}
-			},
-			OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnExpandedChange: func([]string) { app.Expansions.Set(app.Expansions.Peek() + 1) }}
+			}}
 	}
 	ui.DynamicOn(func() struct{ Multiple, RTL bool } { return struct{ Multiple, RTL bool }{false, false} }, func(setup struct{ Multiple, RTL bool }) {
 		direction := ui.LeftToRight
@@ -301,12 +296,9 @@ func (app *model) view(theme nui.Theme) {
 		})
 	})
 	ui.Text(func() string {
-		keys := app.Selected.Keys()
-		slices.Sort(keys)
-		return fmt.Sprintf("Selected: %s · IDs: %v", app.Value.Get(), keys)
+		return "Selected: " + app.Value.Get()
 	})
-	ui.Textf("Selection changes: %d · Expansion changes: %d", app.Changes, app.Expansions)
-	ui.Textf("%s · Loads: %d · Cancelled: %d", app.Result, app.Loads, app.Cancellations)
+	ui.Text(app.Result)
 }
 
 func main() {
@@ -318,7 +310,6 @@ func main() {
 		{ID: "docs", Label: "docs", Children: []nui.TreeNode{{ID: "readme", Label: "README.md", Icon: lucide.FileText()}}},
 		{ID: "remote", Label: "Remote files", Children: []nui.TreeNode{}},
 	}, nil)
-	app.Changes, app.Expansions, app.Loads, app.Cancellations = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	app.Pending, app.Result = ui.NewSignal(false), ui.NewSignal("Ready")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")

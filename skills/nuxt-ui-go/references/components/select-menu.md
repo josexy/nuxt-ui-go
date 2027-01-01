@@ -255,9 +255,9 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -267,16 +267,14 @@ import (
 )
 
 type model struct {
-	Value                                              *ui.Signal[string]
-	Many                                               *ui.Set[string]
-	Items                                              *ui.Signal[[]nui.ListboxItem]
-	Changes, Selections, Queries, Attempts, Highlights *ui.Signal[int]
-	Query, RemoteValue, RemoteQuery, Status            *ui.Signal[string]
-	Open, RemoteLoading                                *ui.Signal[bool]
-	Opens, Clears                                      *ui.Signal[int]
-	RemoteItems                                        *ui.Signal[[]nui.ListboxItem]
-	Current, Previous                                  int
-	RequestQuery                                       string
+	Value                                   *ui.Signal[string]
+	Many                                    *ui.Set[string]
+	Items                                   *ui.Signal[[]nui.ListboxItem]
+	Query, RemoteValue, RemoteQuery, Status *ui.Signal[string]
+	Open, RemoteLoading                     *ui.Signal[bool]
+	RemoteItems                             *ui.Signal[[]nui.ListboxItem]
+	Current, Previous                       int
+	RequestQuery                            string
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -293,7 +291,6 @@ func (app *model) view(theme nui.Theme) {
 					if previous != nil {
 						previous(e)
 					}
-					app.Attempts.Set(app.Attempts.Peek() + 1)
 					if ui.Untrack(func() bool { return true }) {
 						e.PreventDefault()
 					}
@@ -303,7 +300,7 @@ func (app *model) view(theme nui.Theme) {
 		}
 		return next
 	}, nil)
-	options := nui.SelectMenuOptions{ListboxOptions: nui.ListboxOptions{SearchExecution: nui.SearchAuto, Label: "Languages", SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Search languages", Placeholder: "Search languages or cafe"}, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }, OnSelect: func(string) { app.Selections.Set(app.Selections.Peek() + 1) }, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnHighlight: func(string) { app.Highlights.Set(app.Highlights.Peek() + 1) }}, Open: app.Open, Placeholder: "Type something…", Clearable: true, Avatar: &nui.AvatarOptions{Text: "UI", Alt: "Language choice"}, OnOpenChange: func(bool) { app.Opens.Set(app.Opens.Peek() + 1) }, OnClear: func() { app.Clears.Set(app.Clears.Peek() + 1) }}
+	options := nui.SelectMenuOptions{ListboxOptions: nui.ListboxOptions{SearchExecution: nui.SearchAuto, Label: "Languages", SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Search languages", Placeholder: "Search languages or cafe"}}, Open: app.Open, Placeholder: "Type something…", Clearable: true, Avatar: &nui.AvatarOptions{Text: "UI", Alt: "Language choice"}}
 	ui.DynamicOn(func() bool { return false }, func(multiple bool) {
 		if multiple {
 			nui.SelectMenuMultiple(theme, app.Many, items, options)
@@ -321,10 +318,8 @@ func (app *model) view(theme nui.Theme) {
 		if v := app.Value.Get(); v != "" {
 			selected = append(selected, v)
 		}
-		return fmt.Sprintf("Selected: %v · Changes: %d · Activations: %d", selected, app.Changes.Get(), app.Selections.Get())
+		return "Selected: " + strings.Join(selected, ", ")
 	})
-	ui.Textf("Queries: %d · Highlights: %d · Attempts: %d", app.Queries, app.Highlights, app.Attempts)
-	ui.Textf("Open changes: %d · Clears: %d", app.Opens, app.Clears)
 	ui.Show(func() bool { return false }, func() {
 		ui.Text("Simulated remote search")
 		nui.SelectMenu(theme, app.RemoteValue, app.RemoteItems, func() nui.SelectMenuOptions {
@@ -360,7 +355,6 @@ func main() {
 	app := &model{}
 	app.Value = ui.NewSignal("")
 	app.Many = ui.NewSet[string]()
-	app.Changes, app.Selections, app.Queries, app.Attempts, app.Highlights = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	app.Items = ui.NewSignalFunc([]nui.ListboxItem{
 		{ID: "languages", Label: "Languages", Kind: nui.ListboxLabel},
 		{ID: "go", Label: "Go", Description: "Native applications", Icon: lucide.Code()},
@@ -375,7 +369,6 @@ func main() {
 	}, slices.Equal)
 	app.Query, app.RemoteValue, app.RemoteQuery, app.Status = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("No request")
 	app.Open, app.RemoteLoading = ui.NewSignal(false), ui.NewSignal(false)
-	app.Opens, app.Clears = ui.NewSignal(0), ui.NewSignal(0)
 	app.RemoteItems = ui.NewSignalFunc([]nui.ListboxItem{}, nil)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")

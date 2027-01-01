@@ -15,6 +15,9 @@ import (
 // avatar's place.
 func TestInputPreviewAccessoriesAndCallbacks(t *testing.T) {
 	r := start(t, "input", nil)
+	changes := r.record(t, "InputOptions.OnChange")
+	submits := r.record(t, "InputOptions.OnSubmit")
+	clears := r.record(t, "InputOptions.OnClear")
 	click(t, r.tt, "Project name")
 	r.tt.Type("Original")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
@@ -26,11 +29,11 @@ func TestInputPreviewAccessoriesAndCallbacks(t *testing.T) {
 	}
 	r.tt.Type("Updated")
 	r.tt.Key(0, ui.KeyEnter)
-	if !r.tt.HasText("Value: Updated") || !r.tt.HasText("Changes: 2 · Submits: 1 · Clears: 0") {
+	if !r.tt.HasText("Value: Updated") || changes() != 2 || submits() != 1 || clears() != 0 {
 		t.Fatalf("the value or the callbacks are not connected: %v", r.tt.Texts())
 	}
 	click(t, r.tt, "Clear Project name")
-	if !r.tt.HasText("Changes: 3 · Submits: 1 · Clears: 1") || !r.tt.Focused("Project name") {
+	if changes() != 3 || submits() != 1 || clears() != 1 || !r.tt.Focused("Project name") {
 		t.Fatal("the clear button is not connected")
 	}
 	r.value(t, "loadingTrailing", false)
@@ -50,6 +53,7 @@ func TestInputPreviewNativeLengthCaret(t *testing.T) {
 			if id == "textarea" {
 				binding = "TextareaOptions"
 			}
+			changes, clears := r.record(t, binding+".OnChange"), r.record(t, binding+".OnClear")
 			r.option(t, binding, map[string]any{"MaxLength": float64(4)})
 			click(t, r.tt, "Project name")
 			r.tt.Type("abcd")
@@ -58,12 +62,8 @@ func TestInputPreviewNativeLengthCaret(t *testing.T) {
 			r.tt.Key(0, ui.KeyRight)
 			r.tt.Type("X")
 			r.tt.Key(0, ui.KeyBackspace)
-			want := "Changes: 2 · Clears: 0"
-			if id == "input" {
-				want = "Changes: 2 · Submits: 0 · Clears: 0"
-			}
-			if !r.tt.HasText(want) || !r.tt.Focused("Project name") {
-				t.Fatalf("the limit: %v", r.tt.Texts())
+			if changes() != 2 || clears() != 0 || !r.tt.Focused("Project name") {
+				t.Fatalf("the limit: %d changes, %d clears", changes(), clears())
 			}
 			r.tt.Key(ui.Ctrl, ui.KeyA)
 			r.tt.Command("copy")
@@ -76,12 +76,8 @@ func TestInputPreviewNativeLengthCaret(t *testing.T) {
 				t.Fatal("undo failed to restore the focused draft", a)
 			}
 			r.tt.Command("redo")
-			want = "Changes: 5 · Clears: 1"
-			if id == "input" {
-				want = "Changes: 5 · Submits: 0 · Clears: 1"
-			}
-			if !r.tt.HasText(want) {
-				t.Fatal("clear history counters", r.tt.Texts())
+			if changes() != 5 || clears() != 1 {
+				t.Fatalf("clear history: %d changes, %d clears", changes(), clears())
 			}
 			_, source, err := r.demo.Source(r.cfg.Settings())
 			if err != nil || !strings.Contains(source, "MaxLength: 4") {
@@ -96,6 +92,8 @@ func TestInputPreviewNativeLengthCaret(t *testing.T) {
 // bounds its height, and its clear button is connected.
 func TestTextareaPreviewRowsAccessoriesAndClear(t *testing.T) {
 	r := start(t, "textarea", nil)
+	changes := r.record(t, "TextareaOptions.OnChange")
+	clears := r.record(t, "TextareaOptions.OnClear")
 	click(t, r.tt, "Project name")
 	r.tt.Type("First\nSecond\nThird\nFourth\nFifth")
 	r.set(t, func(st *showcase.Settings) {
@@ -113,7 +111,7 @@ func TestTextareaPreviewRowsAccessoriesAndClear(t *testing.T) {
 		t.Fatal("MaxRows did not bound the height")
 	}
 	click(t, r.tt, "Clear Project name")
-	if !r.tt.HasText("Changes: 2 · Clears: 1") || !r.tt.Focused("Project name") {
+	if changes() != 2 || clears() != 1 || !r.tt.Focused("Project name") {
 		t.Fatalf("the clear button is not connected: %v", r.tt.Texts())
 	}
 	clean(t, r.tt)
@@ -158,6 +156,8 @@ func TestTypedTextSurvivesALanguageSwitch(t *testing.T) {
 
 func TestInputNumberPreviewDraftAndSharedSignal(t *testing.T) {
 	r := start(t, "input-number", nil)
+	changes := r.record(t, "InputNumberOptions.OnValueChange")
+	numbers := r.record(t, "InputNumberOptions2.OnValueChange")
 	click(t, r.tt, "Quantity")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
 	r.tt.Type("-")
@@ -170,24 +170,24 @@ func TestInputNumberPreviewDraftAndSharedSignal(t *testing.T) {
 	renderChoicePopup(t, r, "number-vertical-invalid")
 	r.tt.Key(0, ui.KeyEnter)
 	click(t, r.tt, "Increase Quantity")
-	if !r.tt.HasText("Value: 4 · Changes: 1") {
+	if !r.tt.HasText("Value: 4") || changes() != 1 {
 		t.Fatal("step count", r.tt.Texts())
 	}
 	click(t, r.tt, "Set quantity to 50")
-	if !r.tt.HasText("Value: 50 · Changes: 1") {
+	if !r.tt.HasText("Value: 50") || changes() != 1 {
 		t.Fatal("app assignment was not silent")
 	}
 	click(t, r.tt, "Shared amount")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
 	r.tt.Type("60")
-	if !r.tt.HasText("Shared: 60 · Number: 1 · Slider: 0") {
-		t.Fatal("number changed both counts")
+	if !r.tt.HasText("Shared: 60") || numbers() != 1 {
+		t.Fatal("number did not change the shared value once")
 	}
 	if err := r.tt.Focus("Shared slider"); err != nil {
 		t.Fatal(err)
 	}
 	r.tt.Key(0, ui.KeyEnd)
-	if !r.tt.HasText("Shared: 100 · Number: 1 · Slider: 1") {
+	if !r.tt.HasText("Shared: 100") || numbers() != 1 {
 		t.Fatal("Slider did not share its signal", r.tt.Texts())
 	}
 	if a, _ := r.tt.AccessByRole(ui.RoleTextField, "Shared amount"); a.Value != "100" {
@@ -197,7 +197,7 @@ func TestInputNumberPreviewDraftAndSharedSignal(t *testing.T) {
 	r.value(t, "disabled", true)
 	renderChoicePopup(t, r, "number-horizontal-disabled")
 	click(t, r.tt, "Increase Quantity")
-	if !r.tt.HasText("Value: 50 · Changes: 1") {
+	if !r.tt.HasText("Value: 50") || changes() != 1 {
 		t.Fatal("disabled number changed")
 	}
 	clean(t, r.tt)
@@ -205,16 +205,21 @@ func TestInputNumberPreviewDraftAndSharedSignal(t *testing.T) {
 
 func TestTagsPreviewSeparatesHistoryFromTagChanges(t *testing.T) {
 	r := start(t, "input-tags", nil)
+	edits := r.record(t, "InputTagsOptions.OnChange")
+	changes := r.record(t, "InputTagsOptions.OnTagsChange")
+	added := r.record(t, "InputTagsOptions.OnAddTag")
+	removed := r.record(t, "InputTagsOptions.OnRemoveTag")
+	rejected := r.record(t, "InputTagsOptions.OnInvalid")
 	click(t, r.tt, "Tags")
 	r.tt.SetClipboard("rust,zig")
 	r.tt.Command("paste")
 	r.tt.Command("undo")
 	r.tt.Command("redo")
-	if !r.tt.HasText("Draft edits: 3") || !r.tt.HasText("Changes: 0 · Added: 0 · Removed: 0 · Rejected: 0") {
+	if edits() != 3 || changes() != 0 || added() != 0 || removed() != 0 || rejected() != 0 {
 		t.Fatal("restoring the draft changed tags", r.tt.Texts())
 	}
 	r.tt.Type(",")
-	if !r.tt.HasText("Draft edits: 4") || !r.tt.HasText("Changes: 1 · Added: 2 · Removed: 0 · Rejected: 0") {
+	if edits() != 4 || changes() != 1 || added() != 2 || removed() != 0 || rejected() != 0 {
 		t.Fatal("typed separator did not add the restored tags", r.tt.Texts())
 	}
 	clean(t, r.tt)
@@ -222,6 +227,10 @@ func TestTagsPreviewSeparatesHistoryFromTagChanges(t *testing.T) {
 
 func TestTagsPreviewRetainsDraftAndCountsBatches(t *testing.T) {
 	r := start(t, "input-tags", nil)
+	changes := r.record(t, "InputTagsOptions.OnTagsChange")
+	added := r.record(t, "InputTagsOptions.OnAddTag")
+	removed := r.record(t, "InputTagsOptions.OnRemoveTag")
+	rejected := r.record(t, "InputTagsOptions.OnInvalid")
 	click(t, r.tt, "Tags")
 	r.tt.Type("Rust")
 	r.value(t, "size", "lg")
@@ -231,20 +240,20 @@ func TestTagsPreviewRetainsDraftAndCountsBatches(t *testing.T) {
 		t.Fatal("tag draft remounted")
 	}
 	r.tt.Key(0, ui.KeyEnter)
-	if !r.tt.HasText("Changes: 1 · Added: 1 · Removed: 0 · Rejected: 0") {
+	if changes() != 1 || added() != 1 || removed() != 0 || rejected() != 0 {
 		t.Fatal("tag counters", r.tt.Texts())
 	}
 	r.value(t, "paste", true)
 	r.value(t, "normalize", true)
 	r.tt.SetClipboard("go,swift")
 	r.tt.Command("paste")
-	if !r.tt.HasText("Changes: 2 · Added: 2 · Removed: 0 · Rejected: 1") {
+	if changes() != 2 || added() != 2 || removed() != 0 || rejected() != 1 {
 		t.Fatal("batch admission", r.tt.Texts())
 	}
 	renderChoicePopup(t, r, "tags")
 	click(t, r.tt, "Reverse tags")
 	click(t, r.tt, "Remove SWIFT")
-	if !r.tt.Focused("Tags") || !r.tt.HasText("Changes: 3 · Added: 2 · Removed: 1 · Rejected: 1") {
+	if !r.tt.Focused("Tags") || changes() != 3 || added() != 2 || removed() != 1 || rejected() != 1 {
 		t.Fatal("tag reorder/removal")
 	}
 	r.option(t, "InputTagsOptions", map[string]any{"Invalid": true})
@@ -255,6 +264,8 @@ func TestTagsPreviewRetainsDraftAndCountsBatches(t *testing.T) {
 
 func TestPinPreviewNativePresentationAndSilentWrites(t *testing.T) {
 	r := start(t, "pin-input", nil)
+	changes := r.record(t, "PinInputOptions.OnChange")
+	completions := r.record(t, "PinInputOptions.OnComplete")
 	click(t, r.tt, "Verification code")
 	r.tt.Type("123")
 	r.value(t, "size", "lg")
@@ -264,7 +275,7 @@ func TestPinPreviewNativePresentationAndSilentWrites(t *testing.T) {
 		t.Fatal("native code identity")
 	}
 	r.tt.Type("456")
-	if !r.tt.HasText("Characters: 6 · Changes: 2 · Complete: 1") {
+	if !r.tt.HasText("Code complete") || changes() != 2 || completions() != 1 {
 		t.Fatal("native completion", r.tt.Texts())
 	}
 	renderChoicePopup(t, r, "pin-grouped")
@@ -272,7 +283,7 @@ func TestPinPreviewNativePresentationAndSilentWrites(t *testing.T) {
 	r.value(t, "disabled", true)
 	renderChoicePopup(t, r, "pin-masked-disabled")
 	click(t, r.tt, "Set code externally")
-	if !r.tt.HasText("Characters: 6 · Changes: 2 · Complete: 1") {
+	if changes() != 2 || completions() != 1 {
 		t.Fatal("app assignment notified")
 	}
 	clean(t, r.tt)
@@ -280,11 +291,12 @@ func TestPinPreviewNativePresentationAndSilentWrites(t *testing.T) {
 
 func TestRatingPreviewCustomLayersAndKeys(t *testing.T) {
 	r := start(t, "input-rating", nil)
+	changes := r.record(t, "InputRatingOptions.OnChange")
 	if err := r.tt.Focus("Rating"); err != nil {
 		t.Fatal(err)
 	}
 	r.tt.Key(0, ui.KeyRight)
-	if !r.tt.HasText("Rating: 4 · Changes: 1") {
+	if !r.tt.HasText("Rating: 4") || changes() != 1 {
 		t.Fatal("rating step")
 	}
 	r.value(t, "customIcons", true)
@@ -299,7 +311,7 @@ func TestRatingPreviewCustomLayersAndKeys(t *testing.T) {
 	r.tt.Key(0, ui.KeyDown)
 	r.value(t, "clearable", true)
 	r.tt.Key(0, ui.KeySpace)
-	if !r.tt.HasText("Rating: 0 · Changes: 3") {
+	if !r.tt.HasText("Rating: 0") || changes() != 3 {
 		t.Fatal("vertical/clear keys", r.tt.Texts())
 	}
 	renderChoicePopup(t, r, "rating-vertical-cleared")
@@ -308,13 +320,14 @@ func TestRatingPreviewCustomLayersAndKeys(t *testing.T) {
 
 func TestCheckboxPreviewMixedNativeState(t *testing.T) {
 	r := start(t, "checkbox", nil)
+	changes := r.record(t, "CheckboxTriOptions.OnStateChange")
 	click(t, r.tt, "All items")
-	if !r.tt.HasText("Mixed state: 1 · Changes: 1") {
-		t.Fatal("mixed click")
+	if a, _ := r.tt.AccessByRole(ui.RoleCheckBox, "All items"); a.Mixed || !a.Checked || changes() != 1 {
+		t.Fatalf("mixed click: %+v", a)
 	}
 	click(t, r.tt, "Set mixed externally")
-	if !r.tt.HasText("Mixed state: 2 · Changes: 1") {
-		t.Fatal("mixed app write")
+	if a, _ := r.tt.AccessByRole(ui.RoleCheckBox, "All items"); !a.Mixed || changes() != 1 {
+		t.Fatalf("mixed app write: %+v", a)
 	}
 	r.value(t, "variant", "card")
 	r.value(t, "customIcons", true)
@@ -324,10 +337,12 @@ func TestCheckboxPreviewMixedNativeState(t *testing.T) {
 
 func TestCalendarPreviewNativeModesAndSilentReset(t *testing.T) {
 	r := start(t, "calendar", nil)
+	dates := r.record(t, "CalendarOptions.OnChange")
+	ranges := r.record(t, "RangeCalendarOptions.OnChange")
 	click(t, r.tt, "February 20, 2024")
 	r.value(t, "size", "lg")
 	r.value(t, "color", "info")
-	if !r.tt.HasText("Date: 2024-02-20") || !r.tt.HasText("Changes: 1") {
+	if !r.tt.HasText("Date: 2024-02-20") || dates() != 1 {
 		t.Fatal(r.tt.Texts())
 	}
 	renderChoicePopup(t, r, "calendar-single")
@@ -335,12 +350,12 @@ func TestCalendarPreviewNativeModesAndSilentReset(t *testing.T) {
 	click(t, r.tt, "February 22, 2024")
 	r.value(t, "months", float64(2))
 	click(t, r.tt, "February 18, 2024")
-	if !r.tt.HasText("Range: 2024-02-18 to 2024-02-22") || !r.tt.HasText("Changes: 2") {
+	if !r.tt.HasText("Range: 2024-02-18 to 2024-02-22") || ranges() != 1 {
 		t.Fatal(r.tt.Texts())
 	}
 	renderChoicePopup(t, r, "calendar-range")
 	click(t, r.tt, "Reset example dates")
-	if !r.tt.HasText("Changes: 2") {
+	if dates() != 1 || ranges() != 1 {
 		t.Fatal("app reset notified")
 	}
 	r.value(t, "disabled", true)
@@ -349,6 +364,8 @@ func TestCalendarPreviewNativeModesAndSilentReset(t *testing.T) {
 
 func TestDatePreviewPopupValidationAndRange(t *testing.T) {
 	r := start(t, "input-date", nil)
+	dates := r.record(t, "InputDateOptions.OnValueChange")
+	ranges := r.record(t, "InputDateOptions2.OnRangeChange")
 	click(t, r.tt, "Validate booking")
 	if !r.tt.HasText("Choose February 20 or later") || !r.tt.Focused("Date") {
 		t.Fatal("form focus", r.tt.Texts())
@@ -359,14 +376,14 @@ func TestDatePreviewPopupValidationAndRange(t *testing.T) {
 	renderChoicePopup(t, r, "date-invalid-popup")
 	click(t, r.tt, "February 22, 2024")
 	click(t, r.tt, "Validate booking")
-	if !r.tt.HasText("Submits: 1 · Errors: 1") || !r.tt.HasText("Date: 2024-02-22 · Changes: 1") {
+	if !r.tt.HasText("Booking accepted") || !r.tt.HasText("Date: 2024-02-22") || dates() != 1 {
 		t.Fatal(r.tt.Texts())
 	}
 	click(t, r.tt, "Date range")
 	click(t, r.tt, "February 18, 2024")
 	renderChoicePopup(t, r, "date-range-preview")
 	click(t, r.tt, "February 25, 2024")
-	if !r.tt.HasText("Range: 02-18 to 02-25 · Changes: 1") {
+	if !r.tt.HasText("Range: 02-18 to 02-25") || ranges() != 1 {
 		t.Fatal(r.tt.Texts())
 	}
 	click(t, r.tt, "Date")
@@ -375,7 +392,7 @@ func TestDatePreviewPopupValidationAndRange(t *testing.T) {
 		t.Fatal("disabled popup remained")
 	}
 	click(t, r.tt, "Set dates externally")
-	if !r.tt.HasText("Date: 2024-02-22 · Changes: 1") {
+	if dates() != 1 || ranges() != 1 {
 		t.Fatal("external date notified")
 	}
 	clean(t, r.tt)
@@ -383,6 +400,7 @@ func TestDatePreviewPopupValidationAndRange(t *testing.T) {
 
 func TestTimePreviewNativeKeysAndPresentation(t *testing.T) {
 	r := start(t, "input-time", nil)
+	changes := r.record(t, "InputTimeOptions.OnValueChange")
 	r.tt.SetRegion(i18n.Region{Locale: "en-GB", HourCycle: 24})
 	a, ok := r.tt.AccessNamed("Time hours")
 	if !ok {
@@ -395,7 +413,7 @@ func TestTimePreviewNativeKeysAndPresentation(t *testing.T) {
 	r.value(t, "color", "warning")
 	r.tt.Key(0, ui.KeyRight)
 	r.tt.Key(0, ui.KeyDown)
-	if !r.tt.HasText("Time: 12:54:42 · Changes: 2") {
+	if !r.tt.HasText("Time: 12:54:42") || changes() != 2 {
 		t.Fatal(r.tt.Texts())
 	}
 	renderChoicePopup(t, r, "time-focused")
@@ -403,7 +421,7 @@ func TestTimePreviewNativeKeysAndPresentation(t *testing.T) {
 	renderChoicePopup(t, r, "time-disabled")
 	r.tt.Key(0, ui.KeyUp)
 	click(t, r.tt, "Set time externally")
-	if !r.tt.HasText("Time: 18:30:42 · Changes: 2") {
+	if !r.tt.HasText("Time: 18:30:42") || changes() != 2 {
 		t.Fatal(r.tt.Texts())
 	}
 	clean(t, r.tt)
@@ -411,6 +429,7 @@ func TestTimePreviewNativeKeysAndPresentation(t *testing.T) {
 
 func TestColorPickerPreviewNativeAndChannels(t *testing.T) {
 	r := start(t, "color-picker", nil)
+	changes := r.record(t, "ColorPickerOptions.OnChange")
 	r.value(t, "throttle", "0")
 	click(t, r.tt, "Hex")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
@@ -418,7 +437,7 @@ func TestColorPickerPreviewNativeAndChannels(t *testing.T) {
 	click(t, r.tt, "Accent color R")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
 	r.tt.Type("128")
-	if !r.tt.HasText("Color: #80000080") || !r.tt.HasText("Last: #80000080 · Changes: 2") {
+	if !r.tt.HasText("Color: #80000080") || !r.tt.HasText("Last reported: #80000080") || changes() != 2 {
 		t.Fatal(r.tt.Texts())
 	}
 	r.value(t, "styled", true)
@@ -428,12 +447,12 @@ func TestColorPickerPreviewNativeAndChannels(t *testing.T) {
 	}
 	renderChoicePopup(t, r, "color-channels")
 	r.value(t, "rtl", true)
-	if !r.tt.HasText("Color: #80000080") || !r.tt.HasText("Last: #80000080 · Changes: 2") {
+	if !r.tt.HasText("Color: #80000080") || !r.tt.HasText("Last reported: #80000080") || changes() != 2 {
 		t.Fatal("layout setup lost app signals")
 	}
 	renderChoicePopup(t, r, "color-rtl")
 	click(t, r.tt, "Set translucent blue")
-	if !r.tt.HasText("Color: #11223344") || !r.tt.HasText("Last: #80000080 · Changes: 2") {
+	if !r.tt.HasText("Color: #11223344") || !r.tt.HasText("Last reported: #80000080") || changes() != 2 {
 		t.Fatal("app assignment notified")
 	}
 	r.value(t, "disabled", true)
@@ -495,6 +514,8 @@ func TestFieldExamplesKeepDraftAcrossPresentationEdits(t *testing.T) {
 
 func TestFormPreviewValidationAsyncAndReset(t *testing.T) {
 	r := start(t, "form", nil)
+	submits := r.record(t, "FormOptions.OnSubmit")
+	errs := r.record(t, "FormOptions.OnError")
 	click(t, r.tt, "Save project")
 	r.tt.Frame()
 	field, ok := r.tt.AccessByRole(ui.RoleTextField, "Project name *")
@@ -504,14 +525,14 @@ func TestFormPreviewValidationAsyncAndReset(t *testing.T) {
 	renderChoicePopup(t, r, "form-invalid")
 	r.tt.Type("Website draft")
 	click(t, r.tt, "Save project")
-	if !r.tt.HasText("Saved: Website draft") || !r.tt.HasText("Requests: 1 · Errors: 1 · Dirty: false") {
+	if !r.tt.HasText("Saved: Website draft") || submits() != 1 || errs() != 1 || r.tt.HasText("Unsaved changes") {
 		t.Fatal("synchronous form submit")
 	}
 	r.value(t, "async", true)
 	click(t, r.tt, "Save project")
 	r.value(t, "async", false)
 	click(t, r.tt, "Repeat submit")
-	if !r.tt.HasText("Requests: 2 · Errors: 1 · Dirty: false") {
+	if submits() != 2 || errs() != 1 {
 		t.Fatal("pending request was repeated")
 	}
 	if a, _ := r.tt.AccessByRole(ui.RoleTextField, "Project name *"); !a.Disabled {
@@ -527,6 +548,9 @@ func TestFormPreviewValidationAsyncAndReset(t *testing.T) {
 	click(t, r.tt, "Save project")
 	click(t, r.tt, "Project name")
 	r.tt.Type(" changed")
+	if !r.tt.HasText("Unsaved changes") {
+		t.Fatal("edited form is not marked as changed")
+	}
 	click(t, r.tt, "Complete request")
 	if !r.tt.HasText("Stale result rejected") {
 		t.Fatal("changed draft accepted obsolete result")
@@ -535,8 +559,8 @@ func TestFormPreviewValidationAsyncAndReset(t *testing.T) {
 	if a, _ := r.tt.AccessByRole(ui.RoleTextField, "Project name *"); a.Value != "Restored project" {
 		t.Fatal("reset did not restore application value")
 	}
-	if !r.tt.HasText("Requests: 3 · Errors: 1 · Dirty: false") {
-		t.Fatal("reset baseline or counters")
+	if submits() != 3 || errs() != 1 || r.tt.HasText("Unsaved changes") {
+		t.Fatal("reset baseline or callbacks")
 	}
 	clean(t, r.tt)
 }

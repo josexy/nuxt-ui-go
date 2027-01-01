@@ -142,8 +142,7 @@ import (
 )
 
 type model struct {
-	Value   *ui.Signal[bool]
-	Changes *ui.Signal[int]
+	Value *ui.Signal[bool]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -151,16 +150,14 @@ func (app *model) view(theme nui.Theme) {
 		return nil
 	}
 	nui.FormField(theme, nui.FormFieldOptions{Label: "Notification policy", Help: "Applies to this workspace"}, func(inner nui.Theme) {
-		nui.Switch(inner, app.Value, nui.SwitchOptions{Label: "Enable notifications", Description: "Updates are saved locally in this example.", CheckedIcon: icon(lucide.Check()), UncheckedIcon: icon(lucide.X()), LoadingIcon: icon(lucide.RefreshCw()), OnChange: func(bool) { app.Changes.Set(app.Changes.Peek() + 1) }})
+		nui.Switch(inner, app.Value, nui.SwitchOptions{Label: "Enable notifications", Description: "Updates are saved locally in this example.", CheckedIcon: icon(lucide.Check()), UncheckedIcon: icon(lucide.X()), LoadingIcon: icon(lucide.RefreshCw())})
 	})
 	ui.Textf("Enabled: %t", app.Value)
-	ui.Textf("Changes: %d", app.Changes)
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal(false)
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

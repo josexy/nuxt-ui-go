@@ -45,7 +45,7 @@ func TestEditingAcrossNavigation(t *testing.T) {
 	a.mode.Set("dark")
 	a.Navigate(a.Route.Peek().OtherLanguage())
 	tt.Frame()
-	if !tt.HasText("Publish") || !tt.HasText("Clicked 1 times") || !tt.HasText("实时预览") {
+	if !tt.HasText("Publish") || !tt.HasText("Clicked 1 times") || !tt.HasText("完整程序") {
 		t.Fatal("lost example on language switch")
 	}
 	a.goTo("input")

@@ -94,7 +94,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
@@ -105,7 +104,6 @@ import (
 
 type model struct {
 	Active *ui.Signal[string]
-	Clicks *ui.Signal[int]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -114,22 +112,21 @@ func (app *model) view(theme nui.Theme) {
 		avatar = &nui.AvatarOptions{Alt: "Ada Lovelace"}
 		var styles nui.Slots
 		return []nui.BreadcrumbItem{
-			{ID: "home", Label: "Home", Avatar: avatar, OnSelect: func() { app.Active.Set("Home"); app.Clicks.Set(app.Clicks.Peek() + 1) }},
-			{ID: "projects", Label: "Projects", OnSelect: func() { app.Active.Set("Projects"); app.Clicks.Set(app.Clicks.Peek() + 1) }},
-			{ID: "desktop", Label: "Desktop", OnSelect: func() { app.Active.Set("Desktop"); app.Clicks.Set(app.Clicks.Peek() + 1) }},
-			{ID: "current", Label: "NuxtUI Go", Active: nui.Set(true), Decoration: nui.Decoration{Slots: styles}, OnSelect: func() { app.Active.Set("NuxtUI Go"); app.Clicks.Set(app.Clicks.Peek() + 1) }},
+			{ID: "home", Label: "Home", Avatar: avatar, OnSelect: func() { app.Active.Set("Home") }},
+			{ID: "projects", Label: "Projects", OnSelect: func() { app.Active.Set("Projects") }},
+			{ID: "desktop", Label: "Desktop", OnSelect: func() { app.Active.Set("Desktop") }},
+			{ID: "current", Label: "NuxtUI Go", Active: nui.Set(true), Decoration: nui.Decoration{Slots: styles}, OnSelect: func() { app.Active.Set("NuxtUI Go") }},
 		}
 	}, nil)
 	nui.Breadcrumb(theme, crumbs, func() nui.BreadcrumbOptions {
 		return nui.BreadcrumbOptions{Label: "Location", MaxItems: 3}
 	})
-	ui.Text(func() string { return fmt.Sprintf("Selected: %s · Clicks: %d", app.Active.Get(), app.Clicks.Get()) })
+	ui.Textf("Selected: %s", app.Active)
 }
 
 func main() {
 	app := &model{}
 	app.Active = ui.NewSignal("No selection")
-	app.Clicks = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

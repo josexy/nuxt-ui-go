@@ -15,18 +15,14 @@ import (
 // close once, and the app shows the alert again.
 func TestAlertPreviewActionsCloseAndLayout(t *testing.T) {
 	r := start(t, "alert", nil)
+	closes := r.record(t, "AlertOptions.OnClose")
 	click(t, r.tt, "Review changes")
-	if !r.tt.HasText("Reviewed 1 times; closed 0 times") {
-		t.Fatalf("the action count did not update: %v", r.tt.Texts())
+	if !r.tt.HasText("Changes reviewed") || closes() != 0 {
+		t.Fatalf("the action did not run: %v", r.tt.Texts())
 	}
 	r.set(t, func(st *showcase.Settings) { st.Values["avatar"], st.Values["orientation"] = true, "horizontal" })
 	if !r.tt.HasText("Ada Lovelace") || !r.tt.Focused("Review changes") {
 		t.Fatal("the avatar and orientation changes lost the action's focus")
-	}
-	r.tt.Key(0, ui.KeyEnter)
-	r.tt.Frame()
-	if !r.tt.HasText("Reviewed 2 times; closed 0 times") {
-		t.Fatal("the focused action did not activate once")
 	}
 	label := "Dismiss Changes saved"
 	r.value(t, "closeDisabled", true)
@@ -36,13 +32,16 @@ func TestAlertPreviewActionsCloseAndLayout(t *testing.T) {
 	}
 	r.set(t, func(st *showcase.Settings) { st.Values["closeDisabled"], st.Values["customCloseIcon"] = false, true })
 	click(t, r.tt, label)
-	if r.tt.HasText("Review changes") || !r.tt.HasText("Reviewed 2 times; closed 1 times") {
+	if r.tt.HasText("Review changes") || closes() != 1 {
 		t.Fatalf("close did not hide the alert and report once: %v", r.tt.Texts())
 	}
 	click(t, r.tt, "Reopen notice")
-	if !r.tt.HasText("Review changes") || !r.tt.HasText("Reviewed 2 times; closed 1 times") {
-		t.Fatal("reopening lost the counts")
+	if !r.tt.HasText("Review changes") || closes() != 1 {
+		t.Fatal("reopening did not show the alert, or reported a close")
 	}
+	// A recorded OnClose is a handler too, and would keep the button.
+	delete(r.calls, "AlertOptions.OnClose")
+	r.option(t, "AlertOptions", nil)
 	r.value(t, "closable", false)
 	if _, ok := r.tt.AccessNamed(label); ok {
 		t.Fatal("turning close off left the close button")
@@ -50,22 +49,23 @@ func TestAlertPreviewActionsCloseAndLayout(t *testing.T) {
 	clean(t, r.tt)
 }
 
-// The Empty preview's custom header and body replace the defaults and share
-// the app's count, and its leading part follows the avatar, icon, loading
+// The Empty preview's custom header and body replace the defaults and update
+// the same footer, and its leading part follows the avatar, icon, loading
 // and slot controls.
 func TestEmptyPreviewBuildersAvatarAndActions(t *testing.T) {
 	r := start(t, "empty", nil)
 	click(t, r.tt, "Create project")
-	if !r.tt.HasText("Created: 1") {
+	if !r.tt.HasText("Project created") {
 		t.Fatal("the default action did not update the footer")
 	}
 	r.set(t, func(st *showcase.Settings) { st.Values["customHeader"], st.Values["customBody"] = true, true })
 	if !r.tt.HasText("Custom header content") || r.tt.HasText("No projects yet") || r.tt.HasText("Create project") {
 		t.Fatalf("the custom header and body did not replace the defaults: %v", r.tt.Texts())
 	}
+	r.example.(*emptyExample).Created.Set(false)
 	click(t, r.tt, "Complete custom body")
-	if !r.tt.HasText("Created: 2") {
-		t.Fatal("the custom body lost the app's count")
+	if !r.tt.HasText("Project created") {
+		t.Fatal("the custom body did not update the footer")
 	}
 	r.set(t, func(st *showcase.Settings) {
 		st.Values["customHeader"], st.Values["customBody"] = false, false
@@ -81,8 +81,8 @@ func TestEmptyPreviewBuildersAvatarAndActions(t *testing.T) {
 	r.set(t, func(st *showcase.Settings) {
 		st.Values["avatar"], st.Values["icon"], st.Values["loading"] = true, false, true
 	})
-	if r.tt.HasText("NU") || !r.tt.HasText("Created: 2") {
-		t.Fatal("loading lost its priority or the footer's count")
+	if r.tt.HasText("NU") || !r.tt.HasText("Project created") {
+		t.Fatal("loading lost its priority or the footer's result")
 	}
 	// The turning spinner is anti-aliased: count the pixels near the color.
 	want := rgba(nui.Light().Error)
@@ -182,7 +182,12 @@ func TestSkeletonPreviewRadius(t *testing.T) {
 
 func TestBannerPreviewNativeOptionsAndActions(t *testing.T) {
 	r := start(t, "banner", nil)
+	selections := r.record(t, "BannerOptions.OnSelect")
+	closes := r.record(t, "BannerOptions.OnClose")
 	click(t, r.tt, "Release notes")
+	if !r.tt.HasText("Release notes opened") {
+		t.Fatal("banner action", r.tt.Texts())
+	}
 	r.value(t, "color", "info")
 	r.value(t, "label", "Release available")
 	if !r.tt.Focused("Release notes") {
@@ -198,12 +203,12 @@ func TestBannerPreviewNativeOptionsAndActions(t *testing.T) {
 	r.tt.Resize(1200, 340)
 	renderChoicePopup(t, r, "banner-wide")
 	click(t, r.tt, "Close update")
-	if !r.tt.HasText("Selections: 1 · Actions: 1 · Closed: 1") {
+	if selections() != 1 || closes() != 1 || !r.tt.HasText("Banner opened") {
 		t.Fatal("banner action/close counts")
 	}
 	click(t, r.tt, "Show banner")
 	click(t, r.tt, "Release notes")
-	if !r.tt.HasText("Selections: 1 · Actions: 2 · Closed: 1") {
+	if selections() != 1 || closes() != 1 || !r.tt.HasText("Release notes opened") {
 		t.Fatal("reopen or child action notified banner")
 	}
 	clean(t, r.tt)
@@ -211,6 +216,7 @@ func TestBannerPreviewNativeOptionsAndActions(t *testing.T) {
 
 func TestErrorPreviewNativeRetryAndCustomActions(t *testing.T) {
 	r := start(t, "error", nil)
+	retries := r.record(t, "ErrorOptions.OnRetry")
 	click(t, r.tt, "Try again")
 	r.value(t, "label", "Connection unavailable")
 	r.value(t, "customRetry", true)
@@ -222,7 +228,7 @@ func TestErrorPreviewNativeRetryAndCustomActions(t *testing.T) {
 	r.value(t, "clear", false)
 	r.value(t, "customActions", true)
 	click(t, r.tt, "Recover locally")
-	if !r.tt.HasText("Retry attempts: 2 · Recoveries: 1") {
+	if retries() != 2 || !r.tt.HasText("Recovered locally") {
 		t.Fatal("error action counts")
 	}
 	renderChoicePopup(t, r, "error-actions")
@@ -231,6 +237,8 @@ func TestErrorPreviewNativeRetryAndCustomActions(t *testing.T) {
 
 func TestToastPreviewNativeOptionsAndViewport(t *testing.T) {
 	r := start(t, "toast", nil)
+	actions := r.record(t, "ToastOptions.OnAction")
+	closes := r.record(t, "ToastOptions.OnClose")
 	r.value(t, "persistent", true)
 	click(t, r.tt, "Show notification")
 	r.tt.Advance(time.Second)
@@ -246,11 +254,11 @@ func TestToastPreviewNativeOptionsAndViewport(t *testing.T) {
 	r.value(t, "label", "Replacement")
 	click(t, r.tt, "Show notification")
 	r.tt.Advance(time.Second)
-	if !r.tt.HasText("Replacement") || !r.tt.HasText("Published: 2 · Actions: 0 · Closed: 0") {
+	if !r.tt.HasText("Replacement") || actions() != 0 || closes() != 0 {
 		t.Fatal("same ID did not replace silently")
 	}
 	click(t, r.tt, "Undo")
-	if !r.tt.HasText("Published: 2 · Actions: 1 · Closed: 1") {
+	if !r.tt.HasText("Change undone") || actions() != 1 || closes() != 1 {
 		t.Fatal("action or close callback count")
 	}
 	r.set(t, func(s *showcase.Settings) {
@@ -277,8 +285,8 @@ func TestToastPreviewNativeOptionsAndViewport(t *testing.T) {
 		t.Fatalf("native queue: %d statuses", statuses)
 	}
 	click(t, r.tt, "Clear notifications")
-	if !r.tt.HasText("Published: 7 · Actions: 2 · Closed: 6") {
-		t.Fatalf("clear-all callbacks: %v", r.tt.Texts())
+	if actions() != 2 || closes() != 6 {
+		t.Fatalf("clear-all callbacks: %d actions, %d closes", actions(), closes())
 	}
 	clean(t, r.tt)
 }

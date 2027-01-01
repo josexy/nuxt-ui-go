@@ -69,6 +69,7 @@ type page struct {
 	problem  *ui.Signal[string]
 	pending  *ui.Signal[bool]
 	active   *ui.Signal[*example]
+	tab      *ui.Signal[string] // "preview", "code" or "complete"
 	events   *ui.Signal[[]string]
 	revision uint64
 }
@@ -123,7 +124,7 @@ func (a *App) visit(id string) *page {
 		saved.draft = valid
 	}
 	p := &page{demo: d, bindings: d.Bindings(), draft: ui.NewSignalFunc(saved.draft, nil), valid: valid, program: ui.NewSignal(code),
-		problem: ui.NewSignal(saved.problem), pending: ui.NewSignal(saved.pending), events: ui.NewSignalFunc([]string(nil), slices.Equal)}
+		problem: ui.NewSignal(saved.problem), pending: ui.NewSignal(saved.pending), tab: ui.NewSignal("preview"), events: ui.NewSignalFunc([]string(nil), slices.Equal)}
 	p.active = ui.NewSignal(a.start(p))
 	return p
 }

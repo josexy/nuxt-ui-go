@@ -117,23 +117,21 @@ import (
 )
 
 type model struct {
-	Value   *ui.Signal[int]
-	Changes *ui.Signal[int]
+	Value *ui.Signal[int]
 }
 
 func (app *model) view(theme nui.Theme) {
 	local := theme.Derive(func(tk nui.Tokens) nui.Tokens { return tk })
 	nui.InputRating(local, app.Value, func() nui.InputRatingOptions {
 		var parts nui.Slots
-		return nui.InputRatingOptions{Label: "Rating", Max: 5, Hoverable: nui.Set(false), Decoration: nui.Decoration{Slots: parts}, OnChange: func(int) { app.Changes.Set(app.Changes.Peek() + 1) }}
+		return nui.InputRatingOptions{Label: "Rating", Max: 5, Hoverable: nui.Set(false), Decoration: nui.Decoration{Slots: parts}}
 	})
-	ui.Textf("Rating: %d · Changes: %d", app.Value, app.Changes)
+	ui.Textf("Rating: %d", app.Value)
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal(3)
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
