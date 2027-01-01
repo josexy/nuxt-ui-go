@@ -7,7 +7,7 @@ NuxtUI Go uses MyGo for native layout, input and drawing. It follows Nuxt UI v4 
 Build with Go **1.27.3 or later** and `CGO_ENABLED=0`. [go.mod](../go.mod) pins MyGo. Native apps need a desktop graphics session. They run without Node.js, Vue or a web view.
 
 - **macOS** requires version 13 or later.
-- **Linux** loads GTK 4.6 or later at runtime without cgo. Ubuntu 22.04 and Debian 12 or later provide it. Use GTK 4.14 or later where possible, as in Ubuntu 24.04, Debian 13 and Fedora 40. Earlier versions draw in memory, can round fractional display scales to whole numbers and expose nothing to assistive technology. Only windows displaying web pages need WebKitGTK 6.0.
+- **Linux** loads GTK 4.6 or later at runtime without cgo. Ubuntu 22.04 and Debian 12 or later provide it. Use GTK 4.14 or later where possible, as in Ubuntu 24.04, Debian 13 and Fedora 40. Before 4.14, window content is not exposed to assistive technology, and GPU frames are copied through memory instead of shared with GTK. Before 4.12, windows round fractional display scales to whole numbers. Only windows displaying web pages need WebKitGTK 6.0.
 
 | Platform | Verified | Still needs testing |
 | --- | --- | --- |
