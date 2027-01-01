@@ -250,8 +250,9 @@ func TestLink(t *testing.T) {
 	clean(t, tt)
 }
 
-// Revisit docs/foundations.md and the bilingual Link guide if MyGo changes
-// which URLs it hands to the system or accepts from untrusted content.
+// Revisit docs/foundations.md, the bilingual Link guide in catalog.json and
+// the URL note in api-notes.json if MyGo changes which URLs it hands to the
+// system or accepts from untrusted content.
 func TestLinkExternalURLs(t *testing.T) {
 	for _, tc := range []struct {
 		name, url  string

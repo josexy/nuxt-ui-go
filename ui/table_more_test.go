@@ -32,6 +32,8 @@ func stringColumn(id, title string) nui.TableColumn[string] {
 
 // AccessNamed finds the cell first because it takes its name from the text.
 // Find returns the bounds of the text inside the cell, even when clipped.
+// Use it only past the first column: that column's Value also labels the
+// row, so Find returns the whole row.
 func cellTextBounds(t testing.TB, tt *ui.Tester, text string) ui.Rect {
 	t.Helper()
 	r, ok := tt.Find(text)
