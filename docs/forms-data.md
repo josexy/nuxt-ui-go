@@ -355,6 +355,8 @@ Replace the slice from a handler, without mutating a slice already published to 
 
 ### Sorting, selection, and custom cells
 
+Each cell takes its accessible name from its content. A plain cell uses the text returned by `TableColumn.Value`. For a custom `Cell`, give icon-only controls a label so the cell has a meaningful name. The first column's `Value` still names the row when provided.
+
 | Option or column field | Purpose |
 | --- | --- |
 | `TableColumn.Compare` | Stable local sorting, without changing the input slice |

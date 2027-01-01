@@ -4080,8 +4080,8 @@
     "en": "Styles root, caption, body, panel, item, label, empty, loading, indicator and separator; use s.Background on separator for the header divider."
   },
   "TableColumn.Cell": {
-    "zh": "接收行项目，在单元格挂载时构建一次内容，替代 Value 的可见文本；Value 仍提供行名称。",
-    "en": "Receives the item and builds content once per cell mount instead of Value text; Value still supplies the row name."
+    "zh": "接收行项目，每次挂载时构建自定义内容，替代 Value 文本。单元格的无障碍名称来自这些内容，首列的 Value 仍可提供行名称。",
+    "en": "Builds custom content from the item once per cell mount in place of Value text. The content names the cell. The first column's Value still supplies the row name when provided."
   },
   "TableColumn.Slots": {
     "zh": "支持 item 和 label，覆盖表格对应部件的样式。",

@@ -30,6 +30,17 @@ func stringColumn(id, title string) nui.TableColumn[string] {
 	return nui.TableColumn[string]{ID: id, Title: title, Width: 250, Value: func(v string) string { return v }, Compare: strings.Compare}
 }
 
+// AccessNamed finds the cell first because it takes its name from the text.
+// Find returns the bounds of the text inside the cell, even when clipped.
+func cellTextBounds(t testing.TB, tt *ui.Tester, text string) ui.Rect {
+	t.Helper()
+	r, ok := tt.Find(text)
+	if !ok || r.Empty() {
+		t.Fatalf("missing cell text %q", text)
+	}
+	return r
+}
+
 // Only the rows in view are made, whatever the count; sorting and the
 // selection follow the keys.
 func TestTableVirtualizesSortsAndKeepsSelection(t *testing.T) {
@@ -366,22 +377,20 @@ func TestTableLastColumnKeepsScrollbarClearance(t *testing.T) {
 			check := func() ui.Rect {
 				t.Helper()
 				head := columnHeader(t, tt, "Size")
-				text := bounds(t, tt, "1 MB")
+				cell := accessByRole(t, tt, ui.RoleCell, "1 MB").Bounds
+				text := cellTextBounds(t, tt, "1 MB")
 				body := table.Table.Rows.Bounds()
 				track := ui.ScrollbarStyle{}.Resolve(nui.Light().Native()).TrackWidth
 				if rtl && head.X < body.X+track || !rtl && head.X+head.W > body.X+body.W-track {
 					t.Fatalf("last header %+v overlaps the %v DIP track in %+v", head, track, body)
 				}
-				for _, cell := range tt.AccessAll() {
-					if cell.Role == ui.RoleCell && cell.Bounds.Contains(text.Center()) {
-						if cell.Bounds.X != head.X || cell.Bounds.W != head.W || text.X < head.X || text.X+text.W > head.X+head.W {
-							t.Fatalf("misaligned header, cell or text: %+v %+v %+v", head, cell.Bounds, text)
-						}
-						return head
-					}
+				if cell.X != head.X || cell.W != head.W {
+					t.Fatalf("last cell %v is misaligned with header %v", cell, head)
 				}
-				t.Fatal("last cell missing")
-				return ui.Rect{}
+				if !cell.Contains(text.Center()) || text.X <= cell.X || text.X+text.W >= cell.X+cell.W {
+					t.Fatalf("text %v must fit inside the padded last cell %v", text, cell)
+				}
+				return head
 			}
 			before := check()
 			items := make([]int, 100)
@@ -651,16 +660,7 @@ func TestTableCellSlots(t *testing.T) {
 				return nui.TableOptions{Label: "Rows", Slots: slots.Get()}
 			}).Style(s.Width(280))
 	}, 300, 400)
-	// The cell is named after its text, so look for the text itself.
-	textBounds := func() ui.Rect {
-		t.Helper()
-		r, ok := tt.Find("A short cell")
-		if !ok {
-			t.Fatal("missing the cell's text")
-		}
-		return r
-	}
-	cell := textBounds()
+	before := cellTextBounds(t, tt, "A short cell")
 	reds := func() int {
 		return countWhere(tt.Image(), ui.Rect{W: 300, H: 400}, func(v color.RGBA) bool { return near(v, rgba(red), 40) })
 	}
@@ -674,8 +674,8 @@ func TestTableCellSlots(t *testing.T) {
 	}
 	slots.Set(nui.Slots{nui.Item: s.Padding(0, 0, 0, 20)})
 	tt.Frame()
-	if moved := textBounds(); moved.X < cell.X+19 {
-		t.Fatalf("the Item slot did not pad the cell: %v from %v", moved, cell)
+	if moved := cellTextBounds(t, tt, "A short cell"); moved.X < before.X+19 {
+		t.Fatalf("the Item slot did not pad the cell: %v from %v", moved, before)
 	}
 	clean(t, tt)
 }
@@ -888,6 +888,9 @@ func TestTableCellMakesCustomContent(t *testing.T) {
 	if got := texts(); !slices.Equal(got, []string{"b:1", "a:2"}) || shown != 2 {
 		t.Fatalf("custom cells sorted: %q", got)
 	}
+	accessByRole(t, tt, ui.RoleRow, "not shown")
+	accessByRole(t, tt, ui.RoleCell, "b:1")
+	accessByRole(t, tt, ui.RoleCell, "a:2")
 	sort.Set(ui.SortOrder{})
 	tt.Frame()
 	if got := texts(); !slices.Equal(got, []string{"a:2", "b:1"}) {
