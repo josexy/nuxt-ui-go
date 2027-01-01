@@ -101,17 +101,17 @@ import (
 )
 
 type model struct {
-	Clicks *ui.Signal[int]
+	Result *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
-	nui.Link(theme, "View documentation", nui.LinkOptions{}).OnClick(func() { app.Clicks.Set(app.Clicks.Peek() + 1) })
-	ui.Textf("Activated %d times", app.Clicks)
+	nui.Link(theme, "View documentation", nui.LinkOptions{}).OnClick(func() { app.Result.Set("Link activated") })
+	ui.Text(app.Result)
 }
 
 func main() {
 	app := &model{}
-	app.Clicks = ui.NewSignal(0)
+	app.Result = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

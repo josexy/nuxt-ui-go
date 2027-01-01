@@ -104,7 +104,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
@@ -115,8 +114,7 @@ import (
 )
 
 type model struct {
-	Selected   *ui.Signal[string]
-	Selections *ui.Signal[int]
+	Selected *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -129,17 +127,14 @@ func (app *model) view(theme nui.Theme) {
 		}
 	}, nil)
 	nui.Timeline(theme, events, func() nui.TimelineOptions {
-		return nui.TimelineOptions{Label: "Activity", Current: nui.Set(1), OnSelect: func(id string) { app.Selected.Set(id); app.Selections.Set(app.Selections.Peek() + 1) }}
+		return nui.TimelineOptions{Label: "Activity", Current: nui.Set(1), OnSelect: app.Selected.Set}
 	})
-	ui.Text(func() string {
-		return fmt.Sprintf("Selected: %s · Selections: %d", app.Selected.Get(), app.Selections.Get())
-	})
+	ui.Textf("Selected: %s", app.Selected)
 }
 
 func main() {
 	app := &model{}
 	app.Selected = ui.NewSignal("")
-	app.Selections = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

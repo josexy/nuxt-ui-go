@@ -167,16 +167,15 @@ import (
 )
 
 type model struct {
-	Open              *ui.Signal[bool]
-	Draft             *ui.Signal[string]
-	Closed, Prevented *ui.Signal[int]
+	Open  *ui.Signal[bool]
+	Draft *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	var trigger ui.Element
 	nui.Button(theme, "Open panel", nui.ButtonOptions{}).Ref(&trigger).OnClick(func() { app.Open.Set(true) })
 	nui.Slideover(theme, app.Open, func() nui.SlideoverOptions {
-		return nui.SlideoverOptions{ModalOptions: nui.ModalOptions{Title: "Project details", ReturnFocus: &trigger, Decoration: nui.Decoration{}, OnClose: func() { app.Closed.Set(app.Closed.Peek() + 1) }, OnClosePrevent: func() { app.Prevented.Set(app.Prevented.Peek() + 1) }, Footer: func(inner nui.Theme) {
+		return nui.SlideoverOptions{ModalOptions: nui.ModalOptions{Title: "Project details", ReturnFocus: &trigger, Decoration: nui.Decoration{}, Footer: func(inner nui.Theme) {
 			nui.Button(inner, "Done", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(false) })
 		}}, Side: nui.SideRight}
 	}, func(inner nui.Theme) {
@@ -185,14 +184,12 @@ func (app *model) view(theme nui.Theme) {
 			ui.Text("The footer stays visible while the body scrolls.")
 		})
 	})
-	ui.Textf("Panel notifications: closed=%d prevented=%d", app.Closed, app.Prevented)
 }
 
 func main() {
 	app := &model{}
 	app.Open = ui.NewSignal(false)
 	app.Draft = ui.NewSignal("")
-	app.Closed, app.Prevented = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

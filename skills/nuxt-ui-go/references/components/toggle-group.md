@@ -248,10 +248,9 @@ import (
 )
 
 type model struct {
-	Value                *ui.Signal[string]
-	Many                 *nui.SelectionState[string]
-	Changes, ManyChanges *ui.Signal[int]
-	Reverse              *ui.Signal[bool]
+	Value   *ui.Signal[string]
+	Many    *nui.SelectionState[string]
+	Reverse *ui.Signal[bool]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -265,12 +264,10 @@ func (app *model) view(theme nui.Theme) {
 		slices.Reverse(reversed)
 		return reversed
 	}
-	nui.ToggleGroup(theme, app.Value, func() []nui.ToggleGroupItem[string] { return ordered(items) }, nui.ToggleGroupOptions{Label: "Alignment", OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }})
-	ui.Textf("Single: %s · Changes: %d", app.Value, app.Changes)
-	nui.ToggleGroupMultiple(theme, app.Many, func() []nui.ToggleGroupItem[string] { return ordered(formats) }, nui.ToggleGroupOptions{Label: "Formatting", OnChange: func() { app.ManyChanges.Set(app.ManyChanges.Peek() + 1) }})
-	ui.Text(func() string {
-		return fmt.Sprintf("Multiple: %v · Changes: %d", app.Many.Values(), app.ManyChanges.Get())
-	})
+	nui.ToggleGroup(theme, app.Value, func() []nui.ToggleGroupItem[string] { return ordered(items) }, nui.ToggleGroupOptions{Label: "Alignment"})
+	ui.Textf("Single: %s", app.Value)
+	nui.ToggleGroupMultiple(theme, app.Many, func() []nui.ToggleGroupItem[string] { return ordered(formats) }, nui.ToggleGroupOptions{Label: "Formatting"})
+	ui.Text(func() string { return fmt.Sprintf("Multiple: %v", app.Many.Values()) })
 	nui.Button(theme, "Reverse items", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })
 }
 
@@ -278,8 +275,6 @@ func main() {
 	app := &model{}
 	app.Value = ui.NewSignal("left")
 	app.Many = nui.NewSelection("italic")
-	app.Changes = ui.NewSignal(0)
-	app.ManyChanges = ui.NewSignal(0)
 	app.Reverse = ui.NewSignal(false)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")

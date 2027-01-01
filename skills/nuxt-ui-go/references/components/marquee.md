@@ -141,7 +141,6 @@ func (app *model) view(theme nui.Theme) {
 			})
 		})
 	})
-	ui.Textf("Paused: %t · Content: %d", app.Paused, app.Generation)
 }
 
 func main() {

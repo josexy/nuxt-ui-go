@@ -176,9 +176,8 @@ import (
 )
 
 type model struct {
-	Open              *ui.Signal[bool]
-	Value             *ui.Signal[string]
-	Closed, Prevented *ui.Signal[int]
+	Open  *ui.Signal[bool]
+	Value *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -186,7 +185,7 @@ func (app *model) view(theme nui.Theme) {
 	nui.Button(theme, "Open dialog", nui.ButtonOptions{}).Ref(&trigger).OnClick(func() { app.Open.Set(true) })
 	nui.Modal(theme, app.Open, func() nui.ModalOptions {
 		title, description := "Edit project", "Edit and save the project name."
-		return nui.ModalOptions{Title: title, Description: description, ReturnFocus: &trigger, OnClose: func() { app.Closed.Set(app.Closed.Peek() + 1) }, OnClosePrevent: func() { app.Prevented.Set(app.Prevented.Peek() + 1) }, Footer: func(inner nui.Theme) {
+		return nui.ModalOptions{Title: title, Description: description, ReturnFocus: &trigger, Footer: func(inner nui.Theme) {
 			nui.Button(inner, "Save", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(false) })
 		}}
 	}, func(inner nui.Theme) {
@@ -198,14 +197,12 @@ func (app *model) view(theme nui.Theme) {
 			}
 		})
 	})
-	ui.Textf("Close notifications: %d · Prevented: %d", app.Closed, app.Prevented)
 }
 
 func main() {
 	app := &model{}
 	app.Open = ui.NewSignal(false)
 	app.Value = ui.NewSignal("")
-	app.Closed, app.Prevented = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

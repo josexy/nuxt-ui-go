@@ -144,7 +144,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"time"
 
@@ -155,22 +154,18 @@ import (
 )
 
 type model struct {
-	Value   *ui.Signal[time.Time]
-	Changes *ui.Signal[int]
+	Value *ui.Signal[time.Time]
 }
 
 func (app *model) view(theme nui.Theme) {
-	nui.InputTime(theme, app.Value, nui.InputTimeOptions{Label: "Time", OnValueChange: func(time.Time) { app.Changes.Set(app.Changes.Peek() + 1) }})
-	ui.Text(func() string {
-		return fmt.Sprintf("Time: %s · Changes: %d", app.Value.Get().Format("15:04:05"), app.Changes.Get())
-	})
+	nui.InputTime(theme, app.Value, nui.InputTimeOptions{Label: "Time"})
+	ui.Text(func() string { return "Time: " + app.Value.Get().Format("15:04:05") })
 	nui.Button(theme, "Set time externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Value.Set(time.Date(2024, time.February, 15, 18, 30, 42, 0, time.UTC)) })
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal(time.Date(2024, time.February, 15, 11, 55, 42, 0, time.UTC))
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

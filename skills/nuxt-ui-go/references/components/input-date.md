@@ -152,10 +152,10 @@ import (
 )
 
 type model struct {
-	Date                                   *ui.Signal[time.Time]
-	Range                                  *ui.Signal[ui.DateRange]
-	Changes, RangeChanges, Submits, Errors *ui.Signal[int]
-	Form                                   *nui.FormState
+	Date   *ui.Signal[time.Time]
+	Range  *ui.Signal[ui.DateRange]
+	Form   *nui.FormState
+	Result *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -164,23 +164,21 @@ func (app *model) view(theme nui.Theme) {
 			return nui.FormErrors{"date": "Choose February 20 or later"}
 		}
 		return nil
-	}, OnError: func(nui.FormErrors) { app.Errors.Set(app.Errors.Peek() + 1) }, OnSubmit: func(nui.FormValues) { app.Submits.Set(app.Submits.Peek() + 1) }}, func(inner nui.Theme) {
+	}, OnError: func(nui.FormErrors) { app.Result.Set("") }, OnSubmit: func(nui.FormValues) { app.Result.Set("Booking accepted") }}, func(inner nui.Theme) {
 		nui.FormField(inner, func() nui.FormFieldOptions {
 			return nui.FormFieldOptions{Name: "date", Value: app.Date.Get().Format("2006-01-02"), Label: "Booking date"}
 		}, func(field nui.Theme) {
-			nui.InputDate(field, app.Date, nui.InputDateOptions{Label: "Date", OnValueChange: func(time.Time) { app.Changes.Set(app.Changes.Peek() + 1) }})
+			nui.InputDate(field, app.Date, nui.InputDateOptions{Label: "Date"})
 		})
-		nui.InputDateRange(inner, app.Range, nui.InputDateOptions{Label: "Date range", OnRangeChange: func(ui.DateRange) { app.RangeChanges.Set(app.RangeChanges.Peek() + 1) }})
+		nui.InputDateRange(inner, app.Range, nui.InputDateOptions{Label: "Date range"})
 		nui.Button(inner, "Validate booking", nui.ButtonOptions{Variant: nui.Outline}).OnClick(app.Form.Submit)
 	})
-	ui.Text(func() string {
-		return fmt.Sprintf("Date: %s · Changes: %d", app.Date.Get().Format("2006-01-02"), app.Changes.Get())
-	})
+	ui.Text(func() string { return "Date: " + app.Date.Get().Format("2006-01-02") })
 	ui.Text(func() string {
 		r := app.Range.Get()
-		return fmt.Sprintf("Range: %s to %s · Changes: %d", r.Start.Format("01-02"), r.End.Format("01-02"), app.RangeChanges.Get())
+		return fmt.Sprintf("Range: %s to %s", r.Start.Format("01-02"), r.End.Format("01-02"))
 	})
-	ui.Text(func() string { return fmt.Sprintf("Submits: %d · Errors: %d", app.Submits.Get(), app.Errors.Get()) })
+	ui.Text(app.Result)
 	nui.Button(theme, "Set dates externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {
 		app.Date.Set(time.Date(2024, time.February, 22, 0, 0, 0, 0, time.UTC))
 		app.Range.Set(ui.DateRange{Start: time.Date(2024, time.February, 20, 0, 0, 0, 0, time.UTC), End: time.Date(2024, time.February, 25, 0, 0, 0, 0, time.UTC)})
@@ -191,8 +189,8 @@ func main() {
 	app := &model{}
 	app.Date = ui.NewSignal(time.Date(2024, time.February, 15, 0, 0, 0, 0, time.UTC))
 	app.Range = ui.NewSignal(ui.DateRange{Start: time.Date(2024, time.February, 10, 0, 0, 0, 0, time.UTC), End: time.Date(2024, time.February, 12, 0, 0, 0, 0, time.UTC)})
-	app.Changes, app.RangeChanges, app.Submits, app.Errors = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	app.Form = nui.NewFormState()
+	app.Result = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

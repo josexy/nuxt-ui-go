@@ -270,11 +270,10 @@ import (
 )
 
 type model struct {
-	Collapsed                                *ui.Signal[bool]
-	Sidebar                                  *nui.SidebarState
-	Expanded                                 *ui.Set[string]
-	Active, Result, Draft                    *ui.Signal[string]
-	Actions, Resizes, Collapses, OpenChanges *ui.Signal[int]
+	Collapsed             *ui.Signal[bool]
+	Sidebar               *nui.SidebarState
+	Expanded              *ui.Set[string]
+	Active, Result, Draft *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -289,10 +288,7 @@ func (app *model) view(theme nui.Theme) {
 			nui.Sidebar(theme, app.Collapsed, func() nui.SidebarOptions {
 				var actions func(nui.Theme, nui.SidebarScope)
 				actions = func(t nui.Theme, _ nui.SidebarScope) {
-					nui.Button(t, "", nui.ButtonOptions{Leading: lucide.RefreshCw(), AccessibleLabel: "Sidebar header action", Variant: nui.Ghost, Color: nui.Neutral, Square: true}).OnClick(func() {
-						app.Actions.Set(app.Actions.Peek() + 1)
-						app.Result.Set(fmt.Sprintf("Header actions: %d", app.Actions.Peek()))
-					})
+					nui.Button(t, "", nui.ButtonOptions{Leading: lucide.RefreshCw(), AccessibleLabel: "Sidebar header action", Variant: nui.Ghost, Color: nui.Neutral, Square: true}).OnClick(func() { app.Result.Set("Header action selected") })
 				}
 				var slots nui.Slots
 				return nui.SidebarOptions{Title: "Workspace", Description: "Project navigation", Actions: actions, Decoration: nui.Decoration{Slots: slots}, State: app.Sidebar, Resizable: true, Collapsible: nui.Set(true), Width: nui.Set(float32(256)), MinWidth: nui.Set(float32(160)), MaxWidth: nui.Set(float32(360)), Side: nui.Set(nui.SideLeft), Breakpoint: nui.Set(float32(600)), Mode: nui.SidebarSlideover, NavigationKey: app.Active.Get(),
@@ -304,10 +300,7 @@ func (app *model) view(theme nui.Theme) {
 							return "Account"
 						}, nui.ButtonOptions{Leading: lucide.User(), AccessibleLabel: "Account", Variant: nui.Ghost, Color: nui.Neutral, Block: true}).OnClick(func() { app.Active.Set("account"); app.Result.Set("Account selected") })
 					},
-					OnResize: func(width float32) {
-						app.Resizes.Set(app.Resizes.Peek() + 1)
-						app.Result.Set(fmt.Sprintf("Resized to %.0f DIP", width))
-					}, OnCollapsedChange: func(bool) { app.Collapses.Set(app.Collapses.Peek() + 1) }, OnOpenChange: func(bool) { app.OpenChanges.Set(app.OpenChanges.Peek() + 1) }}
+					OnResize: func(width float32) { app.Result.Set(fmt.Sprintf("Resized to %.0f DIP", width)) }}
 			}, func(t nui.Theme, compact func() bool) {
 				ui.Show(func() bool { return !compact() }, func() { nui.Input(t, app.Draft, nui.InputOptions{Label: "Sidebar draft"}) })
 				nui.NavigationMenu(t, app.Active, app.Expanded, []nui.NavigationItem{{ID: "overview", Label: "Overview", Icon: lucide.LayoutDashboard()}, {ID: "projects", Label: "Projects", Icon: lucide.Folder()}, {ID: "settings", Label: "Settings", Icon: lucide.Settings(), Children: []nui.NavigationItem{{ID: "members", Label: "Members"}, {ID: "permissions", Label: "Permissions"}}}}, func() nui.NavigationOptions {
@@ -341,7 +334,6 @@ func (app *model) view(theme nui.Theme) {
 			})
 		})
 	})
-	ui.Textf("Resize: %d · Collapse: %d · Open: %d", app.Resizes, app.Collapses, app.OpenChanges)
 }
 
 func main() {
@@ -350,7 +342,6 @@ func main() {
 	app.Sidebar = nui.NewSidebarState()
 	app.Expanded = ui.NewSet[string]()
 	app.Active, app.Result, app.Draft = ui.NewSignal("overview"), ui.NewSignal("Drag the sidebar edge to resize."), ui.NewSignal("Persistent sidebar draft")
-	app.Actions, app.Resizes, app.Collapses, app.OpenChanges = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

@@ -171,7 +171,6 @@ import (
 type model struct {
 	Values  *ui.Set[string]
 	Reverse *ui.Signal[bool]
-	Changes *ui.Signal[int]
 	Items   *ui.Signal[[]nui.Option[string]]
 }
 
@@ -195,7 +194,7 @@ func (app *model) view(theme nui.Theme) {
 				slices.Reverse(next)
 			}
 			return next
-		}, nui.CheckboxGroupOptions{Label: "Languages", Variant: nui.ChoiceList, Indicator: nui.IndicatorStart, Loop: nui.Set(false), OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }})
+		}, nui.CheckboxGroupOptions{Label: "Languages", Variant: nui.ChoiceList, Indicator: nui.IndicatorStart, Loop: nui.Set(false)})
 	})
 	ui.Text(func() string {
 		values := app.Values.Keys()
@@ -203,14 +202,12 @@ func (app *model) view(theme nui.Theme) {
 		return fmt.Sprintf("Selected: %v", values)
 	})
 	nui.Button(theme, "Reverse choices", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })
-	ui.Textf("Changes: %d", app.Changes)
 }
 
 func main() {
 	app := &model{}
 	app.Values = ui.NewSet[string]()
 	app.Reverse = ui.NewSignal(false)
-	app.Changes = ui.NewSignal(0)
 	app.Items = ui.NewSignalFunc([]nui.Option[string]{{Value: "go", Label: "Go"}, {Value: "rust", Label: "Rust"}, {Value: "typescript", Label: "TypeScript"}}, nil)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")

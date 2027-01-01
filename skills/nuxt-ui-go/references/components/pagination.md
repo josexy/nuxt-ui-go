@@ -107,7 +107,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
@@ -117,21 +116,19 @@ import (
 )
 
 type model struct {
-	Page, Changes *ui.Signal[int]
+	Page *ui.Signal[int]
 }
 
 func (app *model) view(theme nui.Theme) {
 	nui.Pagination(theme, app.Page, func() nui.PaginationOptions {
-		return nui.PaginationOptions{Label: "Pages", Total: 100, PageSize: 10, SiblingCount: nui.Set(1), OnChange: func(int) { app.Changes.Set(app.Changes.Peek() + 1) }}
+		return nui.PaginationOptions{Label: "Pages", Total: 100, PageSize: 10, SiblingCount: nui.Set(1)}
 	})
-	ui.Text(func() string { return fmt.Sprintf("Page %d", app.Page.Get()) })
-	ui.Text(func() string { return fmt.Sprintf("Changes: %d", app.Changes.Get()) })
+	ui.Textf("Page %d", app.Page)
 }
 
 func main() {
 	app := &model{}
 	app.Page = ui.NewSignal(5)
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

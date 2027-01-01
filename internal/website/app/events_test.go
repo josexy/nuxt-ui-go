@@ -150,7 +150,7 @@ func TestHostedToast(t *testing.T) {
 	}
 	click(t, tt, "Undo")
 	tt.Advance(time.Second)
-	if !tt.HasText("Published: 1 · Actions: 1 · Closed: 1") {
+	if !tt.HasText("Change undone") {
 		t.Fatal("wrong callbacks")
 	}
 	click(t, tt, "Show notification")

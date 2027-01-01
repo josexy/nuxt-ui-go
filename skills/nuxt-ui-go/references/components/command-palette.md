@@ -250,7 +250,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -267,7 +266,6 @@ type model struct {
 	Query, Parent, Selected, Status *ui.Signal[string]
 	Actions                         *ui.Signal[[]nui.CommandAction]
 	Results                         *ui.Signal[nui.CommandResults]
-	Calls, Edits, Requests          *ui.Signal[int]
 	Cleanup                         func()
 }
 
@@ -288,7 +286,6 @@ func (app *model) view(theme nui.Theme) {
 			return
 		}
 		current := version
-		app.Requests.Set(app.Requests.Peek() + 1)
 		app.Status.Set("Waiting for result")
 		app.Results.Set(nui.CommandResults{Query: r.query, Parent: r.parent, Pending: true})
 		finish = func(fail bool) {
@@ -339,12 +336,7 @@ func (app *model) view(theme nui.Theme) {
 							app.Status.Set("Activation prevented")
 						}
 					},
-					OnSelect: func(id string) {
-						app.Selected.Set(id)
-						app.Calls.Set(app.Calls.Peek() + 1)
-						app.Status.Set("Command completed")
-					},
-					OnSearchTermChange: func(string) { app.Edits.Set(app.Edits.Peek() + 1) },
+					OnSelect: func(id string) { app.Selected.Set(id); app.Status.Set("Command completed") },
 					Modal: nui.ModalOptions{Footer: func(nui.Theme) {
 						ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 							ui.Show(func() bool { return false }, func() {
@@ -366,24 +358,21 @@ func (app *model) view(theme nui.Theme) {
 									})
 								})
 							})
-							ui.Text(func() string {
-								return fmt.Sprintf("Command: %s · Calls: %d · Edits: %d", app.Selected.Get(), app.Calls.Get(), app.Edits.Get())
-							})
-							ui.Text(func() string { return fmt.Sprintf("%s · Requests: %d", app.Status.Get(), app.Requests.Get()) })
+							ui.Textf("Command: %s", app.Selected)
+							ui.Text(app.Status)
 						})
 					}},
 				}
 			})
 		})
 	})
-	ui.Text(func() string { return fmt.Sprintf("Command: %s · Calls: %d", app.Selected.Get(), app.Calls.Get()) })
+	ui.Textf("Command: %s", app.Selected)
 }
 
 func main() {
 	app := &model{}
 	app.Open = ui.NewSignal(false)
 	app.Query, app.Parent, app.Selected, app.Status = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("Ready")
-	app.Calls, app.Edits, app.Requests = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
 	app.Results = ui.NewSignalFunc(nui.CommandResults{}, nil)
 	app.Actions = ui.NewSignalFunc([]nui.CommandAction{
 		{ID: "create", Label: "Create document", Prefix: "File", Suffix: "Local", Description: "Start a blank invoice", Group: "Files", Keywords: "new", Icon: lucide.FilePlus(), Kbds: []string{"Ctrl", "N"}},

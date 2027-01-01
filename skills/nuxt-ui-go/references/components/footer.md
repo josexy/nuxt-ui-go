@@ -84,8 +84,7 @@ import (
 )
 
 type model struct {
-	Actions *ui.Signal[int]
-	Last    *ui.Signal[string]
+	Last *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -98,18 +97,18 @@ func (app *model) view(theme nui.Theme) {
 			nui.FooterLayout(theme, func() nui.FooterOptions {
 				var slots nui.Slots
 				return nui.FooterOptions{Text: "A native workspace built with NuxtUI Go, with room for a longer status message.", Decoration: nui.Decoration{Slots: slots}, Actions: func(t nui.Theme) {
-					nui.Button(t, "Review", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Actions.Set(app.Actions.Peek() + 1); app.Last.Set("Review selected") })
-					nui.Button(t, "Help", nui.ButtonOptions{Variant: nui.Ghost}).OnClick(func() { app.Actions.Set(app.Actions.Peek() + 1); app.Last.Set("Help selected") })
+					nui.Button(t, "Review", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Last.Set("Review selected") })
+					nui.Button(t, "Help", nui.ButtonOptions{Variant: nui.Ghost}).OnClick(func() { app.Last.Set("Help selected") })
 				}}
 			})
 		})
 	})
-	ui.Textf("Actions: %d · %s", app.Actions, app.Last)
+	ui.Text(app.Last)
 }
 
 func main() {
 	app := &model{}
-	app.Actions, app.Last = ui.NewSignal(0), ui.NewSignal("No action")
+	app.Last = ui.NewSignal("No action")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

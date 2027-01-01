@@ -136,7 +136,6 @@ import (
 
 type model struct {
 	Value, Last *ui.Signal[s.Color]
-	Changes     *ui.Signal[int]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -148,7 +147,7 @@ func (app *model) view(theme nui.Theme) {
 		ui.Column().Direction(direction).Children(func() {
 			nui.ColorPicker(theme, app.Value, func() nui.ColorPickerOptions {
 				var parts nui.Slots
-				return nui.ColorPickerOptions{Label: "Accent color", Size: nui.MD, Throttle: nui.Set(50 * time.Millisecond), Decoration: nui.Decoration{Slots: parts}, OnChange: func(v s.Color) { app.Last.Set(v); app.Changes.Set(app.Changes.Peek() + 1) }}
+				return nui.ColorPickerOptions{Label: "Accent color", Size: nui.MD, Throttle: nui.Set(50 * time.Millisecond), Decoration: nui.Decoration{Slots: parts}, OnChange: app.Last.Set}
 			})
 		})
 	})
@@ -159,7 +158,7 @@ func (app *model) view(theme nui.Theme) {
 	})
 	ui.Text(func() string {
 		v := app.Last.Get()
-		return fmt.Sprintf("Last: #%02X%02X%02X%02X · Changes: %d", v.R, v.G, v.B, v.A, app.Changes.Get())
+		return fmt.Sprintf("Last reported: #%02X%02X%02X%02X", v.R, v.G, v.B, v.A)
 	})
 }
 
@@ -167,7 +166,6 @@ func main() {
 	app := &model{}
 	app.Value = ui.NewSignal(s.Hex("#11223344"))
 	app.Last = ui.NewSignal(app.Value.Peek())
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

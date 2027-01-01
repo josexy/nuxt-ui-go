@@ -113,7 +113,7 @@ func TestBadgePreviewAvatarAndAutomaticSquare(t *testing.T) {
 	clean(t, r.tt)
 }
 
-// The Chip preview's host keeps its focus and actions as the chip hides,
+// The Chip preview's host keeps its focus as the chip hides,
 // and both chips follow the text and the Indicator slot.
 func TestChipPreviewHostAndStandalone(t *testing.T) {
 	r := start(t, "chip", nil)
@@ -122,10 +122,6 @@ func TestChipPreviewHostAndStandalone(t *testing.T) {
 	r.value(t, "hidden", true)
 	if !r.tt.Focused(host) {
 		t.Fatal("hiding the chip lost the host's focus")
-	}
-	r.tt.Key(0, ui.KeyEnter)
-	if !r.tt.HasText("Host actions: 2") {
-		t.Fatalf("the host stopped taking actions: %v", r.tt.Texts())
 	}
 	if r.tt.HasExactText("3") {
 		t.Fatal("hidden chips still show")
@@ -139,8 +135,8 @@ func TestChipPreviewHostAndStandalone(t *testing.T) {
 			count++
 		}
 	}
-	if count != 2 || !r.tt.HasText("Host actions: 2") || !r.tt.Focused("Notifications 999+") {
-		t.Fatalf("both chips should show the text, the count and focus stay: %d chips, %v", count, r.tt.Texts())
+	if count != 2 || !r.tt.Focused("Notifications 999+") {
+		t.Fatalf("both chips should show the text and the focus stay: %d chips, %v", count, r.tt.Texts())
 	}
 	clean(t, r.tt)
 }
@@ -194,6 +190,7 @@ func TestNeutralSolidPreviews(t *testing.T) {
 // and Body parameters reach both users.
 func TestUserPreviewActivationChipAndContent(t *testing.T) {
 	r := start(t, "user", nil)
+	activations := r.record(t, "UserOptions2.OnActivate")
 	r.value(t, "chip", true)
 	count := 0
 	for _, text := range r.tt.Texts() {
@@ -211,7 +208,7 @@ func TestUserPreviewActivationChipAndContent(t *testing.T) {
 		r.tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
 		r.tt.Frame()
 	}
-	if !r.tt.HasText("Activated: 1") {
+	if !r.tt.HasText("Profile opened") || activations() != 1 {
 		t.Fatalf("the user did not activate: %v", r.tt.Texts())
 	}
 	r.value(t, "disabled", true)
@@ -219,7 +216,7 @@ func TestUserPreviewActivationChipAndContent(t *testing.T) {
 	r.tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
 	r.tt.Key(0, ui.KeySpace)
 	r.tt.Frame()
-	if !r.tt.HasText("Activated: 1") {
+	if activations() != 1 {
 		t.Fatal("a disabled user activated")
 	}
 	r.set(t, func(st *showcase.Settings) { st.Values["avatar"], st.Values["customBody"] = false, true })

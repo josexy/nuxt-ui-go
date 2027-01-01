@@ -289,23 +289,21 @@ import (
 )
 
 type model struct {
-	Open                                                                       *ui.Signal[bool]
-	Action, Query, SubQuery, NativeAction                                      *ui.Signal[string]
-	Pinned, Reverse, NativePinned, TargetMoved                                 *ui.Signal[bool]
-	Actions, CheckedChanges, OpenChanges, Queries, NativeActions, TargetClicks *ui.Signal[int]
-	Act                                                                        func(string)
+	Open                                  *ui.Signal[bool]
+	Action, Query, SubQuery, NativeAction *ui.Signal[string]
+	Pinned, Reverse, NativePinned         *ui.Signal[bool]
 }
 
 func (app *model) view(theme nui.Theme) {
 	menuItems := ui.NewMemoFunc(func() []nui.MenuItem {
 		icon := lucide.Pencil()
 		items := []nui.MenuItem{
-			{ID: "edit", Label: "Edit", Description: "Change project details", Icon: icon, Shortcut: "Ctrl+E", OnSelect: func() { app.Act("Edit") }},
-			{ID: "copy", Label: "Duplicate", Description: "Copy this project", Icon: lucide.Copy(), OnSelect: func() { app.Act("Duplicate") }},
-			{ID: "archive", Label: "Archive", Color: nui.Warning, OnSelect: func() { app.Act("Archive") }},
+			{ID: "edit", Label: "Edit", Description: "Change project details", Icon: icon, Shortcut: "Ctrl+E", OnSelect: func() { app.Action.Set("Edit") }},
+			{ID: "copy", Label: "Duplicate", Description: "Copy this project", Icon: lucide.Copy(), OnSelect: func() { app.Action.Set("Duplicate") }},
+			{ID: "archive", Label: "Archive", Color: nui.Warning, OnSelect: func() { app.Action.Set("Archive") }},
 			{ID: "separator", Kind: nui.MenuSeparator},
-			{ID: "pin", Label: "Pinned", Checked: nui.Set(app.Pinned.Get()), Close: nui.Set(false), OnCheckedChange: func(v bool) { app.Pinned.Set(v); app.CheckedChanges.Set(app.CheckedChanges.Peek() + 1) }, OnSelect: func() { app.Act("Pinned") }},
-			{ID: "export", Label: "Export", Children: []nui.MenuItem{{ID: "csv", Label: "CSV", OnSelect: func() { app.Act("CSV") }}, {ID: "json", Label: "JSON", OnSelect: func() { app.Act("JSON") }}}, Content: &nui.MenuContentOptions{SearchTerm: app.SubQuery, FilterInput: &nui.InputOptions{Label: "Export search"}}},
+			{ID: "pin", Label: "Pinned", Checked: nui.Set(app.Pinned.Get()), Close: nui.Set(false), OnCheckedChange: app.Pinned.Set, OnSelect: func() { app.Action.Set("Pinned") }},
+			{ID: "export", Label: "Export", Children: []nui.MenuItem{{ID: "csv", Label: "CSV", OnSelect: func() { app.Action.Set("CSV") }}, {ID: "json", Label: "JSON", OnSelect: func() { app.Action.Set("JSON") }}}, Content: &nui.MenuContentOptions{SearchTerm: app.SubQuery, FilterInput: &nui.InputOptions{Label: "Export search"}}},
 			{ID: "reorder", Label: "Reverse actions", Close: nui.Set(false), OnSelect: func() { app.Reverse.Set(!app.Reverse.Peek()); app.Action.Set("Reordered") }},
 		}
 		if app.Reverse.Get() {
@@ -319,36 +317,26 @@ func (app *model) view(theme nui.Theme) {
 
 	nui.DropdownMenu(theme, anchor, app.Open, menuItems, func() nui.MenuOptions {
 		var width nui.Optional[float32]
-		return nui.MenuOptions{SearchExecution: nui.SearchAuto, Label: "Project actions", Width: width, Placement: nui.Set(nui.BottomStart), FilterFields: []string{"label", "description"}, SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Action search", Clearable: true}, OnSearchTermChange: func(string) { app.Queries.Set(app.Queries.Peek() + 1) }, OnOpenChange: func(bool) { app.OpenChanges.Set(app.OpenChanges.Peek() + 1) }}
+		return nui.MenuOptions{SearchExecution: nui.SearchAuto, Label: "Project actions", Width: width, Placement: nui.Set(nui.BottomStart), FilterFields: []string{"label", "description"}, SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Action search", Clearable: true}}
 	})
 	ui.Text(app.Action)
-	ui.Textf("Actions: %d · Checked changes: %d · Open changes: %d", app.Actions, app.CheckedChanges, app.OpenChanges)
-	ui.Textf("Query: %s · Changes: %d · Pinned: %v", app.Query, app.Queries, app.Pinned)
 
 	plain := nui.Button(theme, "Plain commands", func() nui.ButtonOptions { return nui.ButtonOptions{Variant: nui.Soft} }).Style(s.AlignSelf(s.Start))
 	plain.Menu(func(m *ui.Menu) {
-		m.Item("Duplicate command").ID("copy").Shortcut(ui.Ctrl, ui.KeyD).OnClick(func() { app.NativeAction.Set("Duplicated"); app.NativeActions.Set(app.NativeActions.Peek() + 1) })
+		m.Item("Duplicate command").ID("copy").Shortcut(ui.Ctrl, ui.KeyD).OnClick(func() { app.NativeAction.Set("Duplicated") })
 		m.Item("Unavailable command").ID("unavailable").Disabled(true)
 		m.Separator()
-		m.Item("Pin command").ID("pin").Checked(app.NativePinned.Get()).OnClick(func() {
-			app.NativePinned.Set(!app.NativePinned.Peek())
-			app.NativeAction.Set("Pinned")
-			app.NativeActions.Set(app.NativeActions.Peek() + 1)
-		})
-		m.Submenu("Export format", func(m *ui.Menu) {
-			m.Item("CSV command").ID("csv").OnClick(func() { app.NativeAction.Set("CSV"); app.NativeActions.Set(app.NativeActions.Peek() + 1) })
-		})
+		m.Item("Pin command").ID("pin").Checked(app.NativePinned.Get()).OnClick(func() { app.NativePinned.Set(!app.NativePinned.Peek()); app.NativeAction.Set("Pinned") })
+		m.Submenu("Export format", func(m *ui.Menu) { m.Item("CSV command").ID("csv").OnClick(func() { app.NativeAction.Set("CSV") }) })
 	})
-	ui.Textf("Plain actions: %d · Result: %s · Pinned: %v", app.NativeActions, app.NativeAction, app.NativePinned)
+	ui.Text(app.NativeAction)
 }
 
 func main() {
 	app := &model{}
 	app.Open = ui.NewSignal(false)
 	app.Action, app.Query, app.SubQuery, app.NativeAction = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
-	app.Pinned, app.Reverse, app.NativePinned, app.TargetMoved = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
-	app.Actions, app.CheckedChanges, app.OpenChanges, app.Queries, app.NativeActions, app.TargetClicks = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)
-	app.Act = func(name string) { app.Action.Set(name); app.Actions.Set(app.Actions.Peek() + 1) }
+	app.Pinned, app.Reverse, app.NativePinned = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

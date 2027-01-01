@@ -101,8 +101,7 @@ import (
 )
 
 type model struct {
-	Active               *ui.Signal[string]
-	Selects, Navigations *ui.Signal[int]
+	Active *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -115,7 +114,6 @@ func (app *model) view(theme nui.Theme) {
 			nui.FooterColumns(theme, func() []nui.FooterColumn {
 				cancel := false
 				onSelect := func(e *nui.NavigationEvent) {
-					app.Selects.Set(app.Selects.Peek() + 1)
 					if cancel {
 						e.PreventDefault()
 					}
@@ -127,17 +125,16 @@ func (app *model) view(theme nui.Theme) {
 				}
 			}, func() nui.FooterColumnsOptions {
 				var slots nui.Slots
-				return nui.FooterColumnsOptions{MinColumnWidth: float32(160), Decoration: nui.Decoration{Slots: slots}, OnNavigate: func(id string) { app.Active.Set(id); app.Navigations.Set(app.Navigations.Peek() + 1) }}
+				return nui.FooterColumnsOptions{MinColumnWidth: float32(160), Decoration: nui.Decoration{Slots: slots}, OnNavigate: app.Active.Set}
 			})
 		})
 	})
-	ui.Textf("Active: %s · Selects: %d · Navigations: %d", app.Active, app.Selects, app.Navigations)
+	ui.Textf("Active: %s", app.Active)
 }
 
 func main() {
 	app := &model{}
 	app.Active = ui.NewSignal("components")
-	app.Selects, app.Navigations = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

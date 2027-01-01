@@ -143,10 +143,10 @@ import (
 )
 
 type model struct {
-	Index, Changes *ui.Signal[int]
-	Paused         *ui.Signal[bool]
-	Drafts         [3]*ui.Signal[string]
-	Hidden         *ui.Signal[[3]bool]
+	Index  *ui.Signal[int]
+	Paused *ui.Signal[bool]
+	Drafts [3]*ui.Signal[string]
+	Hidden *ui.Signal[[3]bool]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -191,17 +191,17 @@ func (app *model) view(theme nui.Theme) {
 						slots[nui.Item] = s.PaddingX(64)
 					}
 				}
-				return nui.CarouselOptions{Label: "Slides", Height: height, Orientation: orientation, Arrows: arrows, Dots: true, StopOnInteraction: nui.Set(true), Active: nui.Set(true), Paused: app.Paused, Autoplay: interval, Decoration: nui.Decoration{Slots: slots}, OnChange: func(int) { app.Changes.Set(app.Changes.Peek() + 1) }}
+				return nui.CarouselOptions{Label: "Slides", Height: height, Orientation: orientation, Arrows: arrows, Dots: true, StopOnInteraction: nui.Set(true), Active: nui.Set(true), Paused: app.Paused, Autoplay: interval, Decoration: nui.Decoration{Slots: slots}}
 			})
 		})
 	})
 	nui.Button(theme, "Restore slides", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Hidden.Set([3]bool{}); app.Index.Set(0) })
-	ui.Textf("Index: %d · Changes: %d · Paused: %t", app.Index, app.Changes, app.Paused)
+	ui.Textf("Index: %d", app.Index)
 }
 
 func main() {
 	app := &model{}
-	app.Index, app.Changes = ui.NewSignal(0), ui.NewSignal(0)
+	app.Index = ui.NewSignal(0)
 	app.Paused = ui.NewSignal(false)
 	app.Hidden = ui.NewSignal([3]bool{})
 	for i := range app.Drafts {

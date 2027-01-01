@@ -9,6 +9,7 @@ import (
 
 func TestTabsPreviewNativeIdentityAndIndicator(t *testing.T) {
 	r := start(t, "tabs", nil)
+	changes := r.record(t, "TabsOptions.OnChange")
 	r.value(t, "keepMounted", true)
 	click(t, r.tt, "Tab draft")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
@@ -32,12 +33,12 @@ func TestTabsPreviewNativeIdentityAndIndicator(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.tt.Key(0, ui.KeyHome)
-	if !r.tt.Focused("Settings") || !r.tt.HasText("Selected: overview · Changes: 2") {
+	if !r.tt.Focused("Settings") || !r.tt.HasText("Selected: overview") || changes() != 2 {
 		t.Fatal("manual native focus changed selection")
 	}
 	r.tt.Key(0, ui.KeyEnter)
 	r.tt.Advance(time.Second)
-	if !r.tt.HasText("Selected: settings · Changes: 3") {
+	if !r.tt.HasText("Selected: settings") || changes() != 3 {
 		t.Fatal("manual activation count")
 	}
 	renderChoicePopup(t, r, "tabs")
@@ -56,8 +57,8 @@ func TestBreadcrumbPreviewNativeLinks(t *testing.T) {
 	click(t, r.tt, "NuxtUI Go")
 	r.tt.Key(0, ui.KeySpace)
 	r.tt.Key(0, ui.KeyEnter)
-	if !r.tt.HasText("Selected: NuxtUI Go · Clicks: 2") {
-		t.Fatal("breadcrumb link callback count")
+	if !r.tt.HasText("Selected: NuxtUI Go") {
+		t.Fatal("breadcrumb link selection", r.tt.Texts())
 	}
 	renderChoicePopup(t, r, "breadcrumb")
 	clean(t, r.tt)
@@ -65,14 +66,15 @@ func TestBreadcrumbPreviewNativeLinks(t *testing.T) {
 
 func TestPaginationPreviewBoundsAndCallbacks(t *testing.T) {
 	r := start(t, "pagination", nil)
+	changes := r.record(t, "PaginationOptions.OnChange")
 	click(t, r.tt, "Next page")
-	if !r.tt.HasText("Page 6") || !r.tt.HasText("Changes: 1") {
+	if !r.tt.HasText("Page 6") || changes() != 1 {
 		t.Fatal("pagination action")
 	}
 	r.value(t, "total", float64(20))
 	r.value(t, "customIcons", true)
 	r.value(t, "activeColor", "info")
-	if !r.tt.HasText("Page 2") || !r.tt.HasText("Changes: 1") {
+	if !r.tt.HasText("Page 2") || changes() != 1 {
 		t.Fatal("total change did not clamp quietly")
 	}
 	renderChoicePopup(t, r, "pagination")
@@ -81,6 +83,7 @@ func TestPaginationPreviewBoundsAndCallbacks(t *testing.T) {
 
 func TestStepperPreviewContentAndGuards(t *testing.T) {
 	r := start(t, "stepper", nil)
+	changes := r.record(t, "StepperOptions.OnChange")
 	click(t, r.tt, "Step draft")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
 	r.value(t, "vertical", true)
@@ -93,16 +96,16 @@ func TestStepperPreviewContentAndGuards(t *testing.T) {
 	click(t, r.tt, "Team")
 	r.value(t, "blockReview", true)
 	click(t, r.tt, "Review")
-	if !r.tt.HasText("Step: team · Changes: 1") {
+	if !r.tt.HasText("Step: team") || changes() != 1 {
 		t.Fatal("guard failed")
 	}
 	r.value(t, "blockReview", false)
 	click(t, r.tt, "Review")
-	if !r.tt.HasText("Step: review · Changes: 2") {
+	if !r.tt.HasText("Step: review") || changes() != 2 {
 		t.Fatal("accepted step callback count")
 	}
 	click(t, r.tt, "Reverse steps")
-	if !r.tt.HasText("Step: review · Changes: 2") {
+	if !r.tt.HasText("Step: review") || changes() != 2 {
 		t.Fatal("reorder notified")
 	}
 	clean(t, r.tt)
@@ -110,6 +113,7 @@ func TestStepperPreviewContentAndGuards(t *testing.T) {
 
 func TestTimelinePreviewSelectionAndPresentation(t *testing.T) {
 	r := start(t, "timeline", nil)
+	selections := r.record(t, "TimelineOptions.OnSelect")
 	r.value(t, "followSelection", true)
 	r.value(t, "dateStyle", true)
 	r.value(t, "avatar", true)
@@ -117,13 +121,13 @@ func TestTimelinePreviewSelectionAndPresentation(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.tt.Key(0, ui.KeyEnter)
-	if !r.tt.HasText("Selected: build · Selections: 1") {
+	if !r.tt.HasText("Selected: build") || selections() != 1 {
 		t.Fatal("timeline keyboard callback count")
 	}
 	renderChoicePopup(t, r, "timeline")
 	r.value(t, "horizontal", true)
 	r.value(t, "reverse", true)
-	if !r.tt.HasText("Selected: build · Selections: 1") {
+	if !r.tt.HasText("Selected: build") || selections() != 1 {
 		t.Fatal("presentation notified")
 	}
 	renderChoicePopup(t, r, "timeline-horizontal")
@@ -132,6 +136,7 @@ func TestTimelinePreviewSelectionAndPresentation(t *testing.T) {
 
 func TestCollapsiblePreviewKeptEditorAndDisabledHeading(t *testing.T) {
 	r := start(t, "collapsible", nil)
+	changes := r.record(t, "CollapsibleOptions.OnChange")
 	r.value(t, "keepMounted", true)
 	click(t, r.tt, "Disclosure draft")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
@@ -154,13 +159,14 @@ func TestCollapsiblePreviewKeptEditorAndDisabledHeading(t *testing.T) {
 		t.Fatal("kept draft lost undo history")
 	}
 	r.value(t, "disabled", true)
-	click(t, r.tt, "Body action")
-	if !r.tt.HasText("Open: true · Changes: 2 · Actions: 1") {
+	click(t, r.tt, "Clear draft")
+	if a, _ := r.tt.AccessByRole(ui.RoleTextField, "Disclosure draft"); a.Value != "" || changes() != 2 {
 		t.Fatal("disabled heading disabled body or callback count changed")
 	}
 	renderChoicePopup(t, r, "collapsible")
 	click(t, r.tt, "Toggle open externally")
-	if !r.tt.HasText("Open: false · Changes: 2 · Actions: 1") {
+	r.tt.Advance(time.Second)
+	if _, ok := r.tt.AccessNamed("Disclosure draft"); ok || changes() != 2 {
 		t.Fatal("external close notified")
 	}
 	clean(t, r.tt)
@@ -168,6 +174,7 @@ func TestCollapsiblePreviewKeptEditorAndDisabledHeading(t *testing.T) {
 
 func TestAccordionPreviewStableRowsAndNativeKeys(t *testing.T) {
 	r := start(t, "accordion", nil)
+	changes := r.record(t, "AccordionOptions.OnChange")
 	r.value(t, "keepMounted", true)
 	click(t, r.tt, "Accordion draft")
 	r.tt.Key(ui.Ctrl, ui.KeyA)
@@ -203,8 +210,8 @@ func TestAccordionPreviewStableRowsAndNativeKeys(t *testing.T) {
 	if a, _ := r.tt.AccessByRole(ui.RoleTextField, "Accordion draft"); a.Value != "Retained accordion draft" {
 		t.Fatal("kept body lost history")
 	}
-	click(t, r.tt, "Body action")
-	if !r.tt.HasText("Open IDs: [install] · Changes: 2 · Actions: 1") {
+	click(t, r.tt, "Clear draft")
+	if a, _ := r.tt.AccessByRole(ui.RoleTextField, "Accordion draft"); a.Value != "" || changes() != 2 {
 		t.Fatalf("callbacks: %v", r.tt.Texts())
 	}
 	clean(t, r.tt)

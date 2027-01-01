@@ -122,16 +122,15 @@ import (
 )
 
 type model struct {
-	Open              *ui.Signal[bool]
-	Draft             *ui.Signal[string]
-	Closed, Prevented *ui.Signal[int]
+	Open  *ui.Signal[bool]
+	Draft *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	nui.Button(theme, "Open drawer", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(true) })
 	nui.Drawer(theme, app.Open, func() nui.DrawerOptions {
 		var slots nui.Slots
-		return nui.DrawerOptions{ModalOptions: nui.ModalOptions{Title: "Quick actions", CloseButton: nui.Set(false), OnClose: func() { app.Closed.Set(app.Closed.Peek() + 1) }, OnClosePrevent: func() { app.Prevented.Set(app.Prevented.Peek() + 1) }, Decoration: nui.Decoration{Slots: slots}, Footer: func(t nui.Theme) {
+		return nui.DrawerOptions{ModalOptions: nui.ModalOptions{Title: "Quick actions", CloseButton: nui.Set(false), Decoration: nui.Decoration{Slots: slots}, Footer: func(t nui.Theme) {
 			nui.Button(t, "Done", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(false) })
 		}}, Handle: nui.Set(true), Extent: nui.Set(float32(320))}
 	}, func(t nui.Theme) {
@@ -141,14 +140,12 @@ func (app *model) view(theme nui.Theme) {
 			ui.Text(fmt.Sprintf("Review item %02d", i+1))
 		}
 	})
-	ui.Textf("Closed: %d · Prevented: %d", app.Closed, app.Prevented)
 }
 
 func main() {
 	app := &model{}
 	app.Open = ui.NewSignal(false)
 	app.Draft = ui.NewSignal("Review build")
-	app.Closed, app.Prevented = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

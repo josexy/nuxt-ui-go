@@ -53,9 +53,10 @@ The Chinese overview lives at `/` and the English overview at `/en/`. Each has a
 2. Each `{{parameter}}` becomes a validated literal in copied code and a reactive configuration read in the preview. Use it in a component Options literal, as a whole call argument such as a label, or in a tracked getter such as `theme.Style`. A plain `if` in the view runs once. The generator rejects untracked placeholders.
 3. Start each guide with a short basic usage section. The page shows only that section and keeps the remaining sections, the note and the browser limits under More details.
 4. The preview is as tall as its content. `height` sizes the Gallery and the native preview.
-5. All fields can edit supported options and list literals directly or through an unambiguous variable or getter. The example owns borrowed signals, table state and content builders. FieldGroup items can be reordered or removed. New builders require Go code. `data` runs again only when its own collections change.
-6. Slots are filtered by component in [slots.go](../internal/showcase/slots.go). Set colors by hex or choose a theme token such as `Info`. Clearing the final property removes that slot from the live component and copied source.
-7. Cancel work with `ui.OnCleanup` or the example’s generated disposal callback. Update both languages, run `task website:check -- -out website/dist` and verify the affected interactions in a browser using the checked build.
+5. Show the current value or the result of an action in the preview, not how often a callback ran. Visitors watch callbacks by setting them to record events under All fields. Tests count them the same way, through `record` in the preview tests. Button keeps its click count as the sample of app state.
+6. All fields can edit supported options and list literals directly or through an unambiguous variable or getter. The example owns borrowed signals, table state and content builders. FieldGroup items can be reordered or removed. New builders require Go code. `data` runs again only when its own collections change.
+7. Slots are filtered by component in [slots.go](../internal/showcase/slots.go). Set colors by hex or choose a theme token such as `Info`. Clearing the final property removes that slot from the live component and copied source.
+8. Cancel work with `ui.OnCleanup` or the example’s generated disposal callback. Update both languages, run `task website:check -- -out website/dist` and verify the affected interactions in a browser using the checked build.
 
 ## Browser smoke test
 

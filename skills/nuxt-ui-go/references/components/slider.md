@@ -189,10 +189,8 @@ import (
 )
 
 type model struct {
-	Value                           *ui.Signal[float64]
-	Changes, Commits, SharedChanges *ui.Signal[int]
-	Low, High                       *ui.Signal[float64]
-	RangeChanges, RangeCommits      *ui.Signal[int]
+	Value     *ui.Signal[float64]
+	Low, High *ui.Signal[float64]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -205,29 +203,23 @@ func (app *model) view(theme nui.Theme) {
 			return nui.FormFieldOptions{}
 		}, func(inner nui.Theme) {
 			nui.Slider(inner, app.Value, func() nui.SliderOptions {
-				return nui.SliderOptions{Label: "Volume", Min: nui.Set(0.0), Max: nui.Set(100.0), Step: 5, Tooltip: true, Decoration: nui.Decoration{Slots: parts()}, OnChange: func(float64) { app.Changes.Set(app.Changes.Peek() + 1) }, OnCommit: func(float64) { app.Commits.Set(app.Commits.Peek() + 1) }}
+				return nui.SliderOptions{Label: "Volume", Min: nui.Set(0.0), Max: nui.Set(100.0), Step: 5, Tooltip: true, Decoration: nui.Decoration{Slots: parts()}}
 			})
 		})
-		ui.Textf("Value: %g · Changes: %d · Commits: %d", app.Value, app.Changes, app.Commits)
-		nui.Slider(theme, app.Value, nui.SliderOptions{Label: "Shared volume", Step: 5, OnChange: func(float64) { app.SharedChanges.Set(app.SharedChanges.Peek() + 1) }})
-		ui.Textf("Shared control changes: %d", app.SharedChanges)
+		ui.Textf("Value: %g", app.Value)
+		nui.Slider(theme, app.Value, nui.SliderOptions{Label: "Shared volume", Step: 5})
 		nui.RangeSlider(theme, app.Low, app.High, func() nui.RangeSliderOptions {
-			return nui.RangeSliderOptions{Label: "Price range", Step: 5, MinStepsBetweenThumbs: 1, Tooltip: true, Decoration: nui.Decoration{Slots: parts()}, OnChange: func(float64, float64) { app.RangeChanges.Set(app.RangeChanges.Peek() + 1) }, OnCommit: func(float64, float64) { app.RangeCommits.Set(app.RangeCommits.Peek() + 1) }}
+			return nui.RangeSliderOptions{Label: "Price range", Step: 5, MinStepsBetweenThumbs: 1, Tooltip: true, Decoration: nui.Decoration{Slots: parts()}}
 		})
-		ui.Textf("Range: %g–%g · Changes: %d · Commits: %d", app.Low, app.High, app.RangeChanges, app.RangeCommits)
+		ui.Textf("Range: %g–%g", app.Low, app.High)
 	})
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal(40.0)
-	app.Changes = ui.NewSignal(0)
-	app.Commits = ui.NewSignal(0)
-	app.SharedChanges = ui.NewSignal(0)
 	app.Low = ui.NewSignal(20.0)
 	app.High = ui.NewSignal(80.0)
-	app.RangeChanges = ui.NewSignal(0)
-	app.RangeCommits = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

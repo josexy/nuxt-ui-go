@@ -236,7 +236,6 @@ func (app *model) view(theme nui.Theme) {
 			})
 		})
 		ui.Textf("Saved draft: %s", app.Draft)
-		ui.Textf("Open: %t", app.Open)
 	})
 }
 

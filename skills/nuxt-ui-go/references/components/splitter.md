@@ -100,15 +100,14 @@ import (
 )
 
 type model struct {
-	Ratio, InnerRatio     *ui.Signal[float32]
-	Draft, Notes          *ui.Signal[string]
-	Changes, InnerChanges *ui.Signal[int]
+	Ratio, InnerRatio *ui.Signal[float32]
+	Draft, Notes      *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
 		nui.Button(theme, "External maximum", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Ratio.Set(70) })
-		nui.Button(theme, "Reset splitter", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Ratio.Set(40); app.InnerRatio.Set(55); app.Changes.Set(0); app.InnerChanges.Set(0) })
+		nui.Button(theme, "Reset splitter", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Ratio.Set(40); app.InnerRatio.Set(55) })
 	})
 	ui.DynamicOn(func() bool { return false }, func(rtl bool) {
 		direction := ui.LeftToRight
@@ -120,7 +119,7 @@ func (app *model) view(theme nui.Theme) {
 		}
 		ui.Column().Direction(direction).Disabled(func() bool { return false }).Children(func() {
 			nui.Splitter(theme, app.Ratio, func() nui.SplitterOptions {
-				return nui.SplitterOptions{Label: "Panel divider", Percent: true, Min: nui.Set(float32(30)), Max: nui.Set(float32(70)), KeyboardResizeBy: nui.Set(float32(5)), Decoration: nui.Decoration{Slots: slots()}, OnChange: func(float32) { app.Changes.Set(app.Changes.Peek() + 1) }}
+				return nui.SplitterOptions{Label: "Panel divider", Percent: true, Min: nui.Set(float32(30)), Max: nui.Set(float32(70)), KeyboardResizeBy: nui.Set(float32(5)), Decoration: nui.Decoration{Slots: slots()}}
 			}, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() { ui.Text("Files"); nui.Input(theme, app.Draft, nui.InputOptions{Label: "Pane draft"}) })
 			}, func() {
@@ -129,7 +128,7 @@ func (app *model) view(theme nui.Theme) {
 				}
 				ui.Show(func() bool { return true }, func() {
 					nui.Splitter(theme, app.InnerRatio, func() nui.SplitterOptions {
-						return nui.SplitterOptions{Label: "Nested panel divider", Percent: true, Vertical: nui.Horizontal != nui.Vertical, Min: nui.Set(float32(30)), Max: nui.Set(float32(70)), KeyboardResizeBy: nui.Set(float32(5)), Decoration: nui.Decoration{Slots: slots()}, OnChange: func(float32) { app.InnerChanges.Set(app.InnerChanges.Peek() + 1) }}
+						return nui.SplitterOptions{Label: "Nested panel divider", Percent: true, Vertical: nui.Horizontal != nui.Vertical, Min: nui.Set(float32(30)), Max: nui.Set(float32(70)), KeyboardResizeBy: nui.Set(float32(5)), Decoration: nui.Decoration{Slots: slots()}}
 					}, preview, func() {
 						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() { ui.Text("Notes"); nui.Input(theme, app.Notes, nui.InputOptions{Label: "Pane notes"}) })
 					}).Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -137,15 +136,14 @@ func (app *model) view(theme nui.Theme) {
 			}).Style(s.Height(280), s.Width(s.Fill), theme.Style(func(tk nui.Tokens) s.Attr { return s.Of(s.BorderWidth(1), s.BorderColor(tk.Border)) }))
 		})
 	})
-	ui.Textf("Value: %.0f · Changes: %d", app.Ratio, app.Changes)
-	ui.Show(func() bool { return true }, func() { ui.Textf("Nested value: %.0f · Changes: %d", app.InnerRatio, app.InnerChanges) })
+	ui.Textf("Value: %.0f", app.Ratio)
+	ui.Show(func() bool { return true }, func() { ui.Textf("Nested value: %.0f", app.InnerRatio) })
 }
 
 func main() {
 	app := &model{}
 	app.Ratio, app.InnerRatio = ui.NewSignal(float32(40)), ui.NewSignal(float32(55))
 	app.Draft, app.Notes = ui.NewSignal("Editable panel"), ui.NewSignal("Independent notes")
-	app.Changes, app.InnerChanges = ui.NewSignal(0), ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

@@ -108,22 +108,19 @@ import (
 )
 
 type model struct {
-	Count *ui.Signal[int]
 }
 
 func (app *model) view(theme nui.Theme) {
 	ui.Row().Style(s.Gap(24), s.Align(s.Center)).Children(func() {
 		nui.Chip(theme, nui.ChipOptions{Text: "3", Position: nui.TopRight}, func() {
-			nui.Button(theme, "Notifications", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: "Notifications " + "3"}).OnClick(func() { app.Count.Set(app.Count.Peek() + 1) })
+			nui.Button(theme, "Notifications", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: "Notifications " + "3"})
 		})
 		nui.Chip(theme, nui.ChipOptions{Text: "3"}, nil)
 	})
-	ui.Textf("Host actions: %d", app.Count)
 }
 
 func main() {
 	app := &model{}
-	app.Count = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

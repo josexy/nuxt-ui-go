@@ -132,7 +132,6 @@ A runnable program. App state lives in signals in the model `app`, made outside 
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"github.com/egoist/mygo"
@@ -143,9 +142,8 @@ import (
 )
 
 type model struct {
-	Open             *ui.Signal[bool]
-	Draft            *ui.Signal[string]
-	Actions, Changes *ui.Signal[int]
+	Open  *ui.Signal[bool]
+	Draft *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
@@ -153,23 +151,18 @@ func (app *model) view(theme nui.Theme) {
 	nui.Collapsible(local, app.Open, func() nui.CollapsibleOptions {
 		var leading *ui.SVG
 		leading = lucide.Settings()
-		return nui.CollapsibleOptions{Label: "Advanced settings", Icon: leading, OnChange: func(bool) { app.Changes.Set(app.Changes.Peek() + 1) }}
+		return nui.CollapsibleOptions{Label: "Advanced settings", Icon: leading}
 	}, func(inner nui.Theme) {
 		nui.Input(inner, app.Draft, nui.InputOptions{Label: "Disclosure draft"}).Style(s.Width(s.Fill))
-		nui.Button(inner, "Body action", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Actions.Set(app.Actions.Peek() + 1) })
+		nui.Button(inner, "Clear draft", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Draft.Set("") })
 	})
 	nui.Button(theme, "Toggle open externally", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Open.Set(!app.Open.Peek()) })
-	ui.Text(func() string {
-		return fmt.Sprintf("Open: %t · Changes: %d · Actions: %d", app.Open.Get(), app.Changes.Get(), app.Actions.Get())
-	})
 }
 
 func main() {
 	app := &model{}
 	app.Open = ui.NewSignal(true)
 	app.Draft = ui.NewSignal("Retained disclosure draft")
-	app.Actions = ui.NewSignal(0)
-	app.Changes = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

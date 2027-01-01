@@ -22,7 +22,7 @@ For a scanner on desktop, call `field.InputMethod(false)` on the returned editor
 - `MaxLength` counts UTF-16 code units for user edits. Rejected input preserves the caret and undo history and skips `OnChange`. App writes are unrestricted.
 - `Tab` skips the clear button. Clearing keeps focus in the editor and can be undone.
 - When a mouse click or touch tap on `nui.Button` moves focus out of the field, `OnClick` reads the committed IME text. A tap commits on release.
-- Undo and redo call `OnChange` once per text change. Replaying a clear leaves the `OnClear` count unchanged. Watch the bound signal for all changes, including app writes.
+- Undo and redo call `OnChange` once per text change. Replaying a clear does not call `OnClear` again. Watch the bound signal for all changes, including app writes.
 - Letters edit text before matching window shortcuts. Windows disables IME composition in password fields.
 - If no control, shortcut or overlay handles `Escape`, focus stays in the field. The next `Tab` continues from there.
 
@@ -264,22 +264,17 @@ import (
 )
 
 type model struct {
-	Value                    *ui.Signal[string]
-	Changes, Submits, Clears *ui.Signal[int]
+	Value *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
-	nui.Input(theme, app.Value, nui.InputOptions{Label: "Project name", Placeholder: "Type something…", Clearable: true, OnChange: func(string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnSubmit: func(string) { app.Submits.Set(app.Submits.Peek() + 1) }, OnClear: func() { app.Clears.Set(app.Clears.Peek() + 1) }})
+	nui.Input(theme, app.Value, nui.InputOptions{Label: "Project name", Placeholder: "Type something…", Clearable: true})
 	ui.Textf("Value: %s", app.Value)
-	ui.Textf("Changes: %d · Submits: %d · Clears: %d", app.Changes, app.Submits, app.Clears)
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal("")
-	app.Changes = ui.NewSignal(0)
-	app.Submits = ui.NewSignal(0)
-	app.Clears = ui.NewSignal(0)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

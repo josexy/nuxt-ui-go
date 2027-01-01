@@ -163,6 +163,18 @@ When the preview reports callback events, the playground SHALL show the five mos
 - **WHEN** the visitor triggers six callbacks in the preview
 - **THEN** the event log lists the five most recent, newest first
 
+### Requirement: Examples show values and results, not callback counts
+Example previews SHALL show the current value or the result of an action in plain words. They SHALL NOT print how often callbacks ran. Visitors SHALL observe callbacks by setting them to record events in the All fields editor. The Button example MAY keep its click count, which demonstrates state kept by the app.
+
+#### Scenario: Change a value
+- **WHEN** the visitor selects Rust in the Select example
+- **THEN** the preview shows "Selected: rust" without a number of changes
+
+#### Scenario: Watch a callback
+- **GIVEN** the Tabs example with `OnChange` set to record events
+- **WHEN** the visitor selects Settings
+- **THEN** the event log shows `TabsOptions.OnChange(settings)`
+
 ### Requirement: Code panel shows the snippet or the complete program
 The playground card SHALL offer the component snippet as its Code tab and the complete program as its Full code tab, which the keyboard can switch with arrow keys. Switching tabs SHALL keep the example and its state. The code SHALL be syntax highlighted as Go in colors suited to the active appearance. When highlighting is unavailable, the code SHALL still appear as plain text.
 

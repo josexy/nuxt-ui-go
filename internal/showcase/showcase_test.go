@@ -434,7 +434,7 @@ func TestRecordedCallbackOfAControl(t *testing.T) {
 		closable bool
 		want     []string
 	}{
-		{true, []string{"app.Hidden.Set(true)", "app.Closed.Set(app.Closed.Peek() + 1)", `fmt.Println("AlertOptions.OnClose")`}},
+		{true, []string{"app.Hidden.Set(true)", `fmt.Println("AlertOptions.OnClose")`}},
 		{false, []string{`OnClose: func() { fmt.Println("AlertOptions.OnClose") }`}},
 	} {
 		settings, err := demo.Normalize(Settings{Values: map[string]any{"closable": tc.closable}, Options: record})

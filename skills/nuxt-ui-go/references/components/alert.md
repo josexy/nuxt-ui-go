@@ -104,28 +104,24 @@ import (
 )
 
 type model struct {
-	Hidden           *ui.Signal[bool]
-	Reviewed, Closed *ui.Signal[int]
+	Hidden *ui.Signal[bool]
+	Result *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	nui.Button(theme, "Reopen notice", nui.ButtonOptions{Variant: nui.Outline, Size: nui.XS}).OnClick(func() { app.Hidden.Set(false) })
 	ui.Show(func() bool { return !app.Hidden.Get() }, func() {
-		nui.Alert(theme, nui.AlertOptions{Title: "Changes saved", Description: "Your changes are ready to review.", Icon: lucide.Info(), Orientation: nui.Set(nui.Vertical), OnClose: func() {
-			app.Hidden.Set(true)
-			app.Closed.Set(app.Closed.Peek() + 1)
-		}, Actions: func() {
-			nui.Button(theme, "Review changes", nui.ButtonOptions{Size: nui.XS, Color: nui.Neutral, Variant: nui.Subtle}).OnClick(func() { app.Reviewed.Set(app.Reviewed.Peek() + 1) })
+		nui.Alert(theme, nui.AlertOptions{Title: "Changes saved", Description: "Your changes are ready to review.", Icon: lucide.Info(), Orientation: nui.Set(nui.Vertical), OnClose: func() { app.Hidden.Set(true) }, Actions: func() {
+			nui.Button(theme, "Review changes", nui.ButtonOptions{Size: nui.XS, Color: nui.Neutral, Variant: nui.Subtle}).OnClick(func() { app.Result.Set("Changes reviewed") })
 		}})
 	})
-	ui.Textf("Reviewed %d times; closed %d times", app.Reviewed, app.Closed)
+	ui.Text(app.Result)
 }
 
 func main() {
 	app := &model{}
 	app.Hidden = ui.NewSignal(false)
-	app.Reviewed = ui.NewSignal(0)
-	app.Closed = ui.NewSignal(0)
+	app.Result = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")
