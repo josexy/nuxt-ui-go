@@ -12,7 +12,11 @@ Open an external URL or navigate within the app.
 
 ## Usage
 
-Set `URL` to open an external address, or handle `.OnClick(...)` on the returned element for in-app navigation; the handler takes the place of opening `URL`. `Active` highlights the current destination, and `Disabled` blocks clicks.
+Set `URL` to an external address such as `https://example.com/docs`. For in-app navigation, attach `.OnClick(...)` to the returned element. The handler replaces the default action of opening `URL`. `Active` highlights the current page and `Disabled` prevents activation.
+
+A valid scheme needs at least two ASCII characters and must start with a letter. The part after the colon cannot be blank. Link ignores paths, URLs containing ASCII control characters, and `javascript:`, `vbscript:` and `data:` URLs.
+
+Link can still pass `file:` and custom schemes to the system. For untrusted content, set `URL` only if `ui.SafeToOpen(url)` returns `true`. It allows only `http:`, `https:` and `mailto:`.
 
 ## Things to know
 
@@ -21,8 +25,9 @@ Set `URL` to open an external address, or handle `.OnClick(...)` on the returned
 ## API
 
 ```go
-// Link shows label as a link. It opens URL only on activation; with URL
-// empty, attach an application OnClick.
+// Link shows label as a link. Activation passes a nonempty URL to
+// [ui.Context.OpenURL]. Check untrusted URLs with [ui.SafeToOpen] first.
+// An OnClick handler on the returned element replaces the default action.
 func Link[L ui.StringValue, P LinkProps](t Theme, label L, props P) ui.Element
 ```
 
@@ -73,7 +78,11 @@ A focused Button shows pressed feedback while Space is held and activates once o
 
 Disabled controls default to 50% opacity. A disabled parent also disables its children.
 
-When Link's URL is set, activation opens it with the window's `OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
+Set Link's `URL` to an external address such as `https://example.com/docs`. For in-app navigation, attach `.OnClick` to the returned element. Its handler replaces the default action even when `URL` is set. Enter activates a link. Use Button if Space should also activate it.
+
+By default, Link passes the URL to the window's `OpenURL`. A scheme needs at least two ASCII characters. It starts with a letter and may also contain digits, `+`, `-` and `.`. The part after the colon must contain a non-whitespace character. MyGo ignores paths, URLs containing ASCII control characters, and the `javascript:`, `vbscript:` and `data:` schemes, regardless of case.
+
+MyGo can still pass `file:` and custom schemes to the system. For untrusted content, set `URL` only if `ui.SafeToOpen(url)` returns true. It accepts only `http:`, `https:` and `mailto:` and also rejects backslashes.
 
 ## Complete example
 

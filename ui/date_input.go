@@ -230,7 +230,7 @@ func InputTime[P InputTimeProps](t Theme, value *ui.Signal[time.Time], props P) 
 	}
 	var e ui.Element
 	ui.Themed(dateTheme(t, color)).Style(s.Background(s.Transparent)).Children(func() {
-		e = ui.TimeInput(value)
+		e = ui.TimeInput(value).Element
 		nativeDateField(t, e, ComponentInputTime, opts, func() string { return value.Get().Format(time.RFC3339Nano) })
 		e.OnChange(func() {
 			if fn := ui.Untrack(all).OnValueChange; fn != nil {

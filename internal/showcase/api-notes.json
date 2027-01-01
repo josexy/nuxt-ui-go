@@ -932,8 +932,8 @@
     "en": "Platform used for keyboard shortcut display."
   },
   "URL": {
-    "zh": "打开的外部链接地址。",
-    "en": "External URL to open."
+    "zh": "外部地址。协议名至少两个字符，冒号后须有非空白内容。忽略路径、含 ASCII 控制字符的地址及 javascript:、vbscript:、data:。不可信地址请先用 ui.SafeToOpen 检查。",
+    "en": "External URL with a valid scheme of at least two characters and a nonblank body. Ignores paths, URLs with ASCII control characters, and javascript:, vbscript: and data: URLs. Check untrusted URLs with ui.SafeToOpen first."
   },
   "Indeterminate": {
     "zh": "使用不确定进度状态。",
@@ -4080,8 +4080,8 @@
     "en": "Styles root, caption, body, panel, item, label, empty, loading, indicator and separator; use s.Background on separator for the header divider."
   },
   "TableColumn.Cell": {
-    "zh": "接收行项目，在单元格挂载时构建一次内容，替代 Value 的可见文本；Value 仍提供行名称。",
-    "en": "Receives the item and builds content once per cell mount instead of Value text; Value still supplies the row name."
+    "zh": "接收行项目，每次挂载时构建自定义内容，替代 Value 文本。单元格的无障碍名称来自这些内容，首列的 Value 仍可提供行名称。",
+    "en": "Builds custom content from the item once per cell mount in place of Value text. The content names the cell. The first column's Value still supplies the row name when provided."
   },
   "TableColumn.Slots": {
     "zh": "支持 item 和 label，覆盖表格对应部件的样式。",

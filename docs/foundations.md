@@ -257,7 +257,11 @@ A focused Button shows pressed feedback while Space is held and activates once o
 
 Disabled controls default to 50% opacity. A disabled parent also disables its children.
 
-When Link's URL is set, activation opens it with the window's `OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
+Set Link's `URL` to an external address such as `https://example.com/docs`. For in-app navigation, attach `.OnClick` to the returned element. Its handler replaces the default action even when `URL` is set. Enter activates a link. Use Button if Space should also activate it.
+
+By default, Link passes the URL to the window's `OpenURL`. A scheme needs at least two ASCII characters. It starts with a letter and may also contain digits, `+`, `-` and `.`. The part after the colon must contain a non-whitespace character. MyGo ignores paths, URLs containing ASCII control characters, and the `javascript:`, `vbscript:` and `data:` schemes, regardless of case.
+
+MyGo can still pass `file:` and custom schemes to the system. For untrusted content, set `URL` only if `ui.SafeToOpen(url)` returns true. It accepts only `http:`, `https:` and `mailto:` and also rejects backslashes.
 
 ### Toggle and ToggleGroup
 

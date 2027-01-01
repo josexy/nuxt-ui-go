@@ -33,6 +33,7 @@ Choose a project and press `Open table popup`. `PreventScroll` keeps the list in
 ## Things to know
 
 - Headers stay above the virtualized body. Both reserve the same width for the vertical scrollbar. `Fixed` locks column order and width while allowing horizontal scrolling.
+- Each cell takes its accessible name from its content. Label icon-only controls in a custom `Cell`.
 - `OnChange` fires once per user selection, cursor move, sort, column move, resize or fit. App writes and focus changes alone are silent.
 - `Enter` or a double-click fires `OnActivate`. Opening a row menu with a right-click returns focus to the list.
 - The table binds signals and sets at creation. Removed rows keep their keys in `Selected`.
@@ -245,6 +246,8 @@ table := nui.Table(theme, tasks, func(row TaskRow) string { return row.ID }, []n
 Replace the slice from a handler, without mutating a slice already published to the signal. Rows whose keys and items stay the same keep their elements, focus and selection. A changed item remounts that row's cells. Keys no longer present in the items remain in the selected set; remove them explicitly when the application needs that policy.
 
 ##### Sorting, selection, and custom cells
+
+Each cell takes its accessible name from its content. A plain cell uses the text returned by `TableColumn.Value`. For a custom `Cell`, give icon-only controls a label so the cell has a meaningful name. The first column's `Value` still names the row when provided.
 
 | Option or column field | Purpose |
 | --- | --- |

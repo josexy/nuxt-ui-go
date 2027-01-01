@@ -227,7 +227,7 @@ func TestLink(t *testing.T) {
 	tt := tester(t, func() {
 		theme := nui.App(nui.DefaultApp())
 		ui.Row().Children(func() {
-			nui.Link(theme, "Home", nui.LinkOptions{Active: true}).OnClick(func() { calls++ })
+			nui.Link(theme, "Home", nui.LinkOptions{Active: true, URL: "https://example.com/"}).OnClick(func() { calls++ })
 			nui.Link(theme, "Docs", nui.LinkOptions{URL: "https://example.com/docs"})
 		})
 	}, 240, 80)
@@ -248,6 +248,51 @@ func TestLink(t *testing.T) {
 		t.Errorf("opened %q", got)
 	}
 	clean(t, tt)
+}
+
+// Revisit docs/foundations.md, the bilingual Link guide in catalog.json and
+// the URL note in api-notes.json if MyGo changes which URLs it hands to the
+// system or accepts from untrusted content.
+func TestLinkExternalURLs(t *testing.T) {
+	for _, tc := range []struct {
+		name, url  string
+		open, safe bool
+	}{
+		{"http", "http://example.com", true, true},
+		{"https", "https://example.com/docs", true, true},
+		{"mailto", "mailto:info@example.com", true, true},
+		{"file", "file:///tmp/notes.txt", true, false},
+		{"two-character scheme", "ab:notes", true, false},
+		{"backslash", "https://example.com/a\\b", true, false},
+		{"path", "/notes/42", false, false},
+		{"drive path", "C:/notes.txt", false, false},
+		{"one-character scheme", "x:notes", false, false},
+		{"invalid scheme", "1app:notes", false, false},
+		{"empty body", "https:", false, false},
+		{"blank body", "mailto:  ", false, false},
+		{"control character", "https://example.com/\n", false, false},
+		{"javascript", "JavaScript:void(0)", false, false},
+		{"vbscript", "vbscript:example", false, false},
+		{"data", "data:text/plain,hello", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := tester(t, func() {
+				nui.Link(nui.App(nui.DefaultApp()), "Open", nui.LinkOptions{URL: tc.url})
+			}, 240, 80)
+			click(t, tt, "Open")
+			var want []string
+			if tc.open {
+				want = []string{tc.url}
+			}
+			if got := tt.OpenedURLs(); !slices.Equal(got, want) {
+				t.Errorf("opened %q, want %q", got, want)
+			}
+			if got := ui.SafeToOpen(tc.url); got != tc.safe {
+				t.Errorf("SafeToOpen(%q) = %v, want %v", tc.url, got, tc.safe)
+			}
+			clean(t, tt)
+		})
+	}
 }
 
 // Icon follows its size and colour and is named only with a label.
