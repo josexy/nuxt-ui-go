@@ -108,19 +108,22 @@ import (
 )
 
 type model struct {
+	Result *ui.Signal[string]
 }
 
 func (app *model) view(theme nui.Theme) {
 	ui.Row().Style(s.Gap(24), s.Align(s.Center)).Children(func() {
 		nui.Chip(theme, nui.ChipOptions{Text: "3", Position: nui.TopRight}, func() {
-			nui.Button(theme, "Notifications", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: "Notifications " + "3"})
+			nui.Button(theme, "Notifications", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: "Notifications " + "3"}).OnClick(func() { app.Result.Set("Notifications opened") })
 		})
 		nui.Chip(theme, nui.ChipOptions{Text: "3"}, nil)
 	})
+	ui.Text(app.Result)
 }
 
 func main() {
 	app := &model{}
+	app.Result = ui.NewSignal("")
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")
 	palettes.Neutral, _ = nui.PaletteByName("slate")

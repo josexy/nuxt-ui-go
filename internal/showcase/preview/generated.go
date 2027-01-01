@@ -365,7 +365,8 @@ func (app *avatar_groupExample) Dispose()    { app.Live.Dispose(nil) }
 func (app *avatar_groupExample) Deactivate() { app.Dispose() }
 
 type chipExample struct {
-	Live showcase.Runtime
+	Live   showcase.Runtime
+	Result *ui.Signal[string]
 }
 
 func (app *chipExample) View(theme nui.Theme, cfg showcase.Config) {
@@ -387,7 +388,7 @@ func (app *chipExample) View(theme nui.Theme, cfg showcase.Config) {
 		}, func() {
 			nui.Button(chipTheme, "Notifications", func() nui.ButtonOptions {
 				return nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: "Notifications " + cfg.String("label")}
-			})
+			}).OnClick(func() { app.Result.Set("Notifications opened") })
 		})
 		nui.Chip(chipTheme, func() nui.ChipOptions {
 			return showcase.Options(cfg, "ChipOptions2", nui.ChipOptions{Text: cfg.String("label"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Hidden: cfg.Bool("hidden"), Decoration: nui.Decoration{Slots: showcase.Select(cfg, "styledText", map[string]nui.Slots{"false": nil, "true": nui.Slots{nui.Indicator: theme.Style(func(t nui.Tokens) s.Attr {
@@ -395,6 +396,7 @@ func (app *chipExample) View(theme nui.Theme, cfg showcase.Config) {
 			})}})}}, &app.Live)
 		}, nil)
 	})
+	ui.Text(app.Result)
 }
 func (app *chipExample) SetReport(fn func(string, []string)) { app.Live.SetReport(fn) }
 func (app *chipExample) SetWindow(window *mygo.Window)       { app.Live.Window = window }
@@ -3349,7 +3351,7 @@ func New(id string) (Example, error) {
 		return app, nil
 	case "chip":
 		app := &chipExample{}
-
+		app.Result = ui.NewSignal("")
 		return app, nil
 	case "separator":
 		app := &separatorExample{}

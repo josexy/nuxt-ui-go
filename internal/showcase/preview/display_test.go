@@ -118,7 +118,14 @@ func TestBadgePreviewAvatarAndAutomaticSquare(t *testing.T) {
 func TestChipPreviewHostAndStandalone(t *testing.T) {
 	r := start(t, "chip", nil)
 	host := "Notifications 3"
-	click(t, r.tt, host)
+	// An inset chip covers the host's top right corner and lets the click through.
+	r.value(t, "inset", true)
+	b := named(t, r.tt, host)
+	r.tt.ClickAt(ui.Point{X: b.X + b.W - 4, Y: b.Y + 4})
+	r.tt.Frame()
+	if !r.tt.HasText("Notifications opened") {
+		t.Fatalf("the chip blocked its host's click: %v", r.tt.Texts())
+	}
 	r.value(t, "hidden", true)
 	if !r.tt.Focused(host) {
 		t.Fatal("hiding the chip lost the host's focus")

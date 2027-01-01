@@ -2336,8 +2336,8 @@
       "en": "Overlay a status dot or count badge on the corner of another control."
     },
     "guide": {
-      "zh": "### 基本用法\n\n在 `Chip` 的内容回调中放置目标控件（如头像或按钮），回调在角标创建时运行一次；用 `Text`、`Color`、`Position` 和 `Inset` 控制角标样式与位置。`Hidden` 仅隐藏角标本身；内容回调为 `nil` 时，角标独立显示，如预览右侧所示。\n\n### 在预览中试一试\n\n1. 点击 `Notifications` 按钮，确认角标不会拦截点击事件。\n2. 切换四个角落的位置和「内嵌」开关，对比贴边与外置效果。\n3. 输入较长文字，查看两个角标的宽度自适应效果。",
-      "en": "### Basic usage\n\nBuild the host control inside `Chip`'s callback, which runs once as the chip is made, and configure `Text`, `Color`, `Position`, and `Inset`. `Hidden` hides only the marker; a `nil` callback renders a standalone chip, as on the right of the preview.\n\n### Try the preview\n\n1. Click `Notifications` to confirm the badge does not block button clicks.\n2. Try all four corner positions and toggle `Inset`.\n3. Enter longer text to see both chips size to it."
+      "zh": "### 基本用法\n\n在 `Chip` 的内容回调中放置目标控件（如头像或按钮），回调在角标创建时运行一次；用 `Text`、`Color`、`Position` 和 `Inset` 控制角标样式与位置。`Hidden` 仅隐藏角标本身；内容回调为 `nil` 时，角标独立显示，如预览右侧所示。\n\n### 在预览中试一试\n\n1. 开启「内嵌」，点击 `Notifications` 按钮上的角标，下方显示结果：角标不会拦截点击。\n2. 切换四个角落的位置和「内嵌」开关，对比贴边与外置效果。\n3. 输入较长文字，查看两个角标的宽度自适应效果。",
+      "en": "### Basic usage\n\nBuild the host control inside `Chip`'s callback, which runs once as the chip is made, and configure `Text`, `Color`, `Position`, and `Inset`. `Hidden` hides only the marker; a `nil` callback renders a standalone chip, as on the right of the preview.\n\n### Try the preview\n\n1. Turn on `Inset`, click the badge on `Notifications` and see the result below: the badge does not block the button.\n2. Try all four corner positions and toggle `Inset`.\n3. Enter longer text to see both chips size to it."
     },
     "note": {
       "zh": "- 角标本身不拦截点击；有业务含义的数量或在线状态应写入主体控件的无障碍名称中。\n- 左右位置为物理方向，在 RTL 布局下不会自动镜像。\n- 默认 MD 角标为 8 DIP；需要更大的计数文字时，可增大 Size，或同时设置 Indicator 的字号与高度。\n- 角标宽度随文字以及 `Indicator` 部件 Slot 中的字体和内边距变化；增大字号时请同时用 `s.Height` 设置高度。",
@@ -2523,9 +2523,9 @@
       "inset",
       "hidden"
     ],
-    "state": "",
-    "setup": "",
-    "body": "chipTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nui.Row().Style(s.Gap(24), s.Align(s.Center)).Children(func() {\n\tnui.Chip(chipTheme, nui.ChipOptions{Text: {{label}}, Color: {{color}}, Size: {{size}}, Hidden: {{hidden}}, Position: {{position}}, Inset: {{inset}}, Decoration: nui.Decoration{Slots: {{styledText}}}}, func() {\n\t\tnui.Button(chipTheme, \"Notifications\", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: \"Notifications \" + {{label}}})\n\t})\n\tnui.Chip(chipTheme, nui.ChipOptions{Text: {{label}}, Color: {{color}}, Size: {{size}}, Hidden: {{hidden}}, Decoration: nui.Decoration{Slots: {{styledText}}}}, nil)\n})",
+    "state": "Result *ui.Signal[string]",
+    "setup": "app.Result = ui.NewSignal(\"\")",
+    "body": "chipTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nui.Row().Style(s.Gap(24), s.Align(s.Center)).Children(func() {\n\tnui.Chip(chipTheme, nui.ChipOptions{Text: {{label}}, Color: {{color}}, Size: {{size}}, Hidden: {{hidden}}, Position: {{position}}, Inset: {{inset}}, Decoration: nui.Decoration{Slots: {{styledText}}}}, func() {\n\t\tnui.Button(chipTheme, \"Notifications\", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: \"Notifications \" + {{label}}}).OnClick(func() { app.Result.Set(\"Notifications opened\") })\n\t})\n\tnui.Chip(chipTheme, nui.ChipOptions{Text: {{label}}, Color: {{color}}, Size: {{size}}, Hidden: {{hidden}}, Decoration: nui.Decoration{Slots: {{styledText}}}}, nil)\n})\nui.Text(app.Result)",
     "height": 210
   },
   {
