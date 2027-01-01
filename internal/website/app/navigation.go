@@ -8,6 +8,10 @@ import (
 	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
+// outline lists the sections named beside the page. The parameters and the
+// code share the preview's card, and keep their addresses.
+var outline = []string{"preview", "usage", "api"}
+
 // Use the menu's measured size, including its category headings. Reveal
 // a few rows around the active entry without moving keyboard focus.
 func (a *App) revealCurrent(menu ui.Element, current func() string) {
@@ -40,7 +44,8 @@ func (a *App) revealCurrent(menu ui.Element, current func() string) {
 
 func (a *App) content(t nui.Theme, p *page) {
 	size := ui.Current().Size()
-	narrow := func() bool { return size.Get().Width < 1160 }
+	const outlineWidth = 1240
+	narrow := func() bool { return size.Get().Width < outlineWidth }
 	headings := map[string]ui.Element{}
 	scroll := ui.NewScrollState()
 	expanded := ui.NewSignal(false)
@@ -53,8 +58,16 @@ func (a *App) content(t nui.Theme, p *page) {
 			body.Focus(ui.FocusOptions{FocusVisible: true, PreventScroll: true})
 		}
 	})
+	// anchor is the section whose start an address scrolls to. The code opens
+	// in the preview's card, and a wide page has the parameters beside both.
+	anchor := func(section string) string {
+		if section == "code" || section == "parameters" && size.Peek().Width >= outlineWidth {
+			return "preview"
+		}
+		return section
+	}
 	jump := func(key string) {
-		if heading, ok := headings[key]; ok {
+		if heading, ok := headings[anchor(key)]; ok {
 			heading.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start, NearestContainer: true})
 		} else {
 			scroll.ScrollTo(0, 0)
@@ -62,7 +75,7 @@ func (a *App) content(t nui.Theme, p *page) {
 	}
 	links := func(t nui.Theme) {
 		ui.Column().Role(ui.RoleNavigation).Label(a.label("onThisPage")).Style(s.Gap(6), s.Align(s.Start)).Children(func() {
-			for _, key := range site.Sections {
+			for _, key := range outline {
 				nui.Link(t, a.label(key), func() nui.LinkOptions { return nui.LinkOptions{Active: active.Get() == key} }).Style(s.PaddingY(5)).OnClick(func() {
 					if expanded.Peek() {
 						// Move focus out before collapsing. Otherwise the disclosure
@@ -109,6 +122,14 @@ func (a *App) content(t nui.Theme, p *page) {
 		})
 	})
 	ui.Watch(a.Route.Get, func(r, prev site.Route) {
+		if r.ID == p.demo.ID && r.Section != prev.Section {
+			switch r.Section {
+			case "code":
+				p.tab.Set("code")
+			case "preview", "parameters":
+				p.tab.Set("preview")
+			}
+		}
 		if r.ID == p.demo.ID && (r.Section != "" || prev.Section != "") && collapseTarget == "" {
 			jump(r.Section)
 		}
@@ -138,7 +159,7 @@ func (a *App) content(t nui.Theme, p *page) {
 			jump("api")
 		}
 		key := "preview"
-		for _, k := range site.Sections {
+		for _, k := range outline {
 			if headings[k].Bounds().Y <= top {
 				key = k
 			}
@@ -148,9 +169,11 @@ func (a *App) content(t nui.Theme, p *page) {
 		}
 		active.Set(key)
 		aligned = ""
-		delta := headings[key].Bounds().Y - body.Bounds().Y
-		if delta >= -1 && delta <= 1 {
-			aligned = key
+		section := a.Route.Peek().Section
+		if heading, ok := headings[anchor(section)]; ok {
+			if delta := heading.Bounds().Y - body.Bounds().Y; delta >= -1 && delta <= 1 {
+				aligned = section
+			}
 		}
 	})
 }

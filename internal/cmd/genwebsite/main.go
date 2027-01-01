@@ -90,25 +90,6 @@ func (e *extractor) fields(expr ast.Expr, seen map[string]bool, owner string) []
 					comment = ""
 				}
 				typeName := e.print(f.Type)
-				zero := "zero value"
-				switch {
-				case typeName == "bool":
-					zero = "false"
-				case typeName == "string":
-					zero = `""`
-				case strings.HasPrefix(typeName, "Optional["):
-					zero = "unset"
-				case strings.HasPrefix(typeName, "*") || strings.HasPrefix(typeName, "[]") || strings.HasPrefix(typeName, "map[") || strings.HasPrefix(typeName, "func("):
-					zero = "nil"
-				case typeName == "Size":
-					zero = "SizeDefault"
-				case typeName == "Color":
-					zero = "ColorDefault"
-				case typeName == "Variant":
-					zero = "VariantDefault"
-				case strings.HasPrefix(typeName, "int") || strings.HasPrefix(typeName, "float") || typeName == "time.Duration":
-					zero = "0"
-				}
 				description := e.notes[name.Name]
 				if owner == "KeyedTableOptions" {
 					description = e.notes["TableOptions."+name.Name]
@@ -116,7 +97,7 @@ func (e *extractor) fields(expr ast.Expr, seen map[string]bool, owner string) []
 				if specific, ok := e.notes[owner+"."+name.Name]; ok {
 					description = specific
 				}
-				result = append(result, field{Name: name.Name, Type: typeName, Comment: comment, Description: description, Zero: zero})
+				result = append(result, field{Name: name.Name, Type: typeName, Comment: comment, Description: description})
 			}
 		}
 		return result

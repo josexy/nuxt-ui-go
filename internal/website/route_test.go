@@ -59,3 +59,23 @@ func TestBasePath(t *testing.T) {
 		}
 	}
 }
+
+func TestGuide(t *testing.T) {
+	for _, lang := range Languages {
+		r := Route{Lang: lang}
+		for _, d := range showcase.Catalog() {
+			basics, details := r.Guide(d)
+			if basics == "" || strings.Contains(basics, "### ") {
+				t.Errorf("%s %s basics: %q", d.ID, lang, basics)
+			}
+			for _, want := range []string{r.Local(d.Note), r.Text("platformNote")} {
+				if !strings.Contains(details, want) {
+					t.Errorf("%s %s details lack %q", d.ID, lang, want)
+				}
+			}
+			if strings.Count(r.Local(d.Guide), "### ") != strings.Count(details, "### ")-1 {
+				t.Errorf("%s %s lost a section", d.ID, lang)
+			}
+		}
+	}
+}

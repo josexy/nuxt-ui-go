@@ -10,10 +10,17 @@ import (
 )
 
 func (a *App) reference(t nui.Theme, p *page, headings map[string]ui.Element) {
-	headings["usage"] = title(t, a.label("usage"), 2, 21)
-	markdown.View(func() string { return a.Route.Get().Guide(p.demo) }, &markdown.Options{Theme: &markdown.Theme{FontSize: 15}}).Style(s.MaxWidth(590), s.MinWidth(0))
-	headings["api"] = title(t, a.label("api"), 2, 21)
-	note(t, a.label("apiHint"))
+	headings["usage"] = title(t, a.label("usage"), 2, 21).Style(s.MarginTop(14))
+	guide := func(part func(site.Route) string) {
+		markdown.View(func() string { return part(a.Route.Get()) }, &markdown.Options{Theme: &markdown.Theme{FontSize: 15}}).Style(s.MaxWidth(590), s.MinWidth(0))
+	}
+	guide(func(r site.Route) string { basics, _ := r.Guide(p.demo); return basics })
+	nui.Collapsible(t, ui.NewSignal(false), func() nui.CollapsibleOptions {
+		return nui.CollapsibleOptions{Label: a.text("moreDetails"), Icon: lucide.Info()}
+	}, func(nui.Theme) {
+		guide(func(r site.Route) string { _, details := r.Guide(p.demo); return details })
+	})
+	headings["api"] = title(t, a.label("api"), 2, 21).Style(s.MarginTop(14))
 	id := p.demo.ID
 	c := ui.Current()
 	retry := ui.NewSignal(0)
@@ -80,8 +87,9 @@ func (a *App) declaration(t nui.Theme, e site.Entry) {
 		}).OnClick(func() { a.open(e.SourceURL()) })
 		a.focusName(source, sourceName)
 	})
-	codeBlock(t, func() string { return a.Route.Get().Named("signature", e.Name) }, func() string { return e.Signature }, 240)
+	// A struct's fields are its table. The source link has the declaration.
 	if len(e.Fields) == 0 {
+		codeBlock(t, func() string { return a.Route.Get().Named("signature", e.Name) }, func() string { return e.Signature }, 240)
 		return
 	}
 	ui.DynamicOn(func() string { return a.Route.Get().Lang }, func(lang string) {
@@ -96,8 +104,8 @@ func (a *App) declaration(t nui.Theme, e site.Entry) {
 			}})
 		}
 		field("field", 152, func(f site.Field) string { return f.Name })
-		field("type", 250, func(f site.Field) string { return f.Type + "\n" + r.Text("zeroValue") + " · " + f.ZeroValue(r) })
+		field("type", 250, func(f site.Field) string { return f.Type })
 		field("description", 388, func(f site.Field) string { return r.Local(f.Description) })
-		nui.Table(t, e.Fields, func(f site.Field) string { return f.Name }, columns, nui.TableOptions{Label: r.Named("fields", e.Name), Height: float32(min(480, 56+len(e.Fields)*85))}).Style(s.MinWidth(0), s.NoShrink(true))
+		nui.Table(t, e.Fields, func(f site.Field) string { return f.Name }, columns, nui.TableOptions{Label: r.Named("fields", e.Name), Height: float32(min(480, 56+len(e.Fields)*48))}).Style(s.MinWidth(0), s.NoShrink(true))
 	})
 }

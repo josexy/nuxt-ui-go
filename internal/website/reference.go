@@ -2,6 +2,7 @@ package website
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/josexy/nuxt-ui-go/internal/showcase"
 )
@@ -19,7 +20,6 @@ type Field struct {
 	Type        string        `json:"type"`
 	Comment     string        `json:"comment"`
 	Description showcase.Text `json:"description"`
-	Zero        string        `json:"zero"`
 }
 type Entry struct {
 	Name      string  `json:"name"`
@@ -32,19 +32,19 @@ type Entry struct {
 func (entry Entry) SourceURL() string {
 	return fmt.Sprintf("%s/blob/main/%s#L%d", Repository, entry.File, entry.Line)
 }
-func (f Field) ZeroValue(r Route) string {
-	switch f.Zero {
-	case "unset":
-		return r.Text("unsetValue")
-	case "zero value":
-		return r.Text("typeZeroValue")
+
+// Guide splits a component's guide into the basics shown on its page and the
+// details a visitor opens: the remaining sections, the notes and the limits of
+// the browser preview. The basics go without their heading, since the page
+// shows them directly below its own.
+func (r Route) Guide(d showcase.Demo) (basics, details string) {
+	basics, details, _ = strings.Cut(r.Local(d.Guide), "\n### ")
+	_, basics, _ = strings.Cut(basics, "\n")
+	if details != "" {
+		details = "### " + details + "\n\n"
 	}
-	return f.Zero
-}
-func (r Route) Guide(d showcase.Demo) string {
-	content := r.Local(d.Guide)
 	if note := r.Local(d.Note); note != "" {
-		content += "\n\n### " + r.Text("usageNotes") + "\n\n" + note
+		details += "### " + r.Text("usageNotes") + "\n\n" + note + "\n\n"
 	}
-	return content
+	return strings.TrimSpace(basics), details + "### " + r.Text("platform") + "\n\n" + r.Text("platformNote")
 }

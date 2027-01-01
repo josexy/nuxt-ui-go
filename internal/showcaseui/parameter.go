@@ -17,6 +17,9 @@ type Parameter struct {
 	Set         func(any)
 	ChoiceLabel func(string) string
 	MaxLength   int
+	// SwitchEnd puts a switch after its label, lining it up with the other
+	// controls in a list that names each one at the start of its row.
+	SwitchEnd bool
 }
 
 const Custom = "__custom__"
@@ -69,7 +72,11 @@ func (p Parameter) View(t nui.Theme) ui.Element {
 	case "boolean":
 		v := EditorValue(func() bool { b, _ := p.Value().(bool); return b }, nil)
 		return nui.Switch(t, v, func() nui.SwitchOptions {
-			return nui.SwitchOptions{Label: p.Label(), OnChange: func(value bool) { p.Set(value) }}
+			o := nui.SwitchOptions{Label: p.Label(), OnChange: func(value bool) { p.Set(value) }}
+			if p.SwitchEnd {
+				o.Indicator = nui.IndicatorEnd
+			}
+			return o
 		})
 	case "text":
 		v := EditorValue(func() string { s, _ := p.Value().(string); return s }, p.Set)

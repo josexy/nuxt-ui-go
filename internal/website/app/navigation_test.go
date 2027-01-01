@@ -199,3 +199,76 @@ func TestMobileSectionFocus(t *testing.T) {
 	}
 	clean(t, tt)
 }
+
+func TestPlaygroundTabs(t *testing.T) {
+	a, tt := start(t, "button")
+	p := a.page.Peek()
+	click(t, tt, "Save changes")
+	click(t, tt, "Code")
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Save changes"); ok || !tt.HasText("Copy") {
+		t.Fatal("code tab left the preview visible")
+	}
+	// Parameters stay beside the code and update it.
+	a.quick(p, "label", "Publish")()
+	tt.Frame()
+	if !tt.HasText("Parameters") || !strings.Contains(p.program.Peek().snippet, "Publish") {
+		t.Fatal("parameters do not reach the code")
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Advance(time.Second)
+	if p.tab.Peek() != "complete" || !tt.HasText(a.Route.Peek().Text("codeHint")) {
+		t.Fatal("arrow key did not select the full program", p.tab.Peek())
+	}
+	click(t, tt, "Preview")
+	tt.Advance(time.Second)
+	if !tt.HasText("Publish") || !tt.HasText("Clicked 1 times") {
+		t.Fatal("switching tabs restarted the example")
+	}
+	for _, tc := range []struct{ section, tab string }{{"code", "code"}, {"usage", "code"}, {"parameters", "preview"}} {
+		a.Navigate(a.Route.Peek().At(tc.section))
+		tt.Advance(time.Second)
+		if p.tab.Peek() != tc.tab {
+			t.Errorf("#%s shows %s, want %s", tc.section, p.tab.Peek(), tc.tab)
+		}
+	}
+	// A reader's own choice survives a resize at the same address.
+	click(t, tt, "Code")
+	tt.Resize(390, 812)
+	tt.Advance(time.Second)
+	if p.tab.Peek() != "code" {
+		t.Error("resize changed the tab")
+	}
+	clean(t, tt)
+}
+
+func TestPlaygroundLayout(t *testing.T) {
+	a, tt := start(t, "")
+	for _, d := range a.Demos {
+		t.Run(d.ID, func(t *testing.T) {
+			a.goTo(d.ID)
+			for _, width := range []float32{1440, 1280, 1160, 768, 360} {
+				tt.Resize(width, 960)
+				tt.Frame()
+				tt.Frame()
+				var card, parameters ui.Rect
+				for _, node := range tt.AccessAll() {
+					if node.Role == ui.RoleRegion && node.Name == "Preview" {
+						card = node.Bounds
+					}
+					if node.Role == ui.RoleHeading && node.Name == "Parameters" {
+						parameters = node.Bounds
+					}
+				}
+				if card.W == 0 || card.X < 0 || card.X+card.W > width || parameters.X+parameters.W > card.X+card.W {
+					t.Fatalf("width %g: card %v, parameters %v", width, card, parameters)
+				}
+				// Only a phone puts the parameters below the preview.
+				if beside := parameters.X > card.X+card.W/2; beside != (width > 360) {
+					t.Errorf("width %g: parameters beside the preview = %v", width, beside)
+				}
+			}
+		})
+	}
+	clean(t, tt)
+}

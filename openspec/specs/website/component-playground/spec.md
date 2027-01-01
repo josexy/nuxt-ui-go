@@ -7,11 +7,27 @@ Defines the interactive part of each component page: the palette toolbar, the li
 ## Requirements
 
 ### Requirement: Playground controls and preview share one card
-Each component page SHALL show the palette toolbar, the live preview, the quick parameters, the All fields editor and, when present, the event log inside one bordered card, in that order, under a "Live preview" heading that has a reset action.
+Each component page SHALL show one bordered card, exposed as a region named "Preview". Its toolbar SHALL hold the Preview, Code and Full code tabs and the palette selectors. Below it, the selected tab SHALL sit beside the quick parameters, which carry the reset action, and the two SHALL stack when the card is too narrow for both. The event log, when present, and the collapsed All fields editor SHALL follow. The page SHALL NOT add standing instructions around these controls.
 
 #### Scenario: Card structure
 - **WHEN** a component page loads
-- **THEN** the palette toolbar, preview, Parameters area and All fields disclosure appear in that order within one bordered card below the "Live preview" heading
+- **THEN** the card shows the toolbar, the preview, the Parameters area with its reset action and the collapsed All fields disclosure
+
+#### Scenario: Parameters stay in view
+- **GIVEN** a viewport 1280 pixels wide
+- **WHEN** the visitor changes a quick parameter
+- **THEN** the preview or the code being changed is beside the parameter
+
+#### Scenario: Narrow card
+- **WHEN** the page is 360 pixels wide
+- **THEN** the Parameters area appears below the preview without horizontal page scrolling
+
+### Requirement: The preview is as tall as its example
+The preview SHALL take the height of its content above a small minimum, and SHALL center a short example in the height of the parameters beside it. An example that fills its container SHALL fill that height.
+
+#### Scenario: Short example
+- **WHEN** the visitor opens the Modal page
+- **THEN** the card is no taller than its parameters need, with no reserved blank area below the trigger
 
 ### Requirement: Palette selectors show every palette with a swatch
 The toolbar SHALL offer a Primary selector listing every primary palette in the catalog data and a Neutral selector listing every neutral palette, each option showing the palette name and a color swatch. The palettes chosen SHALL apply to every component page for the rest of the browsing session.
@@ -47,11 +63,12 @@ The reset action SHALL restore every quick parameter and All fields override to 
 - **THEN** all settings return to the example's initial values, no field shows a reset marker, and the preview starts fresh
 
 ### Requirement: Preview loading and failure states keep the layout stable
-While the preview loads, the site SHALL show a localized loading status in the preview's reserved height, so content below does not move when the preview appears. If the preview fails to load within the timeout or reports a fatal error, the site SHALL show a localized failure message and a retry action that reloads only the preview.
+The preview SHALL appear together with the rest of the page. If the preview fails to load within the timeout or reports a fatal error, the site SHALL show a localized failure message and a retry action that reloads only the preview.
 
-#### Scenario: No layout shift on load
-- **WHEN** a component page loads and its preview becomes ready
-- **THEN** the Parameters area does not move vertically between the loading state and the ready state
+#### Scenario: Parameters hold their place beside a failed preview
+- **GIVEN** the Parameters area beside the preview
+- **WHEN** the preview fails or recovers
+- **THEN** the Parameters area does not move vertically
 
 #### Scenario: Retry after failure
 - **GIVEN** the preview failed to load
@@ -66,7 +83,7 @@ When the preview rejects a configuration, the playground SHALL show the preview'
 - **THEN** an alert inside the playground card shows the error message, the preview still shows the last valid configuration, and copying stays disabled
 
 ### Requirement: Quick parameters use a control that fits each value
-Each quick parameter SHALL show its localized label and its Go field key, and SHALL use a control that fits its kind:
+A component page SHALL show at most six quick parameters beside the preview, chosen in the catalog, and SHALL list the remaining ones in the All fields area, where search also finds them by key. Each quick parameter SHALL show its localized label once, followed by a control that fits its kind:
 - a choice list for choices, with a localized "Use default setting" option where the example supports it;
 - three choices (default, yes, no) for optional booleans;
 - a switch for booleans;
@@ -76,6 +93,11 @@ Each quick parameter SHALL show its localized label and its Go field key, and SH
 #### Scenario: Optional boolean
 - **WHEN** the visitor sets an optional boolean quick parameter to "No"
 - **THEN** the preview receives an explicit `false`, distinct from "Use default setting"
+
+#### Scenario: Remaining parameters
+- **GIVEN** a component with more than six parameters
+- **WHEN** the visitor opens All fields
+- **THEN** every parameter that is not beside the preview is listed there and can be edited
 
 #### Scenario: Number bounds
 - **WHEN** the visitor tries to step an integer quick parameter below its minimum
@@ -142,12 +164,17 @@ When the preview reports callback events, the playground SHALL show the five mos
 - **THEN** the event log lists the five most recent, newest first
 
 ### Requirement: Code panel shows the snippet or the complete program
-Below the playground the page SHALL show a "Go code" panel with two tabs, Component snippet and Complete program, that the keyboard can switch with arrow keys. The code SHALL be syntax highlighted as Go in colors suited to the active appearance. When highlighting is unavailable, the code SHALL still appear as plain text.
+The playground card SHALL offer the component snippet as its Code tab and the complete program as its Full code tab, which the keyboard can switch with arrow keys. Switching tabs SHALL keep the example and its state. The code SHALL be syntax highlighted as Go in colors suited to the active appearance. When highlighting is unavailable, the code SHALL still appear as plain text.
 
 #### Scenario: Switch tabs from the keyboard
-- **GIVEN** focus on the Component snippet tab
-- **WHEN** the visitor presses the Right arrow key and then Enter or Space
-- **THEN** the Complete program tab is selected and the panel shows the complete program
+- **GIVEN** focus on the Code tab
+- **WHEN** the visitor presses the Right arrow key
+- **THEN** the Full code tab is selected and the panel shows the complete program
+
+#### Scenario: Return to the preview
+- **GIVEN** a Button example clicked once
+- **WHEN** the visitor opens the Code tab and returns to the Preview tab
+- **THEN** the example still shows one click
 
 #### Scenario: Highlighting follows the appearance
 - **WHEN** the visitor switches between light and dark appearance
@@ -167,7 +194,7 @@ The code panel SHALL show the code for the configuration the preview last confir
 
 #### Scenario: Copy the confirmed code
 - **GIVEN** the preview confirmed the current settings
-- **WHEN** the visitor copies the Complete program
+- **WHEN** the visitor copies the Full code
 - **THEN** the clipboard holds exactly the displayed program text and the copy action briefly shows a copied state
 
 ### Requirement: Parameter changes update the running preview

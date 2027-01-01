@@ -89,7 +89,11 @@ func renderSite(root, out string, m website.Manifest, pages []page) error {
 			return err
 		}
 		for _, p := range pages {
-			if err := validateGuide(home.Guide(p.Demo)); err != nil {
+			basics, details := home.Guide(p.Demo)
+			if basics == "" {
+				return fmt.Errorf("%s %s: guide has no basic usage", p.ID, lang)
+			}
+			if err := validateGuide(basics + "\n\n" + details); err != nil {
 				return fmt.Errorf("%s %s: %w", p.ID, lang, err)
 			}
 			d := home

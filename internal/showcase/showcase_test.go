@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -567,5 +568,17 @@ func TestCatalogRejectsMissingOrStaleDescriptors(t *testing.T) {
 	}
 	if err := validateCatalog([]Demo{{ID: "button"}}, []string{"button"}); err != nil {
 		t.Fatal(err)
+	}
+	controls := make([]Control, MaxQuick+1)
+	for i := range controls {
+		controls[i].Key = strconv.Itoa(i)
+	}
+	for _, tc := range []struct {
+		quick []string
+		ok    bool
+	}{{nil, false}, {[]string{"1", "0"}, true}, {[]string{"1", "1"}, false}, {[]string{"unknown"}, false}} {
+		if err := validateCatalog([]Demo{{ID: "button", Controls: controls, Quick: tc.quick}}, []string{"button"}); (err == nil) != tc.ok {
+			t.Errorf("quick %v: %v", tc.quick, err)
+		}
 	}
 }

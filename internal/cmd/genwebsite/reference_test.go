@@ -38,7 +38,7 @@ func TestReferenceFiles(t *testing.T) {
 				t.Fatal(p.ID, entry.Name)
 			}
 			for _, f := range entry.Fields {
-				if f.Name == "" || f.Type == "" || f.Zero == "" {
+				if f.Name == "" || f.Type == "" {
 					t.Fatal(p.ID, f)
 				}
 			}

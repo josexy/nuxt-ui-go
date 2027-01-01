@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Defines the component website's overview page: it introduces the library, shows how to install it, states what the site offers, and leads visitors into the categorized component catalog.
+Defines the component website's overview page: it introduces the library, shows how to install it, runs one example, and leads visitors into the categorized component catalog.
 
 ## Requirements
 
 ### Requirement: Hero introduces the library and leads to the components
-The overview page SHALL open with a hero that shows the localized title and description, a primary action that opens the Button page in the active language, and a secondary action that opens the GitHub repository in a new tab.
+The overview page SHALL open with a hero that shows the localized title and description, and a primary action that opens the Button page in the active language. The header and footer SHALL hold the repository links.
 
 #### Scenario: Primary action
 - **GIVEN** the English overview page
@@ -30,15 +30,15 @@ The overview page SHALL show the command `go get github.com/josexy/nuxt-ui-go/ui
 - **WHEN** the visitor activates the copy button
 - **THEN** a localized message says copying failed and the command text can still be selected by hand
 
-### Requirement: Feature highlights describe what the site actually provides
-The overview page SHALL show a short set of localized feature highlights. Each highlight SHALL describe something the library or site actually provides, such as native Go components, live in-browser previews, editable Options fields and copyable Go code. No highlight SHALL claim that browser previews provide native file dialogs, system input methods or screen-reader support equal to the desktop.
+### Requirement: The overview runs one example beside its code
+The overview page SHALL run the catalog's default Button example beside its component snippet, in place of feature descriptions.
 
-#### Scenario: Highlights in both languages
-- **WHEN** the visitor compares the Chinese and English overview pages
-- **THEN** both show the same highlights, translated
+#### Scenario: Working example
+- **WHEN** the visitor activates the example's button on the overview page
+- **THEN** its click count increases
 
 ### Requirement: Catalog lists every component by category
-The overview page SHALL list every catalog component under the five localized category headings in sidebar order. Each heading SHALL show the number of components in that category. Each entry SHALL show the component name and localized description and SHALL link to the component page in the active language.
+The overview page SHALL list every catalog component under the five localized category headings in sidebar order. Each heading SHALL show the number of components in that category. Each entry SHALL show the component name and SHALL link to the component page in the active language. Descriptions SHALL stay in search and on the component pages.
 
 #### Scenario: Every component appears once
 - **WHEN** the overview page loads
@@ -51,7 +51,7 @@ The overview page SHALL list every catalog component under the five localized ca
 
 #### Scenario: Catalog adapts to width
 - **WHEN** the viewport narrows from desktop width to 360 pixels
-- **THEN** catalog entries reflow from several columns to one column without horizontal page scrolling
+- **THEN** catalog entries reflow into fewer columns without horizontal page scrolling
 
 ### Requirement: Component counts come from the catalog data
 Every component count on the overview page and in its page description SHALL be computed from the catalog data at build time and SHALL NOT be written into translation strings.

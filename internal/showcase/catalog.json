@@ -763,6 +763,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "label",
+      "color",
+      "variant",
+      "size",
+      "icon",
+      "disabled"
+    ],
     "state": "Pressed *ui.Signal[bool]\nChanges *ui.Signal[int]",
     "setup": "app.Pressed = ui.NewSignal(false)\napp.Changes = ui.NewSignal(0)",
     "body": "nui.Toggle(theme, app.Pressed, nui.ToggleButtonOptions{Label: {{label}}, AccessibleLabel: cmp.Or({{label}}, \"Favorite\"), Color: {{color}}, Variant: {{variant}}, ActiveColor: {{activeColor}}, ActiveVariant: {{activeVariant}}, Size: {{size}}, Disabled: {{disabled}}, Loading: {{loading}}, Leading: {{icon}}, Avatar: {{avatar}}, LoadingTrailing: {{loadingTrailing}}, Square: {{square}}, Block: {{block}}, OnChange: func(bool) { app.Changes.Set(app.Changes.Peek() + 1) }})\nui.Textf(\"Pressed: %t · Changes: %d\", app.Pressed, app.Changes)",
@@ -1072,6 +1080,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "color",
+      "variant",
+      "size",
+      "orientation",
+      "preventDeselect",
+      "disabled"
+    ],
     "state": "Value *ui.Signal[string]\nMany *nui.SelectionState[string]\nChanges, ManyChanges *ui.Signal[int]\nReverse *ui.Signal[bool]",
     "setup": "app.Value = ui.NewSignal(\"left\")\napp.Many = nui.NewSelection(\"italic\")\napp.Changes = ui.NewSignal(0)\napp.ManyChanges = ui.NewSignal(0)\napp.Reverse = ui.NewSignal(false)",
     "body": "items := []nui.ToggleGroupItem[string]{{Value: \"left\", Label: \"Left\", AccessibleLabel: \"Left\", Leading: lucide.TextAlignStart()}, {Value: \"center\", Label: \"Center\", AccessibleLabel: \"Center\", Leading: lucide.TextAlignCenter()}, {Value: \"right\", Label: \"Right\", AccessibleLabel: \"Right\", Leading: lucide.TextAlignEnd()}}\nformats := []nui.ToggleGroupItem[string]{{Value: \"italic\", Label: \"Italic\", AccessibleLabel: \"Italic\", Leading: lucide.Italic()}, {Value: \"underline\", Label: \"Underline\", AccessibleLabel: \"Underline\", Leading: lucide.Underline()}, {Value: \"strike\", Label: \"Strike\", AccessibleLabel: \"Strike\", Disabled: true}}\n// ordered gives list in reverse while app.Reverse holds true.\nordered := func(list []nui.ToggleGroupItem[string]) []nui.ToggleGroupItem[string] {\n\tif !app.Reverse.Get() {\n\t\treturn list\n\t}\n\treversed := slices.Clone(list)\n\tslices.Reverse(reversed)\n\treturn reversed\n}\nnui.ToggleGroup(theme, app.Value, func() []nui.ToggleGroupItem[string] { return ordered(items) }, nui.ToggleGroupOptions{Label: \"Alignment\", Color: {{color}}, Variant: {{variant}}, ActiveColor: {{activeColor}}, ActiveVariant: {{activeVariant}}, Size: {{size}}, Disabled: {{disabled}}, Orientation: {{orientation}}, RovingFocus: {{rovingFocus}}, Loop: {{loop}}, PreventDeselect: {{preventDeselect}}, Block: {{block}}, Square: {{square}}, OnChange: func() { app.Changes.Set(app.Changes.Peek() + 1) }})\nui.Textf(\"Single: %s · Changes: %d\", app.Value, app.Changes)\nnui.ToggleGroupMultiple(theme, app.Many, func() []nui.ToggleGroupItem[string] { return ordered(formats) }, nui.ToggleGroupOptions{Label: \"Formatting\", Color: {{color}}, Variant: {{variant}}, ActiveColor: {{activeColor}}, ActiveVariant: {{activeVariant}}, Size: {{size}}, Disabled: {{disabled}}, Orientation: {{orientation}}, RovingFocus: {{rovingFocus}}, Loop: {{loop}}, Block: {{block}}, Square: {{square}}, OnChange: func() { app.ManyChanges.Set(app.ManyChanges.Peek() + 1) }})\nui.Text(func() string { return fmt.Sprintf(\"Multiple: %v · Changes: %d\", app.Many.Values(), app.ManyChanges.Get()) })\nnui.Button(theme, \"Reverse items\", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })",
@@ -1326,6 +1342,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "label",
+      "color",
+      "variant",
+      "size",
+      "icon",
+      "loading"
     ],
     "state": "Clicks *ui.Signal[int]",
     "setup": "app.Clicks = ui.NewSignal(0)",
@@ -1647,6 +1671,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "label",
+      "color",
+      "variant",
+      "size",
+      "icon",
+      "avatar"
+    ],
     "state": "",
     "setup": "",
     "body": "badgeTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Badge(badgeTheme, {{label}}, nui.BadgeOptions{Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Leading: {{icon}}, Avatar: {{avatar}}, Square: {{square}}}).Style(s.AlignSelf(s.Start))",
@@ -1958,6 +1990,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "label",
+      "description",
+      "color",
+      "variant",
+      "orientation",
+      "closable"
+    ],
     "state": "Hidden *ui.Signal[bool]\nReviewed, Closed *ui.Signal[int]",
     "setup": "app.Hidden = ui.NewSignal(false)\napp.Reviewed = ui.NewSignal(0)\napp.Closed = ui.NewSignal(0)",
     "body": "alertTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Button(alertTheme, \"Reopen notice\", nui.ButtonOptions{Variant: nui.Outline, Size: nui.XS}).OnClick(func() { app.Hidden.Set(false) })\nui.Show(func() bool { return !app.Hidden.Get() }, func() {\n\tnui.Alert(alertTheme, nui.AlertOptions{Title: {{label}}, Description: {{description}}, Color: {{color}}, Variant: {{variant}}, Icon: lucide.Info(), Avatar: {{avatar}}, Orientation: nui.Set({{orientation}}), Close: {{closeDisabled}}, CloseIcon: {{customCloseIcon}}, OnClose: {{closable}}, Actions: func() {\n\t\tnui.Button(alertTheme, \"Review changes\", nui.ButtonOptions{Size: nui.XS, Color: nui.Neutral, Variant: nui.Subtle}).OnClick(func() { app.Reviewed.Set(app.Reviewed.Peek() + 1) })\n\t}})\n})\nui.Textf(\"Reviewed %d times; closed %d times\", app.Reviewed, app.Closed)",
@@ -2133,6 +2173,14 @@
         ],
         "goType": "nui.Slots"
       }
+    ],
+    "quick": [
+      "text",
+      "color",
+      "size",
+      "icon",
+      "chip",
+      "label"
     ],
     "state": "",
     "setup": "",
@@ -2467,6 +2515,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "label",
+      "color",
+      "size",
+      "position",
+      "inset",
+      "hidden"
+    ],
     "state": "Count *ui.Signal[int]",
     "setup": "app.Count = ui.NewSignal(0)",
     "body": "chipTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nui.Row().Style(s.Gap(24), s.Align(s.Center)).Children(func() {\n\tnui.Chip(chipTheme, nui.ChipOptions{Text: {{label}}, Color: {{color}}, Size: {{size}}, Hidden: {{hidden}}, Position: {{position}}, Inset: {{inset}}, Decoration: nui.Decoration{Slots: {{styledText}}}}, func() {\n\t\tnui.Button(chipTheme, \"Notifications\", nui.ButtonOptions{Variant: nui.Outline, AccessibleLabel: \"Notifications \" + {{label}}}).OnClick(func() { app.Count.Set(app.Count.Peek() + 1) })\n\t})\n\tnui.Chip(chipTheme, nui.ChipOptions{Text: {{label}}, Color: {{color}}, Size: {{size}}, Hidden: {{hidden}}, Decoration: nui.Decoration{Slots: {{styledText}}}}, nil)\n})\nui.Textf(\"Host actions: %d\", app.Count)",
@@ -2692,6 +2748,14 @@
         ],
         "goType": "func()"
       }
+    ],
+    "quick": [
+      "label",
+      "color",
+      "size",
+      "orientation",
+      "position",
+      "lineType"
     ],
     "state": "Draft *ui.Signal[string]",
     "setup": "app.Draft = ui.NewSignal(\"Persistent draft\")",
@@ -3157,6 +3221,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "value",
+      "color",
+      "size",
+      "orientation",
+      "animation",
+      "indeterminate"
+    ],
     "state": "",
     "setup": "",
     "body": "progressTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Progress(progressTheme, {{value}}, nui.ProgressOptions{Label: \"Progress\", Color: {{color}}, Size: {{size}}, Max: nui.Set(float64({{max}})), Indeterminate: {{indeterminate}}, Orientation: {{orientation}}, Inverted: {{inverted}}, Animate: {{animate}}, Animation: {{animation}}})",
@@ -3334,6 +3406,13 @@
         ],
         "goType": "nui.Slots"
       }
+    ],
+    "quick": [
+      "color",
+      "size",
+      "orientation",
+      "max",
+      "hideLegend"
     ],
     "state": "",
     "setup": "",
@@ -3554,6 +3633,14 @@
         "goType": "nui.Slots"
       }
     ],
+    "quick": [
+      "label",
+      "size",
+      "variant",
+      "icon",
+      "avatar",
+      "loading"
+    ],
     "state": "Created *ui.Signal[int]",
     "setup": "app.Created = ui.NewSignal(0)",
     "body": "nui.Empty(theme, nui.EmptyOptions{Title: {{label}}, Description: \"Create a project to get started.\", Icon: {{icon}}, Avatar: {{avatar}}, Size: {{size}}, Variant: {{variant}}, Loading: {{loading}}, Header: {{customHeader}}, Body: {{customBody}}, Actions: func() {\n\tnui.Button(theme, \"Create project\", nui.ButtonOptions{}).OnClick(func() { app.Created.Set(app.Created.Peek() + 1) })\n}, Footer: func() {\n\tui.Textf(\"Created: %d\", app.Created)\n}, Decoration: nui.Decoration{Slots: {{loadingColor}}}})",
@@ -3725,6 +3812,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "label",
+      "size",
+      "avatar",
+      "chip",
+      "vertical",
+      "disabled"
     ],
     "state": "Activated *ui.Signal[int]",
     "setup": "app.Activated = ui.NewSignal(0)",
@@ -3991,6 +4086,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "placeholder",
+      "color",
+      "variant",
+      "size",
+      "clearable",
+      "disabled"
     ],
     "state": "Value *ui.Signal[string]\nChanges, Submits, Clears *ui.Signal[int]",
     "setup": "app.Value = ui.NewSignal(\"\")\napp.Changes = ui.NewSignal(0)\napp.Submits = ui.NewSignal(0)\napp.Clears = ui.NewSignal(0)",
@@ -4289,6 +4392,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "placeholder",
+      "color",
+      "variant",
+      "size",
+      "rows",
+      "autoResize"
+    ],
     "state": "Value *ui.Signal[string]\nChanges, Clears *ui.Signal[int]",
     "setup": "app.Value = ui.NewSignal(\"\")\napp.Changes = ui.NewSignal(0)\napp.Clears = ui.NewSignal(0)",
     "body": "fieldTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} {\n\t\tt.InvertedBackground = s.Hex(\"#7e22ce\")\n\t\tif t.Dark {\n\t\t\tt.InvertedBackground = s.Hex(\"#c084fc\")\n\t\t}\n\t}\n\treturn t\n})\nnui.Textarea(fieldTheme, app.Value, nui.TextareaOptions{InputOptions: nui.InputOptions{Label: {{label}}, Placeholder: {{placeholder}}, Color: {{color}}, Size: {{size}}, Variant: {{variant}}, Disabled: {{disabled}}, ReadOnly: {{readOnly}}, Loading: {{loading}}, LoadingTrailing: {{loadingTrailing}}, Avatar: {{avatar}}, Clearable: {{clearable}}, Highlight: {{highlight}}, Decoration: nui.Decoration{Slots: {{loadingColor}}}, OnChange: func(string) { app.Changes.Set(app.Changes.Peek() + 1) }, OnClear: func() { app.Clears.Set(app.Clears.Peek() + 1) }}, Rows: {{rows}}, MaxRows: {{maxRows}}, AutoResize: {{autoResize}}})\nui.Textf(\"Changes: %d · Clears: %d\", app.Changes, app.Clears)",
@@ -4434,6 +4545,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "label",
+      "description",
+      "hint",
+      "help",
+      "error",
+      "required"
     ],
     "state": "Value *ui.Signal[string]",
     "setup": "app.Value = ui.NewSignal(\"\")",
@@ -4731,6 +4850,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "label",
+      "color",
+      "size",
+      "variant",
+      "indicator",
+      "disabled"
+    ],
     "state": "Value *ui.Signal[bool]\nChanges *ui.Signal[int]\nTri *ui.Signal[nui.CheckState]\nTriChanges *ui.Signal[int]",
     "setup": "app.Value = ui.NewSignal(false)\napp.Changes = ui.NewSignal(0)\napp.Tri=ui.NewSignal(nui.Indeterminate)\napp.TriChanges=ui.NewSignal(0)",
     "body": "icon := func(svg *ui.SVG) *ui.SVG { if {{customIcons}} { return svg }; return nil }\nnui.FormField(theme, nui.FormFieldOptions{Label: \"Notification policy\", Help: \"Applies to this workspace\", Required: {{required}}}, func(inner nui.Theme) {\n\tnui.Checkbox(inner, app.Value, nui.CheckboxOptions{Label: {{label}}, Description: \"Updates are saved locally in this example.\", Color: {{color}}, Size: {{size}}, Disabled: {{disabled}}, Loading: {{loading}}, CheckedIcon: icon(lucide.Heart()), Variant: {{variant}}, Indicator: {{indicator}}, OnChange: func(bool) { app.Changes.Set(app.Changes.Peek()+1) }})\n})\nui.Textf(\"Enabled: %t\", app.Value)\nui.Textf(\"Changes: %d\", app.Changes)\nnui.CheckboxTri(theme,app.Tri,nui.CheckboxTriOptions{CheckboxOptions:nui.CheckboxOptions{Label:\"All items\",Color:{{color}},Size:{{size}},Disabled:{{disabled}},Variant:{{variant}}},OnStateChange:func(nui.CheckState){app.TriChanges.Set(app.TriChanges.Peek()+1)}})\nnui.Button(theme,\"Set mixed externally\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Tri.Set(nui.Indeterminate)})\nui.Textf(\"Mixed state: %d · Changes: %d\",app.Tri,app.TriChanges)",
@@ -4884,6 +5011,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "label",
+      "color",
+      "size",
+      "highlight",
+      "loading",
+      "disabled"
     ],
     "state": "Value *ui.Signal[bool]\nChanges *ui.Signal[int]",
     "setup": "app.Value = ui.NewSignal(false)\napp.Changes = ui.NewSignal(0)",
@@ -5079,6 +5214,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "color",
+      "size",
+      "variant",
+      "indicator",
+      "horizontal",
+      "disabled"
+    ],
     "state": "Values *ui.Set[string]\nReverse *ui.Signal[bool]\nChanges *ui.Signal[int]\nItems *ui.Signal[[]nui.Option[string]]",
     "setup": "app.Values = ui.NewSet[string]()\napp.Reverse = ui.NewSignal(false)\napp.Changes = ui.NewSignal(0)\napp.Items = ui.NewSignalFunc([]nui.Option[string]{{Value:\"go\", Label:\"Go\"}, {Value:\"rust\", Label:\"Rust\"}, {Value:\"typescript\", Label:\"TypeScript\"}}, nil)",
     "body": "nui.FormField(theme, nui.FormFieldOptions{Label: \"Language preferences\"}, func(inner nui.Theme) {\n\tnui.CheckboxGroup(inner, app.Values, func() []nui.Option[string] {\n\t\tnext := slices.Clone(app.Items.Get())\n\t\tif {{customIcons}} {\n\t\t\tfor i := range next { if next[i].Icon == nil { switch next[i].Value {case \"go\": next[i].Icon=lucide.Code(); case \"rust\": next[i].Icon=lucide.Flame(); default: next[i].Icon=lucide.FileCode()} } }\n\t\t}\n\t\tif app.Reverse.Get() { slices.Reverse(next) }\n\t\treturn next\n\t}, nui.CheckboxGroupOptions{Label: \"Languages\", Color: {{color}}, Size: {{size}}, Disabled: {{disabled}}, Horizontal: {{horizontal}}, Variant: {{variant}}, Indicator: {{indicator}}, Loop: nui.Set({{loop}}), OnChange: func() { app.Changes.Set(app.Changes.Peek()+1) }})\n})\nui.Text(func() string { values:=app.Values.Keys(); slices.Sort(values); return fmt.Sprintf(\"Selected: %v\",values) })\nnui.Button(theme, \"Reverse choices\", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })\nui.Textf(\"Changes: %d\", app.Changes)",
@@ -5272,6 +5415,14 @@
         "kind": "boolean",
         "default": true
       }
+    ],
+    "quick": [
+      "color",
+      "size",
+      "variant",
+      "indicator",
+      "horizontal",
+      "disabled"
     ],
     "state": "Value *ui.Signal[string]\nReverse *ui.Signal[bool]\nChanges *ui.Signal[int]\nItems *ui.Signal[[]nui.Option[string]]",
     "setup": "app.Value = ui.NewSignal(\"\")\napp.Reverse = ui.NewSignal(false)\napp.Changes = ui.NewSignal(0)\napp.Items = ui.NewSignalFunc([]nui.Option[string]{{Value:\"go\", Label:\"Go\"}, {Value:\"rust\", Label:\"Rust\"}, {Value:\"typescript\", Label:\"TypeScript\"}}, nil)",
@@ -5496,6 +5647,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "color",
+      "size",
+      "step",
+      "vertical",
+      "tooltip",
+      "disabled"
+    ],
     "state": "Value *ui.Signal[float64]\nChanges, Commits, SharedChanges *ui.Signal[int]\nLow, High *ui.Signal[float64]\nRangeChanges, RangeCommits *ui.Signal[int]",
     "setup": "app.Value = ui.NewSignal(40.0)\napp.Changes = ui.NewSignal(0)\napp.Commits = ui.NewSignal(0)\napp.SharedChanges = ui.NewSignal(0)\napp.Low = ui.NewSignal(20.0)\napp.High = ui.NewSignal(80.0)\napp.RangeChanges = ui.NewSignal(0)\napp.RangeCommits = ui.NewSignal(0)",
     "body": "sliderTheme := theme.Derive(func(t nui.Tokens) nui.Tokens {\n\tif {{customNeutral}} { t.InvertedBackground=s.Hex(\"#7e22ce\"); if t.Dark { t.InvertedBackground=s.Hex(\"#c084fc\") } }\n\treturn t\n})\nparts := func() nui.Slots {\n\tparts := nui.Slots{}\n\tif {{customParts}} { parts[nui.Indicator]=s.Background(sliderTheme.Get().Info); parts[nui.Thumb]=s.Of(s.Background(sliderTheme.Get().Elevated),s.BorderColor(sliderTheme.Get().Info)) }\n\tif {{padded}} { if {{vertical}} { parts[nui.Root]=s.Padding(48,0) } else {parts[nui.Root]=s.Padding(0,48)} }\n\treturn parts\n}\nui.Column().Disabled({{parentDisabled}}).Style(s.Gap(16)).Children(func() {\n\tnui.FormField(sliderTheme, func() nui.FormFieldOptions { err := \"\"; if {{fieldError}} { err=\"Choose another value\" }; return nui.FormFieldOptions{Error:err} }, func(inner nui.Theme) {\n\t\tnui.Slider(inner, app.Value, func() nui.SliderOptions { return nui.SliderOptions{Label: \"Volume\", Min:nui.Set(0.0), Max:nui.Set(100.0), Step:{{step}}, Color:{{color}}, Size:{{size}}, Disabled:{{disabled}}, Vertical:{{vertical}}, Inverted:{{inverted}}, Tooltip:{{tooltip}}, Decoration:nui.Decoration{Slots:parts()}, OnChange:func(float64){app.Changes.Set(app.Changes.Peek()+1)}, OnCommit:func(float64){app.Commits.Set(app.Commits.Peek()+1)}} })\n\t})\n\tui.Textf(\"Value: %g · Changes: %d · Commits: %d\",app.Value,app.Changes,app.Commits)\n\tnui.Slider(sliderTheme,app.Value,nui.SliderOptions{Label:\"Shared volume\",Step:{{step}},Color:{{color}},Size:{{size}},Disabled:{{disabled}},Vertical:{{vertical}},Inverted:{{inverted}},OnChange:func(float64){app.SharedChanges.Set(app.SharedChanges.Peek()+1)}})\n\tui.Textf(\"Shared control changes: %d\",app.SharedChanges)\n\tnui.RangeSlider(sliderTheme, app.Low, app.High, func() nui.RangeSliderOptions {\n\t\torientation := nui.Horizontal\n\t\tif {{vertical}} { orientation = nui.Vertical }\n\t\treturn nui.RangeSliderOptions{Label:\"Price range\", Step:{{step}}, MinStepsBetweenThumbs:{{minimumGap}}, ReadOnly:{{rangeReadOnly}}, Color:{{color}}, Size:{{size}}, Disabled:{{disabled}}, Orientation:orientation, Inverted:{{inverted}}, Tooltip:{{tooltip}}, Decoration:nui.Decoration{Slots:parts()}, OnChange:func(float64,float64){app.RangeChanges.Set(app.RangeChanges.Peek()+1)}, OnCommit:func(float64,float64){app.RangeCommits.Set(app.RangeCommits.Peek()+1)}}\n\t})\n\tui.Textf(\"Range: %g–%g · Changes: %d · Commits: %d\", app.Low, app.High, app.RangeChanges, app.RangeCommits)\n})",
@@ -5713,6 +5872,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "placeholder",
+      "color",
+      "variant",
+      "size",
+      "loading",
+      "disabled"
     ],
     "state": "Value *ui.Signal[string]\nMany *ui.Signal[[]string]\nItems *ui.Signal[[]nui.Option[string]]\nOpen, ManyOpen *ui.Signal[bool]\nChanges, ManyChanges *ui.Signal[int]",
     "setup": "app.Value=ui.NewSignal(\"\")\napp.Many=ui.NewSignalFunc([]string{},slices.Equal)\napp.Items=ui.NewSignalFunc([]nui.Option[string]{{Value:\"go\",Label:\"Go\",Description:\"Backend services\",Icon:lucide.Code()},{Value:\"rust\",Label:\"Rust\",Description:\"Native applications\",Icon:lucide.Code()},{Value:\"blocked\",Label:\"Disabled language\",Disabled:true},{Value:\"typescript\",Label:\"TypeScript\",Description:\"Web applications\",Icon:lucide.Code()}},nil)\napp.Open,app.ManyOpen=ui.NewSignal(false),ui.NewSignal(false)\napp.Changes,app.ManyChanges=ui.NewSignal(0),ui.NewSignal(0)",
@@ -6077,6 +6244,14 @@
         ]
       }
     ],
+    "quick": [
+      "placeholder",
+      "color",
+      "variant",
+      "size",
+      "multiple",
+      "create"
+    ],
     "state": "Value,Query,Created *ui.Signal[string]\nMany *ui.Signal[[]string]\nItems *ui.Signal[[]nui.Option[string]]\nOpen *ui.Signal[bool]\nQueries,Selections,Values,Clears,Submits *ui.Signal[int]",
     "setup": "app.Value,app.Query,app.Created=ui.NewSignal(\"\"),ui.NewSignal(\"\"),ui.NewSignal(\"\")\napp.Many=ui.NewSignalFunc([]string{},slices.Equal)\napp.Items=ui.NewSignalFunc([]nui.Option[string]{{Value:\"go\",Label:\"Go\",Description:\"Backend services\",Icon:lucide.Code()},{Value:\"rust\",Label:\"Rust\",Description:\"Native applications\",Icon:lucide.Code()},{Value:\"blocked\",Label:\"Disabled language\",Disabled:true},{Value:\"typescript\",Label:\"TypeScript\",Description:\"Web applications\",Icon:lucide.Code()}},nil)\napp.Open=ui.NewSignal(false)\napp.Queries,app.Selections,app.Values,app.Clears,app.Submits=ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0)",
     "body": "options := func() nui.InputMenuOptions {\n var avatar *nui.AvatarOptions\n var selected,remove,clear *ui.SVG\n var create func(string)\n if {{avatar}} {avatar=&nui.AvatarOptions{Text:\"GO\",Alt:\"Search avatar\"}}\n if {{customIcons}} {selected=lucide.Heart();remove=lucide.Minus();clear=lucide.Eraser()}\n if {{create}} {create=func(value string){app.Created.Set(value)}}\n return nui.InputMenuOptions{InputOptions:nui.InputOptions{Avatar:avatar,Label:cmp.Or({{label}},\"Language search\"),Placeholder:{{placeholder}},Color:{{color}},Size:{{size}},Variant:{{variant}},Disabled:{{disabled}},ReadOnly:{{readOnly}},Loading:{{loading}},LoadingTrailing:{{loadingTrailing}},Clearable:{{clearable}},OnChange:func(string){app.Queries.Set(app.Queries.Peek()+1)},OnClear:func(){app.Clears.Set(app.Clears.Peek()+1)},OnSubmit:func(string){app.Submits.Set(app.Submits.Peek()+1)}},SelectedIcon:selected,DeleteIcon:remove,ClearIcon:clear,OnCreate:create,SearchExecution:{{searchExecution}},Mode:{{mode}},SearchTerm:app.Query,Open:app.Open,Loop:{{loop}},HighlightOnHover:{{highlightOnHover}},OpenOnClick:{{openOnClick}},OpenOnFocus:{{openOnFocus}},ResetSearchTermOnSelect:{{resetOnSelect}},ResetSearchTermOnBlur:{{resetOnBlur}},ResetModelValueOnClear:{{resetModel}},CreateAtTop:{{createAtTop}},OnSelect:func(string){app.Selections.Set(app.Selections.Peek()+1)},OnValuesChange:func(){app.Values.Set(app.Values.Peek()+1)}}\n}\nui.DynamicOn(func()bool{return {{multiple}}},func(multiple bool){\n if multiple {nui.InputMenuMultiple(theme,app.Many,app.Items,options)}else{nui.InputMenu(theme,app.Value,app.Items,options)}\n})\nui.Textf(\"Query: %s · Selected: %s · IDs: %v\",app.Query,app.Value,app.Many)\nui.Textf(\"Events: query %d · select %d · values %d · clear %d · submit %d\",app.Queries,app.Selections,app.Values,app.Clears,app.Submits)\nui.Textf(\"Open: %v · Create request: %s\",app.Open,app.Created)\nnui.Button(theme,\"Toggle search list\",nui.ButtonOptions{Variant:nui.Outline,Disabled:{{disabled}}||{{readOnly}}}).OnClick(func(){app.Open.Set(!app.Open.Peek())})",
@@ -6227,6 +6402,14 @@
           }
         ]
       }
+    ],
+    "quick": [
+      "label",
+      "mode",
+      "placement",
+      "width",
+      "dismissible",
+      "disabled"
     ],
     "state": "Open, MotionOff *ui.Signal[bool]\nDraft *ui.Signal[string]",
     "setup": "app.Open = ui.NewSignal(false)\napp.MotionOff = ui.NewSignal(false)\napp.Draft = ui.NewSignal(\"Editable content\")",
@@ -6496,6 +6679,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "label",
+      "dismissible",
+      "closeButton",
+      "overlay",
+      "transition",
+      "fullscreen"
+    ],
     "state": "Open *ui.Signal[bool]\nValue *ui.Signal[string]\nClosed,Prevented *ui.Signal[int]",
     "setup": "app.Open=ui.NewSignal(false)\napp.Value=ui.NewSignal(\"\")\napp.Closed,app.Prevented=ui.NewSignal(0),ui.NewSignal(0)",
     "body": "var trigger ui.Element\nnui.Button(theme,\"Open dialog\",nui.ButtonOptions{}).Ref(&trigger).OnClick(func(){app.Open.Set(true)})\nnui.Modal(theme,app.Open,func()nui.ModalOptions{\n title,description:={{label}},\"Edit and save the project name.\"\n closeButton:={{closeButton}}\n if {{headerless}} {title,description,closeButton=\"\",\"\",nui.Set(false)}\n var closeOptions *nui.ButtonOptions\n var closeIcon *ui.SVG\n if {{customClose}} {closeOptions=&nui.ButtonOptions{Size:nui.XL,Color:nui.Error,Variant:nui.Soft,AccessibleLabel:\"Configured dialog close\"};closeIcon=lucide.Check()}\n return nui.ModalOptions{Title:title,Description:description,Dismissible:{{dismissible}},CloseButton:closeButton,Fullscreen:{{fullscreen}},Overlay:{{overlay}},Transition:{{transition}},Close:closeOptions,CloseIcon:closeIcon,ReturnFocus:&trigger,OnClose:func(){app.Closed.Set(app.Closed.Peek()+1)},OnClosePrevent:func(){app.Prevented.Set(app.Prevented.Peek()+1)},Footer:func(inner nui.Theme){nui.Button(inner,\"Save\",nui.ButtonOptions{}).OnClick(func(){app.Open.Set(false)})}}\n},func(inner nui.Theme){\n nui.Input(inner,app.Value,nui.InputOptions{Label:\"Project name\"}).Style(s.Width(s.Fill))\n ui.Text(\"The body scrolls while the header and footer stay visible.\")\n ui.Show(func()bool{return {{longBody}}},func(){for i:=range 18{ui.Textf(\"Detail row %02d\",i+1).Style(s.Height(32))}})\n})\nui.Textf(\"Close notifications: %d · Prevented: %d\",app.Closed,app.Prevented)",
@@ -6626,6 +6817,13 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "label",
+      "side",
+      "dismissible",
+      "transition",
+      "inset"
     ],
     "state": "Open *ui.Signal[bool]\nDraft *ui.Signal[string]\nClosed,Prevented *ui.Signal[int]",
     "setup": "app.Open=ui.NewSignal(false)\napp.Draft=ui.NewSignal(\"\")\napp.Closed,app.Prevented=ui.NewSignal(0),ui.NewSignal(0)",
@@ -6794,6 +6992,14 @@
         "min": 160,
         "max": 480
       }
+    ],
+    "quick": [
+      "label",
+      "description",
+      "color",
+      "position",
+      "action",
+      "persistent"
     ],
     "state": "Used,Closed,Published *ui.Signal[int];Last *ui.Signal[string]",
     "setup": "app.Used=ui.NewSignal(0);app.Closed=ui.NewSignal(0);app.Published=ui.NewSignal(0);app.Last=ui.NewSignal(\"\")",
@@ -7037,6 +7243,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "label",
+      "size",
+      "placement",
+      "filter",
+      "loop",
+      "disabled"
+    ],
     "state": "Open *ui.Signal[bool]\nAction,Query,SubQuery,NativeAction *ui.Signal[string]\nPinned,Reverse,NativePinned,TargetMoved *ui.Signal[bool]\nActions,CheckedChanges,OpenChanges,Queries,NativeActions,TargetClicks *ui.Signal[int]\nAct func(string)",
     "setup": "app.Open=ui.NewSignal(false)\napp.Action,app.Query,app.SubQuery,app.NativeAction=ui.NewSignal(\"\"),ui.NewSignal(\"\"),ui.NewSignal(\"\"),ui.NewSignal(\"\")\napp.Pinned,app.Reverse,app.NativePinned,app.TargetMoved=ui.NewSignal(false),ui.NewSignal(false),ui.NewSignal(false),ui.NewSignal(false)\napp.Actions,app.CheckedChanges,app.OpenChanges,app.Queries,app.NativeActions,app.TargetClicks=ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0)\napp.Act=func(name string){app.Action.Set(name);app.Actions.Set(app.Actions.Peek()+1)}",
     "body": "menuItems:=ui.NewMemoFunc(func()[]nui.MenuItem{\n var avatar *nui.AvatarOptions\n icon:=lucide.Pencil()\n if {{avatar}} {avatar=&nui.AvatarOptions{Alt:\"Editor avatar\",Text:\"ED\"};icon=nil}\n items:=[]nui.MenuItem{\n  {ID:\"edit\",Label:\"Edit\",Description:\"Change project details\",Icon:icon,Avatar:avatar,Loading:{{loading}},Shortcut:\"Ctrl+E\",OnSelect:func(){app.Act(\"Edit\")}},\n  {ID:\"copy\",Label:\"Duplicate\",Description:\"Copy this project\",Icon:lucide.Copy(),OnSelect:func(){app.Act(\"Duplicate\")}},\n  {ID:\"archive\",Label:\"Archive\",Disabled:{{disabled}},Color:nui.Warning,OnSelect:func(){app.Act(\"Archive\")}},\n  {ID:\"separator\",Kind:nui.MenuSeparator},\n  {ID:\"pin\",Label:\"Pinned\",Checked:nui.Set(app.Pinned.Get()),Close:nui.Set(false),OnCheckedChange:func(v bool){app.Pinned.Set(v);app.CheckedChanges.Set(app.CheckedChanges.Peek()+1)},OnSelect:func(){app.Act(\"Pinned\")}},\n  {ID:\"export\",Label:\"Export\",Children:[]nui.MenuItem{{ID:\"csv\",Label:\"CSV\",OnSelect:func(){app.Act(\"CSV\")}},{ID:\"json\",Label:\"JSON\",OnSelect:func(){app.Act(\"JSON\")}}},Content:&nui.MenuContentOptions{Filter:{{subFilter}},SearchTerm:app.SubQuery,FilterInput:&nui.InputOptions{Label:\"Export search\"}}},\n  {ID:\"reorder\",Label:\"Reverse actions\",Close:nui.Set(false),OnSelect:func(){app.Reverse.Set(!app.Reverse.Peek());app.Action.Set(\"Reordered\")}},\n }\n if {{large}} {for i:=range 10000{label:=fmt.Sprintf(\"Command %05d\",i);items=append(items,nui.MenuItem{ID:fmt.Sprintf(\"command-%d\",i),Label:label,OnSelect:func(){app.Act(label)}})}}\n if app.Reverse.Get(){slices.Reverse(items)}\n return items\n},nil)\nanchor:=nui.Button(theme,{{label}},func()nui.ButtonOptions{return nui.ButtonOptions{AccessibleLabel:cmp.Or({{label}},\"Example action\"),Size:{{size}},Variant:nui.Outline,Disabled:{{disabledMenu}}}})\n\nnui.DropdownMenu(theme,anchor,app.Open,menuItems,func()nui.MenuOptions{\n var checkedIcon,loadingIcon *ui.SVG\n if {{customIcons}} {checkedIcon=lucide.Heart();loadingIcon=lucide.RefreshCw()}\n var width nui.Optional[float32]\n if {{customWidth}} {width=nui.Set(float32({{width}}))}\n return nui.MenuOptions{SearchExecution:{{searchExecution}},Label:\"Project actions\",Size:{{size}},Disabled:{{disabledMenu}},Loop:{{loop}},Width:width,Placement:{{placement}},CheckedIcon:checkedIcon,LoadingIcon:loadingIcon,Filter:{{filter}},IgnoreFilter:{{ignoreFilter}},FilterFields:[]string{\"label\",\"description\"},SearchTerm:app.Query,FilterInput:&nui.InputOptions{Label:\"Action search\",Clearable:true},OnSearchTermChange:func(string){app.Queries.Set(app.Queries.Peek()+1)},OnOpenChange:func(bool){app.OpenChanges.Set(app.OpenChanges.Peek()+1)}}\n})\nui.Text(app.Action)\nui.Textf(\"Actions: %d · Checked changes: %d · Open changes: %d\",app.Actions,app.CheckedChanges,app.OpenChanges)\nui.Textf(\"Query: %s · Changes: %d · Pinned: %v\",app.Query,app.Queries,app.Pinned)\n\nplain:=nui.Button(theme,\"Plain commands\",func()nui.ButtonOptions{return nui.ButtonOptions{Variant:nui.Soft,Disabled:{{disabledMenu}}}}).Style(s.AlignSelf(s.Start))\nplain.Menu(func(m *ui.Menu){\n m.Item(\"Duplicate command\").ID(\"copy\").Shortcut(ui.Ctrl,ui.KeyD).OnClick(func(){app.NativeAction.Set(\"Duplicated\");app.NativeActions.Set(app.NativeActions.Peek()+1)})\n m.Item(\"Unavailable command\").ID(\"unavailable\").Disabled(true)\n m.Separator()\n m.Item(\"Pin command\").ID(\"pin\").Checked(app.NativePinned.Get()).OnClick(func(){app.NativePinned.Set(!app.NativePinned.Peek());app.NativeAction.Set(\"Pinned\");app.NativeActions.Set(app.NativeActions.Peek()+1)})\n m.Submenu(\"Export format\",func(m *ui.Menu){m.Item(\"CSV command\").ID(\"csv\").OnClick(func(){app.NativeAction.Set(\"CSV\");app.NativeActions.Set(app.NativeActions.Peek()+1)})})\n})\nui.Textf(\"Plain actions: %d · Result: %s · Pinned: %v\",app.NativeActions,app.NativeAction,app.NativePinned)",
@@ -7279,6 +7493,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "label",
+      "size",
+      "placement",
+      "filter",
+      "loop",
+      "disabled"
+    ],
     "state": "Open *ui.Signal[bool]\nAction,Query,SubQuery,NativeAction *ui.Signal[string]\nPinned,Reverse,NativePinned,TargetMoved *ui.Signal[bool]\nActions,CheckedChanges,OpenChanges,Queries,NativeActions,TargetClicks *ui.Signal[int]\nAct func(string)",
     "setup": "app.Open=ui.NewSignal(false)\napp.Action,app.Query,app.SubQuery,app.NativeAction=ui.NewSignal(\"\"),ui.NewSignal(\"\"),ui.NewSignal(\"\"),ui.NewSignal(\"\")\napp.Pinned,app.Reverse,app.NativePinned,app.TargetMoved=ui.NewSignal(false),ui.NewSignal(false),ui.NewSignal(false),ui.NewSignal(false)\napp.Actions,app.CheckedChanges,app.OpenChanges,app.Queries,app.NativeActions,app.TargetClicks=ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0)\napp.Act=func(name string){app.Action.Set(name);app.Actions.Set(app.Actions.Peek()+1)}",
     "body": "menuItems:=ui.NewMemoFunc(func()[]nui.MenuItem{\n var avatar *nui.AvatarOptions\n icon:=lucide.Pencil()\n if {{avatar}} {avatar=&nui.AvatarOptions{Alt:\"Editor avatar\",Text:\"ED\"};icon=nil}\n items:=[]nui.MenuItem{\n  {ID:\"edit\",Label:\"Edit\",Description:\"Change project details\",Icon:icon,Avatar:avatar,Loading:{{loading}},Shortcut:\"Ctrl+E\",OnSelect:func(){app.Act(\"Edit\")}},\n  {ID:\"copy\",Label:\"Duplicate\",Description:\"Copy this project\",Icon:lucide.Copy(),OnSelect:func(){app.Act(\"Duplicate\")}},\n  {ID:\"archive\",Label:\"Archive\",Disabled:{{disabled}},Color:nui.Warning,OnSelect:func(){app.Act(\"Archive\")}},\n  {ID:\"separator\",Kind:nui.MenuSeparator},\n  {ID:\"pin\",Label:\"Pinned\",Checked:nui.Set(app.Pinned.Get()),Close:nui.Set(false),OnCheckedChange:func(v bool){app.Pinned.Set(v);app.CheckedChanges.Set(app.CheckedChanges.Peek()+1)},OnSelect:func(){app.Act(\"Pinned\")}},\n  {ID:\"export\",Label:\"Export\",Children:[]nui.MenuItem{{ID:\"csv\",Label:\"CSV\",OnSelect:func(){app.Act(\"CSV\")}},{ID:\"json\",Label:\"JSON\",OnSelect:func(){app.Act(\"JSON\")}}},Content:&nui.MenuContentOptions{Filter:{{subFilter}},SearchTerm:app.SubQuery,FilterInput:&nui.InputOptions{Label:\"Export search\"}}},\n  {ID:\"reorder\",Label:\"Reverse actions\",Close:nui.Set(false),OnSelect:func(){app.Reverse.Set(!app.Reverse.Peek());app.Action.Set(\"Reordered\")}},\n }\n if {{large}} {for i:=range 10000{label:=fmt.Sprintf(\"Command %05d\",i);items=append(items,nui.MenuItem{ID:fmt.Sprintf(\"command-%d\",i),Label:label,OnSelect:func(){app.Act(label)}})}}\n if app.Reverse.Get(){slices.Reverse(items)}\n return items\n},nil)\nanchor:=nui.Button(theme,{{label}},func()nui.ButtonOptions{return nui.ButtonOptions{AccessibleLabel:cmp.Or({{label}},\"Example action\"),Size:{{size}},Variant:nui.Outline,Disabled:false}})\nanchor.Style(s.Width(280),s.Height(64),s.AlignSelf(s.Start)).OnClick(func(){app.TargetClicks.Set(app.TargetClicks.Peek()+1)})\nnui.ContextMenu(theme,anchor,app.Open,menuItems,func()nui.MenuOptions{\n var checkedIcon,loadingIcon *ui.SVG\n if {{customIcons}} {checkedIcon=lucide.Heart();loadingIcon=lucide.RefreshCw()}\n var width nui.Optional[float32]\n if {{customWidth}} {width=nui.Set(float32({{width}}))}\n return nui.MenuOptions{SearchExecution:{{searchExecution}},Label:\"Project actions\",Size:{{size}},Disabled:{{disabledMenu}},Loop:{{loop}},Width:width,Placement:{{placement}},CheckedIcon:checkedIcon,LoadingIcon:loadingIcon,Filter:{{filter}},IgnoreFilter:{{ignoreFilter}},FilterFields:[]string{\"label\",\"description\"},SearchTerm:app.Query,FilterInput:&nui.InputOptions{Label:\"Action search\",Clearable:true},OnSearchTermChange:func(string){app.Queries.Set(app.Queries.Peek()+1)},OnOpenChange:func(bool){app.OpenChanges.Set(app.OpenChanges.Peek()+1)}}\n})\nui.Text(app.Action)\nui.Textf(\"Actions: %d · Checked changes: %d · Open changes: %d\",app.Actions,app.CheckedChanges,app.OpenChanges)\nui.Textf(\"Query: %s · Changes: %d · Pinned: %v\",app.Query,app.Queries,app.Pinned)\nnui.Button(theme,\"Open beside target\",nui.ButtonOptions{Variant:nui.Soft}).OnClick(func(){app.Open.Set(true)})\nui.Textf(\"Target clicks: %d\",app.TargetClicks)\nplain:=nui.Button(theme,\"Plain commands\",func()nui.ButtonOptions{return nui.ButtonOptions{Variant:nui.Soft,Disabled:{{disabledMenu}}}}).Style(s.AlignSelf(s.Start))\nplain.ContextMenu(func(m *ui.Menu){\n m.Item(\"Duplicate command\").ID(\"copy\").Shortcut(ui.Ctrl,ui.KeyD).OnClick(func(){app.NativeAction.Set(\"Duplicated\");app.NativeActions.Set(app.NativeActions.Peek()+1)})\n m.Item(\"Unavailable command\").ID(\"unavailable\").Disabled(true)\n m.Separator()\n m.Item(\"Pin command\").ID(\"pin\").Checked(app.NativePinned.Get()).OnClick(func(){app.NativePinned.Set(!app.NativePinned.Peek());app.NativeAction.Set(\"Pinned\");app.NativeActions.Set(app.NativeActions.Peek()+1)})\n m.Submenu(\"Export format\",func(m *ui.Menu){m.Item(\"CSV command\").ID(\"csv\").OnClick(func(){app.NativeAction.Set(\"CSV\");app.NativeActions.Set(app.NativeActions.Peek()+1)})})\n})\nui.Textf(\"Plain actions: %d · Result: %s · Pinned: %v\",app.NativeActions,app.NativeAction,app.NativePinned)",
@@ -7506,6 +7728,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "color",
+      "size",
+      "underline",
+      "vertical",
+      "icon",
+      "showBadge"
+    ],
     "state": "Value,Draft *ui.Signal[string];Reversed,OverviewDisabled *ui.Signal[bool];Changes *ui.Signal[int]",
     "setup": "app.Value=ui.NewSignal(\"overview\");app.Draft=ui.NewSignal(\"Retained tab draft\");app.Reversed=ui.NewSignal(false);app.OverviewDisabled=ui.NewSignal(false);app.Changes=ui.NewSignal(0)",
     "body": "tabItems:=ui.NewMemoFunc(func()[]nui.TabItem{\nvar avatar *nui.AvatarOptions\nif {{avatar}} {avatar=&nui.AvatarOptions{Alt:\"Account avatar\",Text:\"AL\"}}\nvar icon *ui.SVG\nif {{icon}} {icon=lucide.User()}\nbadge:=\"\"\nif {{showBadge}} {badge={{badge}}}\nvar badgeOptions *nui.BadgeOptions\nif {{customBadge}} {badgeOptions=&nui.BadgeOptions{Color:nui.Info,Variant:nui.Soft}}\nvar itemSlots nui.Slots\nif {{customItem}} {itemSlots=nui.Slots{nui.Label:s.FontWeight(700),nui.Body:s.Of(s.Background(theme.Get().Elevated),s.Padding(12))}}\nitems:=[]nui.TabItem{{ID:\"overview\",Label:\"Overview\",Avatar:avatar,Icon:icon,Badge:badge,BadgeOptions:badgeOptions,Disabled:app.OverviewDisabled.Get(),Content:func(inner nui.Theme){ui.Text(\"Project overview\");nui.Input(inner,app.Draft,nui.InputOptions{Label:\"Tab draft\"})}},{ID:\"settings\",Label:\"Settings\",Disabled:{{disabled}},Decoration:nui.Decoration{Slots:itemSlots},Content:func(nui.Theme){ui.Text(\"Project settings\")}}}\nif app.Reversed.Get(){slices.Reverse(items)}\nreturn items\n},nil)\nnui.Tabs(theme,app.Value,tabItems,func()nui.TabsOptions{\nvar parts nui.Slots\nif {{customIndicator}} {parts=nui.Slots{nui.Indicator:s.Background(s.RGB(255,0,255))}}\nmode:=nui.ActivationAutomatic\nif {{manual}} {mode=nui.ActivationManual}\nreturn nui.TabsOptions{Label:\"Project tabs\",Color:{{color}},Size:{{size}},Vertical:{{vertical}},Underline:{{underline}},Content:nui.Set({{content}}),KeepMounted:{{keepMounted}},ActivationMode:mode,OnChange:func(string){app.Changes.Set(app.Changes.Peek()+1)},Decoration:nui.Decoration{Slots:parts}}\n})\nnui.Button(theme,\"Reverse tabs\",nui.ButtonOptions{Variant:nui.Outline}).Style(s.AlignSelf(s.Start)).OnClick(func(){app.Reversed.Set(!app.Reversed.Peek())})\nnui.Button(theme,\"Toggle Overview disabled\",nui.ButtonOptions{Variant:nui.Soft}).Style(s.AlignSelf(s.Start)).OnClick(func(){app.OverviewDisabled.Set(!app.OverviewDisabled.Peek())})\nui.Text(func()string{return fmt.Sprintf(\"Selected: %s · Changes: %d\",app.Value.Get(),app.Changes.Get())})",
@@ -7700,6 +7930,12 @@
         "default": false
       }
     ],
+    "quick": [
+      "collapsible",
+      "multiple",
+      "trailingIcon",
+      "disabled"
+    ],
     "state": "Open *ui.Signal[[]string]\nDraft *ui.Signal[string]\nReversed *ui.Signal[bool]\nChanges, Actions *ui.Signal[int]",
     "setup": "app.Open=ui.NewSignalFunc([]string{\"install\"},slices.Equal)\napp.Draft=ui.NewSignal(\"Retained accordion draft\")\napp.Reversed=ui.NewSignal(false);app.Changes=ui.NewSignal(0);app.Actions=ui.NewSignal(0)",
     "body": "local:=theme.Derive(func(tk nui.Tokens)nui.Tokens{tk.Motion.Reduce=tk.Motion.Reduce||{{reduceMotion}};return tk})\naccordionItems:=ui.NewMemoFunc(func()[]nui.AccordionItem{\n var itemTrailing *ui.SVG\n if {{itemTrailingIcon}} {itemTrailing=lucide.ChevronRight()}\n var itemSlots nui.Slots\n if {{itemUI}} {itemSlots=nui.Slots{nui.Trigger:s.TextColor(local.Get().Info),nui.Body:s.PaddingX(12)}}\n items:=[]nui.AccordionItem{\n {ID:\"install\",Label:\"Installation\",Icon:lucide.Settings(),TrailingIcon:itemTrailing,Decoration:nui.Decoration{Slots:itemSlots},Content:func(inner nui.Theme){\n  nui.Input(inner,app.Draft,nui.InputOptions{Label:\"Accordion draft\"}).Style(s.Width(s.Fill))\n  nui.Button(inner,\"Body action\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Actions.Set(app.Actions.Peek()+1)})\n }},\n {ID:\"usage\",Label:\"Usage\",Disabled:{{disabledUsage}},Content:func(nui.Theme){ui.Text(\"Create a window and pass a theme to components.\")}},\n {ID:\"empty\",Label:\"Heading without content\"},\n }\n if app.Reversed.Get(){slices.Reverse(items)}\n return items\n},nil)\nnui.Accordion(local,app.Open,accordionItems,func()nui.AccordionOptions{\n var trailing *ui.SVG\n if {{trailingIcon}} {trailing=lucide.Plus()}\n return nui.AccordionOptions{Multiple:{{multiple}},Disabled:{{disabled}},Collapsible:{{collapsible}},KeepMounted:{{keepMounted}},TrailingIcon:trailing,OnChange:func(){app.Changes.Set(app.Changes.Peek()+1)}}\n})\nnui.Button(theme,\"Reverse sections\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Reversed.Set(!app.Reversed.Peek())})\nnui.Button(theme,\"Toggle installation externally\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){\n ids:=slices.Clone(app.Open.Peek());if slices.Contains(ids,\"install\"){ids=slices.DeleteFunc(ids,func(id string)bool{return id==\"install\"})}else{ids=[]string{\"install\"}};app.Open.Set(ids)\n})\nui.Text(func()string{return fmt.Sprintf(\"Open IDs: %v · Changes: %d · Actions: %d\",app.Open.Get(),app.Changes.Get(),app.Actions.Get())})",
@@ -7838,6 +8074,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "color",
+      "maximum",
+      "customSeparator",
+      "icon",
+      "avatar",
+      "disabled"
     ],
     "state": "Active *ui.Signal[string];Clicks *ui.Signal[int]",
     "setup": "app.Active=ui.NewSignal(\"No selection\");app.Clicks=ui.NewSignal(0)",
@@ -8150,6 +8394,14 @@
         ]
       }
     ],
+    "quick": [
+      "color",
+      "variant",
+      "size",
+      "total",
+      "pageSize",
+      "siblings"
+    ],
     "state": "Page,Changes *ui.Signal[int]",
     "setup": "app.Page=ui.NewSignal(5);app.Changes=ui.NewSignal(0)",
     "body": "nui.Pagination(theme,app.Page,func()nui.PaginationOptions{\nvar first,previous,next,last,ellipsis *ui.SVG\nif {{customIcons}} {first=lucide.ChevronsUp();previous=lucide.ArrowLeft();next=lucide.ArrowRight();last=lucide.ChevronsDown()}\nif {{customEllipsis}} {ellipsis=lucide.EllipsisVertical()}\nreturn nui.PaginationOptions{Label:\"Pages\",Total:{{total}},PageSize:{{pageSize}},SiblingCount:nui.Set({{siblings}}),ShowControls:{{controls}},ShowEdges:{{edges}},Color:{{color}},Size:{{size}},Variant:{{variant}},ActiveColor:{{activeColor}},ActiveVariant:{{activeVariant}},Disabled:{{disabled}},FirstIcon:first,PrevIcon:previous,NextIcon:next,LastIcon:last,EllipsisIcon:ellipsis,OnChange:func(int){app.Changes.Set(app.Changes.Peek()+1)}}\n})\nui.Text(func()string{return fmt.Sprintf(\"Page %d\",app.Page.Get())})\nui.Text(func()string{return fmt.Sprintf(\"Changes: %d\",app.Changes.Get())})",
@@ -8313,6 +8565,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "color",
+      "size",
+      "linear",
+      "vertical",
+      "showContent",
+      "disabled"
     ],
     "state": "Step,Draft *ui.Signal[string];Reversed *ui.Signal[bool];Changes *ui.Signal[int]",
     "setup": "app.Step=ui.NewSignal(\"details\");app.Draft=ui.NewSignal(\"Retained step draft\");app.Reversed=ui.NewSignal(false);app.Changes=ui.NewSignal(0)",
@@ -8489,6 +8749,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "color",
+      "size",
+      "current",
+      "horizontal",
+      "reverse",
+      "avatar"
+    ],
     "state": "Selected *ui.Signal[string];Selections *ui.Signal[int]",
     "setup": "app.Selected=ui.NewSignal(\"\");app.Selections=ui.NewSignal(0)",
     "body": "events:=ui.NewMemoFunc(func()[]nui.TimelineItem{\nvar avatar *nui.AvatarOptions\nif {{avatar}} {avatar=&nui.AvatarOptions{Alt:\"Ada Lovelace\"}}\nvar styles nui.Slots\nif {{dateStyle}} {styles=nui.Slots{nui.DateSlot:s.TextColor(theme.Get().Info)}}\nreturn []nui.TimelineItem{\n {ID:\"create\",Title:\"Created\",Time:\"09:00\",Description:\"Project initialized\",Avatar:avatar,Decoration:nui.Decoration{Slots:styles}},\n {ID:\"build\",Title:\"Built\",Time:\"09:10\",Description:\"Checks passed\",Icon:lucide.Check()},\n {ID:\"ship\",Title:\"Published\",Time:\"09:20\",Description:\"Ready to share\",Icon:lucide.Send()},\n}\n},nil)\nnui.Timeline(theme,events,func()nui.TimelineOptions{\ncurrentID:={{currentID}}\nif {{followSelection}}&&app.Selected.Get()!=\"\" {currentID=app.Selected.Get()}\nreturn nui.TimelineOptions{Label:\"Activity\",Color:{{color}},Size:{{size}},Horizontal:{{horizontal}},Current:nui.Set({{current}}),CurrentID:currentID,Reverse:{{reverse}},OnSelect:func(id string){app.Selected.Set(id);app.Selections.Set(app.Selections.Peek()+1)}}\n})\nui.Text(func()string{return fmt.Sprintf(\"Selected: %s · Selections: %d\",app.Selected.Get(),app.Selections.Get())})",
@@ -8625,6 +8893,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "label",
+      "description",
+      "color",
+      "closeButton",
+      "icon",
+      "actions"
+    ],
     "state": "Open *ui.Signal[bool]\nClosed,Actions,Selections *ui.Signal[int]",
     "setup": "app.Open=ui.NewSignal(true)\napp.Closed,app.Actions,app.Selections=ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0)",
     "body": "nui.Banner(theme,app.Open,func()nui.BannerOptions{\n var icon *ui.SVG\n if {{icon}} {icon=lucide.Info()}\n var actions func(nui.Theme)\n if {{actions}} {actions=func(inner nui.Theme){nui.Button(inner,\"Release notes\",nui.ButtonOptions{}).OnClick(func(){app.Actions.Set(app.Actions.Peek()+1)})}}\n var selectBanner func()\n if {{selectable}} {selectBanner=func(){app.Selections.Set(app.Selections.Peek()+1)}}\n var close *nui.ButtonOptions\n if {{customClose}} {close=&nui.ButtonOptions{Color:nui.Neutral,Variant:nui.Outline,Size:nui.SM,Leading:lucide.Check(),AccessibleLabel:\"Close update\"}}\n return nui.BannerOptions{Title:{{label}},Description:{{description}},Icon:icon,Color:{{color}},Actions:actions,OnSelect:selectBanner,CloseButton:{{closeButton}},Close:close,OnClose:func(){app.Closed.Set(app.Closed.Peek()+1)}}\n})\nnui.Button(theme,\"Show banner\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Open.Set(true)})\nui.Text(func()string{return fmt.Sprintf(\"Selections: %d · Actions: %d · Closed: %d\",app.Selections.Get(),app.Actions.Get(),app.Closed.Get())})",
@@ -8716,6 +8992,13 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "label",
+      "status",
+      "description",
+      "clear",
+      "icon"
     ],
     "state": "Retries,Recoveries *ui.Signal[int]",
     "setup": "app.Retries,app.Recoveries=ui.NewSignal(0),ui.NewSignal(0)",
@@ -9110,6 +9393,14 @@
         "max": 100
       }
     ],
+    "quick": [
+      "color",
+      "variant",
+      "size",
+      "step",
+      "orientation",
+      "disabled"
+    ],
     "state": "Value *ui.Signal[nui.Optional[float64]]\nShared *ui.Signal[float64]\nChanges,SharedChanges,SliderChanges *ui.Signal[int]",
     "setup": "app.Value=ui.NewSignal(nui.Set(3.0))\napp.Shared=ui.NewSignal(20.0)\napp.Changes,app.SharedChanges,app.SliderChanges=ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0)",
     "body": "nui.InputNumber(theme,app.Value,func()nui.InputNumberOptions{\n var incrementIcon,decrementIcon *ui.SVG\n if {{customIcons}} {incrementIcon=lucide.ArrowUp();decrementIcon=lucide.ArrowDown()}\n return nui.InputNumberOptions{InputOptions:nui.InputOptions{Label:{{label}},Placeholder:{{placeholder}},Color:{{color}},Size:{{size}},Variant:{{variant}},Disabled:{{disabled}},ReadOnly:{{readOnly}},Loading:{{loading}}},Orientation:{{orientation}},Min:nui.Set(0.0),Max:nui.Set(100.0),Step:{{step}},StepSnapping:nui.Set({{snapping}}),StartingValue:nui.Set(float64({{starting}})),FocusOnChange:nui.Set({{focusOnChange}}),Increment:nui.Set({{increment}}),Decrement:nui.Set({{decrement}}),IncrementDisabled:{{incrementDisabled}},DecrementDisabled:{{decrementDisabled}},IncrementIcon:incrementIcon,DecrementIcon:decrementIcon,AllowInvalid:{{allowInvalid}},DisableWheelChange:{{disableWheel}},InvertWheelChange:{{invertWheel}},OnValueChange:func(nui.Optional[float64]){app.Changes.Set(app.Changes.Peek()+1)}}\n})\nui.Text(func()string{v:=app.Value.Get();if !v.Set{return fmt.Sprintf(\"Value: empty · Changes: %d\",app.Changes.Get())};return fmt.Sprintf(\"Value: %g · Changes: %d\",v.Value,app.Changes.Get())})\nnui.Button(theme,\"Set quantity to 50\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Value.Set(nui.Set(50.0))})\nui.Text(\"Shared numeric signal\")\nnui.InputNumber(theme,app.Shared,nui.InputNumberOptions{InputOptions:nui.InputOptions{Label:\"Shared amount\"},Min:nui.Set(0.0),Max:nui.Set(100.0),OnValueChange:func(nui.Optional[float64]){app.SharedChanges.Set(app.SharedChanges.Peek()+1)}})\nnui.Slider(theme,app.Shared,nui.SliderOptions{Label:\"Shared slider\",Max:nui.Set(100.0),OnChange:func(float64){app.SliderChanges.Set(app.SliderChanges.Peek()+1)}})\nui.Textf(\"Shared: %g · Number: %d · Slider: %d\",app.Shared,app.SharedChanges,app.SliderChanges)",
@@ -9386,6 +9677,14 @@
         "max": 80
       }
     ],
+    "quick": [
+      "placeholder",
+      "color",
+      "variant",
+      "size",
+      "maximum",
+      "duplicate"
+    ],
     "state": "Values *ui.Signal[[]string]\nDraftEdits,Changes,Added,Removed,Rejected *ui.Signal[int]\nLastRejected *ui.Signal[string]",
     "setup": "app.Values=ui.NewSignalFunc([]string{\"go\",\"vue\"},slices.Equal)\napp.DraftEdits=ui.NewSignal(0)\napp.Changes,app.Added,app.Removed,app.Rejected=ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0)\napp.LastRejected=ui.NewSignal(\"\")",
     "body": "nui.InputTags(theme,app.Values,func()nui.InputTagsOptions{\n var convert,display func(string)string\n if {{normalize}} {convert=strings.ToLower};if {{displayUpper}} {display=strings.ToUpper}\n var deleteIcon *ui.SVG;if {{customDelete}} {deleteIcon=lucide.Minus()}\n return nui.InputTagsOptions{InputOptions:nui.InputOptions{Label:{{label}},Placeholder:{{placeholder}},Color:{{color}},Size:{{size}},Variant:{{variant}},Disabled:{{disabled}},ReadOnly:{{readOnly}},Loading:{{loading}},OnChange:func(string){app.DraftEdits.Update(func(n int)int{return n+1})}},MaxTags:{{maximum}},MaxLength:{{maxLength}},AddOnPaste:{{paste}},AddOnTab:{{addOnTab}},AddOnBlur:{{addOnBlur}},Duplicate:{{duplicate}},DeleteIcon:deleteIcon,ConvertValue:convert,DisplayValue:display,OnTagsChange:func([]string){app.Changes.Set(app.Changes.Peek()+1)},OnAddTag:func(string){app.Added.Set(app.Added.Peek()+1)},OnRemoveTag:func(string){app.Removed.Set(app.Removed.Peek()+1)},OnInvalid:func(value string){app.Rejected.Set(app.Rejected.Peek()+1);app.LastRejected.Set(value)}}\n})\nnui.Button(theme,\"Leave tag input\",nui.ButtonOptions{Variant:nui.Outline})\nnui.Button(theme,\"Reverse tags\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){next:=slices.Clone(app.Values.Peek());slices.Reverse(next);app.Values.Set(next)})\nui.Textf(\"Draft edits: %d\",app.DraftEdits)\nui.Textf(\"Changes: %d · Added: %d · Removed: %d · Rejected: %d\",app.Changes,app.Added,app.Removed,app.Rejected)\nui.Text(func()string{return \"Last rejected: \"+app.LastRejected.Get()}).Hidden(func()bool{return app.LastRejected.Get()==\"\"})",
@@ -9561,6 +9860,14 @@
         "min": 0,
         "max": 8
       }
+    ],
+    "quick": [
+      "color",
+      "size",
+      "length",
+      "separatorEvery",
+      "mask",
+      "numeric"
     ],
     "state": "Value *ui.Signal[string]\nChanges,Complete *ui.Signal[int]",
     "setup": "app.Value=ui.NewSignal(\"\")\napp.Changes,app.Complete=ui.NewSignal(0),ui.NewSignal(0)",
@@ -9765,6 +10072,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "color",
+      "size",
+      "maximum",
+      "orientation",
+      "clearable",
+      "readOnly"
+    ],
     "state": "Value *ui.Signal[int]\nChanges *ui.Signal[int]",
     "setup": "app.Value=ui.NewSignal(3)\napp.Changes=ui.NewSignal(0)",
     "body": "local:=theme.Derive(func(tk nui.Tokens)nui.Tokens{tk.Motion.Reduce=tk.Motion.Reduce||{{reduceMotion}};return tk})\nnui.InputRating(local,app.Value,func()nui.InputRatingOptions{\n var filled,empty *ui.SVG;if {{customIcons}}{filled=lucide.Heart();empty=lucide.Circle()}\n var parts nui.Slots;if {{customParts}}{parts=nui.Slots{nui.Indicator:s.TextColor(local.Get().Info),nui.EmptyIconSlot:s.TextColor(local.Get().Warning)}}\n return nui.InputRatingOptions{Label:\"Rating\",Max:{{maximum}},Color:{{color}},Size:{{size}},Disabled:{{disabled}},ReadOnly:{{readOnly}},Orientation:{{orientation}},Clearable:{{clearable}},Hoverable:nui.Set({{hoverable}}),Icon:filled,EmptyIcon:empty,Decoration:nui.Decoration{Slots:parts},OnChange:func(int){app.Changes.Set(app.Changes.Peek()+1)}}\n})\nui.Textf(\"Rating: %d · Changes: %d\",app.Value,app.Changes)",
@@ -9961,6 +10276,14 @@
           }
         ]
       }
+    ],
+    "quick": [
+      "color",
+      "size",
+      "filter",
+      "multiple",
+      "loading",
+      "disabled"
     ],
     "state": "Value *ui.Signal[string]\nLastHighlight *ui.Signal[string]\nMany *ui.Set[string]\nItems *ui.Signal[[]nui.ListboxItem]\nChanges, Selections, Queries, Attempts, Highlights *ui.Signal[int]",
     "setup": "app.Value = ui.NewSignal(\"\")\napp.LastHighlight = ui.NewSignal(\"—\")\napp.Many = ui.NewSet[string]()\napp.Changes, app.Selections, app.Queries, app.Attempts, app.Highlights = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)\napp.Items = ui.NewSignalFunc([]nui.ListboxItem{\n\t{ID: \"languages\", Label: \"Languages\", Kind: nui.ListboxLabel},\n\t{ID: \"go\", Label: \"Go\", Description: \"Native applications\", Icon: lucide.Code()},\n\t{ID: \"rust\", Label: \"Rust\", Description: \"Systems programming\", Chip: &nui.ChipOptions{Color: nui.Warning}},\n\t{ID: \"typescript\", Label: \"TypeScript\", Description: \"Web applications\", Avatar: &nui.AvatarOptions{Text: \"TS\", Alt: \"TypeScript\"}},\n\t{ID: \"separator\", Kind: nui.ListboxSeparator},\n\t{ID: \"prefix\", Label: \"Cafeteria\", Description: \"Prefix match\"},\n\t{ID: \"contains\", Label: \"A café\", Description: \"Contains the query\"},\n\t{ID: \"exact\", Label: \"Café\", Description: \"Exact match; activation can be cancelled\", Options: &nui.ListboxItemOptions{\n\t\tDecoration: nui.Decoration{Slots: nui.Slots{nui.ItemLabelSlot: s.FontWeight(600)}},\n\t}},\n}, slices.Equal)",
@@ -10230,6 +10553,14 @@
           }
         ]
       }
+    ],
+    "quick": [
+      "placeholder",
+      "color",
+      "variant",
+      "size",
+      "search",
+      "multiple"
     ],
     "state": "Value *ui.Signal[string]\nMany *ui.Set[string]\nItems *ui.Signal[[]nui.ListboxItem]\nChanges, Selections, Queries, Attempts, Highlights *ui.Signal[int]\nQuery,RemoteValue,RemoteQuery,Status *ui.Signal[string]\nOpen,RemoteLoading *ui.Signal[bool]\nOpens,Clears *ui.Signal[int]\nRemoteItems *ui.Signal[[]nui.ListboxItem]\nCurrent,Previous int\nRequestQuery string",
     "setup": "app.Value = ui.NewSignal(\"\")\napp.Many = ui.NewSet[string]()\napp.Changes, app.Selections, app.Queries, app.Attempts, app.Highlights = ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0), ui.NewSignal(0)\napp.Items = ui.NewSignalFunc([]nui.ListboxItem{\n\t{ID: \"languages\", Label: \"Languages\", Kind: nui.ListboxLabel},\n\t{ID: \"go\", Label: \"Go\", Description: \"Native applications\", Icon: lucide.Code()},\n\t{ID: \"rust\", Label: \"Rust\", Description: \"Systems programming\", Chip: &nui.ChipOptions{Color: nui.Warning}},\n\t{ID: \"typescript\", Label: \"TypeScript\", Description: \"Web applications\", Avatar: &nui.AvatarOptions{Text: \"TS\", Alt: \"TypeScript\"}},\n\t{ID: \"separator\", Kind: nui.ListboxSeparator},\n\t{ID: \"prefix\", Label: \"Cafeteria\", Description: \"Prefix match\"},\n\t{ID: \"contains\", Label: \"A café\", Description: \"Contains the query\"},\n\t{ID: \"exact\", Label: \"Café\", Description: \"Exact match; activation can be cancelled\", Options: &nui.ListboxItemOptions{\n\t\tDecoration: nui.Decoration{Slots: nui.Slots{nui.ItemLabelSlot: s.FontWeight(600)}},\n\t}},\n}, slices.Equal)\napp.Query,app.RemoteValue,app.RemoteQuery,app.Status=ui.NewSignal(\"\"),ui.NewSignal(\"\"),ui.NewSignal(\"\"),ui.NewSignal(\"No request\")\napp.Open,app.RemoteLoading=ui.NewSignal(false),ui.NewSignal(false)\napp.Opens,app.Clears=ui.NewSignal(0),ui.NewSignal(0)\napp.RemoteItems=ui.NewSignalFunc([]nui.ListboxItem{},nil)",
@@ -10992,6 +11323,14 @@
         "max": 96
       }
     ],
+    "quick": [
+      "height",
+      "multiple",
+      "cellSelection",
+      "caption",
+      "loading",
+      "empty"
+    ],
     "state": "Items *ui.Signal[[]string]\nSelected *ui.Set[string]\nSort *ui.Signal[ui.SortOrder]\nOrders *ui.Signal[[]ui.SortOrder]\nCells *ui.Signal[ui.ColumnRange]\nSortChanges, Changes *ui.Signal[int]\nActivated *ui.Signal[string]",
     "setup": "app.Items = ui.NewSignalFunc([]string{\"NuxtUI Go\", \"MyGo\", \"Documentation\"}, slices.Equal)\napp.Selected = ui.NewSet[string]()\napp.Sort = ui.NewSignal(ui.SortOrder{})\napp.Orders = ui.NewSignalFunc([]ui.SortOrder(nil), slices.Equal)\napp.Cells = ui.NewSignal(ui.ColumnRange{})\napp.SortChanges, app.Changes = ui.NewSignal(0), ui.NewSignal(0)\napp.Activated = ui.NewSignal(\"None\")",
     "data": "columns := []nui.TableColumn[string]{\n\t{ID: \"name\", Title: \"Project\", Width: 240, MinWidth: 100, Value: func(v string) string { return v }, Compare: strings.Compare},\n\t{ID: \"length\", Title: \"Length\", Width: 100, MinWidth: 80, Value: func(v string) string { return fmt.Sprint(len(v)) }, Compare: func(a, b string) int { return cmp.Compare(len(a), len(b)) }},\n}",
@@ -11198,6 +11537,14 @@
         "default": true
       }
     ],
+    "quick": [
+      "color",
+      "size",
+      "multiple",
+      "nested",
+      "expandClick",
+      "disabled"
+    ],
     "state": "Value *ui.Signal[string]\nSelected,Expanded *ui.Set[string]\nNodes *ui.Signal[[]nui.TreeNode]\nChanges,Expansions,Loads,Cancellations *ui.Signal[int]\nPending *ui.Signal[bool]\nResult *ui.Signal[string]\nCleanup func()",
     "setup": "app.Value=ui.NewSignal(\"\")\napp.Selected,app.Expanded=ui.NewSet[string](),ui.NewSet(\"src\")\napp.Nodes=ui.NewSignalFunc([]nui.TreeNode{\n {ID:\"src\",Label:\"src\",Children:[]nui.TreeNode{{ID:\"main\",Label:\"main.go\",Icon:lucide.FileCode(),Decoration:nui.Decoration{Slots:nui.Slots{nui.Label:s.FontWeight(600)}}},{ID:\"theme\",Label:\"theme.go\",Icon:lucide.FileCode()},{ID:\"locked\",Label:\"generated.go (disabled)\",Disabled:true}}},\n {ID:\"docs\",Label:\"docs\",Children:[]nui.TreeNode{{ID:\"readme\",Label:\"README.md\",Icon:lucide.FileText()}}},\n {ID:\"remote\",Label:\"Remote files\",Children:[]nui.TreeNode{}},\n},nil)\napp.Changes,app.Expansions,app.Loads,app.Cancellations=ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0)\napp.Pending,app.Result=ui.NewSignal(false),ui.NewSignal(\"Ready\")",
     "body": "c:=ui.Current()\nversion:=0\nclosed:=false\nvar stop func()\ncancel:=func(){version++;if stop!=nil{stop();stop=nil};if app.Pending.Peek(){app.Cancellations.Set(app.Cancellations.Peek()+1);app.Pending.Set(false)}}\npublish:=func(){\n cancel()\n nodes:=slices.Clone(app.Nodes.Peek())\n nodes[2].Children=[]nui.TreeNode{{ID:\"remote-child\",Label:\"downloaded.go\",Icon:lucide.FileCode()}}\n app.Nodes.Set(nodes)\n app.Result.Set(\"Child published\")\n}\napp.Cleanup=func(){closed=true;cancel()}\nui.OnCleanup(app.Cleanup)\nui.Watch(func()bool{return app.Expanded.Has(\"remote\")},func(open,_ bool){\n if closed{return}\n if !open {cancel();return}\n if len(app.Nodes.Peek()[2].Children)!=0{return}\n cancel();request:=version\n app.Pending.Set(true);app.Loads.Set(app.Loads.Peek()+1);app.Result.Set(\"Loading remote files\")\n stop=c.After(2*time.Second,func(){\n  if closed||request!=version||!app.Expanded.PeekHas(\"remote\"){return}\n  app.Pending.Set(false);publish()\n })\n})\noptions:=func()nui.TreeOptions{\n protect:={{protect}}\n var leading,trailing func(nui.Theme,func()nui.TreeItemState)\n if {{custom}} {\n  leading=func(_ nui.Theme,_ func()nui.TreeItemState){ui.Icon(lucide.Circle()).Style(s.Width(16),s.Height(16))}\n  trailing=func(_ nui.Theme,item func()nui.TreeItemState){ui.Text(func()string{if item().Selected{return \"Chosen\"};if item().Expanded{return \"Open\"};return \"\"})}\n }\n return nui.TreeOptions{Label:\"Project files\",Height:280,Nested:nui.Set({{nested}}),Disabled:{{disabled}},SelectionBehavior:{{behavior}},Loop:{{loop}},Color:{{color}},Size:{{size}},ExpandOnClick:nui.Set({{expandClick}}),BuildLeading:leading,BuildTrailing:trailing,\n OnSelect:func(e *nui.TreeEvent){if protect&&e.ID==\"src\"{e.PreventDefault();app.Result.Set(\"src selection prevented\")}},\n OnToggle:func(e *nui.TreeEvent){if protect&&e.ID==\"src\"{e.PreventDefault();app.Result.Set(\"src toggle prevented\")}},\n OnChange:func(){app.Changes.Set(app.Changes.Peek()+1)},OnExpandedChange:func([]string){app.Expansions.Set(app.Expansions.Peek()+1)}}\n}\nui.DynamicOn(func()struct{Multiple,RTL bool}{return struct{Multiple,RTL bool}{ {{multiple}},{{rtl}} }},func(setup struct{Multiple,RTL bool}){\n direction:=ui.LeftToRight;if setup.RTL{direction=ui.RightToLeft}\n ui.Column().Direction(direction).Style(s.Width(s.Fill)).Children(func(){if setup.Multiple{nui.TreeMultiple(theme,app.Selected,app.Expanded,app.Nodes,options)}else{nui.Tree(theme,app.Value,app.Expanded,app.Nodes,options)}})\n})\nui.Row().Style(s.Wrap(true),s.Gap(8)).Children(func(){\n nui.Button(theme,\"Collapse remote\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){cancel();app.Expanded.Delete(\"remote\");app.Result.Set(\"Remote branch collapsed\")})\n nui.Button(theme,\"Publish cached child\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(publish)\n nui.Button(theme,\"Reset remote\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){cancel();app.Expanded.Delete(\"remote\");nodes:=slices.Clone(app.Nodes.Peek());nodes[2].Children=[]nui.TreeNode{};app.Nodes.Set(nodes);app.Result.Set(\"Remote reset\")})\n})\nui.Text(func()string{keys:=app.Selected.Keys();slices.Sort(keys);return fmt.Sprintf(\"Selected: %s · IDs: %v\",app.Value.Get(),keys)})\nui.Textf(\"Selection changes: %d · Expansion changes: %d\",app.Changes,app.Expansions)\nui.Textf(\"%s · Loads: %d · Cancelled: %d\",app.Result,app.Loads,app.Cancellations)",
@@ -11375,6 +11722,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "label",
+      "size",
+      "icon",
+      "input",
+      "keepOpen",
+      "disabled"
     ],
     "state": "Open *ui.Signal[bool]\nQuery,Parent,Selected,Status *ui.Signal[string]\nActions *ui.Signal[[]nui.CommandAction]\nResults *ui.Signal[nui.CommandResults]\nCalls,Edits,Requests *ui.Signal[int]\nCleanup func()",
     "setup": "app.Open=ui.NewSignal(false)\napp.Query,app.Parent,app.Selected,app.Status=ui.NewSignal(\"\"),ui.NewSignal(\"\"),ui.NewSignal(\"\"),ui.NewSignal(\"Ready\")\napp.Calls,app.Edits,app.Requests=ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0)\napp.Results=ui.NewSignalFunc(nui.CommandResults{},nil)\napp.Actions=ui.NewSignalFunc([]nui.CommandAction{\n {ID:\"create\",Label:\"Create document\",Prefix:\"File\",Suffix:\"Local\",Description:\"Start a blank invoice\",Group:\"Files\",Keywords:\"new\",Icon:lucide.FilePlus(),Kbds:[]string{\"Ctrl\",\"N\"}},\n {ID:\"appearance\",Label:\"Appearance options\",Placeholder:\"Choose a theme…\",Group:\"Preferences\",Children:[]nui.CommandAction{{ID:\"light\",Label:\"Light workspace\",Icon:lucide.Sun()},{ID:\"dark\",Label:\"Dark workspace\",Icon:lucide.Moon()}}},\n {ID:\"profile\",Label:\"Personal workspace\",Description:\"Your account and documents\",Group:\"Files\",Avatar:&nui.AvatarOptions{Text:\"LC\",Alt:\"Lin Chen\"},Decoration:nui.Decoration{Slots:nui.Slots{nui.ItemLabelSlot:s.FontWeight(600)}}},\n {ID:\"status\",Label:\"Service status\",Group:\"Status\",Chip:&nui.ChipOptions{Color:nui.Success}},\n {ID:\"sync\",Label:\"Background sync\",Group:\"Status\",Loading:true,Disabled:true},\n {ID:\"protected\",Label:\"Protected command\",Group:\"Actions\"},\n},nil)",
@@ -11561,6 +11916,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "color",
+      "variant",
+      "vertical",
+      "compact",
+      "highlight",
+      "tooltip"
+    ],
     "state": "Active,Result *ui.Signal[string]\nExpanded *ui.Set[string]\nItems *ui.Signal[[]nui.NavigationItem]\nActions,Expansions *ui.Signal[int]",
     "setup": "app.Active,app.Result=ui.NewSignal(\"home\"),ui.NewSignal(\"Ready\")\napp.Expanded=ui.NewSet[string]()\napp.Actions,app.Expansions=ui.NewSignal(0),ui.NewSignal(0)\napp.Items=ui.NewSignalFunc([]nui.NavigationItem{\n {ID:\"home\",Label:\"Overview\",Icon:lucide.House(),Group:\"Workspace\",Badge:\"4\"},\n {ID:\"projects\",Label:\"Projects\",Icon:lucide.Folder(),Chip:&nui.ChipOptions{Color:nui.Success,Inset:true}},\n {ID:\"settings\",Label:\"Settings\",Icon:lucide.Settings(),DefaultOpen:true,Children:[]nui.NavigationItem{\n  {ID:\"members\",Label:\"Members\",Description:\"Invite people and assign permissions\",Avatar:&nui.AvatarOptions{Text:\"LC\",Alt:\"Lin Chen\"}},\n  {ID:\"protected\",Label:\"Protected destination\",Icon:lucide.Lock()},\n  {ID:\"disabled\",Label:\"Unavailable destination\",Disabled:true},\n }},\n {ID:\"help-label\",Label:\"Help section\",LabelOnly:true},\n {ID:\"help\",Label:\"Help center\",Icon:lucide.Info(),Tooltip:nui.Set(true),Children:[]nui.NavigationItem{{ID:\"quickstart\",Label:\"Quickstart guide\"},{ID:\"releases\",Label:\"Release notes\"}},Decoration:nui.Decoration{Slots:nui.Slots{nui.ItemLabelSlot:s.FontWeight(600)}}},\n},nil)",
     "body": "ui.DynamicOn(func()bool{return {{rtl}}},func(rtl bool){\n direction:=ui.LeftToRight;if rtl{direction=ui.RightToLeft}\n ui.Column().Direction(direction).Style(s.Dynamic(func()s.Attr{if {{vertical}}&&{{compact}}{return s.Width(64)};return s.Width(s.Fill)})).Children(func(){\n  nui.NavigationMenu(theme,app.Active,app.Expanded,app.Items,func()nui.NavigationOptions{\n   protect:={{protect}}\n   return nui.NavigationOptions{Label:\"Workspace\",Vertical:{{vertical}},Compact:{{compact}},Color:{{color}},Variant:{{variant}},Highlight:{{highlight}},Disabled:{{disabled}},Single:{{single}},Collapsible:nui.Set({{collapsible}}),Tooltip:nui.Set({{tooltip}}),Popover:nui.Set({{popover}}),\n    OnSelect:func(e *nui.NavigationEvent){if protect&&e.ID==\"protected\"{e.PreventDefault();app.Result.Set(\"Navigation prevented\")}},\n    OnNavigate:func(id string){app.Actions.Set(app.Actions.Peek()+1);app.Result.Set(\"Opened \"+id)},\n    OnExpandedChange:func([]string){app.Expansions.Set(app.Expansions.Peek()+1)}}\n  })\n })\n})\nnui.Button(theme,\"Collapse Settings externally\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Expanded.Delete(\"settings\")})\nui.Textf(\"Active: %s\",app.Active)\nui.Textf(\"Actions: %d · Expansion changes: %d\",app.Actions,app.Expansions)\nui.Text(app.Result)",
@@ -11654,6 +12017,14 @@
         "min": 160,
         "max": 500
       }
+    ],
+    "quick": [
+      "label",
+      "dismissible",
+      "extent",
+      "handle",
+      "close",
+      "inset"
     ],
     "state": "Open *ui.Signal[bool]\nDraft *ui.Signal[string]\nClosed,Prevented *ui.Signal[int]",
     "setup": "app.Open=ui.NewSignal(false)\napp.Draft=ui.NewSignal(\"Review build\")\napp.Closed,app.Prevented=ui.NewSignal(0),ui.NewSignal(0)",
@@ -11958,6 +12329,14 @@
         "step": 20
       }
     ],
+    "quick": [
+      "color",
+      "variant",
+      "size",
+      "layout",
+      "dropzone",
+      "disabled"
+    ],
     "state": "Files *nui.FileUploadState\nChanges,Rejected *ui.Signal[int]\nTicket nui.UploadTicket",
     "setup": "app.Files=nui.NewFileUploadState()\napp.Changes=ui.NewSignal(0);app.Rejected=ui.NewSignal(0)\napp.Files.Files.Set([]nui.UploadFile{{ID:\"readme\",Path:\"sample/README.md\",Name:\"README.md\",Size:2048,Status:nui.UploadDone,Avatar:&nui.AvatarOptions{Text:\"MD\",Color:nui.Info}},{ID:\"design\",Path:\"sample/design.png\",Name:\"design.png\",Size:184320,Status:nui.UploadReady}})",
     "body": "ui.Row().Style(s.Wrap(true),s.Gap(8)).Children(func(){\n nui.Button(theme,\"Load 10,000 previews\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){\n  app.Files.Dispose()\n  files:=make([]nui.UploadFile,10000)\n  for i:=range files {files[i]=nui.UploadFile{ID:fmt.Sprintf(\"sample-%d\",i),Name:fmt.Sprintf(\"Sample %05d.txt\",i),Size:1024}}\n  app.Files.Files.Set(files)\n })\n nui.Button(theme,\"Show long error\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){\n  files:=slices.Clone(app.Files.Files.Peek())\n  if len(files)>0 {files[0].Status=nui.UploadFailed;files[0].Error=strings.Repeat(\"The remote service could not store this file. \",12);app.Files.Files.Set(files)}\n })\n nui.Button(theme,\"Start / finish first\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){\n  files:=app.Files.Files.Peek();if len(files)==0{return}\n  if files[0].Status==nui.UploadRunning {app.Files.Report(app.Ticket,1,true,nil)}else{_,app.Ticket=app.Files.Begin(files[0].ID);app.Files.Report(app.Ticket,.5,false,nil)}\n })\n})\nui.Column().Disabled(func()bool{return {{disabled}}}).Children(func(){\n nui.FileUpload(theme,app.Files,func()nui.FileUploadOptions{\n  outcome:={{outcome}}\n  var icon,fileIcon,deleteIcon *ui.SVG\n  var deleteOptions *nui.ButtonOptions\n  var slots nui.Slots\n  if {{custom}} {icon=lucide.FolderUp();fileIcon=lucide.FileText();deleteIcon=lucide.Trash();deleteOptions=&nui.ButtonOptions{Color:nui.Error,Variant:nui.Outline};tk:=theme.Get();slots=nui.Slots{nui.ItemLabelSlot:s.TextColor(tk.Info),nui.Body:s.BorderColor(tk.Info)}}\n  return nui.FileUploadOptions{Label:{{label}},Description:\"Sample metadata; no file reads or network upload\",Disabled:{{disabled}},Interactive:nui.Set({{interactive}}),Dropzone:nui.Set({{dropzone}}),Preview:nui.Set({{preview}}),PreviewHeight:nui.Set(float32({{previewHeight}})),FileImage:nui.Set({{fileImage}}),ShowIcon:nui.Set({{showIcon}}),Highlight:{{highlight}},FileDelete:{{remove}},Variant:{{variant}},Layout:{{layout}},Position:{{position}},Color:{{color}},Size:{{size}},Icon:icon,FileIcon:fileIcon,FileDeleteIcon:deleteIcon,FileDeleteOptions:deleteOptions,Decoration:nui.Decoration{Slots:slots},Rules:nui.UploadRules{Accept:[]string{\".md, .txt, .png\"},MaxFiles:3,MaxBytes:2<<20},Choose:func(ctx context.Context)([]nui.UploadFile,error){\n   if err:=ctx.Err();err!=nil{return nil,err}\n   if outcome==\"cancel\" {return nil,nil};if outcome==\"error\" {return nil,errors.New(\"sample selection failed\")}\n   return []nui.UploadFile{{Path:\"sample/notes.txt\",Name:\"notes.txt\",Size:512},{Path:\"sample/application.exe\",Name:\"application.exe\",Size:1024}},nil\n  },OnChange:func([]nui.UploadFile){app.Changes.Set(app.Changes.Peek()+1)},OnReject:func(files []nui.UploadFile){app.Rejected.Set(app.Rejected.Peek()+len(files))}}\n })\n})\nui.Textf(\"Changes: %d · Rejected: %d\",app.Changes,app.Rejected)",
@@ -12138,6 +12517,14 @@
         "max": 100
       }
     ],
+    "quick": [
+      "kind",
+      "legend",
+      "grid",
+      "xaxis",
+      "yaxis",
+      "tooltip"
+    ],
     "state": "Chart *nui.ChartState\nFocuses,Selections,Legends,Generation *ui.Signal[int]\nLast *ui.Signal[string]\nEmpty *ui.Signal[bool]",
     "setup": "app.Chart=nui.NewChartState()\napp.Focuses=ui.NewSignal(0);app.Selections=ui.NewSignal(0);app.Legends=ui.NewSignal(0);app.Generation=ui.NewSignal(0);app.Empty=ui.NewSignal(false);app.Last=ui.NewSignal(\"No activation\")\nif err:=app.Chart.SetCategories([]string{\"Mon\",\"Tue\",\"Wed\",\"Thu\",\"Fri\"},[]nui.ChartSeries{{ID:\"views\",Label:\"Views\",Values:[]float64{25,42,35,65,80}},{ID:\"visits\",Label:\"Visits\",Values:[]float64{15,24,20,45,55}}});err!=nil{panic(err)}\nif err:=app.Chart.SetSlices([]nui.ChartSlice{{ID:\"go\",Label:\"Go\",Value:55},{ID:\"web\",Label:\"Web\",Value:30},{ID:\"docs\",Label:\"Docs\",Value:15}});err!=nil{panic(err)}",
     "body": "ui.Row().Style(s.Wrap(true),s.Gap(8)).Children(func(){\n nui.Button(theme,\"Update data\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){\n  app.Generation.Set(app.Generation.Peek()+1);n:=float64(app.Generation.Peek()%4);app.Empty.Set(false)\n  if err:=app.Chart.SetCategories([]string{\"Mon\",\"Tue\",\"Wed\",\"Thu\",\"Fri\"},[]nui.ChartSeries{{ID:\"views\",Label:\"Views\",Values:[]float64{25+n*5,42-n*4,35+n*8,65-n*5,80+n*2}},{ID:\"visits\",Label:\"Visits\",Values:[]float64{15,24,20,45,55}}});err!=nil{panic(err)}\n  if err:=app.Chart.SetSlices([]nui.ChartSlice{{ID:\"go\",Label:\"Go\",Value:55+n*5},{ID:\"web\",Label:\"Web\",Value:30},{ID:\"docs\",Label:\"Docs\",Value:15}});err!=nil{panic(err)}\n })\n nui.Button(theme,\"Set final selection\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Chart.Selected.Set(4);app.Chart.SelectedSlice.Set(\"docs\")})\n nui.Button(theme,\"Clear data\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Chart.SetData(nil,nil);app.Chart.SetSlices(nil);app.Empty.Set(true)})\n})\nui.DynamicOn(func()bool{return {{rtl}}},func(rtl bool){\n direction:=ui.LeftToRight;if rtl{direction=ui.RightToLeft}\n ui.Column().Direction(direction).Children(func(){\n  nui.Chart(theme,app.Chart,func()nui.ChartOptions{\n   ratio:=float32(0);if {{ratio}}{ratio=2}\n   var colors []s.Color\n   var slots nui.Slots\n   if {{palette}}{tk:=theme.Get();colors=[]s.Color{tk.Warning,tk.Info};slots=nui.Slots{nui.XAxisSlot:s.TextColor(tk.Info),nui.Indicator:s.Radius(1)}}\n   var center func(nui.Theme)\n   if {{center}}{center=func(t nui.Theme){ui.Text(\"Total\").Style(t.Style(func(tk nui.Tokens)s.Attr{return s.TextColor(tk.Text)}))}}\n   return nui.ChartOptions{Label:\"Weekly activity\",Description:\"Daily views and visits\",Kind:{{kind}},Legend:{{legend}},Grid:{{grid}},Animate:{{animate}},XAxis:nui.Set({{xaxis}}),YAxis:nui.Set({{yaxis}}),XLabel:\"Weekday\",YLabel:\"Events\",Points:{{points}},Tooltip:nui.Set({{tooltip}}),Thickness:nui.Set(float32({{thickness}})),AspectRatio:ratio,Colors:colors,Center:center,Decoration:nui.Decoration{Slots:slots},OnFocusChange:func(nui.ChartSelection){app.Focuses.Set(app.Focuses.Peek()+1)},OnSelect:func(point nui.ChartSelection){app.Selections.Set(app.Selections.Peek()+1);app.Last.Set(fmt.Sprintf(\"Activated index %d / slice %s\",point.Index,point.SliceID))},OnLegendChange:func(string,bool){app.Legends.Set(app.Legends.Peek()+1)}}\n  })\n })\n})\nui.Textf(\"Focus changes: %d · Selections: %d · Legend changes: %d\",app.Focuses,app.Selections,app.Legends)\nui.Text(app.Last)",
@@ -12278,6 +12665,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "orientation",
+      "arrows",
+      "dots",
+      "wrap",
+      "autoplay",
+      "disabled"
+    ],
     "state": "Index,Changes *ui.Signal[int]\nPaused *ui.Signal[bool]\nDrafts [3]*ui.Signal[string]\nHidden *ui.Signal[[3]bool]",
     "setup": "app.Index,app.Changes=ui.NewSignal(0),ui.NewSignal(0)\napp.Paused=ui.NewSignal(false)\napp.Hidden=ui.NewSignal([3]bool{})\nfor i:=range app.Drafts{app.Drafts[i]=ui.NewSignal(\"\")}",
     "body": "ids:=[]string{\"one\",\"two\",\"three\"}\ntitles:=[]string{\"Design\",\"Build\",\"Share\"}\ndescriptions:=[]string{\"Start with a focused idea.\",\"Compose native Go components.\",\"Publish your work.\"}\nitems:=func()[]nui.CarouselItem{\n hidden:=app.Hidden.Get();all:=[]nui.CarouselItem{}\n for i,id:=range ids{if hidden[i]{continue};all=append(all,nui.CarouselItem{ID:id,Label:titles[i],Build:func(t nui.Theme){\n  ui.Text(titles[i]).Style(s.FontSize(18))\n  ui.Text(descriptions[i])\n  nui.Input(t,app.Drafts[i],nui.InputOptions{Label:\"Preview \"+titles[i]+\" draft\",Placeholder:\"Keep a draft\"})\n  nui.Button(t,\"Remove \"+titles[i],nui.ButtonOptions{Variant:nui.Ghost}).OnClick(func(){v:=app.Hidden.Peek();v[i]=true;app.Hidden.Set(v)})\n }})};return all\n}\nui.DynamicOn(func()bool{return {{rtl}}},func(rtl bool){\n direction:=ui.LeftToRight;if rtl{direction=ui.RightToLeft}\n ui.Column().Direction(direction).Disabled(func()bool{return {{disabled}}}).Children(func(){\n  nui.Carousel(theme,app.Index,items,func()nui.CarouselOptions{\n   orientation:={{orientation}};arrows:={{arrows}};height:=float32(220);interval:=time.Duration(0)\n   slots:=nui.Slots{}\n   if orientation==nui.Vertical{height=360}\n   if arrows.Set&&arrows.Value{if orientation==nui.Vertical{slots[nui.Item]=s.PaddingY(64)}else{slots[nui.Item]=s.PaddingX(64)}}\n   if {{autoplay}}{interval=3*time.Second}\n   var prev,next *nui.ButtonOptions\n   var prevIcon,nextIcon *ui.SVG\n   if {{custom}}{prev=&nui.ButtonOptions{Size:nui.XS,Color:nui.Info};next=&nui.ButtonOptions{Size:nui.XL,Color:nui.Warning};prevIcon=lucide.ChevronLeft();nextIcon=lucide.ChevronRight();if orientation==nui.Vertical{prevIcon=lucide.ChevronUp();nextIcon=lucide.ChevronDown()}else if rtl{prevIcon=lucide.ChevronRight();nextIcon=lucide.ChevronLeft()};slots[nui.Indicator]=s.Radius(2)}\n   if {{avatar}}{prevIcon=nil;prev=&nui.ButtonOptions{Avatar:&nui.AvatarOptions{Text:\"P\",Color:nui.Info},Variant:nui.Outline}}\n   return nui.CarouselOptions{Label:\"Slides\",Height:height,Orientation:orientation,Arrows:arrows,Dots:{{dots}},Wrap:{{wrap}},StopOnInteraction:nui.Set({{stop}}),Active:nui.Set({{active}}),Disabled:{{disabled}},Paused:app.Paused,Autoplay:interval,Prev:prev,Next:next,PrevIcon:prevIcon,NextIcon:nextIcon,Decoration:nui.Decoration{Slots:slots},OnChange:func(int){app.Changes.Set(app.Changes.Peek()+1)}}\n  })\n })\n})\nnui.Button(theme,\"Restore slides\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Hidden.Set([3]bool{});app.Index.Set(0)})\nui.Textf(\"Index: %d · Changes: %d · Paused: %t\",app.Index,app.Changes,app.Paused)",
@@ -12412,6 +12807,14 @@
         "default": false
       }
     ],
+    "quick": [
+      "speed",
+      "repeat",
+      "orientation",
+      "reverse",
+      "hover",
+      "overlay"
+    ],
     "state": "Offset *ui.Signal[float32]\nPaused *ui.Signal[bool]\nGeneration *ui.Signal[int]",
     "setup": "app.Offset=ui.NewSignal(float32(0))\napp.Paused=ui.NewSignal(false)\napp.Generation=ui.NewSignal(0)",
     "body": "ui.Row().Style(s.Wrap(true),s.Gap(8)).Children(func(){\n nui.Button(theme,\"Pause / resume\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Paused.Set(!app.Paused.Peek())})\n nui.Button(theme,\"Replace content\",nui.ButtonOptions{Variant:nui.Outline}).OnClick(func(){app.Generation.Set(app.Generation.Peek()+1)})\n})\nui.DynamicOn(func()bool{return {{rtl}}},func(rtl bool){\n direction:=ui.LeftToRight;if rtl{direction=ui.RightToLeft}\n ui.Column().Direction(direction).Disabled(func()bool{return {{disabled}}}).Children(func(){\n  nui.Marquee(theme,app.Offset,func()nui.MarqueeOptions{\n   var slots nui.Slots\n   if {{styled}}{slots=nui.Slots{nui.Body:s.Of(s.Background(theme.Get().Elevated),s.Padding(8,12),s.Radius(8),s.Gap(12))}}\n   return nui.MarqueeOptions{Label:\"Technologies\",Height:160,Speed:float32({{speed}}),Repeat:nui.Set(int({{repeat}})),Orientation:{{orientation}},PauseOnHover:{{hover}},Reverse:{{reverse}},Overlay:nui.Set({{overlay}}),Active:nui.Set({{active}}),Disabled:{{disabled}},Paused:app.Paused,ContentKey:fmt.Sprint(app.Generation.Get()),Decoration:nui.Decoration{Slots:slots}}\n  },func(){\n   nui.Badge(theme,func()string{return fmt.Sprintf(\"Release %d\",app.Generation.Get())},nui.BadgeOptions{Variant:nui.Soft,Size:nui.LG})\n   nui.Badge(theme,\"Go / MyGo\",nui.BadgeOptions{Variant:nui.Outline,Size:nui.LG})\n  })\n })\n})\nui.Textf(\"Paused: %t · Content: %d\",app.Paused,app.Generation)",
@@ -12516,6 +12919,13 @@
         "kind": "boolean",
         "default": true
       }
+    ],
+    "quick": [
+      "orientation",
+      "step",
+      "nested",
+      "disabled",
+      "rtl"
     ],
     "state": "Ratio,InnerRatio *ui.Signal[float32]\nDraft,Notes *ui.Signal[string]\nChanges,InnerChanges *ui.Signal[int]",
     "setup": "app.Ratio,app.InnerRatio=ui.NewSignal(float32(40)),ui.NewSignal(float32(55))\napp.Draft,app.Notes=ui.NewSignal(\"Editable panel\"),ui.NewSignal(\"Independent notes\")\napp.Changes,app.InnerChanges=ui.NewSignal(0),ui.NewSignal(0)",
@@ -12695,6 +13105,14 @@
         "kind": "boolean",
         "default": false
       }
+    ],
+    "quick": [
+      "label",
+      "side",
+      "mode",
+      "width",
+      "collapsible",
+      "resizable"
     ],
     "state": "Collapsed *ui.Signal[bool]\nSidebar *nui.SidebarState\nExpanded *ui.Set[string]\nActive,Result,Draft *ui.Signal[string]\nActions,Resizes,Collapses,OpenChanges *ui.Signal[int]",
     "setup": "app.Collapsed=ui.NewSignal(false)\napp.Sidebar=nui.NewSidebarState()\napp.Expanded=ui.NewSet[string]()\napp.Active,app.Result,app.Draft=ui.NewSignal(\"overview\"),ui.NewSignal(\"Drag the sidebar edge to resize.\"),ui.NewSignal(\"Persistent sidebar draft\")\napp.Actions,app.Resizes,app.Collapses,app.OpenChanges=ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0),ui.NewSignal(0)",
