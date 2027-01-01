@@ -12,7 +12,7 @@ Open an external URL or navigate within the app.
 
 ## Usage
 
-Set `URL` to open an external address, or handle `.OnClick(...)` on the returned element for in-app navigation; the handler takes the place of opening `URL`. `Active` highlights the current destination, and `Disabled` blocks clicks.
+Set `URL` to open an external address. It needs a scheme, such as `https:` or `mailto:`; paths and script schemes such as `javascript:` do not open. For in-app navigation, handle `.OnClick(...)` on the returned element; the handler takes the place of opening `URL`. `Active` highlights the current destination, and `Disabled` blocks clicks.
 
 ## Things to know
 
@@ -73,7 +73,7 @@ A focused Button shows pressed feedback while Space is held and activates once o
 
 Disabled controls default to 50% opacity. A disabled parent also disables its children.
 
-When Link's URL is set, activation opens it with the window's `OpenURL`; otherwise use `.OnClick` on the returned element for in-app navigation. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
+When Link's URL is set, activation opens it with the window's `OpenURL`. The URL needs a scheme, such as `https:` or `mailto:`. Paths and script schemes such as `javascript:` do nothing. Other schemes, including `file:`, still open, so check URLs from untrusted content with `ui.SafeToOpen` first. For in-app navigation, use `.OnClick` on the returned element. As on the web, Enter activates a link and Space does not; use Button where Space should work too.
 
 ## Complete example
 

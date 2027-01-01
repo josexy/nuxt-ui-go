@@ -932,8 +932,8 @@
     "en": "Platform used for keyboard shortcut display."
   },
   "URL": {
-    "zh": "打开的外部链接地址。",
-    "en": "External URL to open."
+    "zh": "打开的外部链接地址，须带协议，例如 https:。",
+    "en": "External URL to open. It needs a scheme, such as https:."
   },
   "Indeterminate": {
     "zh": "使用不确定进度状态。",

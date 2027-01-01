@@ -7,12 +7,12 @@ NuxtUI Go uses MyGo for native layout, input and drawing. It follows Nuxt UI v4 
 Build with Go **1.27.3 or later** and `CGO_ENABLED=0`. [go.mod](../go.mod) pins MyGo. Native apps need a desktop graphics session. They run without Node.js, Vue or a web view.
 
 - **macOS** requires version 13 or later.
-- **Linux** loads GTK 4.14 or later at runtime without cgo. Ubuntu 24.04, Debian 13 and Fedora 40 or later provide it. Only windows displaying web pages need WebKitGTK 6.0.
+- **Linux** loads GTK 4.6 or later at runtime without cgo. Ubuntu 22.04 and Debian 12 or later provide it. Use GTK 4.14 or later where possible, as in Ubuntu 24.04, Debian 13 and Fedora 40. Earlier versions draw in memory, can round fractional display scales to whole numbers and expose nothing to assistive technology. Only windows displaying web pages need WebKitGTK 6.0.
 
 | Platform | Verified | Still needs testing |
 | --- | --- | --- |
 | Windows amd64 | Component and race tests, hidden first frame, wide and narrow Gallery windows. Covered focus, menu editing, scrolling, sliders, Table selection and resizing, dialogs and popovers. | System IMEs, native file dialogs, external drops, screen readers, monitor DPI changes, touchpad and touchscreen gestures |
-| Linux amd64 | Cross-compilation and headless component tests on Ubuntu | Native window interactions |
+| Linux amd64 | Cross-compilation and headless component tests on Ubuntu | Native window interactions, GTK versions before 4.14 |
 | macOS arm64 | Cross-compilation | Running tests and interacting with native windows |
 | Browser WASM site | [Website checks](../website/README.md), live editing, keyboard navigation, menus and dialogs in Chromium | Screen readers, real system IMEs, touch and other browsers |
 

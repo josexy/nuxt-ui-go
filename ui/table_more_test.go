@@ -651,7 +651,16 @@ func TestTableCellSlots(t *testing.T) {
 				return nui.TableOptions{Label: "Rows", Slots: slots.Get()}
 			}).Style(s.Width(280))
 	}, 300, 400)
-	cell := bounds(t, tt, "A short cell")
+	// The cell is named after its text, so look for the text itself.
+	textBounds := func() ui.Rect {
+		t.Helper()
+		r, ok := tt.Find("A short cell")
+		if !ok {
+			t.Fatal("missing the cell's text")
+		}
+		return r
+	}
+	cell := textBounds()
 	reds := func() int {
 		return countWhere(tt.Image(), ui.Rect{W: 300, H: 400}, func(v color.RGBA) bool { return near(v, rgba(red), 40) })
 	}
@@ -665,7 +674,7 @@ func TestTableCellSlots(t *testing.T) {
 	}
 	slots.Set(nui.Slots{nui.Item: s.Padding(0, 0, 0, 20)})
 	tt.Frame()
-	if moved := bounds(t, tt, "A short cell"); moved.X < cell.X+19 {
+	if moved := textBounds(); moved.X < cell.X+19 {
 		t.Fatalf("the Item slot did not pad the cell: %v from %v", moved, cell)
 	}
 	clean(t, tt)
