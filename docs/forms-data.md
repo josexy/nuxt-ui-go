@@ -122,7 +122,7 @@ Each candidate is trimmed, passed through ConvertValue, checked for case-sensiti
 | AddOnTab | Tab or Shift+Tab keeps focus after adding a tag. If no tag is accepted, the draft stays and focus moves on |
 | AddOnBlur | Try to add the draft when focus leaves. A rejected Tab does not trigger a second attempt |
 | Duplicate / MaxTags | Permit duplicate values; limit admitted tag count |
-| MaxLength | `InputTagsOptions.MaxLength` supersedes the embedded field. It limits the draft in UTF-16 units. Zero is unlimited. Batch paste bypasses the draft |
+| MaxLength | The embedded `InputOptions.MaxLength` limits the draft in UTF-16 units. Zero is unlimited. Batch paste bypasses the draft |
 | Separators | A set of delimiter characters, comma by default; no regular expressions |
 
 ReadOnly preserves draft selection and copying while blocking tag and text edits. Disabled inherits native ancestor disabling. Slots style Root, Editor, Leading, Trailing, Body, Item, Label, Close and Indicator. Root owns the border and focus/error feedback; option getters preserve the native editor.
@@ -159,7 +159,7 @@ Clicking a star focuses the control without a ring. Keyboard navigation outlines
 
 ### CheckboxTri
 
-`CheckboxTri(theme, state, props)` binds a `*ui.Signal[nui.CheckState]`. CheckState aliases the native type: Unchecked, Checked and Indeterminate. Native activation sets a mixed state to Checked, then toggles Checked/Unchecked. IndeterminateIcon defaults to a minus sign. OnChange reports the checked bool and OnStateChange the complete state once per user activation; app writes are silent. Options and parts follow Checkbox, including card/table appearance. Applications compute parent-child relationships.
+`CheckboxTri(theme, state, props)` binds a `*ui.Signal[nui.CheckState]`. CheckState aliases the native type: Unchecked, Checked and Indeterminate. Native activation sets a mixed state to Checked, then toggles Checked/Unchecked. IndeterminateIcon defaults to a minus sign. OnChange reports the checked bool once per user activation; app writes are silent. Read the signal for the complete state. Options and parts follow Checkbox, including card/table appearance. Applications compute parent-child relationships.
 
 ### RangeSlider
 
@@ -212,19 +212,19 @@ The popup passes outside presses through by default. Use `Popup: nui.PopoverOpti
 
 Open and SearchTerm borrow their signal pointers at mount. Change the signal values in place. Replacing a pointer in the options does not rebind the control. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
 
-The default vertical popup fits the measured rows, group headings and search/status content up to `Popup.MaxHeight` (240 DIP by default), then scrolls. Filtering to fewer results shrinks it without replacing the editor. A positive inherited `Height` still requests a fixed listbox height, capped by the popup; horizontal orientation keeps its fixed viewport.
+The default vertical popup fits the measured rows, group headings and search/status content up to `Popup.MaxHeight` (240 DIP by default), then scrolls. Filtering to fewer results shrinks it without replacing the editor. A positive `Height` still requests a fixed listbox height, capped by the popup; horizontal orientation keeps its fixed viewport.
 
 | Option | Behavior |
 | --- | --- |
 | SearchInput | Shows search; hiding it still filters by the query |
-| ExternalFilter / IgnoreFilter | Displays application-provided results without local filtering |
+| IgnoreFilter | Displays application-provided results without local filtering |
 | ResetSearchTermOnSelect / ResetSearchTermOnBlur | Default true; clear query on selection / closing |
 | Clearable / ClearOptions / ClearIcon | Accessible clear action in the trailing area |
 | ResetModelValueOnClear | Default true; false preserves selection while clearing query |
 | OnCreate / CreateWhenAlways / CreateAtTop | Keyboard-reachable creation request; never inserts/selects automatically |
 | Loading / Error / EmptyText | Pending status that blocks selection, error status and empty text |
 
-OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits, including undo and redo. App writes and automatic query resets stay silent.
+OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnSearchTermChange reports user edits, including undo and redo. App writes and automatic query resets stay silent.
 
 In a FormField, use the selected ID as `Value`. Renaming an option or editing the popup search leaves the field clean. Disabling the enclosing field or submitting with the default `LoadingAuto` closes the popup without changing the selection or firing OnOpenChange.
 

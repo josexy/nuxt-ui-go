@@ -12,13 +12,13 @@ Single or multiple selection with a group of toggle buttons.
 
 ## Usage
 
-Use `ToggleGroup` with a `*ui.Signal[T]` for single selection, or `ToggleGroupMultiple` with a `*SelectionState[T]`, an ordered selection made with `nui.NewSelection`, for multiple selection. Items are a slice, or a function, signal or memo giving one; each keeps its toggle and focus by its `Value`. Give every item a unique, reflexive `Value` and a `Label` or `AccessibleLabel`.
+Use `ToggleGroup` with a `*ui.Signal[T]` for single selection, or `ToggleGroupMultiple` with a `*ui.Signal[[]T]`, the chosen values in the order chosen, made with `ui.NewSignalFunc`, for multiple selection. Items are a slice, or a function, signal or memo giving one; each keeps its toggle and focus by its `Value`. Give every item a unique, reflexive `Value` and a `Label` or `AccessibleLabel`.
 
 ## Things to know
 
 - Clearing a single selection writes the zero value of `T` (use nonzero keys when empty is a distinct state). `PreventDeselect` is a Go extension for `ToggleGroup` and is ignored by `ToggleGroupMultiple`.
 - Defaults: inactive Neutral/Ghost, active Primary/Soft, MD, Horizontal, 4 DIP gap, and `RovingFocus`/`Loop` enabled. Per-item options and `Decoration` override group settings.
-- `OnChange` runs once per user change, never for the app's writes to the signal or the `SelectionState`. Disabled and loading items are skipped during keyboard navigation.
+- `OnChange` runs once per user change, never for the app's writes to the signal. Disabled and loading items are skipped during keyboard navigation.
 - With `RovingFocus` enabled, `Tab` initially focuses the first available toggle without changing the selection. On return, it restores the last focused toggle if still available.
 
 ## API
@@ -35,8 +35,9 @@ func ToggleGroup[T comparable, I ui.ListValue[ToggleGroupItem[T]], P ToggleGroup
 // ToggleGroupMultiple binds selected to a group of toggles that each add
 // their item's Value to it or take it out, in the order the user presses
 // them. As ToggleGroup, it keeps each item by its Value, and OnChange hears
-// the user's changes only.
-func ToggleGroupMultiple[T comparable, I ui.ListValue[ToggleGroupItem[T]], P ToggleGroupProps](t Theme, selected *SelectionState[T], items I, props P) ui.Element
+// the user's changes only. A press publishes a new slice, without the
+// repeated keys the app's may hold.
+func ToggleGroupMultiple[T comparable, I ui.ListValue[ToggleGroupItem[T]], P ToggleGroupProps](t Theme, selected *ui.Signal[[]T], items I, props P) ui.Element
 ```
 
 ### ToggleGroupOptions
@@ -99,62 +100,6 @@ type ToggleGroupProps interface {
 }
 ```
 
-```go
-// SelectionState is an ordered selection of unique keys, held in a signal:
-// Values, Has and Len read it and follow it, as a signal's Get does, and
-// their Peek forms read it in a handler. Set, Add, Remove and Clear change
-// it from a handler or a Watch's apply, and wake what follows it only when
-// the ordered selection changes. Its zero value is empty and ready to use;
-// keep it in the app model, and do not copy it once used. Its methods never
-// run a component's change callbacks: those report the user's edits.
-type SelectionState[K comparable] struct {
-	// contains filtered or unexported fields
-}
-
-// NewSelection returns a selection holding values, deduplicated in the order
-// they first appear.
-func NewSelection[K comparable](values ...K) *SelectionState[K]
-
-// Add puts key at the end of the selection unless it is in it, and reports
-// whether that changed it.
-func (s *SelectionState[K]) Add(key K) bool
-
-// Clear empties the selection, and reports whether it held any key.
-func (s *SelectionState[K]) Clear() bool
-
-// Has reports whether key is in the selection, and follows the selection.
-func (s *SelectionState[K]) Has(key K) bool
-
-// Len returns how many keys the selection holds, and follows it.
-func (s *SelectionState[K]) Len() int
-
-// PeekHas is Has, following nothing.
-func (s *SelectionState[K]) PeekHas(key K) bool
-
-// PeekLen is Len, following nothing.
-func (s *SelectionState[K]) PeekLen() int
-
-// PeekValues is Values, following nothing.
-func (s *SelectionState[K]) PeekValues() []K
-
-// Remove takes key out of the selection, keeping the order of the others,
-// and reports whether that changed it.
-func (s *SelectionState[K]) Remove(key K) bool
-
-// Set makes values the selection, deduplicated in the order they first
-// appear, and reports whether that changed it. An invalid key panics before
-// anything changes. Nil and empty both clear it.
-func (s *SelectionState[K]) Set(values []K) bool
-
-// Toggle adds key when it is out of the selection and removes it when it is
-// in, reporting whether it is in now.
-func (s *SelectionState[K]) Toggle(key K) bool
-
-// Values returns the selected keys in order, and follows the selection. The
-// slice is the caller's: changing it does not change the selection.
-func (s *SelectionState[K]) Values() []K
-```
-
 Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Orientation` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md), `Variant` → [theme.md](theme.md).
 
 ## Documentation excerpts
@@ -171,12 +116,12 @@ From the library documentation. Links point to other component references in thi
 
 #### Components and parts › Toggle and ToggleGroup
 
-`Toggle` binds a `*ui.Signal[bool]` and takes `ToggleButtonOptions` (separate from the legacy `ToggleOptions` alias behind `CheckboxOptions` and `SwitchOptions`), or a function returning them, which it follows in place. `ToggleGroup` binds a `*ui.Signal[T]` and `ToggleGroupMultiple` a `*SelectionState[T]`, an ordered selection (see [reactive items and selection](select.md)). Keep the bound state in your app model; icon-only toggles require `AccessibleLabel`.
+`Toggle` binds a `*ui.Signal[bool]` and takes `ToggleButtonOptions`, or a function returning them, which it follows in place. `ToggleGroup` binds a `*ui.Signal[T]` and `ToggleGroupMultiple` a `*ui.Signal[[]T]`, the chosen values in the order chosen (see [reactive items and selection](select.md)). Keep the bound state in your app model; icon-only toggles require `AccessibleLabel`.
 
 ```go
 // The app model holds Favorite *ui.Signal[bool], Alignment *ui.Signal[string]
-// and Filters *nui.SelectionState[string], made with ui.NewSignal and
-// nui.NewSelection.
+// and Filters *ui.Signal[[]string], made with
+// ui.NewSignalFunc([]string{}, slices.Equal).
 nui.Toggle(theme, app.Favorite, nui.ToggleButtonOptions{
     Label: "Favorite", Leading: lucide.Heart(),
 })
@@ -196,7 +141,7 @@ In `ToggleGroup`, activating the active item sets the value to the zero value of
 
 Groups default to `Horizontal` with a 4 DIP gap (`Orientation: nui.Vertical` stacks them). With `RovingFocus` enabled (the default), each group is one Tab stop. Tab first focuses the first available toggle, even when another is selected. Returning to the group restores the last focused toggle if still available. Arrows and Home/End move focus without selecting, skipping disabled and loading items. Horizontal arrows mirror in RTL. `Loop` defaults to `true`.
 
-Click, Space release, or unclaimed Enter key down activates a toggle and runs `OnChange`, and any `.OnChange` on the returned element, once per user change (never for the app's writes to the signal or the selection). Holding Space shows pressed feedback without repeated activation. Disabling or loading during the hold cancels activation. There is no read-only mode. Use `Disabled`.
+Click, Space release, or unclaimed Enter key down activates a toggle and runs `OnChange`, and any `.OnChange` on the returned element, once per user change (never for the app's writes to the signal). Holding Space shows pressed feedback without repeated activation. Disabling or loading during the hold cancels activation. There is no read-only mode. Use `Disabled`.
 
 In groups, `Root` styles the container, `Item` styles each button, and `Label`, `Leading`, and `Trailing` style its parts. Per-item visual options override group settings, and an item's `Slots` (`Root`, `Label`, `Leading`, `Trailing`) go over the group's; item `Square` inherits unless set.
 
@@ -212,13 +157,13 @@ In groups, `Root` styles the container, `Item` styles each button, and `Label`, 
 
 | Component or option | Behavior |
 | --- | --- |
-| `ToggleGroup(*ui.Signal[T])` / `ToggleGroupMultiple(*SelectionState[T])` | Single deselection writes the zero value of `T` unless `PreventDeselect: true` (ignored by multiple). Arrows move focus without selecting; `RovingFocus` and `Loop` default true |
+| `ToggleGroup(*ui.Signal[T])` / `ToggleGroupMultiple(*ui.Signal[[]T])` | Single deselection writes the zero value of `T` unless `PreventDeselect: true` (ignored by multiple). Arrows move focus without selecting; `RovingFocus` and `Loop` default true |
 
 ### Inputs, selection, and fields
 
 #### Select and InputMenu › Reactive items and selection (excerpt)
 
-ToggleGroupMultiple retains `SelectionState[T]`, an ordered selection backed by a signal. Its Values/Has/Len methods track reads; PeekValues/PeekHas/PeekLen are for handlers. Set/Add/Remove/Toggle/Clear change it silently, and Values returns an owned snapshot. This helper is distinct from the slice signals used by SelectMultiple/InputMenuMultiple.
+ToggleGroupMultiple binds the same kind of ordered slice signal. A press publishes a new slice, with a chosen value added at the end and repeated values dropped.
 
 ### Compatibility and known limitations
 
@@ -249,7 +194,7 @@ import (
 
 type model struct {
 	Value   *ui.Signal[string]
-	Many    *nui.SelectionState[string]
+	Many    *ui.Signal[[]string]
 	Reverse *ui.Signal[bool]
 }
 
@@ -267,14 +212,14 @@ func (app *model) view(theme nui.Theme) {
 	nui.ToggleGroup(theme, app.Value, func() []nui.ToggleGroupItem[string] { return ordered(items) }, nui.ToggleGroupOptions{Label: "Alignment"})
 	ui.Textf("Single: %s", app.Value)
 	nui.ToggleGroupMultiple(theme, app.Many, func() []nui.ToggleGroupItem[string] { return ordered(formats) }, nui.ToggleGroupOptions{Label: "Formatting"})
-	ui.Text(func() string { return fmt.Sprintf("Multiple: %v", app.Many.Values()) })
+	ui.Text(func() string { return fmt.Sprintf("Multiple: %v", app.Many.Get()) })
 	nui.Button(theme, "Reverse items", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })
 }
 
 func main() {
 	app := &model{}
 	app.Value = ui.NewSignal("left")
-	app.Many = nui.NewSelection("italic")
+	app.Many = ui.NewSignalFunc([]string{"italic"}, slices.Equal)
 	app.Reverse = ui.NewSignal(false)
 	palettes := nui.DefaultPalettes()
 	palettes.Primary, _ = nui.PaletteByName("green")

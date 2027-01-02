@@ -7,17 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TableLoadingAnimation is the LoadingAnimation of Table's loading bar.
-type TableLoadingAnimation = LoadingAnimation
-
-// The Table names of the LoadingAnimation presets.
-const (
-	TableLoadingCarousel        = LoadingCarousel
-	TableLoadingCarouselInverse = LoadingCarouselInverse
-	TableLoadingSwing           = LoadingSwing
-	TableLoadingElastic         = LoadingElastic
-)
-
 // native is the MyGo theme the table shows in. Nuxt's th is highlighted
 // and its td muted, where MyGo's header is in TextMuted and its cells in
 // Text: they swap. Rows and the header are 8 of Spacing high, kept large

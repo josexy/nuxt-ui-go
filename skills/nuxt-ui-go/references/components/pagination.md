@@ -31,8 +31,8 @@ func Pagination[P PaginationProps](t Theme, page *ui.Signal[int], props P) ui.El
 ```go
 type PaginationOptions struct {
 	Label                                                 string
-	Total, PageSize, Siblings                             int
-	SiblingCount                                          Optional[int]
+	Total, PageSize                                       int
+	SiblingCount                                          Optional[int] // Pages on each side of the current one, 0 to 10; 2 when unset.
 	ShowControls, ShowEdges                               Optional[bool]
 	Color, ActiveColor                                    Color
 	Variant, ActiveVariant                                Variant
@@ -66,7 +66,7 @@ From the library documentation. Links point to other component references in thi
 
 Pagination binds a `*ui.Signal[int]` that starts at 1. Total is the item count and PageSize (0 or less means 10) the page size. The page stays within the available range when the app writes a page or changes the total. Only user navigation fires OnChange. Load the page's data in OnChange.
 
-Siblings (0 or less means 2, up to 10) sets the pages shown around the current one; for an explicit 0, use `SiblingCount`. ShowEdges defaults to false. See Pagination siblings and appearance.
+SiblingCount sets how many pages show on each side of the current one: 2 when unset, from 0 to 10. ShowEdges defaults to false. See Pagination siblings and appearance.
 
 Controls at the bounds are disabled, the ellipsis is not interactive, and the default arrows follow RTL (explicit icons do not). ActiveColor and ActiveVariant (Primary / Solid) style the current page, and other buttons default to Neutral / Outline.
 
@@ -86,11 +86,11 @@ A Go zero value is not always what a component uses: Pagination treats `PageSize
 
 | Component | Defaults |
 | --- | --- |
-| Pagination | PageSize=10, Siblings=2, ShowEdges=false, ShowControls=true, Size=MD |
+| Pagination | PageSize=10, SiblingCount=2, ShowEdges=false, ShowControls=true, Size=MD |
 
 #### Selection and pagination › Pagination siblings and appearance
 
-`SiblingCount` takes precedence over the older `Siblings` and accepts 0–10. On page 5 of 10 with no siblings:
+`SiblingCount` accepts 0–10 and is 2 when unset. On page 5 of 10 with no siblings:
 
 | Setting | Display |
 | --- | --- |

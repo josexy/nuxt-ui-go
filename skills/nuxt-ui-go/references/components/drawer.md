@@ -18,7 +18,7 @@ Bind the opening signal with `Drawer(theme, open, options, content)`. `Extent` s
 
 - Only the handle resizes the sheet. The body scrolls between a fixed header and footer. Hiding the handle also removes keyboard resizing.
 - Reopening or changing `Extent` resets the height. Content mounts once per opening, so store durable drafts in application signals. `Dismissible=false` blocks pull-down, Escape and backdrop dismissal. The close button still works.
-- There are no snap points or velocity gestures. The former DrawerState, SnapPoints, OnSnap and drag threshold options are gone. Inherited Width, MaxHeight and Fullscreen do not size the sheet.
+- There are no snap points or velocity gestures. The former DrawerState, SnapPoints, OnSnap and drag threshold options are gone. Extent and MaxExtent set the height.
 
 ## API
 
@@ -31,8 +31,20 @@ func Drawer[P DrawerProps](t Theme, open *ui.Signal[bool], props P, content func
 ### DrawerOptions
 
 ```go
+// DrawerOptions are a Drawer's options. Its width follows the window.
 type DrawerOptions struct {
-	ModalOptions
+	Title, Description, CloseLabel string
+	Dismissible, CloseButton       Optional[bool]
+	Transition                     Optional[bool]
+	Close                          *ButtonOptions
+	CloseIcon                      *ui.SVG
+	// Overlay hides only the backdrop paint; the native modal scope remains.
+	Overlay Optional[bool]
+	// Header and Footer build their content once while that region is mounted.
+	Header, Footer          func(Theme)
+	OnClose, OnClosePrevent func()
+	// ReturnFocus points to a mounted element. Nil uses native restoration.
+	ReturnFocus *ui.Element
 	// Extent sets the starting height in DIP on open and when changed.
 	// Unset uses half the available height.
 	Extent Optional[float32]
@@ -42,6 +54,7 @@ type DrawerOptions struct {
 	// Handle defaults to true. Drag or use the arrow keys to resize.
 	Handle Optional[bool]
 	Inset  bool
+	Decoration
 }
 ```
 
@@ -53,7 +66,7 @@ type DrawerProps interface {
 }
 ```
 
-Types documented in other references: `ModalOptions` → [modal.md](modal.md), `Optional` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+Types documented in other references: `ButtonOptions` → [button.md](button.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -82,7 +95,7 @@ Pull down 40 DIP past the minimum and release to request dismissal. For a minimu
 
 Content builds once per opening. Keep durable drafts in application signals. Closing unmounts local content, and reopening during native exit can create a fresh editor and scroll position. Focus restoration and Full/Reduced/Off transitions reuse native Dialog behavior.
 
-Slots cover Backdrop, ContainerSlot, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer and Close. The Width, MaxHeight and Fullscreen fields inherited from Modal do not determine this sheet's size.
+Slots cover Backdrop, ContainerSlot, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer and Close.
 
 #### State and part index (excerpt)
 
@@ -130,9 +143,9 @@ func (app *model) view(theme nui.Theme) {
 	nui.Button(theme, "Open drawer", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(true) })
 	nui.Drawer(theme, app.Open, func() nui.DrawerOptions {
 		var slots nui.Slots
-		return nui.DrawerOptions{ModalOptions: nui.ModalOptions{Title: "Quick actions", CloseButton: nui.Set(false), Decoration: nui.Decoration{Slots: slots}, Footer: func(t nui.Theme) {
+		return nui.DrawerOptions{Title: "Quick actions", CloseButton: nui.Set(false), Decoration: nui.Decoration{Slots: slots}, Footer: func(t nui.Theme) {
 			nui.Button(t, "Done", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(false) })
-		}}, Handle: nui.Set(true), Extent: nui.Set(float32(320))}
+		}, Handle: nui.Set(true), Extent: nui.Set(float32(320))}
 	}, func(t nui.Theme) {
 		nui.Input(t, app.Draft, nui.InputOptions{Label: "Drawer draft"})
 		ui.Text("Drag the top handle to resize. Pull down past the minimum to close.")

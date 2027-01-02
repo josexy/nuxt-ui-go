@@ -19,9 +19,9 @@ An outside press reaches the underlying control by default. Set `Popup: nui.Popo
 ## Things to know
 
 - The vertical popup fits its rows and search field up to Popup.MaxHeight (240 DIP by default). Set Height for a fixed list height.
-- Open and SearchTerm borrow signals at mount. Update their values in place. User edits, including undo and redo, trigger OnQuery and OnSearchTermChange. Automatic resets are silent.
+- Open and SearchTerm borrow signals at mount. Update their values in place. User edits, including undo and redo, trigger OnSearchTermChange. Automatic resets are silent.
 - Selection follows IDs. Multiple labels follow option order, then missing IDs in lexical order with their last known labels.
-- With ExternalFilter, the app owns remote cancellation, errors and stale results.
+- With IgnoreFilter, the app owns remote cancellation, errors and stale results.
 - Use the inner form theme. A disabled field or a pending submission with LoadingAuto closes the popup. Editing the filter or renaming an option leaves the field clean.
 - Typing a query highlights the first enabled match when local results arrive in either immediate or background mode.
 
@@ -42,32 +42,83 @@ func SelectMenuMultiple[I ui.ListValue[ListboxItem], P SelectMenuProps](t Theme,
 // SelectMenuOptions styles a trigger and a searchable Listbox in its popup.
 // Open and SearchTerm are borrowed at mount. Update their values in place.
 type SelectMenuOptions struct {
-	ListboxOptions
-	Color                                          Color
-	Variant                                        Variant
-	Size                                           Size
-	SearchInput, FocusSearch                       Optional[bool]
+	// Label names the trigger and the list for assistive technology;
+	// Placeholder shows while nothing is selected.
+	Label, Placeholder string
+	// ErrorMessage marks the trigger invalid and is read as why; Error shows
+	// its text in the popup above the options.
+	ErrorMessage, Error string
+	Disabled, Invalid   bool
+	Color               Color
+	Variant             Variant
+	Size                Size
+	// Highlight keeps the trigger's accent border while it is not focused.
+	Highlight         bool
+	Leading, Trailing *ui.SVG
+	// Avatar shows when there is no leading icon or leading loading icon.
+	Avatar       *AvatarOptions
+	ShowTrailing Optional[bool]
+	// Loading blocks the trigger and shows LoadingIcon in it and in place of
+	// the options.
+	Loading, LoadingTrailing bool
+	LoadingIcon              *ui.SVG
+
+	// Clearable shows a button clearing the selection, unless
+	// ResetModelValueOnClear is false, and the query.
+	Clearable              bool
+	ClearIcon              *ui.SVG
+	ClearOptions           *ButtonOptions
+	ResetModelValueOnClear Optional[bool]
+
+	// SearchInput shows the search field, as by default, and FocusSearch
+	// focuses it as the popup opens. FilterInput gives its options.
+	SearchInput, FocusSearch Optional[bool]
+	FilterInput              *InputOptions
+	// FilterFields are the fields the query matches: label (the default),
+	// description, value or id, and group. An empty list matches nothing.
+	FilterFields    []string
+	SearchExecution SearchExecution
+	// IgnoreFilter leaves the filtering to the app: the query filters
+	// nothing.
+	IgnoreFilter                                   bool
+	SearchTerm                                     *ui.Signal[string]
 	ResetSearchTermOnBlur, ResetSearchTermOnSelect Optional[bool]
-	ResetModelValueOnClear                         Optional[bool]
-	Placeholder                                    string
-	Invalid                                        bool
-	ErrorMessage, SearchPlaceholder                string
-	Clearable, Loading, ExternalFilter             bool
-	Leading, Trailing, LoadingIcon, ClearIcon      *ui.SVG
-	Avatar                                         *AvatarOptions
-	LoadingTrailing                                bool
-	ShowTrailing                                   Optional[bool]
-	ClearOptions                                   *ButtonOptions
-	Error                                          string
-	OnQuery                                        func(string)
-	OnCreate                                       func(string)
-	OnClear                                        func()
-	// OnOpenChange reports user opening and accepted dismissal, not app writes.
-	OnOpenChange                  func(bool)
-	FilterFields                  []string
+	// OnSearchTermChange runs as the user changes the query.
+	OnSearchTermChange func(string)
+
+	// Build makes an option's content in place of its label and description,
+	// once for each row; Label still names the row.
+	Build        func(ListboxItem)
+	EmptyText    string
+	SelectedIcon *ui.SVG
+	// Height fixes the list's height; 0 fits the options up to
+	// Popup.MaxHeight.
+	Height      float32
+	Orientation Optional[Orientation]
+	// ItemWidth is each item's width in a horizontal list, 160 DIPs when 0.
+	ItemWidth        float32
+	Loop             bool
+	HighlightOnHover Optional[bool]
+	// SelectionBehavior applies to SelectMenuMultiple; a single choice
+	// always replaces the selection.
+	SelectionBehavior SelectionBehavior
+
+	// OnCreate offers the trimmed query as a new option when nothing
+	// matches, or always with CreateWhenAlways.
+	OnCreate                      func(string)
 	CreateWhenAlways, CreateAtTop bool
-	Open                          *ui.Signal[bool]
-	Popup                         PopoverOptions
+
+	Open  *ui.Signal[bool]
+	Popup PopoverOptions
+	// OnChange runs after the user changed the selection, OnSelect as the
+	// user chooses an item, even one already chosen, and OnHighlight as the
+	// user moves the highlight.
+	OnChange              func()
+	OnSelect, OnHighlight func(string)
+	OnClear               func()
+	// OnOpenChange reports user opening and accepted dismissal, not app writes.
+	OnOpenChange func(bool)
+	Decoration
 }
 ```
 
@@ -96,6 +147,39 @@ type SelectMenuProps interface {
 ```
 
 ```go
+// SearchExecution controls where local choice filtering runs. Empty queries
+// and application-filtered data bypass local search under every policy.
+type SearchExecution uint8
+
+const (
+	// SearchAuto runs normalization and matching in the background above
+	// 2,048 submitted candidates, and immediately for smaller datasets.
+	SearchAuto SearchExecution = iota
+	// SearchImmediate matches on the main thread as the query changes,
+	// whatever the number of candidates.
+	SearchImmediate
+	// SearchBackground always matches on a goroutine: the choices show
+	// once its result lands, and until then none can be chosen.
+	SearchBackground
+)
+```
+
+```go
+// SelectionBehavior is what choosing an item of a Listbox does to the
+// selection.
+type SelectionBehavior uint8
+
+const (
+	// SelectionToggle adds an item of a ListboxMultiple or takes it out,
+	// and takes the chosen item of a Listbox out.
+	SelectionToggle SelectionBehavior = iota
+	// SelectionReplace makes the item the only one chosen; Shift with the
+	// arrows chooses a range in a ListboxMultiple.
+	SelectionReplace
+)
+```
+
+```go
 // ListboxItemKind is what a Listbox row is.
 type ListboxItemKind uint8
 
@@ -120,7 +204,7 @@ type ListboxItemOptions struct {
 }
 ```
 
-Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `ButtonOptions` → [button.md](button.md), `ChipOptions` → [chip.md](chip.md), `Color` → [theme.md](theme.md), `ListboxOptions` → [listbox.md](listbox.md), `Optional` → [theme.md](theme.md), `PopoverOptions` → [popover.md](popover.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md), `Variant` → [theme.md](theme.md).
+Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `ButtonOptions` → [button.md](button.md), `ChipOptions` → [chip.md](chip.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `InputOptions` → [input.md](input.md), `Optional` → [theme.md](theme.md), `Orientation` → [theme.md](theme.md), `PopoverOptions` → [popover.md](popover.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md), `Variant` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -138,19 +222,19 @@ The popup passes outside presses through by default. Use `Popup: nui.PopoverOpti
 
 Open and SearchTerm borrow their signal pointers at mount. Change the signal values in place. Replacing a pointer in the options does not rebind the control. Arrows on the trigger open and focus search; SearchInput false or FocusSearch false focuses the list. Search arrows move the highlight without replacing the editor. Enter chooses; single selection closes, multiple stays open. IME composition consumes its own editing/acceptance keys.
 
-The default vertical popup fits the measured rows, group headings and search/status content up to `Popup.MaxHeight` (240 DIP by default), then scrolls. Filtering to fewer results shrinks it without replacing the editor. A positive inherited `Height` still requests a fixed listbox height, capped by the popup; horizontal orientation keeps its fixed viewport.
+The default vertical popup fits the measured rows, group headings and search/status content up to `Popup.MaxHeight` (240 DIP by default), then scrolls. Filtering to fewer results shrinks it without replacing the editor. A positive `Height` still requests a fixed listbox height, capped by the popup; horizontal orientation keeps its fixed viewport.
 
 | Option | Behavior |
 | --- | --- |
 | SearchInput | Shows search; hiding it still filters by the query |
-| ExternalFilter / IgnoreFilter | Displays application-provided results without local filtering |
+| IgnoreFilter | Displays application-provided results without local filtering |
 | ResetSearchTermOnSelect / ResetSearchTermOnBlur | Default true; clear query on selection / closing |
 | Clearable / ClearOptions / ClearIcon | Accessible clear action in the trailing area |
 | ResetModelValueOnClear | Default true; false preserves selection while clearing query |
 | OnCreate / CreateWhenAlways / CreateAtTop | Keyboard-reachable creation request; never inserts/selects automatically |
 | Loading / Error / EmptyText | Pending status that blocks selection, error status and empty text |
 
-OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnQuery and OnSearchTermChange report user edits, including undo and redo. App writes and automatic query resets stay silent.
+OnChange reports changes to the selection. OnSelect also reports choosing the current single item. Calling `PreventDefault` on the item event cancels both callbacks and keeps the popup open. OnSearchTermChange reports user edits, including undo and redo. App writes and automatic query resets stay silent.
 
 In a FormField, use the selected ID as `Value`. Renaming an option or editing the popup search leaves the field clean. Disabling the enclosing field or submitting with the default `LoadingAuto` closes the popup without changing the selection or firing OnOpenChange.
 
@@ -203,7 +287,7 @@ InputTags, PinInput, the Listbox filter field, SelectMenu, and ColorPicker's HEX
 
 #### Selection and pagination › SelectMenu search and reset
 
-`SearchInput: nui.Set(false)` hides the search field, but its retained search term still filters; ExternalFilter or IgnoreFilter skip local filtering. `ResetSearchTermOnSelect` and `ResetSearchTermOnBlur` control clearing the query after a selection and after closing (by Escape, an outside click, or the app).
+`SearchInput: nui.Set(false)` hides the search field, but its retained search term still filters; IgnoreFilter skips local filtering. `ResetSearchTermOnSelect` and `ResetSearchTermOnBlur` control clearing the query after a selection and after closing (by Escape, an outside click, or the app).
 
 Selecting the current value again still closes the menu, resets the query, and fires OnSelect, but not OnChange. The clear button always clears the query; `ResetModelValueOnClear: nui.Set(false)` keeps the selection.
 
@@ -226,6 +310,8 @@ Select, InputMenu and SelectMenu share [Popover](popover.md) settings through `P
 #### Select and InputMenu › Search in large lists (excerpt)
 
 Listbox, InputMenu and SelectMenu share local search over immutable item snapshots:
+
+A pending search keeps the query editable and blocks activation of obsolete rows. New queries/data cancel preceding work; closing the popup or unmounting cancels its worker. WASM background work yields in short batches. IgnoreFilter on Listbox and SelectMenu, or ExternalFilter on InputMenu, bypasses local matching; remote requests belong to the app. FilterFields nil means label only; an explicit empty list matches no nonempty query.
 
 #### Select and InputMenu › Option row appearance (excerpt)
 
@@ -300,7 +386,7 @@ func (app *model) view(theme nui.Theme) {
 		}
 		return next
 	}, nil)
-	options := nui.SelectMenuOptions{ListboxOptions: nui.ListboxOptions{SearchExecution: nui.SearchAuto, Label: "Languages", SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Search languages", Placeholder: "Search languages or cafe"}}, Open: app.Open, Placeholder: "Type something…", Clearable: true, Avatar: &nui.AvatarOptions{Text: "UI", Alt: "Language choice"}}
+	options := nui.SelectMenuOptions{SearchExecution: nui.SearchAuto, Label: "Languages", SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Search languages", Placeholder: "Search languages or cafe"}, Open: app.Open, Placeholder: "Type something…", Clearable: true, Avatar: &nui.AvatarOptions{Text: "UI", Alt: "Language choice"}}
 	ui.DynamicOn(func() bool { return false }, func(multiple bool) {
 		if multiple {
 			nui.SelectMenuMultiple(theme, app.Many, items, options)
@@ -323,7 +409,7 @@ func (app *model) view(theme nui.Theme) {
 	ui.Show(func() bool { return false }, func() {
 		ui.Text("Simulated remote search")
 		nui.SelectMenu(theme, app.RemoteValue, app.RemoteItems, func() nui.SelectMenuOptions {
-			return nui.SelectMenuOptions{ListboxOptions: nui.ListboxOptions{Label: "Remote options", SearchTerm: app.RemoteQuery, SearchExecution: nui.SearchAuto}, ExternalFilter: true, Loading: app.RemoteLoading.Get(), ResetSearchTermOnBlur: nui.Set(false), ResetSearchTermOnSelect: nui.Set(false), OnQuery: func(query string) {
+			return nui.SelectMenuOptions{Label: "Remote options", SearchTerm: app.RemoteQuery, SearchExecution: nui.SearchAuto, IgnoreFilter: true, Loading: app.RemoteLoading.Get(), ResetSearchTermOnBlur: nui.Set(false), ResetSearchTermOnSelect: nui.Set(false), OnSearchTermChange: func(query string) {
 				app.Previous = app.Current
 				app.Current++
 				app.RequestQuery = query

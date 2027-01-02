@@ -113,7 +113,7 @@ func (app *model) view(theme nui.Theme) {
 					nui.Button(t, "", nui.ButtonOptions{Leading: lucide.Menu(), AccessibleLabel: "Open composed header menu", Variant: nui.Ghost, Color: nui.Neutral, Square: true}).OnClick(func() { app.Open.Set(true) })
 				}}
 			})
-			nui.Slideover(theme, app.Open, nui.SlideoverOptions{ModalOptions: nui.ModalOptions{Title: "Header navigation"}}, func(t nui.Theme) {
+			nui.Slideover(theme, app.Open, nui.SlideoverOptions{Title: "Header navigation"}, func(t nui.Theme) {
 				for _, target := range []string{"overview", "settings"} {
 					nui.Button(t, "Header menu "+target, nui.ButtonOptions{Variant: nui.Ghost}).OnClick(func() { app.Page.Set(target); app.Open.Set(false) })
 				}

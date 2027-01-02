@@ -146,7 +146,7 @@ func (app *toggleExample) Deactivate()                         { app.Dispose() }
 type toggle_groupExample struct {
 	Live    showcase.Runtime
 	Value   *ui.Signal[string]
-	Many    *nui.SelectionState[string]
+	Many    *ui.Signal[[]string]
 	Reverse *ui.Signal[bool]
 }
 
@@ -174,7 +174,7 @@ func (app *toggle_groupExample) View(theme nui.Theme, cfg showcase.Config) {
 	nui.ToggleGroupMultiple(theme, app.Many, func() []nui.ToggleGroupItem[string] { return ordered(formats()) }, func() nui.ToggleGroupOptions {
 		return showcase.Options(cfg, "ToggleGroupOptions2", nui.ToggleGroupOptions{Label: "Formatting", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "solid": nui.Solid, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "link": nui.LinkVariant}), ActiveColor: showcase.Select(cfg, "activeColor", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), ActiveVariant: showcase.Select(cfg, "activeVariant", map[string]nui.Variant{"default": nui.VariantDefault, "solid": nui.Solid, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "link": nui.LinkVariant}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Orientation: showcase.Select(cfg, "orientation", map[string]nui.Orientation{"horizontal": nui.Horizontal, "vertical": nui.Vertical}), RovingFocus: cfg.OptionalBool("rovingFocus"), Loop: cfg.OptionalBool("loop"), Block: cfg.Bool("block"), Square: cfg.Bool("square")}, &app.Live)
 	})
-	ui.Text(func() string { return fmt.Sprintf("Multiple: %v", app.Many.Values()) })
+	ui.Text(func() string { return fmt.Sprintf("Multiple: %v", app.Many.Get()) })
 	nui.Button(theme, "Reverse items", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { app.Reverse.Set(!app.Reverse.Peek()) })
 }
 func (app *toggle_groupExample) SetReport(fn func(string, []string)) { app.Live.SetReport(fn) }
@@ -726,8 +726,8 @@ func (app *checkboxExample) View(theme nui.Theme, cfg showcase.Config) {
 	nui.FormField(theme, func() nui.FormFieldOptions {
 		return nui.FormFieldOptions{Label: "Notification policy", Help: "Applies to this workspace", Required: cfg.Bool("required")}
 	}, func(inner nui.Theme) {
-		nui.Checkbox(inner, app.Value, func() nui.ToggleOptions {
-			return showcase.Options(cfg, "ToggleOptions", nui.CheckboxOptions{Label: cfg.String("label"), Description: "Updates are saved locally in this example.", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Loading: cfg.Bool("loading"), CheckedIcon: icon(lucide.Heart()), Variant: showcase.Select(cfg, "variant", map[string]nui.ChoiceVariant{"list": nui.ChoiceList, "card": nui.ChoiceCard, "table": nui.ChoiceTable}), Indicator: showcase.Select(cfg, "indicator", map[string]nui.IndicatorPlacement{"start": nui.IndicatorStart, "end": nui.IndicatorEnd, "hidden": nui.IndicatorHidden})}, &app.Live)
+		nui.Checkbox(inner, app.Value, func() nui.CheckboxOptions {
+			return showcase.Options(cfg, "CheckboxOptions", nui.CheckboxOptions{Label: cfg.String("label"), Description: "Updates are saved locally in this example.", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), CheckedIcon: icon(lucide.Heart()), Variant: showcase.Select(cfg, "variant", map[string]nui.ChoiceVariant{"list": nui.ChoiceList, "card": nui.ChoiceCard, "table": nui.ChoiceTable}), Indicator: showcase.Select(cfg, "indicator", map[string]nui.IndicatorPlacement{"start": nui.IndicatorStart, "end": nui.IndicatorEnd, "hidden": nui.IndicatorHidden})}, &app.Live)
 		})
 	})
 	ui.Textf("Enabled: %t", app.Value)
@@ -758,8 +758,8 @@ func (app *switchExample) View(theme nui.Theme, cfg showcase.Config) {
 		return nil
 	}
 	nui.FormField(theme, nui.FormFieldOptions{Label: "Notification policy", Help: "Applies to this workspace"}, func(inner nui.Theme) {
-		nui.Switch(inner, app.Value, func() nui.ToggleOptions {
-			return showcase.Options(cfg, "ToggleOptions", nui.SwitchOptions{Label: cfg.String("label"), Description: "Updates are saved locally in this example.", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Loading: cfg.Bool("loading"), CheckedIcon: icon(lucide.Check()), UncheckedIcon: icon(lucide.X()), LoadingIcon: icon(lucide.RefreshCw()), Highlight: cfg.Bool("highlight")}, &app.Live)
+		nui.Switch(inner, app.Value, func() nui.SwitchOptions {
+			return showcase.Options(cfg, "SwitchOptions", nui.SwitchOptions{Label: cfg.String("label"), Description: "Updates are saved locally in this example.", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Loading: cfg.Bool("loading"), CheckedIcon: icon(lucide.Check()), UncheckedIcon: icon(lucide.X()), LoadingIcon: icon(lucide.RefreshCw()), Highlight: cfg.Bool("highlight")}, &app.Live)
 		})
 	})
 	ui.Textf("Enabled: %t", app.Value)
@@ -800,8 +800,8 @@ func (app *checkbox_groupExample) View(theme nui.Theme, cfg showcase.Config) {
 				slices.Reverse(next)
 			}
 			return next
-		}, func() nui.ChoiceGroupOptions {
-			return showcase.Options(cfg, "ChoiceGroupOptions", nui.CheckboxGroupOptions{Label: "Languages", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Horizontal: cfg.Bool("horizontal"), Variant: showcase.Select(cfg, "variant", map[string]nui.ChoiceVariant{"list": nui.ChoiceList, "card": nui.ChoiceCard, "table": nui.ChoiceTable}), Indicator: showcase.Select(cfg, "indicator", map[string]nui.IndicatorPlacement{"start": nui.IndicatorStart, "end": nui.IndicatorEnd, "hidden": nui.IndicatorHidden}), Loop: nui.Set(cfg.Bool("loop"))}, &app.Live)
+		}, func() nui.CheckboxGroupOptions {
+			return showcase.Options(cfg, "CheckboxGroupOptions", nui.CheckboxGroupOptions{Label: "Languages", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Horizontal: cfg.Bool("horizontal"), Variant: showcase.Select(cfg, "variant", map[string]nui.ChoiceVariant{"list": nui.ChoiceList, "card": nui.ChoiceCard, "table": nui.ChoiceTable}), Indicator: showcase.Select(cfg, "indicator", map[string]nui.IndicatorPlacement{"start": nui.IndicatorStart, "end": nui.IndicatorEnd, "hidden": nui.IndicatorHidden}), Loop: nui.Set(cfg.Bool("loop"))}, &app.Live)
 		})
 	})
 	ui.Text(func() string {
@@ -849,8 +849,8 @@ func (app *radio_groupExample) View(theme nui.Theme, cfg showcase.Config) {
 				slices.Reverse(next)
 			}
 			return next
-		}, func() nui.ChoiceGroupOptions {
-			return showcase.Options(cfg, "ChoiceGroupOptions", nui.RadioGroupOptions{Label: "Languages", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Horizontal: cfg.Bool("horizontal"), Variant: showcase.Select(cfg, "variant", map[string]nui.ChoiceVariant{"list": nui.ChoiceList, "card": nui.ChoiceCard, "table": nui.ChoiceTable}), Indicator: showcase.Select(cfg, "indicator", map[string]nui.IndicatorPlacement{"start": nui.IndicatorStart, "end": nui.IndicatorEnd, "hidden": nui.IndicatorHidden}), Loop: nui.Set(cfg.Bool("loop"))}, &app.Live)
+		}, func() nui.RadioGroupOptions {
+			return showcase.Options(cfg, "RadioGroupOptions", nui.RadioGroupOptions{Label: "Languages", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Disabled: cfg.Bool("disabled"), Horizontal: cfg.Bool("horizontal"), Variant: showcase.Select(cfg, "variant", map[string]nui.ChoiceVariant{"list": nui.ChoiceList, "card": nui.ChoiceCard, "table": nui.ChoiceTable}), Indicator: showcase.Select(cfg, "indicator", map[string]nui.IndicatorPlacement{"start": nui.IndicatorStart, "end": nui.IndicatorEnd, "hidden": nui.IndicatorHidden}), Loop: nui.Set(cfg.Bool("loop"))}, &app.Live)
 		})
 	})
 	ui.Textf("Selected: %s", app.Value)
@@ -1203,9 +1203,9 @@ func (app *slideoverExample) View(theme nui.Theme, cfg showcase.Config) {
 		if cfg.Bool("customBackdrop") {
 			slots[nui.Backdrop] = s.Background(theme.Get().Info.Alpha(.35))
 		}
-		return showcase.Options(cfg, "SlideoverOptions", nui.SlideoverOptions{ModalOptions: nui.ModalOptions{Title: cfg.String("label"), Dismissible: cfg.OptionalBool("dismissible"), Transition: cfg.OptionalBool("transition"), ReturnFocus: &trigger, Decoration: nui.Decoration{Slots: slots}, Footer: func(inner nui.Theme) {
+		return showcase.Options(cfg, "SlideoverOptions", nui.SlideoverOptions{Title: cfg.String("label"), Dismissible: cfg.OptionalBool("dismissible"), Transition: cfg.OptionalBool("transition"), ReturnFocus: &trigger, Decoration: nui.Decoration{Slots: slots}, Footer: func(inner nui.Theme) {
 			nui.Button(inner, "Done", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(false) })
-		}}, Side: showcase.Select(cfg, "side", map[string]nui.Side{"right": nui.SideRight, "left": nui.SideLeft, "top": nui.SideTop, "bottom": nui.SideBottom}), Inset: cfg.Bool("inset"), Extent: extent}, &app.Live)
+		}, Side: showcase.Select(cfg, "side", map[string]nui.Side{"right": nui.SideRight, "left": nui.SideLeft, "top": nui.SideTop, "bottom": nui.SideBottom}), Inset: cfg.Bool("inset"), Extent: extent}, &app.Live)
 	}, func(inner nui.Theme) {
 		ui.Show(func() bool { return !cfg.Bool("emptyBody") }, func() {
 			nui.Input(inner, app.Draft, nui.InputOptions{Label: "Panel draft"}).Style(s.Width(s.Fill))
@@ -1721,7 +1721,7 @@ func (app *timelineExample) View(theme nui.Theme, cfg showcase.Config) {
 		if cfg.Bool("followSelection") && app.Selected.Get() != "" {
 			currentID = app.Selected.Get()
 		}
-		return showcase.Options(cfg, "TimelineOptions", nui.TimelineOptions{Label: "Activity", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Horizontal: cfg.Bool("horizontal"), Current: nui.Set(cfg.Int("current")), CurrentID: currentID, Reverse: cfg.Bool("reverse"), OnSelect: app.Selected.Set}, &app.Live)
+		return showcase.Options(cfg, "TimelineOptions", nui.TimelineOptions{Label: "Activity", Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Horizontal: cfg.Bool("horizontal"), CurrentID: currentID, Reverse: cfg.Bool("reverse"), OnSelect: app.Selected.Set}, &app.Live)
 	})
 	ui.Textf("Selected: %s", app.Selected)
 }
@@ -1919,7 +1919,7 @@ func (app *input_tagsExample) View(theme nui.Theme, cfg showcase.Config) {
 		if cfg.Bool("customDelete") {
 			deleteIcon = lucide.Minus()
 		}
-		return showcase.Options(cfg, "InputTagsOptions", nui.InputTagsOptions{InputOptions: nui.InputOptions{Label: cfg.String("label"), Placeholder: cfg.String("placeholder"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "none": nui.None}), Disabled: cfg.Bool("disabled"), ReadOnly: cfg.Bool("readOnly"), Loading: cfg.Bool("loading")}, MaxTags: cfg.Int("maximum"), MaxLength: cfg.Int("maxLength"), AddOnPaste: cfg.OptionalBool("paste"), AddOnTab: cfg.Bool("addOnTab"), AddOnBlur: cfg.Bool("addOnBlur"), Duplicate: cfg.Bool("duplicate"), DeleteIcon: deleteIcon, ConvertValue: convert, DisplayValue: display, OnInvalid: app.LastRejected.Set}, &app.Live)
+		return showcase.Options(cfg, "InputTagsOptions", nui.InputTagsOptions{InputOptions: nui.InputOptions{Label: cfg.String("label"), Placeholder: cfg.String("placeholder"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "none": nui.None}), Disabled: cfg.Bool("disabled"), ReadOnly: cfg.Bool("readOnly"), Loading: cfg.Bool("loading"), MaxLength: cfg.Int("maxLength")}, MaxTags: cfg.Int("maximum"), AddOnPaste: cfg.OptionalBool("paste"), AddOnTab: cfg.Bool("addOnTab"), AddOnBlur: cfg.Bool("addOnBlur"), Duplicate: cfg.Bool("duplicate"), DeleteIcon: deleteIcon, ConvertValue: convert, DisplayValue: display, OnInvalid: app.LastRejected.Set}, &app.Live)
 	})
 	nui.Button(theme, "Leave tag input", nui.ButtonOptions{Variant: nui.Outline})
 	nui.Button(theme, "Reverse tags", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() { next := slices.Clone(app.Values.Peek()); slices.Reverse(next); app.Values.Set(next) })
@@ -2096,7 +2096,7 @@ func (app *select_menuExample) View(theme nui.Theme, cfg showcase.Config) {
 		return next
 	}, nil)
 	options := func() nui.SelectMenuOptions {
-		return showcase.Options(cfg, "SelectMenuOptions", nui.SelectMenuOptions{ListboxOptions: nui.ListboxOptions{SearchExecution: showcase.Select(cfg, "searchExecution", map[string]nui.SearchExecution{"auto": nui.SearchAuto, "immediate": nui.SearchImmediate, "background": nui.SearchBackground}), Label: "Languages", Disabled: cfg.Bool("disabled"), SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Search languages", Placeholder: "Search languages or cafe"}}, Open: app.Open, Placeholder: cfg.String("placeholder"), SearchInput: cfg.OptionalBool("search"), FocusSearch: cfg.OptionalBool("focusSearch"), Clearable: true, ResetModelValueOnClear: cfg.OptionalBool("resetModel"), ResetSearchTermOnSelect: cfg.OptionalBool("resetSelect"), ResetSearchTermOnBlur: cfg.OptionalBool("resetBlur"), Loading: cfg.Bool("loading"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "none": nui.None}), Avatar: &nui.AvatarOptions{Text: "UI", Alt: "Language choice"}}, &app.Live)
+		return showcase.Options(cfg, "SelectMenuOptions", nui.SelectMenuOptions{SearchExecution: showcase.Select(cfg, "searchExecution", map[string]nui.SearchExecution{"auto": nui.SearchAuto, "immediate": nui.SearchImmediate, "background": nui.SearchBackground}), Label: "Languages", Disabled: cfg.Bool("disabled"), SearchTerm: app.Query, FilterInput: &nui.InputOptions{Label: "Search languages", Placeholder: "Search languages or cafe"}, Open: app.Open, Placeholder: cfg.String("placeholder"), SearchInput: cfg.OptionalBool("search"), FocusSearch: cfg.OptionalBool("focusSearch"), Clearable: true, ResetModelValueOnClear: cfg.OptionalBool("resetModel"), ResetSearchTermOnSelect: cfg.OptionalBool("resetSelect"), ResetSearchTermOnBlur: cfg.OptionalBool("resetBlur"), Loading: cfg.Bool("loading"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "none": nui.None}), Avatar: &nui.AvatarOptions{Text: "UI", Alt: "Language choice"}}, &app.Live)
 	}
 	ui.DynamicOn(func() bool { return cfg.Bool("multiple") }, func(multiple bool) {
 		if multiple {
@@ -2123,7 +2123,7 @@ func (app *select_menuExample) View(theme nui.Theme, cfg showcase.Config) {
 	ui.Show(func() bool { return cfg.Bool("remote") }, func() {
 		ui.Text("Simulated remote search")
 		nui.SelectMenu(theme, app.RemoteValue, app.RemoteItems, func() nui.SelectMenuOptions {
-			return showcase.Options(cfg, "SelectMenuOptions2", nui.SelectMenuOptions{ListboxOptions: nui.ListboxOptions{Label: "Remote options", SearchTerm: app.RemoteQuery, SearchExecution: showcase.Select(cfg, "searchExecution", map[string]nui.SearchExecution{"auto": nui.SearchAuto, "immediate": nui.SearchImmediate, "background": nui.SearchBackground})}, ExternalFilter: true, Loading: app.RemoteLoading.Get(), ResetSearchTermOnBlur: nui.Set(false), ResetSearchTermOnSelect: nui.Set(false), OnQuery: func(query string) {
+			return showcase.Options(cfg, "SelectMenuOptions2", nui.SelectMenuOptions{Label: "Remote options", SearchTerm: app.RemoteQuery, SearchExecution: showcase.Select(cfg, "searchExecution", map[string]nui.SearchExecution{"auto": nui.SearchAuto, "immediate": nui.SearchImmediate, "background": nui.SearchBackground}), IgnoreFilter: true, Loading: app.RemoteLoading.Get(), ResetSearchTermOnBlur: nui.Set(false), ResetSearchTermOnSelect: nui.Set(false), OnSearchTermChange: func(query string) {
 				app.Previous = app.Current
 				app.Current++
 				app.RequestQuery = query
@@ -2377,7 +2377,7 @@ func (app *tableExample) View(theme nui.Theme, cfg showcase.Config) {
 					}
 					return app.Items.Get()
 				}, func(v string) string { return v }, cols, func() nui.TableOptions {
-					return showcase.Options(cfg, "TableOptions", nui.TableOptions{Label: "Projects", Caption: "Project records", Height: float32(cfg.Number("height")), Disabled: cfg.Bool("disabled"), ManualSorting: cfg.Bool("manual"), Loading: cfg.Bool("loading"), LoadingAnimation: showcase.Select(cfg, "animation", map[string]nui.TableLoadingAnimation{"carousel": nui.TableLoadingCarousel, "carousel-inverse": nui.TableLoadingCarouselInverse, "swing": nui.TableLoadingSwing, "elastic": nui.TableLoadingElastic}), RowHeight: float32(cfg.Number("rowHeight")), Selected: app.Selected, Sort: app.Sort, SortBy: orders, Cells: cells, BuildCaption: caption, BuildLoading: func() { ui.Text("Loading projects") }, OnSortChange: func(next []ui.SortOrder) {
+					return showcase.Options(cfg, "TableOptions", nui.TableOptions{Label: "Projects", Caption: "Project records", Height: float32(cfg.Number("height")), Disabled: cfg.Bool("disabled"), ManualSorting: cfg.Bool("manual"), Loading: cfg.Bool("loading"), LoadingAnimation: showcase.Select(cfg, "animation", map[string]nui.LoadingAnimation{"carousel": nui.LoadingCarousel, "carousel-inverse": nui.LoadingCarouselInverse, "swing": nui.LoadingSwing, "elastic": nui.LoadingElastic}), RowHeight: float32(cfg.Number("rowHeight")), Selected: app.Selected, Sort: app.Sort, SortBy: orders, Cells: cells, BuildCaption: caption, BuildLoading: func() { ui.Text("Loading projects") }, OnSortChange: func(next []ui.SortOrder) {
 						app.Orders.Set(next)
 					}, OnActivate: app.Activated.Set}, &app.Live)
 				})
@@ -2738,9 +2738,9 @@ func (app *drawerExample) View(theme nui.Theme, cfg showcase.Config) {
 		if cfg.Bool("custom") {
 			slots = nui.Slots{nui.Indicator: s.Background(theme.Get().Secondary)}
 		}
-		return showcase.Options(cfg, "DrawerOptions", nui.DrawerOptions{ModalOptions: nui.ModalOptions{Title: cfg.String("label"), Dismissible: cfg.OptionalBool("dismissible"), CloseButton: nui.Set(cfg.Bool("close")), Decoration: nui.Decoration{Slots: slots}, Footer: func(t nui.Theme) {
+		return showcase.Options(cfg, "DrawerOptions", nui.DrawerOptions{Title: cfg.String("label"), Dismissible: cfg.OptionalBool("dismissible"), CloseButton: nui.Set(cfg.Bool("close")), Decoration: nui.Decoration{Slots: slots}, Footer: func(t nui.Theme) {
 			nui.Button(t, "Done", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(false) })
-		}}, Handle: nui.Set(cfg.Bool("handle")), Inset: cfg.Bool("inset"), Extent: nui.Set(float32(cfg.Number("extent")))}, &app.Live)
+		}, Handle: nui.Set(cfg.Bool("handle")), Inset: cfg.Bool("inset"), Extent: nui.Set(float32(cfg.Number("extent")))}, &app.Live)
 	}, func(t nui.Theme) {
 		nui.Input(t, app.Draft, nui.InputOptions{Label: "Drawer draft"})
 		ui.Text("Drag the top handle to resize. Pull down past the minimum to close.")
@@ -3063,7 +3063,11 @@ func (app *splitterExample) View(theme nui.Theme, cfg showcase.Config) {
 				}
 				ui.Show(func() bool { return cfg.Bool("nested") }, func() {
 					nui.Splitter(theme, app.InnerRatio, func() nui.SplitterOptions {
-						return showcase.Options(cfg, "SplitterOptions2", nui.SplitterOptions{Label: "Nested panel divider", Percent: true, Vertical: showcase.Select(cfg, "orientation", map[string]nui.Orientation{"horizontal": nui.Horizontal, "vertical": nui.Vertical}) != nui.Vertical, Disabled: cfg.Bool("disabled"), Min: nui.Set(float32(30)), Max: nui.Set(float32(70)), KeyboardResizeBy: nui.Set(float32(cfg.Number("step"))), Decoration: nui.Decoration{Slots: slots()}}, &app.Live)
+						crossed := nui.Vertical
+						if showcase.Select(cfg, "orientation", map[string]nui.Orientation{"horizontal": nui.Horizontal, "vertical": nui.Vertical}) == nui.Vertical {
+							crossed = nui.Horizontal
+						}
+						return showcase.Options(cfg, "SplitterOptions2", nui.SplitterOptions{Label: "Nested panel divider", Percent: true, Orientation: crossed, Disabled: cfg.Bool("disabled"), Min: nui.Set(float32(30)), Max: nui.Set(float32(70)), KeyboardResizeBy: nui.Set(float32(cfg.Number("step"))), Decoration: nui.Decoration{Slots: slots()}}, &app.Live)
 					}, preview, func() {
 						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() { ui.Text("Notes"); nui.Input(theme, app.Notes, nui.InputOptions{Label: "Pane notes"}) })
 					}).Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -3191,7 +3195,7 @@ func (app *headerExample) View(theme nui.Theme, cfg showcase.Config) {
 					nui.Button(t, "", nui.ButtonOptions{Leading: lucide.Menu(), AccessibleLabel: "Open composed header menu", Variant: nui.Ghost, Color: nui.Neutral, Square: true}).OnClick(func() { app.Open.Set(true) })
 				}}, &app.Live)
 			})
-			nui.Slideover(theme, app.Open, nui.SlideoverOptions{ModalOptions: nui.ModalOptions{Title: "Header navigation"}}, func(t nui.Theme) {
+			nui.Slideover(theme, app.Open, nui.SlideoverOptions{Title: "Header navigation"}, func(t nui.Theme) {
 				for _, target := range []string{"overview", "settings"} {
 					nui.Button(t, "Header menu "+target, nui.ButtonOptions{Variant: nui.Ghost}).OnClick(func() { app.Page.Set(target); app.Open.Set(false) })
 				}
@@ -3317,7 +3321,7 @@ func New(id string) (Example, error) {
 	case "toggle-group":
 		app := &toggle_groupExample{}
 		app.Value = ui.NewSignal("left")
-		app.Many = nui.NewSelection("italic")
+		app.Many = ui.NewSignalFunc([]string{"italic"}, slices.Equal)
 		app.Reverse = ui.NewSignal(false)
 		return app, nil
 	case "button":

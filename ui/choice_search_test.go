@@ -644,7 +644,7 @@ func TestChoicePopupsRejectObsoleteSearchAndCancelOnClose(t *testing.T) {
 						}).Style(s.Width(300))
 					case "SelectMenu":
 						SelectMenu(th, selected, listItems, func() SelectMenuOptions {
-							return SelectMenuOptions{Label: "Choice", SearchTerm: query, SearchExecution: SearchBackground, OnSelect: func(string) { changes++ }, Open: open, ExternalFilter: external.Get(), OnCreate: func(string) { creates++ }}
+							return SelectMenuOptions{Label: "Choice", SearchTerm: query, SearchExecution: SearchBackground, OnSelect: func(string) { changes++ }, Open: open, IgnoreFilter: external.Get(), OnCreate: func(string) { creates++ }}
 						}).Style(s.Width(300))
 					default:
 						anchor := Button(th, "Choice", ButtonOptions{})
@@ -840,11 +840,11 @@ func TestListboxTypedQueryHighlightsFirstResult(t *testing.T) {
 				var highlights []string
 				tt := tester(t, func() {
 					th := App(AppConfig{DisableAnimations: true})
-					opts := ListboxOptions{Label: "Fruits", Filter: true, SearchExecution: mode, OnHighlight: func(id string) { highlights = append(highlights, id) }}
+					highlight := func(id string) { highlights = append(highlights, id) }
 					if popup {
-						SelectMenu(th, value, items, SelectMenuOptions{ListboxOptions: opts}).Style(s.Width(320))
+						SelectMenu(th, value, items, SelectMenuOptions{Label: "Fruits", SearchExecution: mode, OnHighlight: highlight}).Style(s.Width(320))
 					} else {
-						Listbox(th, value, items, opts).Style(s.Width(320))
+						Listbox(th, value, items, ListboxOptions{Label: "Fruits", Filter: true, SearchExecution: mode, OnHighlight: highlight}).Style(s.Width(320))
 					}
 				}, 480, 420)
 				if popup {

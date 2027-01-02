@@ -17,7 +17,7 @@ Slideover composes a native dialog at an edge and binds a `*ui.Signal[bool]`. Si
 ## Things to know
 
 - Full and Reduced use native fading at the final placement; Off/Transition=false starts no component transition.
-- Inherited Width, MaxHeight and Fullscreen do not apply; use Side, Extent and Inset.
+- Side, Extent and Inset set its placement and size.
 - Closing is a content lifetime boundary; reopening may create fresh local state. There is no drag resizing or dismissal.
 
 ## API
@@ -31,11 +31,27 @@ func Slideover[P SlideoverProps](t Theme, open *ui.Signal[bool], props P, conten
 ### SlideoverOptions
 
 ```go
+// SlideoverOptions are a Slideover's options.
 type SlideoverOptions struct {
-	ModalOptions
-	Side   Side
+	Title, Description, CloseLabel string
+	Dismissible, CloseButton       Optional[bool]
+	Transition                     Optional[bool]
+	Close                          *ButtonOptions
+	CloseIcon                      *ui.SVG
+	// Overlay hides only the backdrop paint; the native modal scope remains.
+	Overlay Optional[bool]
+	// Header and Footer build their content once while that region is mounted.
+	Header, Footer          func(Theme)
+	OnClose, OnClosePrevent func()
+	// ReturnFocus points to a mounted element. Nil uses native restoration.
+	ReturnFocus *ui.Element
+	Side        Side
+	// Extent is the panel's width in DIP beside SideLeft and SideRight, 448
+	// when unset, or its height beside SideTop and SideBottom, where unset
+	// fits the content.
 	Extent Optional[float32]
 	Inset  bool
+	Decoration
 }
 ```
 
@@ -58,7 +74,7 @@ const (
 )
 ```
 
-Types documented in other references: `ModalOptions` → [modal.md](modal.md), `Optional` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+Types documented in other references: `ButtonOptions` → [button.md](button.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -119,7 +135,7 @@ Body content scrolls within the available panel, keeping header/footer fixed. Op
 
 ##### Slideover: open from an edge
 
-Slideover uses the same native dialog scope and close/content options. Width, MaxHeight and Fullscreen are inherited fields that do not apply; use Side, Extent and Inset:
+Slideover uses the same native dialog scope and close/content options. Side, Extent and Inset set its placement and size:
 
 | Side | Extent |
 | --- | --- |
@@ -175,9 +191,9 @@ func (app *model) view(theme nui.Theme) {
 	var trigger ui.Element
 	nui.Button(theme, "Open panel", nui.ButtonOptions{}).Ref(&trigger).OnClick(func() { app.Open.Set(true) })
 	nui.Slideover(theme, app.Open, func() nui.SlideoverOptions {
-		return nui.SlideoverOptions{ModalOptions: nui.ModalOptions{Title: "Project details", ReturnFocus: &trigger, Decoration: nui.Decoration{}, Footer: func(inner nui.Theme) {
+		return nui.SlideoverOptions{Title: "Project details", ReturnFocus: &trigger, Decoration: nui.Decoration{}, Footer: func(inner nui.Theme) {
 			nui.Button(inner, "Done", nui.ButtonOptions{}).OnClick(func() { app.Open.Set(false) })
-		}}, Side: nui.SideRight}
+		}, Side: nui.SideRight}
 	}, func(inner nui.Theme) {
 		ui.Show(func() bool { return true }, func() {
 			nui.Input(inner, app.Draft, nui.InputOptions{Label: "Panel draft"}).Style(s.Width(s.Fill))

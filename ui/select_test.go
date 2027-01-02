@@ -510,7 +510,7 @@ func TestSelectMenuGroupsCancellationAndSilentUpdates(t *testing.T) {
 	}, nil)
 	tt := tester(t, func() {
 		nui.SelectMenu(nui.App(nui.AppConfig{DisableAnimations: true}), value, items, func() nui.SelectMenuOptions {
-			return nui.SelectMenuOptions{Label: "Choice", Disabled: disabled.Get(), SearchTerm: query, OnChange: func() { changes++ }, OnSelect: func(string) { selections++ }, Open: open, Invalid: invalid.Get(), Clearable: true, OnQuery: func(string) { queries++ }, OnOpenChange: func(bool) { openings++ }}
+			return nui.SelectMenuOptions{Label: "Choice", Disabled: disabled.Get(), SearchTerm: query, OnChange: func() { changes++ }, OnSelect: func(string) { selections++ }, Open: open, Invalid: invalid.Get(), Clearable: true, OnSearchTermChange: func(string) { queries++ }, OnOpenChange: func(bool) { openings++ }}
 		}).Style(s.Width(300))
 	}, 440, 420)
 	click(t, tt, "Choice")
@@ -612,7 +612,7 @@ func TestSelectMenuSearchCompositionAndCreateAction(t *testing.T) {
 	created, edits := "", 0
 	tt := tester(t, func() {
 		nui.SelectMenu(nui.App(nui.AppConfig{DisableAnimations: true}), value, []nui.ListboxItem{{ID: "zh", Label: "中文"}, {ID: "\x00nui:create", Label: "Reserved business key"}}, nui.SelectMenuOptions{
-			Label: "Language", SearchTerm: query, Open: open, OnQuery: func(string) { edits++ }, OnCreate: func(v string) { created = v },
+			Label: "Language", SearchTerm: query, Open: open, OnSearchTermChange: func(string) { edits++ }, OnCreate: func(v string) { created = v },
 		}).Style(s.Width(300))
 	}, 440, 420)
 	click(t, tt, "Language")
@@ -713,7 +713,7 @@ func TestChoiceBorrowedQueryHistoryNotifiesOnce(t *testing.T) {
 			reject := false
 			tt := tester(t, func() {
 				th := nui.App(nui.AppConfig{DisableAnimations: true})
-				o := nui.ListboxOptions{Label: "Choice", Filter: true, SearchTerm: query, OnSearchTermChange: func(text string) {
+				edited := func(text string) {
 					edits++
 					if query.Peek() != text {
 						t.Errorf("callback saw stale query %q, want %q", query.Peek(), text)
@@ -721,11 +721,11 @@ func TestChoiceBorrowedQueryHistoryNotifiesOnce(t *testing.T) {
 					if reject {
 						query.Set("Draft")
 					}
-				}}
+				}
 				if popup {
-					nui.SelectMenu(th, value, []nui.ListboxItem{}, nui.SelectMenuOptions{ListboxOptions: o}).Style(s.Width(300))
+					nui.SelectMenu(th, value, []nui.ListboxItem{}, nui.SelectMenuOptions{Label: "Choice", SearchTerm: query, OnSearchTermChange: edited}).Style(s.Width(300))
 				} else {
-					nui.Listbox(th, value, []nui.ListboxItem{}, o).Style(s.Width(300))
+					nui.Listbox(th, value, []nui.ListboxItem{}, nui.ListboxOptions{Label: "Choice", Filter: true, SearchTerm: query, OnSearchTermChange: edited}).Style(s.Width(300))
 				}
 			}, 440, 400)
 			if popup {

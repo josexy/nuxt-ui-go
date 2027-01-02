@@ -8,8 +8,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// DrawerOptions are a Drawer's options. Its width follows the window.
 type DrawerOptions struct {
-	ModalOptions
+	Title, Description, CloseLabel string
+	Dismissible, CloseButton       Optional[bool]
+	Transition                     Optional[bool]
+	Close                          *ButtonOptions
+	CloseIcon                      *ui.SVG
+	// Overlay hides only the backdrop paint; the native modal scope remains.
+	Overlay Optional[bool]
+	// Header and Footer build their content once while that region is mounted.
+	Header, Footer          func(Theme)
+	OnClose, OnClosePrevent func()
+	// ReturnFocus points to a mounted element. Nil uses native restoration.
+	ReturnFocus *ui.Element
 	// Extent sets the starting height in DIP on open and when changed.
 	// Unset uses half the available height.
 	Extent Optional[float32]
@@ -19,9 +31,19 @@ type DrawerOptions struct {
 	// Handle defaults to true. Drag or use the arrow keys to resize.
 	Handle Optional[bool]
 	Inset  bool
+	Decoration
 }
 type DrawerProps interface {
 	DrawerOptions | func() DrawerOptions
+}
+
+func (o DrawerOptions) modal() ModalOptions {
+	return ModalOptions{
+		Title: o.Title, Description: o.Description, CloseLabel: o.CloseLabel,
+		Dismissible: o.Dismissible, CloseButton: o.CloseButton, Transition: o.Transition, Close: o.Close, CloseIcon: o.CloseIcon,
+		Overlay: o.Overlay, Header: o.Header, Footer: o.Footer, OnClose: o.OnClose, OnClosePrevent: o.OnClosePrevent,
+		ReturnFocus: o.ReturnFocus, Decoration: o.Decoration,
+	}
 }
 
 type drawerLimits struct {
@@ -40,7 +62,7 @@ func Drawer[P DrawerProps](t Theme, open *ui.Signal[bool], props P, content func
 	name := message("drawer")
 	closeName := namedMessage("closeNamed", name)
 	modal := func() ModalOptions {
-		o := opts().ModalOptions
+		o := opts().modal()
 		if !o.CloseButton.Set {
 			o.CloseButton = Set(o.Close != nil)
 		}

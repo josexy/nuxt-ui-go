@@ -242,15 +242,15 @@ func TestDialogDisablingMotionWhileOpenRemovesExitPaint(t *testing.T) {
 						}
 						return tk
 					})
-					opts := func() nui.ModalOptions {
-						return nui.ModalOptions{Title: "Motion switch", Transition: nui.Set(!transition || !stop.Get())}
-					}
+					animate := func() nui.Optional[bool] { return nui.Set(!transition || !stop.Get()) }
 					if sheet {
 						nui.Slideover(th, open, func() nui.SlideoverOptions {
-							return nui.SlideoverOptions{ModalOptions: opts(), Extent: nui.Set(float32(180))}
+							return nui.SlideoverOptions{Title: "Motion switch", Transition: animate(), Extent: nui.Set(float32(180))}
 						}, nil)
 					} else {
-						nui.Modal(th, open, opts, nil)
+						nui.Modal(th, open, func() nui.ModalOptions {
+							return nui.ModalOptions{Title: "Motion switch", Transition: animate()}
+						}, nil)
 					}
 				}, 600, 450)
 				background := tt.Image().RGBAAt(10, 10)

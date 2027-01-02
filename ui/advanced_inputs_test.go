@@ -557,34 +557,49 @@ func TestRatingSignalsKeyboardAndDisabling(t *testing.T) {
 func TestCheckboxTriNativeStateAndCallbacks(t *testing.T) {
 	value := ui.NewSignal(nui.Indeterminate)
 	disabled := ui.NewSignal(false)
-	calls, states := 0, 0
+	var changes []bool
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{})
 		nui.FormField(th, nui.FormFieldOptions{Label: "All items"}, func(th nui.Theme) {
 			nui.CheckboxTri(th, value, func() nui.CheckboxTriOptions {
-				return nui.CheckboxTriOptions{Disabled: disabled.Get(), Variant: nui.ChoiceCard, OnChange: func(bool) { calls++ }, OnStateChange: func(nui.CheckState) { states++ }}
+				return nui.CheckboxTriOptions{Disabled: disabled.Get(), Variant: nui.ChoiceCard, OnChange: func(on bool) { changes = append(changes, on) }}
 			})
 		})
 	}, 360, 140)
 	click(t, tt, "All items")
-	if value.Peek() != nui.Checked || calls != 1 || states != 1 {
+	if value.Peek() != nui.Checked || !slices.Equal(changes, []bool{true}) {
 		t.Fatal("mixed activation")
 	}
 	tt.Key(0, ui.KeySpace)
-	if value.Peek() != nui.Unchecked || calls != 2 || states != 2 {
+	if value.Peek() != nui.Unchecked || !slices.Equal(changes, []bool{true, false}) {
 		t.Fatal("checked toggle")
 	}
 	value.Set(nui.Indeterminate)
 	tt.Frame()
 	a, _ := tt.AccessByRole(ui.RoleCheckBox, "All items")
-	if !a.Mixed || calls != 2 {
+	if !a.Mixed || len(changes) != 2 {
 		t.Fatal("app mixed state or silent write", a)
 	}
 	disabled.Set(true)
 	tt.Frame()
 	click(t, tt, "All items")
-	if value.Peek() != nui.Indeterminate || calls != 2 {
+	if value.Peek() != nui.Indeterminate || len(changes) != 2 {
 		t.Fatal("disabled mixed state changed")
+	}
+	clean(t, tt)
+}
+
+// MaxLength is InputOptions' own, so it also limits the draft given there.
+func TestTagsDraftLimitFromInputOptions(t *testing.T) {
+	values := ui.NewSignalFunc([]string(nil), slices.Equal)
+	tt := tester(t, func() {
+		nui.InputTags(nui.App(nui.AppConfig{}), values, nui.InputTagsOptions{InputOptions: nui.InputOptions{Label: "Tags", MaxLength: 2}})
+	}, 380, 120)
+	click(t, tt, "Tags")
+	tt.Type("abcd")
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values.Peek(), []string{"ab"}) {
+		t.Fatalf("the draft ignored MaxLength: %v", values.Peek())
 	}
 	clean(t, tt)
 }

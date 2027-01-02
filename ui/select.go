@@ -56,6 +56,22 @@ func choiceSnapshot[T comparable](keys []T) *choiceValues[T] {
 	}
 	return out
 }
+
+// toggle returns the keys with key taken out, or put at the end. The result
+// is a new slice: a published one never changes.
+func (v *choiceValues[T]) toggle(key T) []T {
+	if at, ok := v.positions[key]; ok {
+		return slices.Delete(slices.Clone(v.keys), at, at+1)
+	}
+	return append(slices.Clone(v.keys), key)
+}
+
+func checkSelectionKey[T comparable](key T) {
+	if key != key {
+		panic("nui: selection values must be reflexive")
+	}
+}
+
 func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[[]T], items, props any) ui.Element {
 	opts := options[SelectOptions](props)
 	first := ui.Untrack(opts)
@@ -118,14 +134,7 @@ func selectControl[T comparable](t Theme, single *ui.Signal[T], many *ui.Signal[
 		}
 		changed := false
 		if many != nil {
-			current := selection.Peek()
-			next := slices.Clone(current.keys)
-			if at, ok := current.positions[key]; ok {
-				next = slices.Delete(next, at, at+1)
-			} else {
-				next = append(next, key)
-			}
-			many.Set(next)
+			many.Set(selection.Peek().toggle(key))
 			changed = true
 		} else if single.Peek() != key {
 			single.Set(key)

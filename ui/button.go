@@ -10,16 +10,15 @@ import (
 )
 
 type ButtonOptions struct {
-	Variant Variant
-	Color   Color
-	Size    Size
-	// Neutral selects the neutral palette; Color: Neutral is preferred.
-	Neutral, Disabled, Loading, Block, Square bool
-	AccessibleLabel                           string
-	Leading, Trailing                         *ui.SVG
-	Avatar                                    *AvatarOptions // Used when no leading icon or leading loading indicator is shown.
-	LoadingIcon                               *ui.SVG
-	LoadingTrailing                           bool // Place loading at the trailing edge unless Leading is set.
+	Variant                          Variant
+	Color                            Color
+	Size                             Size
+	Disabled, Loading, Block, Square bool
+	AccessibleLabel                  string
+	Leading, Trailing                *ui.SVG
+	Avatar                           *AvatarOptions // Used when no leading icon or leading loading indicator is shown.
+	LoadingIcon                      *ui.SVG
+	LoadingTrailing                  bool // Place loading at the trailing edge unless Leading is set.
 	// Active shows the button chosen, in ActiveColor and ActiveVariant where
 	// set, and tells assistive technology it is checked.
 	Active        bool
@@ -80,9 +79,6 @@ type buttonLook struct {
 }
 
 func resolveButton(t Theme, tk Tokens, o ButtonOptions, label string, id Component, fallback ComponentTheme, rtl func() bool, pointerFocus bool) buttonLook {
-	if o.Neutral {
-		o.Color = Neutral
-	}
 	if o.Active {
 		if o.ActiveColor != ColorDefault {
 			o.Color = o.ActiveColor

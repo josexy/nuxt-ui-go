@@ -6,7 +6,7 @@ Manage shared colors, sizes, and component defaults.
 
 - Category: Themes and basic components
 - Functions: `Light`, `Dark`, `NewTokens`, `Set`, `DefaultPalettes`, `PaletteByName`, `PrimaryPaletteNames`, `NeutralPaletteNames`
-- Types: `Theme`, `Tokens`, `ComponentTheme`, `Decoration`, `Slots`, `Optional`, `Color`, `Size`, `Variant`, `ButtonVariant`, `Orientation`, `Slot`, `Component`, `ShadowTokens`, `Palette`, `Palettes`, `Mode`, `MotionTokens`
+- Types: `Theme`, `Tokens`, `ComponentTheme`, `Decoration`, `Slots`, `Optional`, `Color`, `Size`, `Variant`, `Orientation`, `Slot`, `Component`, `ShadowTokens`, `Palette`, `Palettes`, `Mode`, `MotionTokens`
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
 ## Usage
@@ -242,12 +242,6 @@ const (
 	LinkVariant
 	None
 )
-```
-
-### ButtonVariant
-
-```go
-type ButtonVariant = Variant
 ```
 
 ### Orientation

@@ -21,7 +21,7 @@ Keep opening and query signals in the application. Actions are immutable data wi
 ```go
 open, query := ui.NewSignal(false), ui.NewSignal("")
 actions := []nui.CommandAction{{ID: "save", Label: "Save workspace",
-    Group: "Workspace", Key: ui.KeyS, Mods: ui.Ctrl, Shortcut: "Ctrl S",
+    Group: "Workspace", Key: ui.KeyS, Mods: ui.Ctrl, Kbds: []string{"Ctrl", "S"},
     OnSelect: save}}
 nui.CommandPalette(theme, open, query, actions, nui.CommandPaletteOptions{
     Title: "Workspace commands",
@@ -31,7 +31,7 @@ nui.CommandPalette(theme, open, query, actions, nui.CommandPaletteOptions{
 Use one palette per window. You can pass actions as a signal or getter and options as a getter.
 
 - `Ctrl+K` toggles the palette. Configure it with `ShortcutKey`, `ShortcutMods` or `DisableShortcut`.
-- Set an action’s `Key` and `Mods` to register its shortcut. `Shortcut` and `Kbds` only display hints. Shortcuts use local actions even when the palette is closed or showing external results.
+- Set an action’s `Key` and `Mods` to register its shortcut. `Kbds` only displays key caps. Shortcuts use local actions even when the palette is closed or showing external results.
 - Single letters type into a focused editor. They can trigger shortcuts when a button has focus. To run a command while typing, choose an unclaimed `Ctrl` or `Command` combination.
 
 ### Search, navigation and activation
@@ -123,7 +123,7 @@ In RTL, the border, button icon, handle, and overlay all flip. Place a trailing 
 
 ### Content regions and narrow windows
 
-HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with tracked Collapsed(), Open(), and Mobile() getters, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description and takes precedence over Header; FooterContent takes precedence over Footer. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Builders run once while mounted; read scope getters in bindings or Show. Content must adapt to the compact width itself.
+HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with tracked Collapsed(), Open(), and Mobile() getters, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description and takes precedence over Header. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Builders run once while mounted; read scope getters in bindings or Show. Content must adapt to the compact width itself.
 
 With `Breakpoint: nui.Set(float32(900))`, windows narrower than 900 DIP hide the sidebar and show an open button; unset or 0 always uses the desktop layout.
 
@@ -187,7 +187,7 @@ Pull down 40 DIP past the minimum and release to request dismissal. For a minimu
 
 Content builds once per opening. Keep durable drafts in application signals. Closing unmounts local content, and reopening during native exit can create a fresh editor and scroll position. Focus restoration and Full/Reduced/Off transitions reuse native Dialog behavior.
 
-Slots cover Backdrop, ContainerSlot, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer and Close. The Width, MaxHeight and Fullscreen fields inherited from Modal do not determine this sheet's size.
+Slots cover Backdrop, ContainerSlot, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer and Close.
 
 ## FileUpload and resource ownership
 
@@ -340,7 +340,7 @@ An ancestor's Disabled flag blocks input while independent animation values and 
 
 ### Splitter: split two panes
 
-`Splitter(theme, value, options, first, second)` binds a `*ui.Signal[float32]`: the first pane's size in DIP, or with `Percent: true` a 0–100 share of the space. `Orientation: nui.Vertical` (or `Vertical: true`) splits top and bottom, and horizontal splitters mirror in RTL.
+`Splitter(theme, value, options, first, second)` binds a `*ui.Signal[float32]`: the first pane's size in DIP, or with `Percent: true` a 0–100 share of the space. `Orientation: nui.Vertical` splits top and bottom, and horizontal splitters mirror in RTL.
 
 Min and Max use the value's unit (0 to 1e7 DIP or 100% by default). OnChange fires once per user change; app assignments are clamped silently by a watch. KeyboardResizeBy sets the arrow-key step (10 DIP by default; 0 disables it), and Home and End go to the bounds. Disabled locks only the divider; disable the parent to disable the panes.
 

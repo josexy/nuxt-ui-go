@@ -125,7 +125,7 @@ func TestSplitterNativeCaptureKeysConstraintsAndIdentity(t *testing.T) {
 				}
 				ui.Column().Direction(direction).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					nui.Splitter(th, value, func() nui.SplitterOptions {
-						return nui.SplitterOptions{Label: "Panels", Vertical: vertical.Get(), Disabled: disabled.Get(), Max: nui.Set(float32(220)), KeyboardResizeBy: step.Get(), OnChange: func(float32) { calls++ }}
+						return nui.SplitterOptions{Label: "Panels", Orientation: orientation(vertical.Get()), Disabled: disabled.Get(), Max: nui.Set(float32(220)), KeyboardResizeBy: step.Get(), OnChange: func(float32) { calls++ }}
 					}, func() { builds++; nui.Input(th, draft, nui.InputOptions{Label: "Pane draft"}) }, func() { builds++; ui.Text("Second pane") }).Style(s.Width(s.Fill), s.Height(s.Fill))
 				})
 			}, 500, 360)

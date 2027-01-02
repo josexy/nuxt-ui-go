@@ -19,7 +19,7 @@ For a device entering batches of codes on desktop, call `area.InputMethod(false)
 ## Things to know
 
 - `Rows` defaults to 3 for nonpositive values. With `AutoResize`, a positive `MaxRows` is at least `Rows`. Other values allow unlimited growth.
-- `Enter` and `Shift+Enter` insert newlines. `Cmd+Enter` on macOS or `Ctrl+Enter` elsewhere calls `OnSubmit`. Multiline input ignores `Password` and has no resize handle.
+- `Enter` and `Shift+Enter` insert newlines. `Cmd+Enter` on macOS or `Ctrl+Enter` elsewhere calls `OnSubmit`. Setting `Password` panics. There is no resize handle.
 - `MaxLength` counts UTF-16 code units for user edits. Rejected input preserves the caret and undo history and skips `OnChange`. App writes are unrestricted.
 - `Tab` skips the clear button. Clearing keeps focus in the editor and can be undone.
 - When a mouse click or touch tap on `nui.Button` moves focus out of the field, `OnClick` reads the committed IME text. A tap commits on release.
@@ -107,7 +107,7 @@ If `ui.DynamicOn` rebuilds a focused field in the same position, MyGo carries ov
 | Label / Placeholder | The accessible name and the placeholder text (Dimmed by default) |
 | Invalid / ErrorMessage | Mark the control invalid; ErrorMessage is read as the reason. To show error text below it, use FormField.Error |
 | Disabled / ReadOnly | ReadOnly allows selecting and copying but not editing, and turns IME off |
-| Password | Hides the text in single-line Input. Assistive technology gets no plain-text value. Windows disables IME composition in secure fields. |
+| Password | Hides the text in single-line Input. Textarea and InputMenu panic when it is set. Assistive technology gets no plain-text value. Windows disables IME composition in secure fields. |
 | Leading / Trailing / Avatar | Icons on either side, and a leading avatar when there is no leading icon or spinner |
 | Loading / LoadingIcon / LoadingTrailing | A spinner; the input stays editable. LoadingTrailing moves it to the end unless Leading is set |
 | Clearable / ClearLabel | A clear button and its name |

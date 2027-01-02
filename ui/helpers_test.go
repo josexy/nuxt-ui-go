@@ -9,6 +9,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	nui "github.com/josexy/nuxt-ui-go/ui"
 )
 
 // tester makes a Tester of view, w by h DIPs, closed as t ends. The view
@@ -49,6 +50,13 @@ func made(tt *ui.Tester, fn func()) int {
 	fn()
 	tt.Frame()
 	return tt.Stats().Made - before
+}
+
+func orientation(vertical bool) nui.Orientation {
+	if vertical {
+		return nui.Vertical
+	}
+	return nui.Horizontal
 }
 
 func click(t testing.TB, tt *ui.Tester, label string) {

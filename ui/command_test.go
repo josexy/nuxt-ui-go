@@ -69,7 +69,7 @@ func TestCommandUpdatesShortcutsAndPendingEmptyState(t *testing.T) {
 	if !tt.HasText("F8") || !tt.Focused("Search Commands") {
 		t.Fatal("shortcut appearance did not update in place")
 	}
-	results.Set(nui.CommandResults{Query: "new", Items: []nui.CommandAction{{ID: "one", Label: "Action", Shortcut: "F9"}}})
+	results.Set(nui.CommandResults{Query: "new", Items: []nui.CommandAction{{ID: "one", Label: "Action", Kbds: []string{"F9"}}}})
 	tt.Frame()
 	if !tt.HasText("F9") || tt.HasText("F8") {
 		t.Fatal("shortcut replacement retained stale keys")

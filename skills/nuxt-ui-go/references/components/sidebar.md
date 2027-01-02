@@ -48,7 +48,7 @@ type SidebarOptions struct {
 	Transition                                  Optional[bool]
 	NavigationKey                               string
 	AutoClose                                   Optional[bool]
-	Header, Footer                              func(Theme)
+	Header                                      func(Theme)
 	HeaderContent, FooterContent, ToggleContent func(Theme, SidebarScope)
 	Actions                                     func(Theme, SidebarScope)
 	OnResize                                    func(float32)
@@ -174,7 +174,7 @@ In RTL, the border, button icon, handle, and overlay all flip. Place a trailing 
 
 ##### Content regions and narrow windows
 
-HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with tracked Collapsed(), Open(), and Mobile() getters, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description and takes precedence over Header; FooterContent takes precedence over Footer. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Builders run once while mounted; read scope getters in bindings or Show. Content must adapt to the compact width itself.
+HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with tracked Collapsed(), Open(), and Mobile() getters, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description and takes precedence over Header. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Builders run once while mounted; read scope getters in bindings or Show. Content must adapt to the compact width itself.
 
 With `Breakpoint: nui.Set(float32(900))`, windows narrower than 900 DIP hide the sidebar and show an open button; unset or 0 always uses the desktop layout.
 

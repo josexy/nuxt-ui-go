@@ -69,7 +69,7 @@ Body content scrolls within the available panel, keeping header/footer fixed. Op
 
 ### Slideover: open from an edge
 
-Slideover uses the same native dialog scope and close/content options. Width, MaxHeight and Fullscreen are inherited fields that do not apply; use Side, Extent and Inset:
+Slideover uses the same native dialog scope and close/content options. Side, Extent and Inset set its placement and size:
 
 | Side | Extent |
 | --- | --- |
@@ -275,7 +275,7 @@ Color defaults to Primary. The default separator arrow is mirrored in RTL, and a
 
 Pagination binds a `*ui.Signal[int]` that starts at 1. Total is the item count and PageSize (0 or less means 10) the page size. The page stays within the available range when the app writes a page or changes the total. Only user navigation fires OnChange. Load the page's data in OnChange.
 
-Siblings (0 or less means 2, up to 10) sets the pages shown around the current one; for an explicit 0, use `SiblingCount`. ShowEdges defaults to false. See [Pagination siblings and appearance](options.md#pagination-siblings-and-appearance).
+SiblingCount sets how many pages show on each side of the current one: 2 when unset, from 0 to 10. ShowEdges defaults to false. See [Pagination siblings and appearance](options.md#pagination-siblings-and-appearance).
 
 Controls at the bounds are disabled, the ellipsis is not interactive, and the default arrows follow RTL (explicit icons do not). ActiveColor and ActiveVariant (Primary / Solid) style the current page, and other buttons default to Neutral / Outline.
 
@@ -293,7 +293,7 @@ Earlier steps use the completed color and keep their icon or number. Vertical pl
 
 TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, Slots, and Content. Timelines are vertical by default; Horizontal places the markers above the text. Time is a string your app formats.
 
-`CurrentID` takes precedence over the zero-based `Current`; with neither, no item is active. Reverse changes which side counts as completed without reordering the data. With OnSelect, items are clickable and keyboard-focusable, but selecting does not change progress.
+`CurrentID` is the current item's ID; with an empty or unknown ID, no item is active. Reverse changes which side counts as completed without reordering the data. With OnSelect, items are clickable and keyboard-focusable, but selecting does not change progress.
 
 ## Banner and ErrorView
 

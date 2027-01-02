@@ -160,10 +160,39 @@ For all components, drop the Context argument, pass options directly or as a get
 | Alert | Bind visibility with `ui.Show` and update the signal in `OnClose` |
 | Skeleton, Progress | Replace `FillWidth()` with `.Style(s.Width(s.Fill))`. Set the background of Root or Progress's Indicator |
 | ProgressGroup | Pass a slice or reactive source of segments. Each Build creates its own legend row |
-| Toggle, ToggleGroup | Bind a boolean or the selected key. Use `NewSelection(keys...)` for ToggleGroupMultiple. Read Values, Has or Len in bindings and their Peek variants in handlers |
+| Toggle, ToggleGroup | Bind a boolean or the selected key. ToggleGroupMultiple binds a `*ui.Signal[[]T]` holding the chosen values in order |
 | Input, Textarea | Bind a string signal. Use the returned native editor for focus, selection and styling. Clear is undoable. [Undo and redo](compatibility.md#undo-and-redo-notifications) call `OnChange` for changed text without repeating `OnClear` |
 | Listbox, ListboxMultiple | Replace ListboxState and Multiple with a string signal or a set of IDs. Publish items directly. Lend a query signal through SearchTerm. Build takes one ListboxItem |
 | Table | Replace TableState and SetRows with `Table(theme, items, key, columns, props)`. Bind selection, sorting and layout in options. Scroll with `.Table.Rows`. Cell takes the item. Remove stale selected keys explicitly. See [Table popup selection](compatibility.md#table-popup-selection) |
+
+### Removed options and types
+
+Each setting now has one name, and options no longer include fields their component ignores. This also applies when upgrading from a v1.0.0 beta.
+
+| Removed | Use instead |
+| --- | --- |
+| `Neutral: true` on Button and Toggle | `Color: nui.Neutral` |
+| `Vertical: true` on Progress, User, Separator, Marquee and Splitter | `Orientation: nui.Vertical` |
+| Pagination `Siblings: n` | `SiblingCount: nui.Set(n)` |
+| Timeline `Current` | `CurrentID`, the ID of the current item |
+| CheckboxTri `OnStateChange` | `OnChange`, reading the signal for the complete state |
+| CommandAction `Shortcut: "Ctrl S"` | `Kbds: []string{"Ctrl", "S"}` |
+| Sidebar `Footer` | `FooterContent`, whose builder also takes a `SidebarScope` |
+| SelectMenu `ExternalFilter` and `OnQuery` | `IgnoreFilter` and `OnSearchTermChange` |
+| SelectMenu `SearchPlaceholder` | `FilterInput: &nui.InputOptions{Placeholder: …}` |
+| SelectMenu `Filter` | `SearchInput` |
+| `SearchSelect(theme, selected, items, label)` | `InputMenu` with `Label`, `OpenOnClick: nui.Set(true)` and `FilterFields: []string{"label", "description"}` |
+| `SelectionState[T]` and `NewSelection` | `*ui.Signal[[]T]`, made with `ui.NewSignalFunc([]T{…}, slices.Equal)` |
+| `ButtonVariant` | `Variant` |
+| `TableLoadingAnimation` and the `TableLoading…` constants | `LoadingAnimation` and the `Loading…` constants |
+| `ToggleOptions` | `CheckboxOptions` or `SwitchOptions`, now separate types |
+| `ChoiceGroupOptions` and `ChoiceGroupProps` | `CheckboxGroupOptions` or `RadioGroupOptions`, now separate types, and `CheckboxGroupProps` or `RadioGroupProps` |
+| `Loading`, `LoadingIcon` and `UncheckedIcon` on Checkbox and CheckboxTri; `Max` on RadioGroup | Delete them: they had no effect |
+| `Width`, `MaxHeight` and `Fullscreen` on Slideover and Drawer | Delete them: they had no effect. Size a Slideover with `Extent` and a Drawer with `Extent` and `MaxExtent` |
+
+- SlideoverOptions and DrawerOptions no longer embed ModalOptions, and SelectMenuOptions no longer embeds ListboxOptions. Move the fields of a nested `ModalOptions: nui.ModalOptions{…}` or `ListboxOptions: nui.ListboxOptions{…}` literal up one level.
+- InputTags limits its draft with the embedded `InputOptions.MaxLength`, which had no effect before. In a literal that already sets `InputOptions: nui.InputOptions{…}`, move `MaxLength` inside it.
+- Textarea and InputMenu panic when `Password` is set. They ignored it before and showed the text.
 
 ### Choice controls and sliders
 
@@ -186,7 +215,7 @@ Call `Popover(theme, anchor, open, props, func() { ... })` with a mounted anchor
 
 Use `Select(theme, valueSignal, items, props)` and `SelectMultiple(theme, orderedSliceSignal, items, props)`. SelectState and SetOptions are removed; publish immutable option snapshots directly. Typed zero keys remain valid; use Optional[T] to represent absence explicitly.
 
-Use InputMenu / InputMenuMultiple with a selected string / ordered slice signal. SearchState and the Multiple option are removed. SearchTerm and Open are optional signals borrowed at mount. The return value is InputMenuElement: its embedded Element is the compound layout, and Input is the native editor. SearchSelect now takes `(theme, selectedSignal, items, label)`. Autocomplete permits free text but does not change the selected-state type.
+Use InputMenu / InputMenuMultiple with a selected string / ordered slice signal. SearchState and the Multiple option are removed. SearchTerm and Open are optional signals borrowed at mount. The return value is InputMenuElement: its embedded Element is the compound layout, and Input is the native editor. SearchSelect is removed; see [Removed options and types](#removed-options-and-types). Autocomplete permits free text but does not change the selected-state type.
 
 Use SelectMenu / SelectMenuMultiple with a string signal / native set and reactive ListboxItem data. SelectMenuState, SetItems and Handles are removed. Open and SearchTerm borrow their signals at mount; OnOpenChange reports user changes only. Both Loading and a pending local search block choosing obsolete results. Item cancellation, groups and virtualized rows remain supported.
 
@@ -224,7 +253,7 @@ Tabs and Stepper take `(theme, selectedIDSignal, items, optionsOrGetter)`; Pagin
 
 Tabs keep native button activation and roving focus, with manual or automatic selection, named tab panels and Controls relationships. KeepMounted retains hidden editors. Full uses a native matched Indicator transition; Reduced/Off settle immediately. Global, instance and item Indicator slots apply to pill and underline variants; constant Trigger backgrounds still override the default pill surface. There is no library indicator timer or frame model.
 
-Pagination quietly corrects pages after totals change. Stepper allows previous steps and the next step in Linear mode, with CanSelect evaluated on activation. Unknown step IDs remain unselected. Timeline OnSelect reports an action without changing Current/CurrentID. Native focus moves to a valid current header when mounted content disappears.
+Pagination quietly corrects pages after totals change. Stepper allows previous steps and the next step in Linear mode, with CanSelect evaluated on activation. Unknown step IDs remain unselected. Timeline OnSelect reports an action without changing CurrentID. Native focus moves to a valid current header when mounted content disappears.
 
 ### Banner and ErrorView
 

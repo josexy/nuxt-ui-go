@@ -48,7 +48,7 @@ type SidebarOptions struct {
 	Transition                                  Optional[bool]
 	NavigationKey                               string
 	AutoClose                                   Optional[bool]
-	Header, Footer                              func(Theme)
+	Header                                      func(Theme)
 	HeaderContent, FooterContent, ToggleContent func(Theme, SidebarScope)
 	Actions                                     func(Theme, SidebarScope)
 	OnResize                                    func(float32)
@@ -311,9 +311,7 @@ func (b *sidebarView) toggle() {
 	})
 }
 func (b *sidebarView) footer() {
-	ui.Show(func() bool { return b.opts().FooterContent != nil }, func() { ui.Untrack(b.opts).FooterContent(b.t, b.scope) }, func() {
-		ui.Show(func() bool { return b.opts().Footer != nil }, func() { ui.Untrack(b.opts).Footer(b.t) })
-	})
+	ui.Show(func() bool { return b.opts().FooterContent != nil }, func() { ui.Untrack(b.opts).FooterContent(b.t, b.scope) })
 }
 func (b *sidebarView) desktop(content func(Theme, func() bool)) {
 	hasHeading := func() bool {
@@ -350,7 +348,7 @@ func (b *sidebarView) desktop(content func(Theme, func() bool)) {
 			content(b.t, b.compact.Get)
 		}
 	})
-	ui.Show(func() bool { o := b.opts(); return o.Footer != nil || o.FooterContent != nil }, func() {
+	ui.Show(func() bool { return b.opts().FooterContent != nil }, func() {
 		ui.Column().Style(partStyle(b.t, ComponentSidebar, Footer, b.slots, func() (look, s.Attr) {
 			tk := b.t.Get()
 			return look{base: part{PaddingX: Set(b.padding()), PaddingY: Set(tk.spacing(16)), Gap: Set(tk.spacing(6))}}, s.Of(s.MinWidth(0), s.NoShrink(true), s.BorderWidth(1, 0, 0, 0), s.BorderColor(tk.Border))
@@ -491,7 +489,7 @@ func (b *sidebarView) overlay(content func(Theme, func() bool)) {
 					ui.Show(func() bool { return b.opts().Actions != nil }, b.actions)
 				})
 			}
-			if o.Footer != nil || o.FooterContent != nil {
+			if o.FooterContent != nil {
 				mo.Footer = func(Theme) { b.footer() }
 			}
 			return mo

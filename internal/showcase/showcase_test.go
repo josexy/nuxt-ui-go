@@ -456,11 +456,9 @@ func TestRecordedCallbackOfAControl(t *testing.T) {
 	}
 }
 
-// The toggle pages take every variant a toggle draws and reject None, tell
-// why PreventDeselect does not apply to the multiple group, and reject a
-// toggle without a name.
-func TestChoiceEditorsDescribeAliasFields(t *testing.T) {
-	for _, tc := range []struct{ id, field string }{{"checkbox", "Loading"}, {"switch", "Indicator"}, {"checkbox-group", "Max"}, {"radio-group", "Max"}} {
+// The choice pages describe their own options and mark the native extensions.
+func TestChoiceEditorsDescribeTheirFields(t *testing.T) {
+	for _, tc := range []struct{ id, field string }{{"checkbox", "Variant"}, {"switch", "Indicator"}, {"checkbox-group", "Max"}} {
 		demo, _ := Find(tc.id)
 		found := false
 		for _, b := range demo.Bindings() {
@@ -476,6 +474,9 @@ func TestChoiceEditorsDescribeAliasFields(t *testing.T) {
 	}
 }
 
+// The toggle pages take every variant a toggle draws and reject None, tell
+// why PreventDeselect does not apply to the multiple group, and reject a
+// toggle without a name.
 func TestToggleConfigurationContracts(t *testing.T) {
 	for _, id := range []string{"toggle", "toggle-group"} {
 		demo, _ := Find(id)

@@ -320,7 +320,7 @@ func TestRatingPreviewCustomLayersAndKeys(t *testing.T) {
 
 func TestCheckboxPreviewMixedNativeState(t *testing.T) {
 	r := start(t, "checkbox", nil)
-	changes := r.record(t, "CheckboxTriOptions.OnStateChange")
+	changes := r.record(t, "CheckboxTriOptions.OnChange")
 	click(t, r.tt, "All items")
 	if a, _ := r.tt.AccessByRole(ui.RoleCheckBox, "All items"); a.Mixed || !a.Checked || changes() != 1 {
 		t.Fatalf("mixed click: %+v", a)

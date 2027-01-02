@@ -11,18 +11,20 @@ import (
 // CommandAction is immutable application data, with an ID unique across the
 // whole hierarchy. Publish a new slice when actions or their children change.
 type CommandAction struct {
-	Key                                               ui.Key
-	Mods                                              ui.Modifiers
-	ID, Label, Description, Group, Keywords, Shortcut string
-	Prefix, Suffix, Placeholder                       string
-	Kbds                                              []string
-	Icon                                              *ui.SVG
-	Avatar                                            *AvatarOptions
-	Chip                                              *ChipOptions
-	Loading, Active, Disabled                         bool
-	Children                                          []CommandAction
-	OnSelect                                          func()
-	OnSelectEvent                                     func(*CommandEvent)
+	// Key and Mods register a window shortcut; Kbds are the key caps shown,
+	// which register nothing.
+	Key                                     ui.Key
+	Mods                                    ui.Modifiers
+	Kbds                                    []string
+	ID, Label, Description, Group, Keywords string
+	Prefix, Suffix, Placeholder             string
+	Icon                                    *ui.SVG
+	Avatar                                  *AvatarOptions
+	Chip                                    *ChipOptions
+	Loading, Active, Disabled               bool
+	Children                                []CommandAction
+	OnSelect                                func()
+	OnSelectEvent                           func(*CommandEvent)
 	Decoration
 }
 type CommandEvent struct {

@@ -619,7 +619,7 @@ func TestMarqueeNativeDirectionsVisibilityAndPaintOnly(t *testing.T) {
 					th := nui.App(nui.AppConfig{}).Derive(func(tk nui.Tokens) nui.Tokens { tk.Motion.Disabled = off.Get(); return tk })
 					ui.Show(show.Get, func() {
 						nui.Marquee(th, offset, func() nui.MarqueeOptions {
-							return nui.MarqueeOptions{Label: "Travel", Vertical: vertical, Reverse: reverse, Height: 180, Speed: 70, Gap: 20, Paused: paused, Active: nui.Set(active.Get()), ContentKey: key.Get(), Overlay: nui.Set(false)}
+							return nui.MarqueeOptions{Label: "Travel", Orientation: orientation(vertical), Reverse: reverse, Height: 180, Speed: 70, Gap: 20, Paused: paused, Active: nui.Set(active.Get()), ContentKey: key.Get(), Overlay: nui.Set(false)}
 						}, func() {
 							builds++
 							ui.Box().Label("Travel marker").Style(s.Width(28), s.Height(28), s.Background(s.RGB(255, 0, 255)))

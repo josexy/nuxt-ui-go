@@ -90,8 +90,6 @@ const (
 	None
 )
 
-type ButtonVariant = Variant
-
 type Component string
 
 const (

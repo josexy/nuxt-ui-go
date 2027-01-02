@@ -93,7 +93,7 @@ type KeyedTableOptions[K TableKey] struct {
 	// BuildLoading replaces the empty content.
 	Loading                                bool
 	LoadingColor                           Color
-	LoadingAnimation                       TableLoadingAnimation
+	LoadingAnimation                       LoadingAnimation
 	BuildCaption, BuildEmpty, BuildLoading func()
 	// OnSortChange runs as the user changes the sort, with the new order.
 	OnSortChange func([]ui.SortOrder)

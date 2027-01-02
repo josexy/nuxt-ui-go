@@ -297,6 +297,8 @@ FormField associates its Label, Description, Help, Hint and Error with the first
 
 Listbox, InputMenu and SelectMenu share local search over immutable item snapshots:
 
+A pending search keeps the query editable and blocks activation of obsolete rows. New queries/data cancel preceding work; closing the popup or unmounting cancels its worker. WASM background work yields in short batches. IgnoreFilter on Listbox and SelectMenu, or ExternalFilter on InputMenu, bypasses local matching; remote requests belong to the app. FilterFields nil means label only; an explicit empty list matches no nonempty query.
+
 #### Select and InputMenu › Option row appearance (excerpt)
 
 Select, InputMenu, SelectMenu, Listbox, menus, and CommandPalette share one row style:

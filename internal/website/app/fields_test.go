@@ -25,15 +25,15 @@ func activate(t *testing.T, tt *ui.Tester, label string) {
 func TestBindingSearch(t *testing.T) {
 	a, tt := start(t, "select-menu")
 	p := a.page.Peek()
-	if fieldCount(p.bindings) != 110 || tt.HasText("SelectMenuOptions · 55") {
+	if fieldCount(p.bindings) != 102 || tt.HasText("SelectMenuOptions · 51") {
 		t.Fatal("wrong count or eagerly mounted")
 	}
-	activate(t, tt, "All fields · 110")
-	if tt.HasText("SearchPlaceholder") {
+	activate(t, tt, "All fields · 102")
+	if tt.HasText("IgnoreFilter") {
 		t.Fatal("fields not lazy")
 	}
 	for _, b := range p.bindings {
-		if !tt.HasText(b.ID+" · 55") || includes(b, "bogus-xyz") || !includes(b, "searchplaceholder") {
+		if !tt.HasText(b.ID+" · 51") || includes(b, "bogus-xyz") || !includes(b, "ignorefilter") {
 			t.Fatal(b.ID)
 		}
 		for _, f := range b.Fields {
@@ -45,9 +45,9 @@ func TestBindingSearch(t *testing.T) {
 	if err := tt.Focus(a.Route.Peek().Text("searchFields")); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("SearchPlaceholder")
+	tt.Type("IgnoreFilter")
 	tt.Advance(time.Second)
-	if !tt.HasText("SearchPlaceholder") || slices.Contains(tt.Texts(), "ItemWidth") {
+	if !tt.HasText("IgnoreFilter") || slices.Contains(tt.Texts(), "ItemWidth") {
 		t.Fatal("filter")
 	}
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -144,14 +144,14 @@ func TestQuickOverrideAndReset(t *testing.T) {
 	if p.problem.Peek() != "" || ui.Untrack(func() any { return p.quickValue(control) }) != showcaseui.Custom || !slices.Contains(tt.Texts(), "Custom") {
 		t.Fatal(p.problem.Peek())
 	}
-	activate(t, tt, "All fields · 19")
-	activate(t, tt, "ButtonOptions · 19")
+	activate(t, tt, "All fields · 18")
+	activate(t, tt, "ButtonOptions · 18")
 	activate(t, tt, "Reset ButtonOptions.Block")
 	tt.Frame()
 	if _, ok := object(p.draft.Peek().Options["ButtonOptions"])["Block"]; ok {
 		t.Fatal("reset kept Block")
 	}
-	activate(t, tt, "All fields · 19")
+	activate(t, tt, "All fields · 18")
 	if !slices.Contains(tt.Texts(), "Custom") || !strings.Contains(p.program.Peek().source, "ParseSVG") {
 		t.Fatalf("collapsed edit lost, custom=%v patch=%v src=%s", slices.Contains(tt.Texts(), "Custom"), p.valid.Options, p.program.Peek().snippet)
 	}

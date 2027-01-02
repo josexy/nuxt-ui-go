@@ -34,16 +34,15 @@ func Button[L ui.StringValue, P ButtonProps](t Theme, label L, props P) ui.Eleme
 
 ```go
 type ButtonOptions struct {
-	Variant Variant
-	Color   Color
-	Size    Size
-	// Neutral selects the neutral palette; Color: Neutral is preferred.
-	Neutral, Disabled, Loading, Block, Square bool
-	AccessibleLabel                           string
-	Leading, Trailing                         *ui.SVG
-	Avatar                                    *AvatarOptions // Used when no leading icon or leading loading indicator is shown.
-	LoadingIcon                               *ui.SVG
-	LoadingTrailing                           bool // Place loading at the trailing edge unless Leading is set.
+	Variant                          Variant
+	Color                            Color
+	Size                             Size
+	Disabled, Loading, Block, Square bool
+	AccessibleLabel                  string
+	Leading, Trailing                *ui.SVG
+	Avatar                           *AvatarOptions // Used when no leading icon or leading loading indicator is shown.
+	LoadingIcon                      *ui.SVG
+	LoadingTrailing                  bool // Place loading at the trailing edge unless Leading is set.
 	// Active shows the button chosen, in ActiveColor and ActiveVariant where
 	// set, and tells assistive technology it is checked.
 	Active        bool

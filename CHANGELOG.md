@@ -21,6 +21,8 @@
 - Select and InputMenu keep rows built with `Option.Build` when equal options are published again or filtered. A row is made anew only when its option's Value, Label, Description, Icon or Disabled changes.
 - Generated skill references omit per-component version records, so a version-only upgrade leaves them unchanged.
 - **Breaking changes** across the component library. Views run once per mount. Pass a theme, signals or sets for app state, immutable collection snapshots and options as values or getters. Use mounted elements for focus and geometry. See the [migration guide](docs/migration.md).
+- **Breaking changes** to component options. Remove duplicate fields and types such as `Neutral`, `Siblings`, `OnQuery`, `SearchSelect` and `SelectionState`, along with fields their component ignored. Checkbox, Switch, CheckboxGroup, RadioGroup, Slideover, Drawer and SelectMenu have their own option types. Setting `Password` on Textarea or InputMenu panics, because neither can hide its text. See [Removed options and types](docs/migration.md#removed-options-and-types) for replacements.
+- `InputOptions.MaxLength` now limits the draft in InputTags.
 - `Tokens` holds theme values. `App` returns a reactive `Theme`. Use `Slots` on components and themes in place of `UI`, `PartStyle` and style callbacks.
 - Native editors, calendars, overlays and virtualized collections now own their interaction lifetimes. Date and time fields use regional formats. PIN completion follows the native editor. See [compatibility](docs/compatibility.md) for editing behavior and IME, read-only and motion limitations.
 - Preserve menu editing and submenu focus across item updates, support dragging overlapping range thumbs apart, and report compound form errors once per field.

@@ -41,8 +41,7 @@ type UserOptions struct {
 	Chip              *ChipOptions
 	Size              Size
 	Orientation       Orientation
-	// Vertical is the older spelling of Orientation: Vertical.
-	Vertical, Disabled bool
+	Disabled          bool
 	// OnActivate makes the User a button. Whether it is one is decided as
 	// the User is made.
 	OnActivate func()

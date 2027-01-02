@@ -12,12 +12,12 @@ Display chronological activity logs or project milestones.
 
 ## Usage
 
-`Timeline` is vertical by default. Mark progress with `Current` (0-based index) or `CurrentID` (takes priority). `Reverse` flips progress highlighting without reordering items; pass pre-formatted strings to `Time`.
+`Timeline` is vertical by default. Mark progress with `CurrentID`, the `ID` of the current item. `Reverse` flips progress highlighting without reordering items; pass pre-formatted strings to `Time`.
 
 ## Things to know
 
 - `OnSelect` does not update progress automatically—update your state inside the callback.
-- An unmatched `CurrentID` does not fall back to `Current`, and invalid indexes highlight nothing.
+- An empty or unmatched `CurrentID` highlights nothing.
 - Per-item `Color` and `Content` are Go-native extensions; sizes cover `XS`–`XL`.
 - Publish immutable item snapshots with unique IDs. Content builders take Theme and run once per mounting. Use Slots for styling; presentation edits preserve mounted content.
 
@@ -35,8 +35,7 @@ type TimelineOptions struct {
 	Horizontal bool
 	Color      Color
 	Size       Size
-	Current    Optional[int]
-	CurrentID  string
+	CurrentID  string // The current item's ID; unset or unknown highlights none.
 	Reverse    bool
 	OnSelect   func(string)
 	Decoration
@@ -64,7 +63,7 @@ type TimelineProps interface {
 }
 ```
 
-Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Optional` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
+Types documented in other references: `AvatarOptions` → [avatar.md](avatar.md), `Color` → [theme.md](theme.md), `Decoration` → [theme.md](theme.md), `Size` → [theme.md](theme.md), `Theme` → [theme.md](theme.md).
 
 ## Documentation excerpts
 
@@ -82,7 +81,7 @@ Tabs, Breadcrumb, Stepper and Timeline accept immutable item slices, signals, me
 
 TimelineItem has ID, Title, Description, Time, Icon, Color, Avatar, Slots, and Content. Timelines are vertical by default; Horizontal places the markers above the text. Time is a string your app formats.
 
-`CurrentID` takes precedence over the zero-based `Current`; with neither, no item is active. Reverse changes which side counts as completed without reordering the data. With OnSelect, items are clickable and keyboard-focusable, but selecting does not change progress.
+`CurrentID` is the current item's ID; with an empty or unknown ID, no item is active. Reverse changes which side counts as completed without reordering the data. With OnSelect, items are clickable and keyboard-focusable, but selecting does not change progress.
 
 #### Part index (excerpt)
 
@@ -127,7 +126,8 @@ func (app *model) view(theme nui.Theme) {
 		}
 	}, nil)
 	nui.Timeline(theme, events, func() nui.TimelineOptions {
-		return nui.TimelineOptions{Label: "Activity", Current: nui.Set(1), OnSelect: app.Selected.Set}
+		currentID := "build"
+		return nui.TimelineOptions{Label: "Activity", CurrentID: currentID, OnSelect: app.Selected.Set}
 	})
 	ui.Textf("Selected: %s", app.Selected)
 }

@@ -17,7 +17,6 @@ Keep a bool signal in the app model and pass it to Checkbox. Build it inside For
 ## Things to know
 
 - Keep selection state outside the view function; parent-child checkbox sync is handled by your app.
-- `Loading` is retained from the options shared with `Switch` and does not apply to `Checkbox`.
 - `ChoiceTable` is a Go-native extension; submission validation belongs to `FormState`.
 - Bind a `*ui.Signal[bool]`. Application assignments are silent; each effective user toggle reports once. Appearance changes keep the mounted control.
 - CheckboxTri binds a CheckState signal (Unchecked, Checked, Indeterminate). Native mixed activation selects it; later actions toggle. Application state assignments are silent; parent-child relationships are application-owned.
@@ -35,16 +34,31 @@ func CheckboxTri[P CheckboxTriProps](t Theme, value *ui.Signal[CheckState], prop
 ### CheckboxOptions
 
 ```go
-type CheckboxOptions = ToggleOptions
+// CheckboxOptions are a Checkbox's options.
+type CheckboxOptions struct {
+	Label, Description, ErrorMessage string
+	Disabled, Invalid                bool
+	Color                            Color
+	Size                             Size
+	// CheckedIcon replaces the check mark. With IndicatorHidden it shows
+	// above the label instead, whatever the value.
+	CheckedIcon *ui.SVG
+	Variant     ChoiceVariant
+	Indicator   IndicatorPlacement
+	Highlight   bool
+	OnChange    func(bool)
+	Decoration
+}
 ```
 
 ### CheckboxTriOptions
 
 ```go
+// CheckboxTriOptions are a CheckboxTri's options. The user only ever checks or
+// clears the box, so OnChange reports a bool; the app alone makes it mixed.
 type CheckboxTriOptions struct {
 	CheckboxOptions
 	IndeterminateIcon *ui.SVG
-	OnStateChange     func(CheckState)
 }
 ```
 
@@ -52,7 +66,7 @@ type CheckboxTriOptions struct {
 
 ```go
 type CheckboxProps interface {
-	ToggleOptions | func() ToggleOptions
+	CheckboxOptions | func() CheckboxOptions
 }
 ```
 
@@ -64,23 +78,6 @@ type CheckboxTriProps interface {
 
 ```go
 type CheckState = ui.CheckState
-```
-
-```go
-type ToggleOptions struct {
-	Label, Description, ErrorMessage        string
-	Disabled, Invalid                       bool
-	Color                                   Color
-	Size                                    Size
-	Loading                                 bool
-	LoadingIcon, CheckedIcon, UncheckedIcon *ui.SVG
-	Variant                                 ChoiceVariant
-	Indicator                               IndicatorPlacement
-	Highlight                               bool
-	OnChange                                func(bool)
-	Decoration
-	// contains filtered or unexported fields
-}
 ```
 
 ```go
@@ -125,7 +122,7 @@ Options are slices, signals or getters of immutable snapshots. Their unique, ref
 
 ##### Options and keyboard
 
-Checkbox and Switch share ToggleOptions (CheckboxOptions and SwitchOptions are aliases): Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange, and Decoration. Loading, LoadingIcon, and UncheckedIcon apply only to Switch; a loading Switch cannot be toggled. The groups use ChoiceGroupOptions, which adds Horizontal, Loop, Max (CheckboxGroup only), and a parameterless OnChange.
+CheckboxOptions, SwitchOptions, CheckboxGroupOptions and RadioGroupOptions all have Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange and Decoration. SwitchOptions adds Loading, LoadingIcon and UncheckedIcon; a loading Switch cannot be toggled. The group options add Horizontal and Loop, and their OnChange takes no argument. CheckboxGroupOptions also has Max.
 
 | Option | Values |
 | --- | --- |
@@ -153,7 +150,7 @@ OnChange runs once per effective user toggle; application signal/set assignments
 
 #### Numbers, tags, PINs, and ratings › CheckboxTri
 
-`CheckboxTri(theme, state, props)` binds a `*ui.Signal[nui.CheckState]`. CheckState aliases the native type: Unchecked, Checked and Indeterminate. Native activation sets a mixed state to Checked, then toggles Checked/Unchecked. IndeterminateIcon defaults to a minus sign. OnChange reports the checked bool and OnStateChange the complete state once per user activation; app writes are silent. Options and parts follow Checkbox, including card/table appearance. Applications compute parent-child relationships.
+`CheckboxTri(theme, state, props)` binds a `*ui.Signal[nui.CheckState]`. CheckState aliases the native type: Unchecked, Checked and Indeterminate. Native activation sets a mixed state to Checked, then toggles Checked/Unchecked. IndeterminateIcon defaults to a minus sign. OnChange reports the checked bool once per user activation; app writes are silent. Read the signal for the complete state. Options and parts follow Checkbox, including card/table appearance. Applications compute parent-child relationships.
 
 ## Complete example
 

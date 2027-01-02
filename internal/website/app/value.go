@@ -170,8 +170,8 @@ func (n fieldNode) flags(t nui.Theme) {
 	ui.Row().Style(s.Wrap(true), s.Gap(10), s.MinWidth(0)).Children(func() {
 		for _, flag := range n.schema.Choices {
 			on := showcaseui.EditorValue(func() bool { return slices.Contains(list(n.value()), any(flag)) }, nil)
-			nui.Checkbox(t, on, func() nui.ToggleOptions {
-				return nui.ToggleOptions{
+			nui.Checkbox(t, on, func() nui.CheckboxOptions {
+				return nui.CheckboxOptions{
 					Label: strings.TrimPrefix(flag, "ui."), Disabled: n.disabled(), OnChange: func(checked bool) {
 						values := slices.Clone(list(ui.Untrack(n.value)))
 						values = slices.DeleteFunc(values, func(v any) bool { return v == flag })

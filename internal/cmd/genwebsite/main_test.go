@@ -85,13 +85,10 @@ func TestSidebarDescriptionsDoNotInheritAccordionMeaning(t *testing.T) {
 func TestChoiceAPITablesUseTheDeclaredFields(t *testing.T) {
 	e := extract("../../..")
 	for _, tc := range []struct{ owner, field string }{
-		{"CheckboxOptions", "Loading"},
-		{"CheckboxTriOptions", "Loading"},
+		{"CheckboxTriOptions", "CheckedIcon"},
 		{"SwitchOptions", "Loading"},
-		{"CheckboxOptions", "UncheckedIcon"},
 		{"SwitchOptions", "UncheckedIcon"},
 		{"CheckboxGroupOptions", "Max"},
-		{"RadioGroupOptions", "Max"},
 		{"CheckboxOptions", "Variant"},
 		{"CheckboxGroupOptions", "Variant"},
 		{"InputTagsOptions", "MaxLength"},

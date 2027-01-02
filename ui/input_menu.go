@@ -64,13 +64,6 @@ func InputMenuMultiple[I ui.ListValue[Option[string]], P InputMenuProps](t Theme
 	}
 	return makeInputMenu(t, nil, selected, items, props)
 }
-func SearchSelect[I ui.ListValue[Option[string]], V ui.StringValue](t Theme, selected *ui.Signal[string], items I, label V) *InputMenuElement {
-	name := valueOf[string](label)
-	placeholder := message("searchWorkspaces")
-	return InputMenu(t, selected, items, func() InputMenuOptions {
-		return InputMenuOptions{Label: name(), Placeholder: placeholder(), FilterFields: []string{"label", "description"}, OpenOnClick: Set(true)}
-	})
-}
 
 type inputMenuView struct {
 	source          *optionSource[string]
@@ -102,6 +95,9 @@ func makeInputMenu(t Theme, single *ui.Signal[string], many *ui.Signal[[]string]
 		o := original()
 		if o.Mode > InputMenuAutocomplete {
 			panic("nui: invalid input menu mode")
+		}
+		if o.Password {
+			panic("nui: InputMenu does not support Password")
 		}
 		if o.Mode == InputMenuAutocomplete {
 			o.AllowCustom = true
@@ -440,14 +436,7 @@ func (m *inputMenu) choose(key string) {
 		return
 	}
 	if m.many != nil {
-		current := m.selected.Peek()
-		next := slices.Clone(current.keys)
-		if at, ok := current.positions[key]; ok {
-			next = slices.Delete(next, at, at+1)
-		} else {
-			next = append(next, key)
-		}
-		m.many.Set(next)
+		m.many.Set(m.selected.Peek().toggle(key))
 		if valueOr(o.ResetSearchTermOnSelect, true) {
 			m.setQuery("")
 			m.filtering.Set(false)

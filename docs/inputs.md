@@ -91,7 +91,7 @@ If `ui.DynamicOn` rebuilds a focused field in the same position, MyGo carries ov
 | Label / Placeholder | The accessible name and the placeholder text (Dimmed by default) |
 | Invalid / ErrorMessage | Mark the control invalid; ErrorMessage is read as the reason. To show error text below it, use FormField.Error |
 | Disabled / ReadOnly | ReadOnly allows selecting and copying but not editing, and turns IME off |
-| Password | Hides the text in single-line Input. Assistive technology gets no plain-text value. Windows disables IME composition in secure fields. |
+| Password | Hides the text in single-line Input. Textarea and InputMenu panic when it is set. Assistive technology gets no plain-text value. Windows disables IME composition in secure fields. |
 | Leading / Trailing / Avatar | Icons on either side, and a leading avatar when there is no leading icon or spinner |
 | Loading / LoadingIcon / LoadingTrailing | A spinner; the input stays editable. LoadingTrailing moves it to the end unless Leading is set |
 | Clearable / ClearLabel | A clear button and its name |
@@ -175,7 +175,7 @@ Options are slices, signals or getters of immutable snapshots. Their unique, ref
 
 ### Options and keyboard
 
-Checkbox and Switch share ToggleOptions (CheckboxOptions and SwitchOptions are aliases): Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange, and Decoration. Loading, LoadingIcon, and UncheckedIcon apply only to Switch; a loading Switch cannot be toggled. The groups use ChoiceGroupOptions, which adds Horizontal, Loop, Max (CheckboxGroup only), and a parameterless OnChange.
+CheckboxOptions, SwitchOptions, CheckboxGroupOptions and RadioGroupOptions all have Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange and Decoration. SwitchOptions adds Loading, LoadingIcon and UncheckedIcon; a loading Switch cannot be toggled. The group options add Horizontal and Loop, and their OnChange takes no argument. CheckboxGroupOptions also has Max.
 
 | Option | Values |
 | --- | --- |
@@ -247,7 +247,7 @@ nui.Select(theme, status, choices, nui.SelectOptions{Label: "Status"})
 
 SelectMultiple and InputMenuMultiple deduplicate their ordered slice projection, preserving the first occurrence without rewriting app-owned values. Publish a new slice from handlers. Selected values missing from the current options retain their last known labels. App writes and presentation changes are silent; effective user changes notify once. Each component owns its local highlight, scroll and search state.
 
-ToggleGroupMultiple retains `SelectionState[T]`, an ordered selection backed by a signal. Its Values/Has/Len methods track reads; PeekValues/PeekHas/PeekLen are for handlers. Set/Add/Remove/Toggle/Clear change it silently, and Values returns an owned snapshot. This helper is distinct from the slice signals used by SelectMultiple/InputMenuMultiple.
+ToggleGroupMultiple binds the same kind of ordered slice signal. A press publishes a new slice, with a chosen value added at the end and repeated values dropped.
 
 Unchanged collections are not rescanned on unrelated style changes. Data publication, searching, bulk selection and explicit selected-key snapshots remain data-dependent operations; virtualized construction is bounded by visible rows plus overscan. See [performance](performance.md).
 
@@ -261,7 +261,7 @@ Listbox, InputMenu and SelectMenu share local search over immutable item snapsho
 | SearchImmediate | UI-thread matching |
 | SearchBackground | Background matching |
 
-A pending search keeps the query editable and blocks activation of obsolete rows. New queries/data cancel preceding work; closing the popup or unmounting cancels its worker. WASM background work yields in short batches. ExternalFilter bypasses local matching; [remote requests](forms-data.md#remote-search-reject-stale-results) belong to the app. FilterFields nil means label only; an explicit empty list matches no nonempty query.
+A pending search keeps the query editable and blocks activation of obsolete rows. New queries/data cancel preceding work; closing the popup or unmounting cancels its worker. WASM background work yields in short batches. IgnoreFilter on Listbox and SelectMenu, or ExternalFilter on InputMenu, bypasses local matching; [remote requests](forms-data.md#remote-search-reject-stale-results) belong to the app. FilterFields nil means label only; an explicit empty list matches no nonempty query.
 
 ### Select: single selection and empty values
 
@@ -291,7 +291,7 @@ Clicking focuses by default. Typing, arrows or the trailing button open suggesti
 
 If leaving InputMenu or InputMenuMultiple commits an IME edit, `OnChange` receives the text once. Suggestions stay closed and focus stays on the new control. The usual [query reset settings](options.md#opening-and-resetting) apply.
 
-The popup fits its measured suggestions, including descriptions and custom rows, up to `Popup.MaxHeight` (240 DIP by default). Filtering to fewer matches or an empty status shrinks it in place. Longer results scroll within that limit and the available window space. This also applies to InputMenuMultiple and SearchSelect.
+The popup fits its measured suggestions, including descriptions and custom rows, up to `Popup.MaxHeight` (240 DIP by default). Filtering to fewer matches or an empty status shrinks it in place. Longer results scroll within that limit and the available window space. This also applies to InputMenuMultiple.
 
 | Action | Notification and state |
 | --- | --- |
@@ -308,7 +308,7 @@ In InputMenuMultiple and InputTags, hovering over an enabled tag removal button 
 
 In a Form, InputMenu tracks the selected IDs. A search query, a renamed option or a reset on blur leaves the field clean and preserves any pending submission. When AllowCustom is enabled, edits to the free-text draft count as field edits.
 
-OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See [reset policies](options.md#inputmenu-values-and-search). `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
+OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See [reset policies](options.md#inputmenu-values-and-search). For a field that opens on click and also searches descriptions, set `OpenOnClick: nui.Set(true)` and `FilterFields: []string{"label", "description"}`.
 
 ### Option row appearance
 

@@ -8,22 +8,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// ToggleButtonOptions configures a pressable two-state button. ToggleOptions
-// remains the existing options type for Checkbox and Switch.
+// ToggleButtonOptions configures a pressable two-state button. Checkbox and
+// Switch have options of their own.
 type ToggleButtonOptions struct {
-	Label, AccessibleLabel string
-	Color                  Color
-	Variant                Variant
-	ActiveColor            Color
-	ActiveVariant          Variant
-	Size                   Size
-	// Neutral selects the inactive neutral palette; Color: Neutral is preferred.
-	Neutral, Disabled, Loading, Block, Square bool
-	Leading, Trailing                         *ui.SVG
-	Avatar                                    *AvatarOptions
-	LoadingIcon                               *ui.SVG
-	LoadingTrailing                           bool
-	Animate                                   Optional[bool]
+	Label, AccessibleLabel           string
+	Color                            Color
+	Variant                          Variant
+	ActiveColor                      Color
+	ActiveVariant                    Variant
+	Size                             Size
+	Disabled, Loading, Block, Square bool
+	Leading, Trailing                *ui.SVG
+	Avatar                           *AvatarOptions
+	LoadingIcon                      *ui.SVG
+	LoadingTrailing                  bool
+	Animate                          Optional[bool]
 	// OnChange runs once for each press of the user's, with the new value.
 	// The app's writes to the value run nothing.
 	OnChange func(bool)
@@ -54,7 +53,7 @@ func checkToggleVariants(name string, variants ...Variant) {
 // color and variant, Primary and Soft unless set.
 func (o ToggleButtonOptions) button(on bool) ButtonOptions {
 	return ButtonOptions{
-		Variant: o.Variant, Color: o.Color, Size: o.Size, Neutral: o.Neutral,
+		Variant: o.Variant, Color: o.Color, Size: o.Size,
 		Disabled: o.Disabled, Loading: o.Loading, Block: o.Block, Square: o.Square,
 		AccessibleLabel: o.AccessibleLabel, Leading: o.Leading, Trailing: o.Trailing, Avatar: o.Avatar,
 		LoadingIcon: o.LoadingIcon, LoadingTrailing: o.LoadingTrailing,
@@ -187,16 +186,19 @@ func ToggleGroup[T comparable, I ui.ListValue[ToggleGroupItem[T]], P ToggleGroup
 // ToggleGroupMultiple binds selected to a group of toggles that each add
 // their item's Value to it or take it out, in the order the user presses
 // them. As ToggleGroup, it keeps each item by its Value, and OnChange hears
-// the user's changes only.
-func ToggleGroupMultiple[T comparable, I ui.ListValue[ToggleGroupItem[T]], P ToggleGroupProps](t Theme, selected *SelectionState[T], items I, props P) ui.Element {
+// the user's changes only. A press publishes a new slice, without the
+// repeated keys the app's may hold.
+func ToggleGroupMultiple[T comparable, I ui.ListValue[ToggleGroupItem[T]], P ToggleGroupProps](t Theme, selected *ui.Signal[[]T], items I, props P) ui.Element {
 	if selected == nil {
-		panic("nui: ToggleGroupMultiple requires a SelectionState")
+		panic("nui: ToggleGroupMultiple requires a selection signal")
 	}
-	return toggleGroup(t, items, props, options[ToggleGroupOptions](props), selected.Has, func(key T, pressed bool) bool {
-		if pressed {
-			return selected.Add(key)
-		}
-		return selected.Remove(key)
+	selection := ui.NewMemo(func() *choiceValues[T] { return choiceSnapshot(selected.Get()) })
+	return toggleGroup(t, items, props, options[ToggleGroupOptions](props), func(key T) bool {
+		_, on := selection.Get().positions[key]
+		return on
+	}, func(key T, _ bool) bool {
+		selected.Set(selection.Peek().toggle(key))
+		return true
 	})
 }
 

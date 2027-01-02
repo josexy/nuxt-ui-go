@@ -24,13 +24,14 @@ func tagKeys(values []string) []tagKey {
 	return keys
 }
 
+// InputTagsOptions are an InputTags' options. The InputOptions configure the
+// field typing a tag: MaxLength limits that draft, not the tags pasted.
 type InputTagsOptions struct {
 	InputOptions
 	MaxTags                          int
 	Separators                       string
 	AddOnTab, AddOnBlur, Duplicate   bool
 	AddOnPaste                       Optional[bool]
-	MaxLength                        int // Native editing limit in UTF-16 units; 0 is unlimited.
 	OnTagsChange                     func([]string)
 	DeleteIcon                       *ui.SVG
 	ConvertValue, DisplayValue       func(string) string

@@ -345,31 +345,40 @@ func TestToggleGroupSingleSelection(t *testing.T) {
 // ToggleGroupMultiple adds and removes items independently, in the order the
 // user presses them, and follows the app's writes without reporting them.
 func TestToggleGroupMultipleSelection(t *testing.T) {
-	selected := nui.NewSelection("left")
+	selected := ui.NewSignalFunc([]string{"left"}, slices.Equal)
 	calls := 0
 	tt := tester(t, func() {
 		nui.ToggleGroupMultiple(nui.Fixed(nui.Light()), selected, toggleItems(), nui.ToggleGroupOptions{PreventDeselect: true, OnChange: func() { calls++ }})
 	}, 400, 100)
 	click(t, tt, "Right")
 	click(t, tt, "Center")
-	if !slices.Equal(selected.PeekValues(), []string{"left", "right", "center"}) || calls != 2 {
-		t.Fatalf("the presses did not add in order: %v, %d calls", selected.PeekValues(), calls)
+	if !slices.Equal(selected.Peek(), []string{"left", "right", "center"}) || calls != 2 {
+		t.Fatalf("the presses did not add in order: %v, %d calls", selected.Peek(), calls)
 	}
 	click(t, tt, "Left")
-	if !slices.Equal(selected.PeekValues(), []string{"right", "center"}) || calls != 3 {
+	if !slices.Equal(selected.Peek(), []string{"right", "center"}) || calls != 3 {
 		t.Fatal("a press did not remove its item alone")
 	}
 	toggleChecked(t, tt, "Left", false)
 	toggleChecked(t, tt, "Center", true)
-	for _, mutate := range []func(){func() { selected.Add("left") }, func() { selected.Remove("center") }, func() { selected.Set([]string{"left"}) }, func() { selected.Clear() }} {
-		mutate()
+	for _, values := range [][]string{{"right", "center", "left"}, {"right", "left"}, {"left"}, nil} {
+		selected.Set(values)
 		tt.Frame()
 		for _, item := range toggleItems() {
-			toggleChecked(t, tt, item.Label, selected.PeekHas(item.Value))
+			toggleChecked(t, tt, item.Label, slices.Contains(values, item.Value))
 		}
 	}
 	if calls != 3 {
 		t.Fatal("the app's writes reported a change")
+	}
+	// A press starts from the app's keys without their repeats, in a slice
+	// of its own.
+	published := []string{"center", "left", "center"}
+	selected.Set(published)
+	tt.Frame()
+	click(t, tt, "Left")
+	if !slices.Equal(selected.Peek(), []string{"center"}) || !slices.Equal(published, []string{"center", "left", "center"}) || calls != 4 {
+		t.Fatalf("a press on repeated keys: %v from %v, %d calls", selected.Peek(), published, calls)
 	}
 	clean(t, tt)
 }
@@ -559,7 +568,7 @@ func TestToggleGroupHorizontalBlockFits(t *testing.T) {
 }
 
 func TestToggleGroupPanics(t *testing.T) {
-	for _, name := range []string{"nil single", "nil multiple", "duplicates", "nan", "icon only", "orientation"} {
+	for _, name := range []string{"nil single", "nil multiple", "duplicates", "nan", "nan multiple", "icon only", "orientation"} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
 				if got := fmt.Sprint(recover()); !strings.HasPrefix(got, "nui:") {
@@ -574,12 +583,15 @@ func TestToggleGroupPanics(t *testing.T) {
 					nui.ToggleGroup(th, (*ui.Signal[string])(nil), items, opts)
 					return
 				case "nil multiple":
-					nui.ToggleGroupMultiple(th, (*nui.SelectionState[string])(nil), items, opts)
+					nui.ToggleGroupMultiple(th, (*ui.Signal[[]string])(nil), items, opts)
 					return
 				case "duplicates":
 					items[1].Value = items[0].Value
 				case "nan":
 					nui.ToggleGroup(th, ui.NewSignal(0.0), []nui.ToggleGroupItem[float64]{{Value: math.NaN(), Label: "NaN"}}, opts)
+					return
+				case "nan multiple":
+					nui.ToggleGroupMultiple(th, ui.NewSignalFunc([]float64{math.NaN()}, slices.Equal), []nui.ToggleGroupItem[float64]{{Value: 1, Label: "One"}}, opts)
 					return
 				case "icon only":
 					items[0].Label = ""
@@ -591,103 +603,6 @@ func TestToggleGroupPanics(t *testing.T) {
 			}, 400, 100)
 			tt.Close()
 		})
-	}
-}
-
-// A SelectionState keeps its keys unique, in the order they first came,
-// and reports only the changes it makes.
-func TestSelectionStateOrderAndChanges(t *testing.T) {
-	type key int
-	var sel nui.SelectionState[key]
-	if sel.PeekLen() != 0 || sel.PeekHas(0) || sel.Clear() || sel.Set(nil) {
-		t.Fatal("the zero selection is not an unchanged empty one")
-	}
-	if !sel.Set([]key{2, 0, 2, 1, 0}) || !slices.Equal(sel.PeekValues(), []key{2, 0, 1}) {
-		t.Fatal("Set lost a typed zero or a first position")
-	}
-	if sel.Add(0) || sel.Remove(4) || sel.Set([]key{2, 0, 1, 2}) {
-		t.Fatal("a change that changed nothing reported one")
-	}
-	if !sel.Remove(0) || !sel.Add(0) || !slices.Equal(sel.PeekValues(), []key{2, 1, 0}) {
-		t.Fatal("Remove and Add did not keep the order")
-	}
-	if sel.Toggle(1) || !sel.Toggle(1) || !slices.Equal(sel.PeekValues(), []key{2, 0, 1}) {
-		t.Fatal("Toggle")
-	}
-	if !sel.Set([]key{0, 1, 2}) || !sel.Clear() || sel.Clear() || sel.PeekLen() != 0 {
-		t.Fatal("a new order or Clear")
-	}
-	var strings nui.SelectionState[string]
-	if !strings.Add("") || !strings.PeekHas("") {
-		t.Fatal("the empty string is not a key")
-	}
-}
-
-// Values, Has and Len follow the selection, as a signal's Get does: what
-// reads them runs again only as the selection changes.
-func TestSelectionStateIsFollowed(t *testing.T) {
-	sel := nui.NewSelection("a")
-	runs := 0
-	values := ui.NewMemoFunc(func() []string { runs++; return sel.Values() }, nil)
-	has := ui.NewMemo(func() bool { return sel.Has("b") })
-	size := ui.NewMemo(sel.Len)
-	values.Get()
-	sel.Add("a")
-	sel.Set([]string{"a"})
-	if values.Get(); runs != 1 {
-		t.Fatalf("a write that changed nothing ran the reader again (%d runs)", runs)
-	}
-	sel.Add("b")
-	if !slices.Equal(values.Get(), []string{"a", "b"}) || runs != 2 || !has.Get() || size.Get() != 2 {
-		t.Fatal("the readers did not follow Add")
-	}
-	sel.Remove("b")
-	if has.Get() || size.Get() != 1 {
-		t.Fatal("the readers did not follow Remove")
-	}
-}
-
-// The selection owns its keys: neither the slice given to Set nor one
-// Values returned can change it, and a later change leaves an earlier
-// snapshot alone.
-func TestSelectionStateOwnsSnapshots(t *testing.T) {
-	values := []string{"a", "b"}
-	var sel nui.SelectionState[string]
-	sel.Set(values)
-	values[0] = "source changed"
-	snapshot := sel.PeekValues()
-	snapshot[1] = "snapshot changed"
-	if !slices.Equal(sel.PeekValues(), []string{"a", "b"}) || sel.PeekHas("source changed") || sel.PeekHas("snapshot changed") {
-		t.Fatal("a writable alias escaped the selection")
-	}
-	before := sel.PeekValues()
-	sel.Remove("a")
-	sel.Add("c")
-	if !slices.Equal(before, []string{"a", "b"}) {
-		t.Fatal("a later change rewrote an earlier snapshot")
-	}
-}
-
-// A key not equal to itself panics, and leaves the selection as it was.
-func TestSelectionStateRejectsNonreflexiveKeysAtomically(t *testing.T) {
-	var sel nui.SelectionState[float64]
-	sel.Set([]float64{1, 2})
-	for _, mutate := range []func(){
-		func() { sel.Set([]float64{3, math.NaN(), 4}) },
-		func() { sel.Add(math.NaN()) },
-		func() { sel.Remove(math.NaN()) },
-	} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Error("a non-reflexive key was taken")
-				}
-			}()
-			mutate()
-		}()
-		if !slices.Equal(sel.PeekValues(), []float64{1, 2}) {
-			t.Fatal("a rejected change damaged the selection")
-		}
 	}
 }
 

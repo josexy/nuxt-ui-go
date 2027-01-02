@@ -87,7 +87,7 @@ func TestProgressDirectionAndSegmentClamping(t *testing.T) {
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode})
 		ui.Column().Style(s.Width(200)).Children(func() {
 			nui.Progress(th, 25, func() nui.ProgressOptions {
-				return nui.ProgressOptions{Label: "Progress", Vertical: vert.Get(), Inverted: inverted.Get()}
+				return nui.ProgressOptions{Label: "Progress", Orientation: orientation(vert.Get()), Inverted: inverted.Get()}
 			})
 		})
 	}, 300, 200)
@@ -828,7 +828,7 @@ func TestProgressIndeterminateHalfTrack(t *testing.T) {
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode})
 		nui.Progress(th, 0, func() nui.ProgressOptions {
-			return nui.ProgressOptions{Label: "Progress", Indeterminate: true, Animate: nui.Set(animated.Get()), Vertical: vert.Get()}
+			return nui.ProgressOptions{Label: "Progress", Indeterminate: true, Animate: nui.Set(animated.Get()), Orientation: orientation(vert.Get())}
 		}).Style(s.Dynamic(func() s.Attr {
 			if vert.Get() {
 				return s.Height(200)
