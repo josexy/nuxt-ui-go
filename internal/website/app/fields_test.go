@@ -132,6 +132,26 @@ func TestAllCatalogFields(t *testing.T) {
 	}
 }
 
+// The palette panics on Modal.Title, so its editors leave it out.
+func TestRefusedNestedField(t *testing.T) {
+	a, tt := start(t, "command-palette")
+	p := a.page.Peek()
+	activate(t, tt, fmt.Sprintf("All fields · %d", fieldCount(p.bindings)))
+	activate(t, tt, fmt.Sprintf("CommandPaletteOptions · %d", len(p.bindings[0].Fields)))
+	activate(t, tt, "ModalOptions")
+	offered := func(path string) bool {
+		_, ok := tt.AccessNamed(path)
+		return ok
+	}
+	if !offered("CommandPaletteOptions.Title") || !offered("CommandPaletteOptions.Modal.Description") {
+		t.Fatal("missing palette or modal editors")
+	}
+	if offered("CommandPaletteOptions.Modal.Title") {
+		t.Error("Modal.Title is still editable")
+	}
+	clean(t, tt)
+}
+
 func TestQuickOverrideAndReset(t *testing.T) {
 	a, tt := start(t, "button")
 	p := a.page.Peek()
@@ -161,6 +181,66 @@ func TestQuickOverrideAndReset(t *testing.T) {
 		t.Fatal(fields)
 	}
 	clean(t, tt)
+}
+
+func TestInputNumberStepButtonOverrides(t *testing.T) {
+	for _, tc := range []struct{ key, field, button, icon string }{
+		{"incrementDisabled", "IncrementOptions", "Increase Quantity", "ArrowUp"},
+		{"decrementDisabled", "DecrementOptions", "Decrease Quantity", "ArrowDown"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			a, tt := start(t, "input-number")
+			p := a.page.Peek()
+			control := p.demo.Controls[slices.IndexFunc(p.demo.Controls, func(c showcase.Control) bool { return c.Key == tc.key })]
+			override := func(fields any) {
+				t.Helper()
+				draft := p.draft.Peek()
+				draft.Options = map[string]any{"InputNumberOptions": map[string]any{tc.field: fields}}
+				a.edit(p, draft)()
+				tt.Frame()
+			}
+			check := func(disabled bool) {
+				t.Helper()
+				tt.Frame()
+				button, ok := tt.AccessByRole(ui.RoleButton, tc.button)
+				flag := ui.Untrack(func() any { return p.quickValue(control) })
+				if !ok || button.Disabled != disabled || flag != disabled || !ui.Untrack(p.canCopy) {
+					t.Fatalf("button present = %v, disabled = %v, switch = %v, want %v, problem = %q", ok, button.Disabled, flag, disabled, p.problem.Peek())
+				}
+			}
+			a.quick(p, "customIcons", true)()
+			a.quick(p, tc.key, true)()
+			override(map[string]any{"Color": "nui.Error"})
+			check(true)
+			click(t, tt, tc.button)
+			if !tt.HasText("Value: 3") {
+				t.Fatal("disabled step changed the value")
+			}
+			// Inspect the options actually passed to the field, not discarded
+			// initializers that may still mention the icon or disabled state.
+			code := p.program.Peek().snippet
+			_, rest, found := strings.Cut(code, tc.field+": &nui.ButtonOptions{")
+			options, _, _ := strings.Cut(rest, "}")
+			if !found || !strings.Contains(options, "Disabled: true") || !strings.Contains(options, "Color: nui.Error") ||
+				!strings.Contains(options, "Leading:") || !strings.Contains(code, "lucide."+tc.icon+"()") {
+				t.Fatalf("copied step lost its settings:\n%s", code)
+			}
+
+			// All fields can override the switch in either direction. Changing
+			// the switch removes only that member, leaving the color in place.
+			for _, disabled := range []bool{false, true} {
+				override(map[string]any{"Color": "nui.Error", "Disabled": disabled})
+				check(disabled)
+				a.quick(p, tc.key, !disabled)()
+				check(!disabled)
+				got := object(object(p.valid.Options["InputNumberOptions"])[tc.field])
+				if len(got) != 1 || got["Color"] != "nui.Error" {
+					t.Fatalf("remaining button overrides = %v", got)
+				}
+			}
+			clean(t, tt)
+		})
+	}
 }
 
 func TestExplicitValues(t *testing.T) {

@@ -9,14 +9,6 @@ import (
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
-type SidebarMode uint8
-
-const (
-	SidebarSlideover SidebarMode = iota
-	SidebarModal
-	SidebarDrawer
-)
-
 // SidebarState contains application data only. Initialize it outside the view
 // with NewSidebarState when opening or remembered width must survive unmounts.
 type SidebarState struct {
@@ -41,14 +33,12 @@ type SidebarOptions struct {
 	MinWidth, MaxWidth                          Optional[float32]
 	Side                                        Optional[Side]
 	Breakpoint                                  Optional[float32]
-	Mode                                        SidebarMode
 	State                                       *SidebarState
 	Resizable, Disabled                         bool
 	Collapsible, Toggle                         Optional[bool]
 	Transition                                  Optional[bool]
 	NavigationKey                               string
 	AutoClose                                   Optional[bool]
-	Header                                      func(Theme)
 	HeaderContent, FooterContent, ToggleContent func(Theme, SidebarScope)
 	Actions                                     func(Theme, SidebarScope)
 	OnResize                                    func(float32)
@@ -80,8 +70,9 @@ type sidebarView struct {
 	scope                               SidebarScope
 }
 
-// Sidebar keeps desktop content mounted as it collapses or resizes. A breakpoint
-// or overlay-mode change can remount content; application signals keep drafts.
+// Sidebar keeps desktop content mounted as it collapses or resizes. Below the
+// breakpoint it opens as a slideover, which remounts content; application
+// signals keep drafts.
 func Sidebar[P SidebarProps](t Theme, collapsed *ui.Signal[bool], props P, content func(Theme, func() bool)) ui.Element {
 	if collapsed == nil {
 		panic("nui: Sidebar requires a collapsed signal")
@@ -101,8 +92,8 @@ func Sidebar[P SidebarProps](t Theme, collapsed *ui.Signal[bool], props P, conte
 	b.dims = ui.NewMemo(func() sidebarSize {
 		o := opts()
 		side := valueOr(o.Side, SideLeft)
-		if (side != SideLeft && side != SideRight) || o.Mode > SidebarDrawer {
-			panic("nui: invalid Sidebar side or mode")
+		if side != SideLeft && side != SideRight {
+			panic("nui: invalid Sidebar side")
 		}
 		d := sidebarSize{initial: valueOr(o.Width, float32(256)), compact: valueOr(o.CollapsedWidth, float32(64)), minimum: valueOr(o.MinWidth, float32(160)), maximum: valueOr(o.MaxWidth, float32(480)), breakpoint: valueOr(o.Breakpoint, float32(0))}
 		d.expanded = valueOr(state.Width.Get(), d.initial)
@@ -338,9 +329,6 @@ func (b *sidebarView) desktop(content func(Theme, func() bool)) {
 			ui.Show(hasToggle, b.toggle)
 		})
 	})
-	ui.Show(func() bool { o := b.opts(); return o.Header != nil && o.HeaderContent == nil }, func() {
-		ui.Column().Style(s.MinWidth(0), s.PaddingX(8)).Children(func() { ui.Untrack(b.opts).Header(b.t) })
-	})
 	ui.ScrollView().Style(partStyle(b.t, ComponentSidebar, Body, b.slots, func() (look, s.Attr) {
 		return look{base: part{PaddingX: Set(b.padding()), PaddingY: Set(b.t.Get().spacing(16)), Gap: Set(b.t.Get().spacing(16))}}, s.Of(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Direction(s.Vertical))
 	})).Children(func() {
@@ -473,54 +461,34 @@ func (b *sidebarView) resize() {
 }
 func (b *sidebarView) overlay(content func(Theme, func() bool)) {
 	closeName := message("closeSidebar")
-	window := b.c.Size()
-	ui.DynamicOn(func() SidebarMode { return b.opts().Mode }, func(mode SidebarMode) {
-		modal := func() ModalOptions {
-			o, tk := b.opts(), b.t.Get()
-			slots := mergeSlots(Slots{Header: s.Of(s.PaddingX(tk.spacing(16)), s.PaddingY(0)), Body: s.Of(s.Padding(tk.spacing(16)), s.Gap(tk.spacing(16))), Footer: s.Of(s.Padding(tk.spacing(16)), s.Justify(s.Start))}, o.Slots)
-			mo := ModalOptions{Title: o.Title, Description: o.Description, Fullscreen: true, CloseLabel: closeName(), CloseButton: Set(true), Transition: o.Transition, ReturnFocus: o.ReturnFocus, Slots: slots, OnClose: func() { b.open(false) }}
-			mo.Header = func(Theme) {
-				ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-						ui.Show(func() bool { return b.opts().HeaderContent != nil }, func() { ui.Untrack(b.opts).HeaderContent(b.t, b.scope) }, func() {
-							ui.Show(func() bool { return b.opts().Header != nil }, func() { ui.Untrack(b.opts).Header(b.t) }, b.heading)
-						})
-					})
-					ui.Show(func() bool { return b.opts().Actions != nil }, b.actions)
+	modal := func() ModalOptions {
+		o, tk := b.opts(), b.t.Get()
+		slots := mergeSlots(Slots{Header: s.Of(s.PaddingX(tk.spacing(16)), s.PaddingY(0)), Body: s.Of(s.Padding(tk.spacing(16)), s.Gap(tk.spacing(16))), Footer: s.Of(s.Padding(tk.spacing(16)), s.Justify(s.Start))}, o.Slots)
+		mo := ModalOptions{Title: o.Title, Description: o.Description, CloseLabel: closeName(), CloseButton: Set(true), Transition: o.Transition, ReturnFocus: o.ReturnFocus, Slots: slots, OnClose: func() { b.open(false) }}
+		mo.Header = func(Theme) {
+			ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+					ui.Show(func() bool { return b.opts().HeaderContent != nil }, func() { ui.Untrack(b.opts).HeaderContent(b.t, b.scope) }, b.heading)
 				})
-			}
-			if o.FooterContent != nil {
-				mo.Footer = func(Theme) { b.footer() }
-			}
-			return mo
+				ui.Show(func() bool { return b.opts().Actions != nil }, b.actions)
+			})
 		}
-		var sheet func() SlideoverOptions
-		if mode != SidebarModal {
-			sheet = func() SlideoverOptions {
-				d := b.dims.Get()
-				if mode == SidebarDrawer {
-					return SlideoverOptions{Side: SideBottom, Extent: Set(window.Get().Height * .85)}
-				}
-				side := SideLeft
-				if d.right {
-					side = SideRight
-				}
-				return SlideoverOptions{Side: side, Extent: Set(d.expanded)}
-			}
+		if o.FooterContent != nil {
+			mo.Footer = func(Theme) { b.footer() }
 		}
-		var before func(ui.Element, func())
-		if mode == SidebarDrawer {
-			before = func(ui.Element, func()) {
-				ui.Box().Role(ui.RoleNone).IgnoreInput(true).Style(partStyle(b.t, ComponentSidebar, Thumb, b.slots, func() (look, s.Attr) {
-					tk := b.t.Get()
-					return look{base: part{Radius: Set(tk.radius(999)), Background: Set(tk.Accented)}}, s.Of(s.Width(tk.spacing(48)), s.Height(tk.spacing(6)), s.MarginY(tk.spacing(11)), s.AlignSelf(s.Center), s.NoShrink(true))
-				}))
-			}
+		return mo
+	}
+	sheet := func() SlideoverOptions {
+		d := b.dims.Get()
+		side := SideLeft
+		if d.right {
+			side = SideRight
 		}
-		dialog(b.t, b.layer, modal, sheet, ComponentSidebar, func(Theme) {
-			if content != nil {
-				content(b.t, func() bool { return false })
-			}
-		}, before)
-	})
+		return SlideoverOptions{Side: side, Extent: Set(d.expanded)}
+	}
+	dialog(b.t, b.layer, modal, sheet, ComponentSidebar, func(Theme) {
+		if content != nil {
+			content(b.t, func() bool { return false })
+		}
+	}, nil)
 }

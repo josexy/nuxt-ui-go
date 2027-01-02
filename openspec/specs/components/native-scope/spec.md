@@ -7,7 +7,7 @@ Defines the supported behavior boundary of native NuxtUI Go components: recogniz
 ## Requirements
 
 ### Requirement: Components preserve their visual identity
-The existing 75 cataloged components SHALL retain Nuxt UI-like palettes, typography, spacing, radii, sizes, variants and recognizable interactive states in light and dark appearances. Native rendering differences SHALL be acceptable when they do not cause clipping, overlap or unreadable content. Equality with old-renderer pixels SHALL NOT be required.
+All cataloged components SHALL retain Nuxt UI-like palettes, typography, spacing, radii, sizes, variants and recognizable interactive states in light and dark appearances. Native rendering differences SHALL be acceptable when they do not cause clipping, overlap or unreadable content. Equality with old-renderer pixels SHALL NOT be required.
 
 #### Scenario: Review a migrated component
 - **WHEN** a migrated component is rendered in both appearances with its default and relevant interactive states

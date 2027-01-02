@@ -365,7 +365,7 @@ func TestCalendarPreviewNativeModesAndSilentReset(t *testing.T) {
 func TestDatePreviewPopupValidationAndRange(t *testing.T) {
 	r := start(t, "input-date", nil)
 	dates := r.record(t, "InputDateOptions.OnValueChange")
-	ranges := r.record(t, "InputDateOptions2.OnRangeChange")
+	ranges := r.record(t, "InputDateRangeOptions.OnValueChange")
 	click(t, r.tt, "Validate booking")
 	if !r.tt.HasText("Choose February 20 or later") || !r.tt.Focused("Date") {
 		t.Fatal("form focus", r.tt.Texts())

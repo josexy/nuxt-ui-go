@@ -162,7 +162,7 @@ Backdrop Background overrides affect its paint. Overlay false removes only the p
 
 ### Advanced interaction, charts, and layout
 
-#### Splitter, HeaderLayout, FooterLayout, and FooterColumns › HeaderLayout and FooterLayout (excerpt)
+#### Splitter, HeaderLayout, and FooterLayout › HeaderLayout and FooterLayout (excerpt)
 
 HeaderLayout accepts Options or a getter with Title, Description, Leading and Actions. Builders take `func(Theme)` and run once while their region is mounted; use bindings inside for changing content. Adding a leading region or changing title/styles preserves the Actions controls and drafts. A non-empty title is a level-1 heading. It has no home link, sticky positioning, breakpoint menu, or routing; compose a menu button in Actions with Slideover or Sidebar.
 

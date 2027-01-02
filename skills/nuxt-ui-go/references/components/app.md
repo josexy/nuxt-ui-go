@@ -194,7 +194,7 @@ Black has no 11-shade palette, so it is not in `PrimaryPaletteNames()` and `Pale
 
 #### CommandPalette › Search, navigation and activation (excerpt)
 
-OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Undo and redo report each changed query through OnSearchTermChange. Use `ui.Watch` on the query signal to include app writes.
+OnSelectEvent can cancel a leaf command; use `e.ID` to tell commands apart. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Undo and redo report each changed query through OnSearchTermChange. Use `ui.Watch` on the query signal to include app writes.
 
 #### NavigationMenu and Sidebar › What navigation and layout each handle (excerpt)
 

@@ -9,8 +9,7 @@ import (
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
-// InputDateOptions configure date and range popup fields. Root is the sole
-// part. OnValueChange belongs to InputDate; OnRangeChange to InputDateRange.
+// InputDateOptions configure a single date's popup field. Root is the sole part.
 type InputDateOptions struct {
 	Label, ErrorMessage          string
 	Disabled, Invalid, Highlight bool
@@ -18,11 +17,26 @@ type InputDateOptions struct {
 	Variant                      Variant
 	Size                         Size
 	OnValueChange                func(time.Time)
-	OnRangeChange                func(ui.DateRange)
 	Decoration
 }
 type InputDateProps interface {
 	InputDateOptions | func() InputDateOptions
+}
+
+// InputDateRangeOptions configure a date range's popup field. Root is the sole
+// part, and ComponentInputDate themes both fields.
+type InputDateRangeOptions struct {
+	Label, ErrorMessage          string
+	Disabled, Invalid, Highlight bool
+	Color                        Color
+	Variant                      Variant
+	Size                         Size
+	// OnValueChange runs once when the completed range differs from the current value.
+	OnValueChange func(ui.DateRange)
+	Decoration
+}
+type InputDateRangeProps interface {
+	InputDateRangeOptions | func() InputDateRangeOptions
 }
 
 // InputTimeOptions configure native hours/minutes editing. The hour cycle
@@ -38,10 +52,6 @@ type InputTimeOptions struct {
 }
 type InputTimeProps interface {
 	InputTimeOptions | func() InputTimeOptions
-}
-
-func dateFieldOptions(o InputDateOptions) InputOptions {
-	return InputOptions{Label: o.Label, ErrorMessage: o.ErrorMessage, Disabled: o.Disabled, Invalid: o.Invalid, Highlight: o.Highlight, Color: o.Color, Variant: o.Variant, Size: o.Size, Decoration: o.Decoration}
 }
 
 // nativeDateField styles a native compound control without replacing its
@@ -104,7 +114,11 @@ func InputDate[P InputDateProps](t Theme, value *ui.Signal[time.Time], props P) 
 	if value == nil {
 		panic("nui: InputDate requires a date signal")
 	}
-	opts := options[InputDateOptions](props)
+	all := options[InputDateOptions](props)
+	opts := func() InputOptions {
+		o := all()
+		return InputOptions{Label: o.Label, ErrorMessage: o.ErrorMessage, Disabled: o.Disabled, Invalid: o.Invalid, Highlight: o.Highlight, Color: o.Color, Variant: o.Variant, Size: o.Size, Decoration: o.Decoration}
+	}
 	c := ui.Current()
 	text := func() string {
 		return i18n.FormatDate(c.Region().Get().FormatLocale(c.Locale()), value.Get(), i18n.DateOptions{Skeleton: "yMd"})
@@ -113,7 +127,7 @@ func InputDate[P InputDateProps](t Theme, value *ui.Signal[time.Time], props P) 
 	return datePopup(t, opts, text, func() string { return value.Get().Format(time.RFC3339Nano) }, func(close func()) ui.Element {
 		cal := Calendar(inner, value, func() CalendarOptions {
 			return CalendarOptions{Color: configure(t.Get(), ComponentInputDate, ComponentTheme{Color: Primary}, ComponentTheme{Color: opts().Color}).Color, OnChange: func(v time.Time) {
-				if fn := ui.Untrack(opts).OnValueChange; fn != nil {
+				if fn := ui.Untrack(all).OnValueChange; fn != nil {
 					fn(v)
 				}
 			}}
@@ -124,12 +138,16 @@ func InputDate[P InputDateProps](t Theme, value *ui.Signal[time.Time], props P) 
 }
 
 // InputDateRange chooses a native range. A first choice starts a preview;
-// the second publishes once and closes. An empty range shows a prompt.
-func InputDateRange[P InputDateProps](t Theme, value *ui.Signal[ui.DateRange], props P) ui.Element {
+// the second closes the popup and reports any change. An empty range shows a prompt.
+func InputDateRange[P InputDateRangeProps](t Theme, value *ui.Signal[ui.DateRange], props P) ui.Element {
 	if value == nil {
 		panic("nui: InputDateRange requires a range signal")
 	}
-	opts := options[InputDateOptions](props)
+	all := options[InputDateRangeOptions](props)
+	opts := func() InputOptions {
+		o := all()
+		return InputOptions{Label: o.Label, ErrorMessage: o.ErrorMessage, Disabled: o.Disabled, Invalid: o.Invalid, Highlight: o.Highlight, Color: o.Color, Variant: o.Variant, Size: o.Size, Decoration: o.Decoration}
+	}
 	c := ui.Current()
 	empty := message("chooseDates")
 	text := func() string {
@@ -159,7 +177,7 @@ func InputDateRange[P InputDateProps](t Theme, value *ui.Signal[ui.DateRange], p
 	}, func(close func()) ui.Element {
 		cal := RangeCalendar(inner, value, func() RangeCalendarOptions {
 			return RangeCalendarOptions{Color: configure(t.Get(), ComponentInputDate, ComponentTheme{Color: Primary}, ComponentTheme{Color: opts().Color}).Color, OnChange: func(v ui.DateRange) {
-				if fn := ui.Untrack(opts).OnRangeChange; fn != nil {
+				if fn := ui.Untrack(all).OnValueChange; fn != nil {
 					fn(v)
 				}
 			}}
@@ -169,7 +187,7 @@ func InputDateRange[P InputDateProps](t Theme, value *ui.Signal[ui.DateRange], p
 	})
 }
 
-func datePopup(t Theme, opts func() InputDateOptions, text, draft func() string, content func(func()) ui.Element) ui.Element {
+func datePopup(t Theme, opts func() InputOptions, text, draft func() string, content func(func()) ui.Element) ui.Element {
 	open := ui.NewSignal(false)
 	e := ui.ButtonBase().Role(ui.RolePopUpButton).FocusRing(false).Value(func() string {
 		if draft() == "" {
@@ -177,7 +195,7 @@ func datePopup(t Theme, opts func() InputDateOptions, text, draft func() string,
 		}
 		return text()
 	})
-	nativeDateField(t, e, ComponentInputDate, func() InputOptions { return dateFieldOptions(opts()) }, draft)
+	nativeDateField(t, e, ComponentInputDate, opts, draft)
 	e.Children(func() {
 		ui.Text(text).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
 			if draft() == "" {

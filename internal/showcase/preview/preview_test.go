@@ -80,7 +80,6 @@ func TestKeyboardAfterPointer(t *testing.T) {
 		{"splitter", "Panel divider", ui.KeyRight},
 		{"sidebar", "Resize sidebar", ui.KeyLeft},
 		{"sidebar", "Toggle sidebar", ui.KeySpace},
-		{"footer-columns", "Components", ui.KeyEnter},
 	} {
 		t.Run(tc.id+"/"+tc.target, func(t *testing.T) {
 			tt := start(t, tc.id, nil).tt

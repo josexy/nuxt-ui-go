@@ -48,7 +48,7 @@ func nativeClick(t *testing.T, tt *ui.Tester, name string) {
 
 func TestGalleryNativeCatalogLifecycleAndLandmarks(t *testing.T) {
 	a, tt := startNative(t, 1080)
-	if len(showcase.Catalog()) != 75 || len(directory) != 78 {
+	if len(showcase.Catalog()) != 74 || len(directory) != 77 {
 		t.Fatal("catalog incomplete")
 	}
 	for _, demo := range directory {

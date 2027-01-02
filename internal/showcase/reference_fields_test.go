@@ -106,7 +106,9 @@ func TestRemovedFieldsAndSlotsRejected(t *testing.T) {
 	}{
 		{"pin-input", "PinInputOptions", map[string]any{"Variant": "nui.Outline", "Placeholder": "PIN", "ReadOnly": true}, []string{"item", "label", "separator"}},
 		{"calendar", "CalendarOptions", map[string]any{"Range": true, "ReadOnly": true, "Min": nil, "Max": nil, "WeekStart": 1.0, "WeekNumbers": true, "BuildDay": nil, "ViewControl": true}, dateSlots},
-		{"input-date", "InputDateOptions", map[string]any{"InputOptions": map[string]any{}, "ReadOnly": true, "Step": 1.0, "ShowCalendar": true, "Calendar": map[string]any{}, "BuildSeparator": nil, "Clearable": true}, dateSlots},
+		{"input-date", "InputDateOptions", map[string]any{"InputOptions": map[string]any{}, "ReadOnly": true, "Step": 1.0, "ShowCalendar": true, "Calendar": map[string]any{}, "BuildSeparator": nil, "Clearable": true, "OnRangeChange": record}, dateSlots},
+		{"input-date", "InputDateRangeOptions", map[string]any{"OnRangeChange": record}, dateSlots},
+		{"input-number", "InputNumberOptions", map[string]any{"IncrementIcon": "plus", "DecrementIcon": "minus", "IncrementDisabled": true, "DecrementDisabled": true}, nil},
 		{"input-time", "InputTimeOptions", map[string]any{"ReadOnly": true, "TwelveHour": true, "Seconds": true, "Granularity": "minute", "Step": 1.0, "StepSnapping": true, "Min": nil, "Max": nil}, dateSlots},
 		{"tree", "TreeOptions", map[string]any{"PropagateSelect": true, "BubbleSelect": true, "OnLoad": record, "Multiple": true, "UI": nil, "Style": nil}, nil},
 		{"drawer", "DrawerOptions", map[string]any{"SnapPoints": []any{0.5}, "OnSnap": record, "DismissDistance": 30.0, "DismissVelocity": 2.0, "Width": 320.0, "MaxHeight": 240.0, "Fullscreen": true}, nil},
@@ -124,7 +126,7 @@ func TestRemovedFieldsAndSlotsRejected(t *testing.T) {
 		{"separator", "SeparatorOptions", map[string]any{"Vertical": true}, nil},
 		{"marquee", "MarqueeOptions", map[string]any{"Vertical": true}, nil},
 		{"splitter", "SplitterOptions", map[string]any{"Vertical": true}, nil},
-		{"sidebar", "SidebarOptions", map[string]any{"Footer": nil}, nil},
+		{"sidebar", "SidebarOptions", map[string]any{"Footer": nil, "Header": nil, "Mode": "nui.SidebarModal"}, []string{"thumb"}},
 		{"textarea", "TextareaOptions", map[string]any{"Password": true}, nil},
 		{"input-menu", "InputMenuOptions", map[string]any{"Password": true}, nil},
 		{"carousel", "CarouselOptions", map[string]any{"WatchDrag": true}, nil},
@@ -168,6 +170,38 @@ func TestRemovedFieldsAndSlotsRejected(t *testing.T) {
 				t.Fatal("missing options binding")
 			}
 		})
+	}
+}
+
+func TestCommandPaletteModalTitleRejected(t *testing.T) {
+	demo, _ := Find("command-palette")
+	normalize := func(field string) error {
+		_, err := demo.Normalize(Settings{Options: map[string]any{"CommandPaletteOptions": map[string]any{"Modal": map[string]any{field: "Find"}}}})
+		return err
+	}
+	if err := normalize("Title"); err == nil || err.Error() != "CommandPaletteOptions.Modal.Title: not supported by this component" {
+		t.Error("Modal.Title reached the preview:", err)
+	}
+	if err := normalize("Description"); err != nil {
+		t.Error(err)
+	}
+	offers := func(id, options, field string) (found bool) {
+		demo, _ := Find(id)
+		for _, b := range demo.Bindings() {
+			if b.ID != options {
+				continue
+			}
+			fields := b.Fields
+			if id == "command-palette" {
+				modal := fields[slices.IndexFunc(fields, func(f ValueField) bool { return f.Name == "Modal" })]
+				fields = modal.Nested(Schemas()[modal.Type])
+			}
+			found = found || slices.ContainsFunc(fields, func(f ValueField) bool { return f.Name == field })
+		}
+		return found
+	}
+	if offers("command-palette", "CommandPaletteOptions", "Title") || !offers("command-palette", "CommandPaletteOptions", "Description") || !offers("modal", "ModalOptions", "Title") {
+		t.Error("only CommandPalette's Modal.Title should leave the editors")
 	}
 }
 

@@ -48,10 +48,10 @@ type InputNumberOptions struct {
 	AllowInvalid                          bool
 	DisableWheelChange, InvertWheelChange bool
 	Increment, Decrement                  Optional[bool]
-	IncrementOptions, DecrementOptions    *ButtonOptions
-	IncrementIcon, DecrementIcon          *ui.SVG
-	IncrementDisabled, DecrementDisabled  bool
-	OnValueChange                         func(Optional[float64])
+	// IncrementOptions and DecrementOptions customize the step buttons. Leading
+	// replaces the icon, and Disabled adds to the field's own limits.
+	IncrementOptions, DecrementOptions *ButtonOptions
+	OnValueChange                      func(Optional[float64])
 }
 ```
 
@@ -112,7 +112,7 @@ Valid typing updates the model. If OnValueChange restores the previous value, th
 
 `OnChange` reports each draft edit, including invalid text and undo and redo. `OnValueChange` runs once if the edit changes the committed number or clears an optional value. Stepping calls only `OnValueChange` when the number changes. Application assignments are silent.
 
-Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. With `FocusOnChange: nui.Set(false)`, clicking a step button leaves focus there without a ring. Tab or Space shows keyboard focus. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
+Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. IncrementOptions and DecrementOptions customize the buttons. Leading replaces the icon. Disabled turns off that button only, leaving the keyboard and wheel active. FocusOnChange defaults to returning focus to the editor. With `FocusOnChange: nui.Set(false)`, clicking a step button leaves focus there without a ring. Tab or Space shows keyboard focus. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
 
 #### Style part index (excerpt)
 
@@ -167,7 +167,7 @@ type model struct {
 
 func (app *model) view(theme nui.Theme) {
 	nui.InputNumber(theme, app.Value, func() nui.InputNumberOptions {
-		return nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: "Quantity", Placeholder: "Enter a number"}, Min: nui.Set(0.0), Max: nui.Set(100.0), Step: 1, StepSnapping: nui.Set(true), StartingValue: nui.Set(float64(0)), FocusOnChange: nui.Set(true), Increment: nui.Set(true), Decrement: nui.Set(true)}
+		return nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: "Quantity", Placeholder: "Enter a number"}, Min: nui.Set(0.0), Max: nui.Set(100.0), Step: 1, StepSnapping: nui.Set(true), StartingValue: nui.Set(float64(0)), FocusOnChange: nui.Set(true), Increment: nui.Set(true), Decrement: nui.Set(true), IncrementOptions: &nui.ButtonOptions{}, DecrementOptions: &nui.ButtonOptions{}}
 	})
 	ui.Text(func() string {
 		v := app.Value.Get()

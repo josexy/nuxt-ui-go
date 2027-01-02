@@ -253,7 +253,11 @@ func TestNestedFieldSources(t *testing.T) {
 						visit(schema.Item, path, seen)
 						return
 					case "object":
-						for _, nested := range schema.Fields {
+						fields := schema.Fields
+						if len(path) == 1 {
+							fields = field.Nested(schema)
+						}
+						for _, nested := range fields {
 							visit(nested.Type, append(slices.Clone(path), nested.Name), seen)
 						}
 						return

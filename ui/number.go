@@ -24,10 +24,10 @@ type InputNumberOptions struct {
 	AllowInvalid                          bool
 	DisableWheelChange, InvertWheelChange bool
 	Increment, Decrement                  Optional[bool]
-	IncrementOptions, DecrementOptions    *ButtonOptions
-	IncrementIcon, DecrementIcon          *ui.SVG
-	IncrementDisabled, DecrementDisabled  bool
-	OnValueChange                         func(Optional[float64])
+	// IncrementOptions and DecrementOptions customize the step buttons. Leading
+	// replaces the icon, and Disabled adds to the field's own limits.
+	IncrementOptions, DecrementOptions *ButtonOptions
+	OnValueChange                      func(Optional[float64])
 }
 
 func numberBounds(o InputNumberOptions) (float64, float64, float64) {
@@ -403,9 +403,9 @@ func numberButton(t Theme, editor *ui.TextInputElement, value func() Optional[fl
 	buttonOpts := func() ButtonOptions {
 		o := opts()
 		config := configure(t.Get(), ComponentInputNumber, ComponentTheme{Color: Primary, Size: MD}, ComponentTheme{Color: o.Color, Size: t.sizeIn(o.Size)})
-		custom, icon, disabled := o.DecrementOptions, o.DecrementIcon, o.DecrementDisabled
+		custom := o.DecrementOptions
 		if increase {
-			custom, icon, disabled = o.IncrementOptions, o.IncrementIcon, o.IncrementDisabled
+			custom = o.IncrementOptions
 		}
 		b := ButtonOptions{}
 		if custom != nil {
@@ -414,21 +414,17 @@ func numberButton(t Theme, editor *ui.TextInputElement, value func() Optional[fl
 		if b.AccessibleLabel == "" {
 			b.AccessibleLabel = name()
 		}
-		if icon == nil {
-			if o.Orientation == Vertical {
-				icon = lucide.ChevronDown()
-				if increase {
-					icon = lucide.ChevronUp()
-				}
-			} else {
-				icon = lucide.Minus()
-				if increase {
-					icon = lucide.Plus()
-				}
-			}
-		}
 		if b.Leading == nil {
-			b.Leading = icon
+			switch {
+			case o.Orientation == Vertical && increase:
+				b.Leading = lucide.ChevronUp()
+			case o.Orientation == Vertical:
+				b.Leading = lucide.ChevronDown()
+			case increase:
+				b.Leading = lucide.Plus()
+			default:
+				b.Leading = lucide.Minus()
+			}
 		}
 		if b.Color == ColorDefault {
 			b.Color = config.Color
@@ -441,7 +437,7 @@ func numberButton(t Theme, editor *ui.TextInputElement, value func() Optional[fl
 		}
 		v := value()
 		atBound := v.Set && numberStep(v, delta, o) == v
-		b.Disabled = b.Disabled || o.ReadOnly || disabled || atBound
+		b.Disabled = b.Disabled || o.ReadOnly || atBound
 		m := metrics()
 		position := s.Of(s.Position(s.Absolute), s.Width(m.Icon+2*m.Y), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
 		atEnd := o.Orientation == Vertical || increase

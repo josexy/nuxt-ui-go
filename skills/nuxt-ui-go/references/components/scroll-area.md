@@ -107,7 +107,7 @@ ScrollArea builds its content once and has no virtualization, edge shadows, or i
 
 #### Calendar, InputDate, and InputTime › Calendar and RangeCalendar (excerpt)
 
-Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year; Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. Its first choice previews a range; its second publishes the completed value and calls OnChange once.
+Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year. Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. The first choice previews a range. The second completes it and calls OnChange once if the range changed.
 
 ## Complete example
 

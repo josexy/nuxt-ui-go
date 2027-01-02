@@ -75,7 +75,7 @@ options := nui.PopoverOptions{
 
 ## Component catalog
 
-The 75 components and layouts are grouped by page. For a full signature, run `go doc ./ui Input` from the repository root.
+The 74 components and layouts are grouped by page. For a full signature, run `go doc ./ui Input` from the repository root.
 
 ### Themes and basic components
 
@@ -95,7 +95,7 @@ The 75 components and layouts are grouped by page. For a full signature, run `go
 
 ### Advanced interaction and layout
 
-[Advanced interaction, charts, and layout](advanced.md): CommandPalette, NavigationMenu, Drawer, FileUpload, Chart, Carousel, Marquee, Splitter, Sidebar, HeaderLayout, FooterLayout, FooterColumns.
+[Advanced interaction, charts, and layout](advanced.md): CommandPalette, NavigationMenu, Drawer, FileUpload, Chart, Carousel, Marquee, Splitter, Sidebar, HeaderLayout, FooterLayout.
 
 `Error` is a semantic color, so the error component is `ErrorView`; `Header` and `Footer` are part names, so the layouts are `HeaderLayout` and `FooterLayout`. Variants such as `CheckboxTri`, `RangeSlider`, `ToggleGroupMultiple`, `SelectMultiple`, `InputMenuMultiple`, `ListboxMultiple`, `SelectMenuMultiple`, `TreeMultiple`, `RangeCalendar` and `InputDateRange` are covered next to their base components.
 

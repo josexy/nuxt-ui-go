@@ -374,12 +374,10 @@ func TestShellCompactHoverSurvivesRepeatedModeChanges(t *testing.T) {
 	}
 }
 
-func TestShellLayoutsKeepBuildersAndFooterLinks(t *testing.T) {
+func TestShellLayoutsKeepBuildersAndLandmarks(t *testing.T) {
 	title, description, draft := ui.NewSignal("Workspace"), ui.NewSignal("Overview"), ui.NewSignal("")
 	leading, extra := ui.NewSignal(false), ui.NewSignal(false)
-	columns := ui.NewSignalFunc([]nui.FooterColumn{{ID: "docs", Title: "Docs", Items: []nui.NavigationItem{{ID: "api", Label: "API", Icon: lucide.Code()}, {ID: "disabled", Label: "Unavailable", Disabled: true}}}}, nil)
-	builds, calls := 0, 0
-	prevent := false
+	builds := 0
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{DisableAnimations: true})
 		nui.HeaderLayout(th, func() nui.HeaderOptions {
@@ -398,7 +396,6 @@ func TestShellLayoutsKeepBuildersAndFooterLinks(t *testing.T) {
 				nui.Button(t, "Footer action", nui.ButtonOptions{})
 			}}
 		})
-		nui.FooterColumns(th, columns, nui.FooterColumnsOptions{OnNavigate: func(string) { calls++ }})
 	}, 850, 600)
 	click(t, tt, "Header draft")
 	tt.Type("persistent")
@@ -415,26 +412,6 @@ func TestShellLayoutsKeepBuildersAndFooterLinks(t *testing.T) {
 	}
 	if _, ok := tt.AccessByRole(ui.RoleContentInfo, ""); !ok {
 		t.Fatal("footer landmark")
-	}
-	click(t, tt, "API")
-	tt.Key(0, ui.KeySpace)
-	tt.Key(0, ui.KeyEnter)
-	if calls != 2 {
-		t.Fatal("native link keys", calls)
-	}
-	columns.Set([]nui.FooterColumn{{ID: "docs", Title: "Documentation", Items: []nui.NavigationItem{{ID: "api", Label: "API reference", Active: true, OnSelect: func(e *nui.NavigationEvent) {
-		if prevent {
-			e.PreventDefault()
-		}
-	}}}}})
-	tt.Frame()
-	if !tt.Focused("API reference") {
-		t.Fatal("link rename lost focus")
-	}
-	prevent = true
-	tt.Key(0, ui.KeyEnter)
-	if calls != 2 {
-		t.Fatal("footer cancellation")
 	}
 	tt.Resize(320, 600)
 	tt.Advance(time.Second)

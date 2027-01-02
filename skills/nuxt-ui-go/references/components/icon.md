@@ -96,15 +96,7 @@ Lucide icons are functions such as `lucide.House()` and `lucide.FileJson2()`. Ea
 | --- | --- |
 | Icon / FileIcon / FileImage / FileDelete | The entry icon, file icons, preview accessories, and delete buttons |
 
-#### Splitter, HeaderLayout, FooterLayout, and FooterColumns › FooterColumns (excerpt)
-
-FooterColumns accepts immutable column snapshots, a signal or getter plus Options or a getter. Columns have stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is a level-3 heading. Links use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration; other NavigationItem fields are ignored.
-
 ### Forms, dates, and data components
-
-#### Numbers, tags, PINs, and ratings › InputNumber (excerpt)
-
-Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. With `FocusOnChange: nui.Set(false)`, clicking a step button leaves focus there without a ring. Tab or Space shows keyboard focus. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
 
 #### Listbox, SelectMenu, and async search › Listbox: a selectable list shown inline (excerpt)
 

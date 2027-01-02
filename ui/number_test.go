@@ -319,6 +319,63 @@ func TestInputNumberOrientationAccessoriesAndFocus(t *testing.T) {
 	}
 }
 
+func TestInputNumberStepButtonOptions(t *testing.T) {
+	// MyGo tints both icons with the button color. Give each a distinct
+	// silhouette so substituting or swapping the icons also fails the test.
+	left := ui.MustParseSVG([]byte(`<svg viewBox="0 0 10 10"><rect width="4" height="10"/></svg>`))
+	right := ui.MustParseSVG([]byte(`<svg viewBox="0 0 10 10"><rect x="6" width="4" height="10"/></svg>`))
+	for _, orientation := range []nui.Orientation{nui.Horizontal, nui.Vertical} {
+		t.Run(fmt.Sprint(orientation), func(t *testing.T) {
+			value := ui.NewSignal(nui.Set(5.0))
+			iconUp, iconDown := ui.NewSignal[*ui.SVG](nil), ui.NewSignal[*ui.SVG](nil)
+			blockUp, blockDown := ui.NewSignal(false), ui.NewSignal(false)
+			tt := tester(t, func() {
+				nui.InputNumber(nui.Fixed(nui.Light()), value, func() nui.InputNumberOptions {
+					up := nui.ButtonOptions{Disabled: blockUp.Get(), Leading: iconUp.Get()}
+					down := nui.ButtonOptions{Disabled: blockDown.Get(), Leading: iconDown.Get()}
+					return nui.InputNumberOptions{Label: "Seats", Orientation: orientation, Max: nui.Set(6.0), IncrementOptions: &up, DecrementOptions: &down}
+				}).Style(s.Width(300))
+			}, 360, 100)
+			iconUp.Set(left)
+			iconDown.Set(right)
+			tt.Frame()
+			for label, offset := range map[string]float32{"Increase Seats": -5, "Decrease Seats": 5} {
+				center := bounds(t, tt, label).Center()
+				ink := pixel(tt, ui.Point{X: center.X + offset, Y: center.Y})
+				gap := pixel(tt, ui.Point{X: center.X - offset, Y: center.Y})
+				if !shows(ink, nui.Light().Primary) || shows(gap, nui.Light().Primary) {
+					t.Errorf("%s Leading ink = %v, gap = %v", label, ink, gap)
+				}
+			}
+			state := func(up, down bool) {
+				t.Helper()
+				tt.Frame()
+				for label, want := range map[string]bool{"Increase Seats": up, "Decrease Seats": down} {
+					if a := accessByRole(t, tt, ui.RoleButton, label); a.Disabled == want {
+						t.Fatalf("%q disabled = %v, want %v", label, a.Disabled, !want)
+					}
+				}
+			}
+			state(true, true)
+			blockUp.Set(true)
+			state(false, true)
+			click(t, tt, "Increase Seats")
+			click(t, tt, "Decrease Seats")
+			if value.Peek().Value != 4 {
+				t.Fatal("disabled increment changed the value", value.Peek())
+			}
+			blockUp.Set(false)
+			blockDown.Set(true)
+			state(true, false)
+			blockDown.Set(false)
+			value.Set(nui.Set(6.0))
+			// An enabled button option does not override the field's own limit.
+			state(false, true)
+			clean(t, tt)
+		})
+	}
+}
+
 func TestInputNumberGeometryAcrossSizesAndDirections(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		for _, orientation := range []nui.Orientation{nui.Horizontal, nui.Vertical} {

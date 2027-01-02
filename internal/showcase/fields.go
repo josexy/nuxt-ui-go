@@ -35,14 +35,28 @@ type ValueSchema struct {
 }
 
 type ValueField struct {
-	Name        string          `json:"name"`
-	Type        string          `json:"type"`
-	Description Text            `json:"description"`
-	Control     string          `json:"control,omitempty"`
-	Choices     []string        `json:"choices,omitempty"`
-	Hint        *Text           `json:"hint,omitempty"`
-	When        *FieldCondition `json:"when,omitempty"`
-	Slots       []string        `json:"slots,omitempty"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	Description Text   `json:"description"`
+	Control     string `json:"control,omitempty"`
+	// ControlMember is the field inside a nested options literal that
+	// Control sets, leaving the other overrides on that literal intact.
+	ControlMember string          `json:"controlMember,omitempty"`
+	Choices       []string        `json:"choices,omitempty"`
+	Hint          *Text           `json:"hint,omitempty"`
+	When          *FieldCondition `json:"when,omitempty"`
+	Slots         []string        `json:"slots,omitempty"`
+	// Refused names fields of this value that its component panics on, though
+	// the value's type offers them elsewhere.
+	Refused []string `json:"refused,omitempty"`
+}
+
+// Nested are the fields of sc, this field's schema, that its component accepts.
+func (f ValueField) Nested(sc ValueSchema) []ValueField {
+	if len(f.Refused) == 0 {
+		return sc.Fields
+	}
+	return slices.DeleteFunc(slices.Clone(sc.Fields), func(nested ValueField) bool { return slices.Contains(f.Refused, nested.Name) })
 }
 
 type FieldCondition struct {
@@ -136,6 +150,15 @@ func refusedField(t reflect.Type, name string) bool {
 	return name == "Password" && (t.Name() == "TextareaOptions" || t.Name() == "InputMenuOptions")
 }
 
+// refusedNested names the fields of an options value that only this component
+// panics on.
+func refusedNested(t reflect.Type, name string) []string {
+	if t.Name() == "CommandPaletteOptions" && name == "Modal" {
+		return []string{"Title"}
+	}
+	return nil
+}
+
 // publicFields are the fields the editors offer.
 func publicFields(t reflect.Type) []reflect.StructField {
 	var result []reflect.StructField
@@ -174,7 +197,7 @@ func fieldSchemas(t reflect.Type) []ValueField {
 		if specific, ok := notes[owner+"."+field.Name]; ok {
 			description = specific
 		}
-		editor := ValueField{Name: field.Name, Type: goType(field.Type), Description: description, Choices: choices}
+		editor := ValueField{Name: field.Name, Type: goType(field.Type), Description: description, Choices: choices, Refused: refusedNested(t, field.Name)}
 		if referenceOnly(field.Type) {
 			editor.Hint = &Text{ZH: "仅供 Go 代码配置：示例持有挂载时绑定的状态，替换它会使控制按钮和状态显示失去关联。", EN: "Configured in Go: the example owns the mounted binding. Replacing it would disconnect its controls and state display."}
 			if field.Type.Kind() == reflect.Func {
@@ -187,7 +210,7 @@ func fieldSchemas(t reflect.Type) []ValueField {
 		if name == "TextareaOptions" {
 			switch field.Name {
 			case "OnSubmit":
-				editor.Hint = &Text{ZH: "Enter 键用于换行", EN: "Enter inserts a newline"}
+				editor.Hint = &Text{ZH: "Ctrl+Enter（macOS 为 Cmd+Enter）触发；Enter 换行", EN: "Ctrl+Enter (Cmd+Enter on macOS) calls it; Enter inserts a newline"}
 			case "MaxRows":
 				editor.Hint = &Text{ZH: "开启 AutoResize 时生效", EN: "Requires AutoResize=true"}
 			}
@@ -198,14 +221,6 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Hint = &Text{ZH: "无障碍名称", EN: "Accessible name"}
 			case "OpenDelay", "CloseDelay":
 				editor.When = &FieldCondition{Field: "Mode", Value: "nui.PopoverHover", Label: Text{ZH: "仅悬停模式", EN: "Hover mode only"}}
-			}
-		}
-		if name == "InputDateOptions" {
-			switch field.Name {
-			case "OnRangeChange":
-				editor.Hint = &Text{ZH: "仅 InputDateRange 生效", EN: "InputDateRange only"}
-			case "OnValueChange":
-				editor.Hint = &Text{ZH: "仅 InputDate 生效；日期范围请用 OnRangeChange", EN: "InputDate only; use OnRangeChange for ranges"}
 			}
 		}
 		if name == "ModalOptions" || name == "SlideoverOptions" {
@@ -285,12 +300,6 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.Hint = &Text{ZH: "收起后的纵向导航用此开关；横向提示请在单项设置 Tooltip", EN: "Global switch for collapsed vertical mode; set item Tooltip for horizontal"}
 			}
 		}
-		if name == "NavigationItem" && !slices.Contains([]string{"ID", "Label", "Icon", "Disabled", "Active", "OnSelect", "Slots"}, field.Name) {
-			editor.Hint = &Text{ZH: "仅用于 NavigationMenu，FooterColumns 不使用", EN: "NavigationMenu only; unused by FooterColumns"}
-		}
-		if name == "NavigationItem" && field.Name == "Slots" {
-			editor.Hint = &Text{ZH: "FooterColumns 仅用 Item、ItemLeadingSlot、ItemLabelSlot，其余用于 NavigationMenu", EN: "FooterColumns uses Item, ItemLeadingSlot, and ItemLabelSlot; others are for NavigationMenu"}
-		}
 		if name == "InputMenuOptions" {
 			switch field.Name {
 			case "SelectedIcon", "ResetSearchTermOnSelect", "ResetModelValueOnClear":
@@ -350,7 +359,7 @@ func enumNames(t reflect.Type, owner, field string) []string {
 		switch owner {
 		case "NavigationOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Soft", "nui.LinkVariant"}
-		case "InputOptions", "TextareaOptions", "SelectOptions", "InputMenuOptions", "InputNumberOptions", "InputTagsOptions", "PinInputOptions", "SelectMenuOptions", "InputDateOptions", "InputTimeOptions":
+		case "InputOptions", "TextareaOptions", "SelectOptions", "InputMenuOptions", "InputNumberOptions", "InputTagsOptions", "PinInputOptions", "SelectMenuOptions", "InputDateOptions", "InputDateRangeOptions", "InputTimeOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Outline", "nui.Soft", "nui.Subtle", "nui.Ghost", "nui.None"}
 		case "BadgeOptions", "AlertOptions", "CardOptions", "KbdOptions":
 			allowed = []string{"nui.VariantDefault", "nui.Solid", "nui.Outline", "nui.Soft", "nui.Subtle"}
@@ -523,23 +532,33 @@ func literalField(lit *ast.CompositeLit, typ reflect.Type, name string) ast.Expr
 	return nil
 }
 
-// placeholderIn returns the one quick parameter expr uses, or "".
-func placeholderIn(expr ast.Expr) string {
+// placeholderIn identifies the one quick parameter expr uses and, for an
+// options pointer such as &nui.ButtonOptions{Disabled: {{disabled}}}, its member.
+func placeholderIn(expr ast.Expr) (key, member string) {
 	if expr == nil {
-		return ""
+		return "", ""
 	}
-	key, count := "", 0
+	var param *ast.Ident
+	count := 0
 	ast.Inspect(expr, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok && strings.HasPrefix(id.Name, placeholderPrefix) {
-			key = strings.TrimPrefix(id.Name, placeholderPrefix)
+			param = id
 			count++
 		}
 		return true
 	})
-	if count == 1 {
-		return key
+	if count != 1 {
+		return "", ""
 	}
-	return ""
+	key = strings.TrimPrefix(param.Name, placeholderPrefix)
+	if isAddressOfLiteral(expr) {
+		for _, elem := range expr.(*ast.UnaryExpr).X.(*ast.CompositeLit).Elts {
+			if kv, ok := elem.(*ast.KeyValueExpr); ok && kv.Value == param {
+				return key, nodeText(kv.Key)
+			}
+		}
+	}
+	return key, ""
 }
 
 // literalDefaults is the JSON form of the value expr gives a field of typ,
@@ -692,8 +711,11 @@ func cloneJSON(value any) any {
 
 // ChoiceValue interprets a quick select's Go expression as the corresponding
 // field value, using the same literal reader as the preview defaults.
-func (b Binding) ChoiceValue(field string, choice Choice) any {
-	f, ok := b.typ.FieldByName(field)
+func (b Binding) ChoiceValue(field ValueField, choice Choice) any {
+	f, ok := b.typ.FieldByName(field.Name)
+	if ok && field.ControlMember != "" {
+		f, ok = f.Type.Elem().FieldByName(field.ControlMember)
+	}
 	if !ok {
 		return nil
 	}

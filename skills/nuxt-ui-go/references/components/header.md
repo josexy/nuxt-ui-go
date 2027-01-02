@@ -53,13 +53,13 @@ From the library documentation. Links point to other component references in thi
 
 ### Advanced interaction, charts, and layout
 
-#### Splitter, HeaderLayout, FooterLayout, and FooterColumns
+#### Splitter, HeaderLayout, and FooterLayout
 
 ##### HeaderLayout and FooterLayout
 
 HeaderLayout accepts Options or a getter with Title, Description, Leading and Actions. Builders take `func(Theme)` and run once while their region is mounted; use bindings inside for changing content. Adding a leading region or changing title/styles preserves the Actions controls and drafts. A non-empty title is a level-1 heading. It has no home link, sticky positioning, breakpoint menu, or routing; compose a menu button in Actions with Slideover or Sidebar.
 
-FooterLayout accepts Options or a getter, shows reactive Text and builds Actions once while present. Actions wrap within the available width; text/style changes preserve their controls.
+FooterLayout accepts Options or a getter, shows reactive Text and builds Actions once while present. Actions wrap within the available width; text/style changes preserve their controls. For columns of links above it, arrange `Link` in MyGo's Row and Column.
 
 HeaderLayout is the window's banner landmark and FooterLayout its content-information landmark, so a window should have at most one of each. For a header or footer inside the page, such as in a card, replace the role on the returned element: `nui.HeaderLayout(t, o).Role(ui.RoleGroup)`. Neither changes the system title bar. Because Header and Footer are part names, the functions are called HeaderLayout and FooterLayout.
 
@@ -68,14 +68,6 @@ HeaderLayout is the window's banner landmark and FooterLayout its content-inform
 | Component | Persistent state or data | Parts |
 | --- | --- | --- |
 | HeaderLayout | HeaderOptions | Root, Leading, Body (title text), Label, Description, Actions |
-
-### Options and defaults
-
-#### Frequently checked defaults (excerpt)
-
-| Component | Defaults |
-| --- | --- |
-| HeaderLayout / FooterColumns | Empty Title / 160 DIP minimum column width, 32 DIP gap |
 
 ## Complete example
 

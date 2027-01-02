@@ -189,10 +189,19 @@ Each setting now has one name, and options no longer include fields their compon
 | `ChoiceGroupOptions` and `ChoiceGroupProps` | `CheckboxGroupOptions` or `RadioGroupOptions`, now separate types, and `CheckboxGroupProps` or `RadioGroupProps` |
 | `Loading`, `LoadingIcon` and `UncheckedIcon` on Checkbox and CheckboxTri; `Max` on RadioGroup | Delete them: they had no effect |
 | `Width`, `MaxHeight` and `Fullscreen` on Slideover and Drawer | Delete them: they had no effect. Size a Slideover with `Extent` and a Drawer with `Extent` and `MaxExtent` |
+| `FooterColumns`, `FooterColumn`, `FooterColumnsOptions`, `FooterColumnsProps` and `ComponentFooterColumns` | [Link in rows and columns](#replacing-footercolumns) |
+| `InputDateOptions` on InputDateRange | `InputDateRangeOptions`, with `OnValueChange` in place of `OnRangeChange`. First delete any `OnValueChange` already set there: InputDateRange never called it |
+| `OnRangeChange` on InputDate | Delete it: InputDate never called it |
+| InputNumber `IncrementIcon` and `DecrementIcon` | `Leading` in `IncrementOptions` and `DecrementOptions`. Keep an existing `Leading`, which took precedence |
+| InputNumber `IncrementDisabled` and `DecrementDisabled` | `Disabled` in `IncrementOptions` and `DecrementOptions`. If `Disabled` was already set there, disable the button when either was true |
+| CommandAction `OnSelectEvent` | The palette's `OnSelectEvent`, [routed by command ID](#moving-command-handlers) |
+| Sidebar `Header` | `HeaderContent` or the start of the content. See [the differences](#replacing-sidebars-header) |
+| Sidebar `Mode`, `SidebarMode`, `SidebarSlideover`, `SidebarModal` and `SidebarDrawer` | Delete them. Narrow windows always open the sidebar as a slideover, the former default |
 
 - Move the remaining fields of a nested `ModalOptions: nui.ModalOptions{…}` literal directly into `SlideoverOptions` or `DrawerOptions`.
 - For Timeline, keep any nonempty `CurrentID` that was already set. Otherwise convert a valid zero-based `Current` index `i` to `items[i].ID`, or `items[len(items)-1-i].ID` with `Reverse`. Use `""` for an unset or out-of-range index. To follow a position as the items or direction change, calculate the ID inside the options function.
 - InputTags limits its draft with the embedded `InputOptions.MaxLength`, which had no effect before. In a literal that already sets `InputOptions: nui.InputOptions{…}`, move `MaxLength` inside it.
+- CommandPalette panics when `Modal.Title` is set, including when an options function starts returning it after mounting. It ignored the field before. Delete it, or move the text to the palette's `Title` to show it.
 - Textarea, InputMenu and InputMenuMultiple panic when `Password` is true, including when an options function starts returning true after mounting. They ignored it before and showed the text.
 
 #### Combining CheckboxTri callbacks
@@ -211,6 +220,64 @@ nui.CheckboxTri(theme, state, nui.CheckboxTriOptions{
 	},
 })
 ```
+
+#### Moving command handlers
+
+An action's `OnSelectEvent` ran instead of the palette's. Handle its ID first and return, so the shared handler still skips it. `CommandAction.OnSelect` and the palette's `OnSelect` are unchanged.
+
+```go
+nui.CommandPalette(theme, open, query, actions, nui.CommandPaletteOptions{
+	OnSelectEvent: func(e *nui.CommandEvent) {
+		if e.ID == "delete" {
+			onDelete(e) // the action's former OnSelectEvent
+			return
+		}
+		onCommand(e) // the palette's existing handler, if any
+	},
+})
+```
+
+#### Replacing Sidebar's Header
+
+If `HeaderContent` is also set, delete `Header`: it was not shown. Otherwise choose by where the content belongs.
+
+- `HeaderContent` replaces the title and description in both layouts, as `Header` did in narrow windows. It receives a `SidebarScope` too. Include the title yourself if you still want it.
+- The start of the content builder keeps the title. It scrolls with the rest, while `Header` stayed fixed below the title on the desktop.
+
+Both also show while the sidebar is collapsed, as `Header` did. Hide them with the scope's `Collapsed` or the content's `compact` getter.
+
+#### Replacing FooterColumns
+
+Define the column type in your app and keep the existing `Items` slices. Arrange `Link` with MyGo's Row and Column. Here `page` is the app's `*ui.Signal[string]`, and `s` and `ui` are MyGo's `style` and `ui` packages.
+
+```go
+type column struct {
+	ID, Title string
+	Items     []nui.NavigationItem
+}
+columns := []column{
+	{ID: "docs", Title: "Documentation", Items: []nui.NavigationItem{
+		{ID: "guide", Label: "Guide"},
+		{ID: "api", Label: "API", Disabled: true},
+	}},
+}
+ui.Row().Style(s.Wrap(true), s.Gap(32)).Children(func() {
+	for _, col := range columns {
+		ui.Column().Style(s.Grow(1), s.Basis(160), s.Gap(16), s.Align(s.Start)).Children(func() {
+			if col.Title != "" {
+				ui.Text(col.Title).Role(ui.RoleHeading).Level(3).Style(s.FontWeight(600))
+			}
+			for _, item := range col.Items {
+				nui.Link(theme, item.Label, func() nui.LinkOptions {
+					return nui.LinkOptions{Active: page.Get() == item.ID, Disabled: item.Disabled}
+				}).OnClick(func() { page.Set(item.ID) })
+			}
+		})
+	}
+})
+```
+
+`Basis` replaces `MinColumnWidth`. Use `ui.For` keyed by ID if the columns or links change after mounting. Place an icon beside the link. Put the work of `OnSelect` and `OnNavigate` in `OnClick`, and return early where `OnSelect` called `PreventDefault`.
 
 #### Flattening SelectMenu options
 
@@ -347,7 +414,7 @@ Rating application values are no longer normalized during rendering: keep your i
 
 Use `ui.NewSignal(time.Now())` for Calendar, InputDate and InputTime and `ui.NewSignal(ui.DateRange{})` for RangeCalendar and InputDateRange. Remove CalendarState/DateInputState/DateRangeInputState/TimeInputState and the old Date/ClockTime/DateSelection helpers. Native single date/time fields always hold a value; initialize the intended time. Use `time.Parse`, time.Time methods and application-owned time zones. Replace Calendar's Range option with RangeCalendar.
 
-InputDate and InputDateRange now open native calendars instead of editing date segments. InputTime edits hours/minutes and the regional AM/PM period, retaining the value's other fields. Options are direct fields, no longer embedded InputOptions. Root is the only style slot. Color, Size, field Variant/Highlight/errors, Disabled and effective user callbacks remain; application writes are silent.
+InputDate and InputDateRange now open native calendars instead of editing date segments. InputTime edits hours/minutes and the regional AM/PM period, retaining the value's other fields. Options are direct fields, no longer embedded InputOptions, and InputDateRange has its own InputDateRangeOptions. Root is the only style slot. Color, Size, field Variant/Highlight/errors, Disabled and effective user callbacks remain; application writes are silent.
 
 Remove ReadOnly, optional single values, date text/paste and draft callbacks, seconds editing, TwelveHour/Granularity, custom steps/snapping, min/max and unavailable-date/time predicates, range-length/fixed-end constraints, week numbers, custom month/year views/builders and individual cell/segment/adornment styles. Native regional formats own week starts and the hour cycle. Native cells keep their geometry. RangeCalendar Months supports one to three; popup fields use one month. Use Form/application validation for booking rules rather than disabled date cells.
 
@@ -373,7 +440,7 @@ Use `CommandPalette(theme, open, query, actions, options)` with app-owned signal
 
 Replace NavigationState with an active-ID signal and expanded-ID set: `NavigationMenu(theme, active, expanded, items, options)`. Nil expanded state is instance-local. Publish immutable NavigationItem snapshots; labels, order and options bind in place. DefaultOpen initializes newly introduced IDs, while Single reconciles open siblings in data order without user callbacks. Native menus/side popovers replace the old popup state; compact placement takes effect per opening. Full collapse/chevron transitions use native animation, and Reduced/Off settle geometry immediately.
 
-HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mounted region. Use signals inside their bindings so title, styles and optional sibling regions preserve action editors. FooterColumns accepts snapshots/signals/getters and Options values/getters; columns and links retain their IDs. Replace UI/Style with Slots throughout. The header demo composes Slideover directly; Sidebar retains its separate layout example. See [advanced layouts](advanced.md#headerlayout-and-footerlayout).
+HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mounted region. Use signals inside their bindings so title, styles and optional sibling regions preserve action editors. FooterColumns is [removed](#replacing-footercolumns). Replace UI/Style with Slots throughout. The header demo composes Slideover directly; Sidebar retains its separate layout example. See [advanced layouts](advanced.md#headerlayout-and-footerlayout).
 
 ### Drawer, Carousel and Marquee
 
@@ -386,7 +453,7 @@ HeaderLayout/FooterLayout builders now take `func(Theme)` and run once per mount
 
 Pass `*ui.Signal[bool]` to Sidebar and `*ui.Signal[float32]` to Splitter; drop Context/Key arguments. SidebarState is created with `NewSidebarState()` and contains Width/Open signals only; keep one per instance/window and retain the same State binding while mounted. Clear remembered width with `state.Width.Set(nui.Optional[float32]{})`.
 
-Sidebar builders take Theme and SidebarScope; Collapsed/Open/Mobile are tracked getters, and the content builder receives a compact getter. Read them inside bindings or Show. Use a live Element pointer for ReturnFocus, owned by the mounted view. Resize and collapse controls use native capture, focus and keys; size/style/side changes preserve editors. Breakpoint/mode switches and zero-width collapse can remount content, so durable drafts belong in application signals. Sidebar's drawer handle is decorative.
+Sidebar builders take Theme and SidebarScope; Collapsed/Open/Mobile are tracked getters, and the content builder receives a compact getter. Read them inside bindings or Show. Use a live Element pointer for ReturnFocus, owned by the mounted view. Resize and collapse controls use native capture, focus and keys; size/style/side changes preserve editors. Breakpoint switches and zero-width collapse can remount content, so durable drafts belong in application signals.
 
 Splitter still supports drag resizing, Home/End, configured arrow increments, RTL, percentage sizes and per-pane slots. Both pane builders run once. Use bindings for changing content. OnChange only reports an effective user resize, while app assignments and constraint normalization remain silent. Divider Disabled leaves pane controls editable. Parent Disabled blocks the whole subtree.
 

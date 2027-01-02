@@ -24,14 +24,16 @@ type CommandAction struct {
 	Loading, Active, Disabled               bool
 	Children                                []CommandAction
 	OnSelect                                func()
-	OnSelectEvent                           func(*CommandEvent)
 	Decoration
 }
+
+// CommandEvent names a leaf command before it runs.
 type CommandEvent struct {
 	ID        string
 	prevented bool
 }
 
+// PreventDefault cancels the command and leaves the palette open.
 func (e *CommandEvent) PreventDefault() { e.prevented = true }
 
 // CommandResults is one application-owned publication. Query and Parent name
@@ -64,12 +66,15 @@ type CommandPaletteOptions struct {
 	EmptyText                                               string
 	BuildEmpty                                              func(Theme, func() string)
 	OnSearchTermChange, OnHighlight, OnParentChange         func(string)
-	OnSelectEvent                                           func(*CommandEvent)
-	CloseOnSelect                                           Optional[bool]
+	// OnSelectEvent runs before a leaf command and can cancel it.
+	OnSelectEvent func(*CommandEvent)
+	CloseOnSelect Optional[bool]
 	// Results switches to application-filtered publications; nil uses local search.
 	Results  *ui.Signal[CommandResults]
 	OnSelect func(string)
-	Modal    ModalOptions
+	// Modal configures the surrounding dialog. Its Title must stay empty: the
+	// palette's own Title names the dialog.
+	Modal ModalOptions
 	Decoration
 }
 type CommandPaletteProps interface {
@@ -170,7 +175,14 @@ func CommandPalette[I ui.ListValue[CommandAction], P CommandPaletteProps](t Them
 	if open == nil || query == nil {
 		panic("nui: CommandPalette requires open and query signals")
 	}
-	opts := options[CommandPaletteOptions](props)
+	original := options[CommandPaletteOptions](props)
+	opts := func() CommandPaletteOptions {
+		o := original()
+		if o.Modal.Title != "" {
+			panic("nui: CommandPalette does not support Modal.Title; use Title")
+		}
+		return o
+	}
 	p := &commandPalette{defaultTitle: message("commandPalette"), t: t, c: ui.Current(), opts: opts, open: open, query: query, path: ui.NewSignalFunc([]commandLevel{}, slices.Equal), selected: ui.NewSignal("")}
 	get := listOf[CommandAction](actions)
 	p.source = ui.NewMemo(func() *commandSource { return newCommandSource(get()) })
@@ -349,12 +361,8 @@ func (p *commandPalette) activate(id string, shortcut bool) bool {
 	}
 	event := CommandEvent{ID: id}
 	o := ui.Untrack(p.opts)
-	fn := a.OnSelectEvent
-	if fn == nil {
-		fn = o.OnSelectEvent
-	}
-	if fn != nil {
-		fn(&event)
+	if o.OnSelectEvent != nil {
+		o.OnSelectEvent(&event)
 	}
 	if event.prevented || p.closed || p.disabled() || p.source.Peek() != src || p.query.Peek() != q || p.open.Peek() != open || p.parentPeek() != parent {
 		return false

@@ -96,11 +96,10 @@ func TestDatePopupPointerThenKeyboardFocus(t *testing.T) {
 	for _, pair := range []bool{false, true} {
 		tt := tester(t, func() {
 			th := nui.App(nui.AppConfig{DisableAnimations: true})
-			o := nui.InputDateOptions{Label: "When"}
 			if pair {
-				nui.InputDateRange(th, ui.NewSignal(ui.DateRange{Start: civil(10), End: civil(12)}), o)
+				nui.InputDateRange(th, ui.NewSignal(ui.DateRange{Start: civil(10), End: civil(12)}), nui.InputDateRangeOptions{Label: "When"})
 			} else {
-				nui.InputDate(th, ui.NewSignal(civil(15)), o)
+				nui.InputDate(th, ui.NewSignal(civil(15)), nui.InputDateOptions{Label: "When"})
 			}
 		}, 500, 420)
 		click(t, tt, "When")
@@ -171,10 +170,13 @@ func TestDatePopupNativeLifetimeDisabledAndCallbacks(t *testing.T) {
 }
 
 func TestDateRangePopupNativeValueAndEmpty(t *testing.T) {
-	value := ui.NewSignal(ui.DateRange{Start: civil(10), End: civil(12)})
+	value, disabled := ui.NewSignal(ui.DateRange{Start: civil(10), End: civil(12)}), ui.NewSignal(false)
 	calls := 0
+	var reported ui.DateRange
 	tt := tester(t, func() {
-		nui.InputDateRange(nui.App(nui.AppConfig{DisableAnimations: true}), value, nui.InputDateOptions{Label: "Stay", OnRangeChange: func(ui.DateRange) { calls++ }})
+		nui.InputDateRange(nui.App(nui.AppConfig{DisableAnimations: true}), value, func() nui.InputDateRangeOptions {
+			return nui.InputDateRangeOptions{Label: "Stay", Disabled: disabled.Get(), OnValueChange: func(v ui.DateRange) { calls++; reported = v }}
+		})
 	}, 440, 400)
 	click(t, tt, "Stay")
 	click(t, tt, "February 18, 2024")
@@ -182,9 +184,26 @@ func TestDateRangePopupNativeValueAndEmpty(t *testing.T) {
 		t.Fatal("first choice notified")
 	}
 	click(t, tt, "February 22, 2024")
-	if value.Peek().Start != civil(18) || value.Peek().End != civil(22) || calls != 1 || tt.HasText("February 2024") {
-		t.Fatal("range completion", value.Peek(), calls)
+	if value.Peek().Start != civil(18) || value.Peek().End != civil(22) || calls != 1 || reported != value.Peek() || tt.HasText("February 2024") {
+		t.Fatal("range completion", value.Peek(), reported, calls)
 	}
+	// Repeating the same endpoints still closes the popup and returns focus.
+	click(t, tt, "Stay")
+	click(t, tt, "February 18, 2024")
+	click(t, tt, "February 22, 2024")
+	if calls != 1 || value.Peek() != reported || tt.HasText("February 2024") || !tt.Focused("Stay") {
+		t.Fatal("choosing the same range", value.Peek(), calls)
+	}
+	tt.Key(0, ui.KeyDown)
+	if !tt.HasText("February 2024") {
+		t.Fatal("Down did not open the range")
+	}
+	disabled.Set(true)
+	tt.Frame()
+	if tt.HasText("February 2024") {
+		t.Fatal("disabled range popup still open")
+	}
+	disabled.Set(false)
 	value.Set(ui.DateRange{})
 	tt.Frame()
 	if a, ok := tt.AccessByRole(ui.RolePopUpButton, "Stay"); !ok || a.Value != "" {

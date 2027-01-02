@@ -105,7 +105,7 @@ Initialize single-date/time signals to the intended value. They always have a va
 
 Tab indicates the focused control. After a click, arrow keys show focus on the date grid. Activating a month button with Enter or Space after clicking it outlines the calendar panel.
 
-Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year; Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. Its first choice previews a range; its second publishes the completed value and calls OnChange once.
+Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year. Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. The first choice previews a range. The second completes it and calls OnChange once if the range changed.
 
 Color scopes the native accent palette; Size adjusts inherited text sizing while native cells keep their geometry. Root is the sole style slot. Native calendar roles, cell geometry, cursor and feedback remain native; this is not a claim of verified screen-reader output on every platform.
 

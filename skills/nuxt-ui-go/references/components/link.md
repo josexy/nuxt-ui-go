@@ -84,6 +84,12 @@ By default, Link passes the URL to the window's `OpenURL`. A scheme needs at lea
 
 MyGo can still pass `file:` and custom schemes to the system. For untrusted content, set `URL` only if `ui.SafeToOpen(url)` returns true. It accepts only `http:`, `https:` and `mailto:` and also rejects backslashes.
 
+### Advanced interaction, charts, and layout
+
+#### Splitter, HeaderLayout, and FooterLayout › HeaderLayout and FooterLayout (excerpt)
+
+FooterLayout accepts Options or a getter, shows reactive Text and builds Actions once while present. Actions wrap within the available width; text/style changes preserve their controls. For columns of links above it, arrange `Link` in MyGo's Row and Column.
+
 ## Complete example
 
 A runnable program. App state lives in signals in the model `app`, made outside the view, and the view runs once.

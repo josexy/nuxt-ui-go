@@ -1,8 +1,10 @@
 package nui_test
 
 import (
+	"bytes"
 	"fmt"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
@@ -279,18 +281,18 @@ func TestSidebarNativeResizeCollapseAndState(t *testing.T) {
 	}
 }
 
-func TestSidebarNativeMobileModesCallbacksAndFocus(t *testing.T) {
-	for _, mode := range []nui.SidebarMode{nui.SidebarSlideover, nui.SidebarModal, nui.SidebarDrawer} {
-		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+func TestSidebarNativeSlideoverCallbacksAndFocus(t *testing.T) {
+	for _, side := range []nui.Side{nui.SideLeft, nui.SideRight} {
+		t.Run(fmt.Sprint(side), func(t *testing.T) {
 			state := nui.NewSidebarState()
 			collapsed := ui.NewSignal(true)
 			draft, route := ui.NewSignal("draft"), ui.NewSignal("home")
-			changes := 0
+			var changes []bool
 			tt := tester(t, func() {
 				th := nui.App(nui.AppConfig{DisableAnimations: true})
 				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					nui.Sidebar(th, collapsed, func() nui.SidebarOptions {
-						return nui.SidebarOptions{Title: "Files", State: state, Mode: mode, Breakpoint: nui.Set(float32(700)), NavigationKey: route.Get(), OnOpenChange: func(bool) { changes++ }, FooterContent: func(th nui.Theme, scope nui.SidebarScope) {
+						return nui.SidebarOptions{Title: "Files", State: state, Side: nui.Set(side), Breakpoint: nui.Set(float32(700)), NavigationKey: route.Get(), OnOpenChange: func(open bool) { changes = append(changes, open) }, FooterContent: func(th nui.Theme, scope nui.SidebarScope) {
 							nui.Button(th, "Close from footer", nui.ButtonOptions{}).OnClick(func() { scope.SetOpen(false) })
 						}}
 					}, func(th nui.Theme, compact func() bool) {
@@ -303,32 +305,57 @@ func TestSidebarNativeMobileModesCallbacksAndFocus(t *testing.T) {
 				})
 			}, 600, 600)
 			t.Cleanup(func() { clean(t, tt) })
-			click(t, tt, "Toggle sidebar")
-			if !state.Open.Peek() || changes != 1 {
-				t.Fatal("opening")
+			check := func(open bool) {
+				t.Helper()
+				if state.Open.Peek() != open || !slices.Equal(changes, []bool{open}) {
+					t.Fatalf("open = %v, changes = %v, want one change to %v", state.Open.Peek(), changes, open)
+				}
+				changes = nil
+			}
+			open := func() {
+				t.Helper()
+				click(t, tt, "Toggle sidebar")
+				check(true)
+			}
+			toggleAfterClose := func() []byte {
+				t.Helper()
+				check(false)
+				if !tt.Focused("Toggle sidebar") {
+					t.Fatal("close lost toggle focus")
+				}
+				tt.MoveTo(ui.Point{X: 580, Y: 580})
+				tt.Advance(time.Second)
+				return tt.Image().Pix
+			}
+			open()
+			at := float32(0)
+			if side == nui.SideRight {
+				at = 600 - 256
+			}
+			if r := accessByRole(t, tt, ui.RoleDialog, "Files").Bounds; r != (ui.Rect{X: at, W: 256, H: 600}) {
+				t.Fatal("slideover bounds", r)
 			}
 			click(t, tt, "Mobile draft")
 			tt.Key(ui.Ctrl, ui.KeyA)
 			tt.Type("kept")
 			click(t, tt, "Navigate")
-			if state.Open.Peek() || changes != 2 || !tt.Focused("Toggle sidebar") {
-				t.Fatal("navigation close", changes)
-			}
-			click(t, tt, "Toggle sidebar")
+			pointer := toggleAfterClose()
+			open()
 			tt.Key(0, ui.KeyEscape)
-			if state.Open.Peek() || changes != 4 {
-				t.Fatal("native Escape", changes)
+			if bytes.Equal(pointer, toggleAfterClose()) {
+				t.Fatal("Escape did not reveal the toggle focus ring")
 			}
-			click(t, tt, "Toggle sidebar")
+			open()
 			click(t, tt, "Close from footer")
-			if state.Open.Peek() || changes != 6 {
-				t.Fatal("scope action", changes)
+			if !bytes.Equal(pointer, toggleAfterClose()) {
+				t.Fatal("pointer dismissal kept the keyboard focus ring")
 			}
-			click(t, tt, "Toggle sidebar")
+			open()
 			tt.Resize(900, 600)
 			tt.Frame()
 			tt.Advance(time.Second)
-			if state.Open.Peek() || !collapsed.Peek() || draft.Peek() != "kept" {
+			check(false)
+			if !tt.Focused("Toggle sidebar") || !collapsed.Peek() || draft.Peek() != "kept" {
 				t.Fatal("breakpoint")
 			}
 			click(t, tt, "Outside sidebar")
@@ -386,7 +413,7 @@ func TestSidebarNativeZeroWidthExternalFocusAndLiveHeader(t *testing.T) {
 	click(t, tt, "External opener")
 	click(t, tt, "Header search")
 	tt.Key(0, ui.KeyEscape)
-	if state.Open.Peek() || !tt.Focused("External opener") {
+	if state.Open.Peek() || !tt.Focused("External opener") || !opener.FocusVisible() {
 		t.Fatal("external focus restore")
 	}
 }

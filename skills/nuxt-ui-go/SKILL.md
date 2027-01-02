@@ -1,6 +1,6 @@
 ---
 name: nuxt-ui-go
-description: Use NuxtUI Go (github.com/josexy/nuxt-ui-go/ui, Go package `nui`), a native MyGo component library styled after Nuxt UI v4. Use it whenever Go code calls or should call `nui.*` components (Button, Input, Select, SelectMenu, InputMenu, Modal, Toast, DropdownMenu, Tabs, Form, Table, Tree, Calendar, Sidebar, CommandPalette, Chart, FileUpload, …), when building screens, forms, dialogs or data views in a MyGo desktop app with this library, when choosing between similar components, and when theming or styling parts. It has one reference per component (75) with exact Go signatures, Options and state types, pitfalls and a runnable example. Use it even for small component tasks, because the Go API differs from Nuxt UI's Vue props and slots in ways memory gets wrong.
+description: Use NuxtUI Go (github.com/josexy/nuxt-ui-go/ui, Go package `nui`), a native MyGo component library styled after Nuxt UI v4. Use it whenever Go code calls or should call `nui.*` components (Button, Input, Select, SelectMenu, InputMenu, Modal, Toast, DropdownMenu, Tabs, Form, Table, Tree, Calendar, Sidebar, CommandPalette, Chart, FileUpload, …), when building screens, forms, dialogs or data views in a MyGo desktop app with this library, when choosing between similar components, and when theming or styling parts. It has one reference per component (74) with exact Go signatures, Options and state types, pitfalls and a runnable example. Use it even for small component tasks, because the Go API differs from Nuxt UI's Vue props and slots in ways memory gets wrong.
 ---
 
 # NuxtUI Go components
@@ -63,7 +63,7 @@ Reference file: `references/components/<id>.md`, where the id is the component n
 | Inputs and selection | Input `input` · Textarea `textarea` · FormField `form-field` · FieldGroup `field-group` · Checkbox `checkbox` · Switch `switch` · CheckboxGroup `checkbox-group` · RadioGroup `radio-group` · Slider `slider` · Select `select` · InputMenu `input-menu` · Popover `popover` · ScrollArea `scroll-area` |
 | Overlays and navigation | Tooltip `tooltip` · Modal `modal` · Slideover `slideover` · Toast `toast` · DropdownMenu `dropdown-menu` · ContextMenu `context-menu` · Tabs `tabs` · Collapsible `collapsible` · Accordion `accordion` · Breadcrumb `breadcrumb` · Pagination `pagination` · Stepper `stepper` · Timeline `timeline` · Banner `banner` · ErrorView `error` |
 | Forms and data | Form `form` · InputNumber `input-number` · InputTags `input-tags` · PinInput `pin-input` · InputRating `input-rating` · Listbox `listbox` · SelectMenu `select-menu` · Calendar `calendar` · InputDate `input-date` · InputTime `input-time` · ColorPicker `color-picker` · Table `table` · Tree `tree` |
-| Advanced and layout | CommandPalette `command-palette` · NavigationMenu `navigation-menu` · Drawer `drawer` · FileUpload `file-upload` · Chart `chart` · Carousel `carousel` · Marquee `marquee` · Splitter `splitter` · Sidebar `sidebar` · HeaderLayout `header` · FooterLayout `footer` · FooterColumns `footer-columns` |
+| Advanced and layout | CommandPalette `command-palette` · NavigationMenu `navigation-menu` · Drawer `drawer` · FileUpload `file-upload` · Chart `chart` · Carousel `carousel` · Marquee `marquee` · Splitter `splitter` · Sidebar `sidebar` · HeaderLayout `header` · FooterLayout `footer` |
 
 Functions documented inside another component's reference: `CheckboxTri` → `checkbox`, `RangeSlider` → `slider`, `ToggleGroupMultiple` → `toggle-group`, `SelectMultiple` → `select`, `InputMenuMultiple` → `input-menu`, `ListboxMultiple` → `listbox`, `SelectMenuMultiple` → `select-menu`, `TreeMultiple` → `tree`, `RangeCalendar` → `calendar`, `InputDateRange` → `input-date`, `ToastViewport` and `CloseToast` → `toast`, `ParseNumber` → `input-number`, `AddTags` → `input-tags`, `Initials` → `avatar`, `FormatKey` → `kbd`, `Themed` and `SupportedLocales` → `app`, palettes, `Tokens`, `NewTokens`, `Fixed` and `Theme.Derive` → `theme`.
 
@@ -88,7 +88,7 @@ Functions documented inside another component's reference: `CheckboxTri` → `ch
 | Action menu from a button / right-click menu / Ctrl+K command search | `dropdown-menu` / `context-menu` / `command-palette` |
 | Transient notice / inline message / page-wide bar / error page / nothing to show | `toast` / `alert` / `banner` / `error` / `empty` |
 | Switch between views / one expandable region / expandable list | `tabs` / `collapsible` / `accordion` |
-| App navigation and its frame | `navigation-menu` inside `sidebar`; `header`, `footer`, `footer-columns`; two resizable panes: `splitter` |
+| App navigation and its frame | `navigation-menu` inside `sidebar`; `header`, `footer`; two resizable panes: `splitter` |
 | Location, pages, steps, history | `breadcrumb`, `pagination`, `stepper`, `timeline` |
 | Rows and columns / hierarchy / charts | `table` / `tree` / `chart` |
 

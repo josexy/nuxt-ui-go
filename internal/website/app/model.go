@@ -260,10 +260,19 @@ func (a *App) quick(p *page, key string, value any) func() {
 	for _, b := range p.bindings {
 		for _, f := range b.Fields {
 			patch := object(draft.Options[b.ID])
-			if _, set := patch[f.Name]; f.Control == key && set {
-				rest := withMember(patch, f.Name, nil, false)
-				draft.Options = withMember(draft.Options, b.ID, rest, len(rest) != 0)
+			v, set := patch[f.Name]
+			if f.Control != key || !set {
+				continue
 			}
+			var remaining map[string]any
+			if f.ControlMember != "" && v != nil {
+				if _, overridden := object(v)[f.ControlMember]; !overridden {
+					continue
+				}
+				remaining = withMember(object(v), f.ControlMember, nil, false)
+			}
+			rest := withMember(patch, f.Name, remaining, len(remaining) != 0)
+			draft.Options = withMember(draft.Options, b.ID, rest, len(rest) != 0)
 		}
 	}
 	return a.edit(p, draft)

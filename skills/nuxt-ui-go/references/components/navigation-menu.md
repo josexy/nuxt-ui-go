@@ -159,17 +159,11 @@ In RTL, the border, button icon, handle, and overlay all flip. Place a trailing 
 
 ##### Content regions and narrow windows
 
-HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with tracked Collapsed(), Open(), and Mobile() getters, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description and takes precedence over Header. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Builders run once while mounted; read scope getters in bindings or Show. Content must adapt to the compact width itself.
+HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with tracked Collapsed(), Open(), and Mobile() getters, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description, and also shows while the sidebar is collapsed. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Builders run once while mounted; read scope getters in bindings or Show. Content must adapt to the compact width itself.
 
 With `Breakpoint: nui.Set(float32(900))`, windows narrower than 900 DIP hide the sidebar and show an open button; unset or 0 always uses the desktop layout.
 
-| Narrow-window Mode | Presentation |
-| --- | --- |
-| SidebarSlideover (default) | Opens from the side |
-| SidebarModal | A full-screen modal |
-| SidebarDrawer | A bottom sheet at 85% of the window height |
-
-The overlay is built expanded and behaves like the matching component. NavigationKey takes the current page ID; when it changes, the overlay closes unless `AutoClose` is false. Keep Sidebar mounted while it is closed. If focused content disappears, focus goes to ReturnFocus, or else to a visible built-in button or handle; if you hide all of those, provide an external button and ReturnFocus.
+The button opens the sidebar as a slideover from its own side, at its expanded width. NavigationKey takes the current page ID; when it changes, the overlay closes unless `AutoClose` is false. Keep Sidebar mounted while it is closed. If focused content disappears, focus goes to ReturnFocus, or else to a visible built-in button or handle; if you hide all of those, provide an external button and ReturnFocus.
 
 ```go
 // Store these signals in the application model, outside the view.
@@ -200,7 +194,7 @@ nui.Sidebar(theme, collapsed, func() nui.SidebarOptions {
 })
 ```
 
-Crossing the breakpoint, switching overlay mode, or collapsing to zero width can unmount controls. Application signals preserve drafts; local selection and scroll position are not retained across these unmounts. Ordinary size, theme and side changes keep the mounted editors. NavigationMenu uses the native navigation role and Sidebar the complementary role. ReturnFocus points to a live element owned by the same window; do not store it in a shared application model.
+Crossing the breakpoint, closing the slideover or collapsing to zero width can unmount controls. Application signals preserve drafts. Local selection and scroll position are lost when controls unmount. Ordinary size, theme and side changes keep the mounted editors. NavigationMenu uses the native navigation role and Sidebar the complementary role. ReturnFocus points to a live element owned by the same window. Keep it out of shared application models.
 
 #### State and part index (excerpt)
 

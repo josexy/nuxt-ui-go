@@ -28,6 +28,13 @@ func validateFields(t reflect.Type, spec any, path string) error {
 					return fmt.Errorf("%s.%s: not supported by this component", path, key)
 				}
 				raw := m[key]
+				if nested, ok := raw.(map[string]any); ok {
+					for _, name := range refusedNested(t, key) {
+						if _, ok := nested[name]; ok {
+							return fmt.Errorf("%s.%s.%s: not supported by this component", path, key, name)
+						}
+					}
+				}
 				if key == "FilterFields" {
 					if items, ok := raw.([]any); ok {
 						allowed := []string{"label", "description", "value"}
@@ -210,7 +217,7 @@ func validateResolved(t reflect.Type, spec any, path string) error {
 			for i, item := range items {
 				if m, ok := item.(map[string]any); ok {
 					name := t.Elem().Name()
-					if strings.HasPrefix(name, "TableColumn[") || slices.Contains([]string{"AccordionItem", "AvatarItem", "ProgressSegment", "ListboxItem", "TreeNode", "TabItem", "StepItem", "TimelineItem", "NavigationItem", "CarouselItem", "FooterColumn", "FooterLink", "FieldGroupItem", "MenuItem", "CommandAction", "BreadcrumbItem"}, name) {
+					if strings.HasPrefix(name, "TableColumn[") || slices.Contains([]string{"AccordionItem", "AvatarItem", "ProgressSegment", "ListboxItem", "TreeNode", "TabItem", "StepItem", "TimelineItem", "NavigationItem", "CarouselItem", "FieldGroupItem", "MenuItem", "CommandAction", "BreadcrumbItem"}, name) {
 						id, _ := m["ID"].(string)
 						if id == "" || ids[id] {
 							return fmt.Errorf("%s: IDs must be unique and non-empty", path)
