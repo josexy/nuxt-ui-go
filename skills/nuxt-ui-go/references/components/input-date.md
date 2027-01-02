@@ -6,7 +6,7 @@ Choose a date or date range through a native popup calendar.
 
 - Category: Forms and data
 - Functions: `InputDate`, `InputDateRange`
-- Types: `InputDateOptions`
+- Types: `InputDateOptions`, `InputDateRangeOptions`
 - Theme key: `nui.ComponentInputDate` (for `Theme.WithComponent`)
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
 
@@ -29,14 +29,13 @@ func InputDate[P InputDateProps](t Theme, value *ui.Signal[time.Time], props P) 
 
 // InputDateRange chooses a native range. A first choice starts a preview;
 // the second publishes once and closes. An empty range shows a prompt.
-func InputDateRange[P InputDateProps](t Theme, value *ui.Signal[ui.DateRange], props P) ui.Element
+func InputDateRange[P InputDateRangeProps](t Theme, value *ui.Signal[ui.DateRange], props P) ui.Element
 ```
 
 ### InputDateOptions
 
 ```go
-// InputDateOptions configure date and range popup fields. Root is the sole
-// part. OnValueChange belongs to InputDate; OnRangeChange to InputDateRange.
+// InputDateOptions configure a single date's popup field. Root is the sole part.
 type InputDateOptions struct {
 	Label, ErrorMessage          string
 	Disabled, Invalid, Highlight bool
@@ -44,7 +43,23 @@ type InputDateOptions struct {
 	Variant                      Variant
 	Size                         Size
 	OnValueChange                func(time.Time)
-	OnRangeChange                func(ui.DateRange)
+	Decoration
+}
+```
+
+### InputDateRangeOptions
+
+```go
+// InputDateRangeOptions configure a date range's popup field. Root is the sole
+// part, and ComponentInputDate themes both fields.
+type InputDateRangeOptions struct {
+	Label, ErrorMessage          string
+	Disabled, Invalid, Highlight bool
+	Color                        Color
+	Variant                      Variant
+	Size                         Size
+	// OnValueChange reports a completed range, not its first choice.
+	OnValueChange func(ui.DateRange)
 	Decoration
 }
 ```
@@ -54,6 +69,12 @@ type InputDateOptions struct {
 ```go
 type InputDateProps interface {
 	InputDateOptions | func() InputDateOptions
+}
+```
+
+```go
+type InputDateRangeProps interface {
+	InputDateRangeOptions | func() InputDateRangeOptions
 }
 ```
 
@@ -87,7 +108,7 @@ Initialize single-date/time signals to the intended value. They always have a va
 
 Click or press Enter, Space or Down to open the calendar. Choosing closes it and returns focus; Escape follows native cancellation/dismissal. Both popup types show one month to fit compact layouts. Closing discards the local browsing cursor; application signals survive. Theme and supported field presentation changes retain an open calendar. Bind Disabled to the application flag; the enclosing nui Form/FormField disabled scope also closes the popup.
 
-InputDateOptions keeps Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. InputDate calls OnValueChange(time.Time); InputDateRange calls OnRangeChange(ui.DateRange). There is no date text editor, OnChange draft callback or OnSubmit text callback.
+InputDateOptions and InputDateRangeOptions keep Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. OnValueChange receives a time.Time from InputDate and a completed ui.DateRange from InputDateRange. There is no date text editor, OnChange draft callback or OnSubmit text callback.
 
 ##### Date and time scope
 
@@ -170,7 +191,7 @@ func (app *model) view(theme nui.Theme) {
 		}, func(field nui.Theme) {
 			nui.InputDate(field, app.Date, nui.InputDateOptions{Label: "Date"})
 		})
-		nui.InputDateRange(inner, app.Range, nui.InputDateOptions{Label: "Date range"})
+		nui.InputDateRange(inner, app.Range, nui.InputDateRangeOptions{Label: "Date range"})
 		nui.Button(inner, "Validate booking", nui.ButtonOptions{Variant: nui.Outline}).OnClick(app.Form.Submit)
 	})
 	ui.Text(func() string { return "Date: " + app.Date.Get().Format("2006-01-02") })

@@ -1,6 +1,7 @@
 package nui_test
 
 import (
+	"bytes"
 	"fmt"
 	"math"
 	"strconv"
@@ -316,6 +317,61 @@ func TestInputNumberOrientationAccessoriesAndFocus(t *testing.T) {
 			t.Fatal("clear action did not clear model/focus editor")
 		}
 		clean(t, tt)
+	}
+}
+
+func TestInputNumberStepButtonOptions(t *testing.T) {
+	for _, orientation := range []nui.Orientation{nui.Horizontal, nui.Vertical} {
+		t.Run(fmt.Sprint(orientation), func(t *testing.T) {
+			value := ui.NewSignal(nui.Set(5.0))
+			iconUp, iconDown := ui.NewSignal(false), ui.NewSignal(false)
+			blockUp, blockDown := ui.NewSignal(false), ui.NewSignal(false)
+			tt := tester(t, func() {
+				nui.InputNumber(nui.Fixed(nui.Light()), value, func() nui.InputNumberOptions {
+					up, down := nui.ButtonOptions{Disabled: blockUp.Get()}, nui.ButtonOptions{Disabled: blockDown.Get()}
+					if iconUp.Get() {
+						up.Leading = lucide.Search()
+					}
+					if iconDown.Get() {
+						down.Leading = lucide.Check()
+					}
+					return nui.InputNumberOptions{Label: "Seats", Orientation: orientation, Max: nui.Set(6.0), IncrementOptions: &up, DecrementOptions: &down}
+				}).Style(s.Width(300))
+			}, 360, 100)
+			for name, icon := range map[string]*ui.Signal[bool]{"increment": iconUp, "decrement": iconDown} {
+				before := tt.Image()
+				icon.Set(true)
+				tt.Frame()
+				if bytes.Equal(before.Pix, tt.Image().Pix) {
+					t.Errorf("Leading kept the default %s icon", name)
+				}
+			}
+			state := func(up, down bool) {
+				t.Helper()
+				tt.Frame()
+				for label, want := range map[string]bool{"Increase Seats": up, "Decrease Seats": down} {
+					if a := accessByRole(t, tt, ui.RoleButton, label); a.Disabled == want {
+						t.Fatalf("%q disabled = %v, want %v", label, a.Disabled, !want)
+					}
+				}
+			}
+			state(true, true)
+			blockUp.Set(true)
+			state(false, true)
+			click(t, tt, "Increase Seats")
+			click(t, tt, "Decrease Seats")
+			if value.Peek().Value != 4 {
+				t.Fatal("disabled increment changed the value", value.Peek())
+			}
+			blockUp.Set(false)
+			blockDown.Set(true)
+			state(true, false)
+			blockDown.Set(false)
+			value.Set(nui.Set(6.0))
+			// An enabled button option does not override the field's own limit.
+			state(false, true)
+			clean(t, tt)
+		})
 	}
 }
 

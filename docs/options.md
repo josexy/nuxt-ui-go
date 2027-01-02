@@ -110,7 +110,6 @@ Slots given through an options function restyle the parts in place when they cha
 | SelectMenu | SearchInput=true; the query resets after a selection and after closing |
 | Carousel / FileUpload | Arrows=false / Layout=UploadGrid; Dropzone, Interactive, FileDelete, and Preview true; PreviewHeight 320 DIP |
 | Sidebar | Resizable=false; Collapsible, Toggle, and AutoClose true; 256 and 64 DIP wide |
-| HeaderLayout / FooterColumns | Empty Title / 160 DIP minimum column width, 32 DIP gap |
 | Popover / Toast | Dismissible=true / native close control, 5-second timeout |
 | Listbox / Accordion | HighlightOnHover=true / Collapsible=true |
 | Calendar / RangeCalendar | Primary, MD; native cell geometry and regional week starts. RangeCalendar Months=1 (maximum 3) |

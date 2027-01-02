@@ -8,7 +8,7 @@ This page covers command search, app sidebars, bottom sheets, file selection, ch
 | App navigation, a resizable sidebar, or navigation for narrow windows | [NavigationMenu and Sidebar](#navigationmenu-and-sidebar) |
 | A controlled bottom sheet, or file selection and upload status | [Drawer](#drawer), [FileUpload](#fileupload-and-resource-ownership) |
 | Charts or rotating content | [Chart](#chart), [Carousel and Marquee](#carousel-and-marquee) |
-| Split panes, page headers and footers, and footer links | [Layout components](#splitter-headerlayout-footerlayout-and-footercolumns) |
+| Split panes, page headers and footers | [Layout components](#splitter-headerlayout-and-footerlayout) |
 
 Styles follow the usual [override order](foundations.md#override-order), and each component's state and parts are in the [state and part index](#state-and-part-index).
 
@@ -48,7 +48,7 @@ Use one palette per window. You can pass actions as a signal or getter and optio
 
 Search and style changes preserve the draft and focus. When results for a typed query arrive, the first enabled match is highlighted, including after a search delay or background search. Updating a local parent with the same ID refreshes its title and placeholder in the open level. Use the arrows, Home or End to highlight a result and Enter to run it. During composition the IME handles editing keys first. Hiding `SearchInput` moves focus to the list. Disabling the palette blocks editing, results and shortcuts. Closing keeps the current level until unmount. Search does not support pinyin, segmentation or accent folding.
 
-OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Undo and redo report each changed query through OnSearchTermChange. Use `ui.Watch` on the query signal to include app writes.
+OnSelectEvent can cancel a leaf command; use `e.ID` to tell commands apart. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Undo and redo report each changed query through OnSearchTermChange. Use `ui.Watch` on the query signal to include app writes.
 
 ### Application-owned remote results
 
@@ -123,17 +123,11 @@ In RTL, the border, button icon, handle, and overlay all flip. Place a trailing 
 
 ### Content regions and narrow windows
 
-HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with tracked Collapsed(), Open(), and Mobile() getters, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description and takes precedence over Header. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Builders run once while mounted; read scope getters in bindings or Show. Content must adapt to the compact width itself.
+HeaderContent, FooterContent, and ToggleContent receive a `SidebarScope` with tracked Collapsed(), Open(), and Mobile() getters, and can call Collapse(bool) and SetOpen(bool). HeaderContent replaces the default title and description, and also shows while the sidebar is collapsed. Actions builds an action area when the sidebar is expanded or shown in a narrow window. Builders run once while mounted; read scope getters in bindings or Show. Content must adapt to the compact width itself.
 
 With `Breakpoint: nui.Set(float32(900))`, windows narrower than 900 DIP hide the sidebar and show an open button; unset or 0 always uses the desktop layout.
 
-| Narrow-window Mode | Presentation |
-| --- | --- |
-| SidebarSlideover (default) | Opens from the side |
-| SidebarModal | A full-screen modal |
-| SidebarDrawer | A bottom sheet at 85% of the window height |
-
-The overlay is built expanded and behaves like the matching component. NavigationKey takes the current page ID; when it changes, the overlay closes unless `AutoClose` is false. Keep Sidebar mounted while it is closed. If focused content disappears, focus goes to ReturnFocus, or else to a visible built-in button or handle; if you hide all of those, provide an external button and ReturnFocus.
+The button opens the sidebar as a slideover from its own side, at its expanded width. NavigationKey takes the current page ID; when it changes, the overlay closes unless `AutoClose` is false. Keep Sidebar mounted while it is closed. If focused content disappears, focus goes to ReturnFocus, or else to a visible built-in button or handle; if you hide all of those, provide an external button and ReturnFocus.
 
 ```go
 // Store these signals in the application model, outside the view.
@@ -336,7 +330,7 @@ Both components stop automatic activity outside the viewport or in a hidden/inac
 
 An ancestor's Disabled flag blocks input while independent animation values and timers continue. To stop both, share that flag with `CarouselOptions.Disabled` or `MarqueeOptions.Disabled`, or bind its inverse to Active. Both components observe nui form-scope disabling directly.
 
-## Splitter, HeaderLayout, FooterLayout, and FooterColumns
+## Splitter, HeaderLayout, and FooterLayout
 
 ### Splitter: split two panes
 
@@ -350,15 +344,9 @@ Both panes keep a theme-scaled minimum of 40 DIP; when space runs out the layout
 
 HeaderLayout accepts Options or a getter with Title, Description, Leading and Actions. Builders take `func(Theme)` and run once while their region is mounted; use bindings inside for changing content. Adding a leading region or changing title/styles preserves the Actions controls and drafts. A non-empty title is a level-1 heading. It has no home link, sticky positioning, breakpoint menu, or routing; compose a menu button in Actions with Slideover or Sidebar. The website header example uses an application opening signal and Slideover.
 
-FooterLayout accepts Options or a getter, shows reactive Text and builds Actions once while present. Actions wrap within the available width; text/style changes preserve their controls.
+FooterLayout accepts Options or a getter, shows reactive Text and builds Actions once while present. Actions wrap within the available width; text/style changes preserve their controls. For columns of links above it, arrange `Link` in MyGo's Row and Column.
 
 HeaderLayout is the window's banner landmark and FooterLayout its content-information landmark, so a window should have at most one of each. For a header or footer inside the page, such as in a card, replace the role on the returned element: `nui.HeaderLayout(t, o).Role(ui.RoleGroup)`. Neither changes the system title bar. Because Header and Footer are part names, the functions are called HeaderLayout and FooterLayout.
-
-### FooterColumns
-
-FooterColumns accepts immutable column snapshots, a signal or getter plus Options or a getter. Columns have stable, non-empty IDs, and link IDs must be unique within each column. A non-empty Title is a level-3 heading. Links use NavigationItem's ID, Label, Icon, Active, Disabled, OnSelect, and Decoration; other NavigationItem fields are ignored.
-
-Activating a link calls its OnSelect, which can PreventDefault the root OnNavigate. Your app controls Active. Links activate with the pointer and Enter, not Space. MinColumnWidth (160 DIP) sets the column width that drives wrapping. There are no URLs or route matching.
 
 ## State and part index
 
@@ -372,11 +360,10 @@ Activating a link calls its OnSelect, which can PreventDefault the root OnNaviga
 | Carousel | Index signal; optional Paused signal | Root, Body, Item, Previous, Next, Actions, List, Indicator, Trigger, EmptySlot |
 | Marquee | Optional phase and Paused signals | Root, Body |
 | Splitter | Size signal | Root, Leading, Trailing (the panes), SeparatorSlot (drag area), Indicator (line) |
-| Sidebar | Collapse signal, optional NewSidebarState() | Root, Header, Label, Description, Actions, Trigger, Body, Footer, SeparatorSlot, Indicator; the overlay also has Panel, Backdrop, Close and decorative Thumb in drawer mode |
+| Sidebar | Collapse signal, optional NewSidebarState() | Root, Header, Label, Description, Actions, Trigger, Body, Footer, SeparatorSlot, Indicator; the overlay also has Panel, Backdrop and Close |
 | HeaderLayout | HeaderOptions | Root, Leading, Body (title text), Label, Description, Actions |
 | FooterLayout | FooterOptions | Root, Label, Actions |
-| FooterColumns | `[]FooterColumn` | Root, Body (a column), Label (its title), List, Item (a link), ItemLeadingSlot, ItemLabelSlot |
 
 ## Examples
 
-The native Gallery has all 75 component pages with an **Example parameters** panel, plus Workspace, Settings and Task browser compositions. It shares the tested examples with the website. Each window owns its models; changing pages preserves drafts and selections while closing transient overlays and canceling page-owned work. The Gallery's directory uses Sidebar and NavigationMenu. A single window-owned Toast viewport follows the Toast example's controls and returns to defaults on other pages.
+The native Gallery has all 74 component pages with an **Example parameters** panel, plus Workspace, Settings and Task browser compositions. It shares the tested examples with the website. Each window owns its models; changing pages preserves drafts and selections while closing transient overlays and canceling page-owned work. The Gallery's directory uses Sidebar and NavigationMenu. A single window-owned Toast viewport follows the Toast example's controls and returns to defaults on other pages.

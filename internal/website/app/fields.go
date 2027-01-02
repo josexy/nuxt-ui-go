@@ -90,7 +90,7 @@ func matches(f showcase.ValueField, q string, seen map[string]bool) bool {
 	}
 	seen[f.Type] = true
 	sc := schemas()[f.Type]
-	for _, child := range sc.Fields {
+	for _, child := range f.Nested(sc) {
 		if matches(child, q, seen) {
 			return true
 		}
@@ -165,6 +165,7 @@ func (n fieldNode) child(f showcase.ValueField) fieldNode {
 	if len(f.Slots) > 0 {
 		sc.Choices = f.Slots
 	}
+	sc.Fields = f.Nested(sc)
 	return fieldNode{editors: n.editors, path: n.path + "." + f.Name, schema: sc, depth: n.depth + 1,
 		get: func() (any, bool) { patch, _ := n.get(); v, ok := object(patch)[f.Name]; return v, ok },
 		fallback: func() any {

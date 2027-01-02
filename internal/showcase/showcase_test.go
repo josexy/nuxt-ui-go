@@ -23,8 +23,8 @@ import (
 // value its quick parameters offer, with no placeholder left.
 func TestCatalogAndStandaloneCode(t *testing.T) {
 	demos := Catalog()
-	if len(demos) != 75 || len(activeDemos) != len(demos) {
-		t.Fatalf("want all 75 entries, got %d catalog and %d generated", len(demos), len(activeDemos))
+	if len(demos) != 74 || len(activeDemos) != len(demos) {
+		t.Fatalf("want all 74 entries, got %d catalog and %d generated", len(demos), len(activeDemos))
 	}
 	seen := map[string]bool{}
 	for _, demo := range demos {

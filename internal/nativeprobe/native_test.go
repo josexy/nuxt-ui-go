@@ -248,7 +248,7 @@ func (c *client) parameters(label string) {
 }
 func (c *client) checkCatalog() {
 	demos := showcase.Catalog()
-	if len(demos) != 75 {
+	if len(demos) != 74 {
 		c.t.Fatalf("catalog has %d entries", len(demos))
 	}
 	for _, d := range demos {
@@ -263,7 +263,7 @@ func (c *client) checkCatalog() {
 			c.t.Fatalf("catalog page %s did not mount", d.ID)
 		}
 	}
-	c.t.Log("All 75 current catalog pages mounted through native directory navigation")
+	c.t.Log("All 74 current catalog pages mounted through native directory navigation")
 }
 func (c *client) checkThemeChoices() {
 	c.click("Appearance")

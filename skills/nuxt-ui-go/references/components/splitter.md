@@ -59,7 +59,7 @@ From the library documentation. Links point to other component references in thi
 
 ### Advanced interaction, charts, and layout
 
-#### Splitter, HeaderLayout, FooterLayout, and FooterColumns
+#### Splitter, HeaderLayout, and FooterLayout
 
 ##### Splitter: split two panes
 

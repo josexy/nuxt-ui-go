@@ -132,6 +132,26 @@ func TestAllCatalogFields(t *testing.T) {
 	}
 }
 
+// The palette panics on Modal.Title, so its editors leave it out.
+func TestRefusedNestedField(t *testing.T) {
+	a, tt := start(t, "command-palette")
+	p := a.page.Peek()
+	activate(t, tt, fmt.Sprintf("All fields · %d", fieldCount(p.bindings)))
+	activate(t, tt, fmt.Sprintf("CommandPaletteOptions · %d", len(p.bindings[0].Fields)))
+	activate(t, tt, "ModalOptions")
+	offered := func(path string) bool {
+		_, ok := tt.AccessNamed(path)
+		return ok
+	}
+	if !offered("CommandPaletteOptions.Title") || !offered("CommandPaletteOptions.Modal.Description") {
+		t.Fatal("missing palette or modal editors")
+	}
+	if offered("CommandPaletteOptions.Modal.Title") {
+		t.Error("Modal.Title is still editable")
+	}
+	clean(t, tt)
+}
+
 func TestQuickOverrideAndReset(t *testing.T) {
 	a, tt := start(t, "button")
 	p := a.page.Peek()

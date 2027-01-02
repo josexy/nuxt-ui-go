@@ -351,6 +351,87 @@ func TestCommandCancellableActivationAndPublication(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestCommandSelectEventRoutesByID(t *testing.T) {
+	open, query := ui.NewSignal(true), ui.NewSignal("")
+	var log []string
+	add := func(s string) { log = append(log, s) }
+	items := []nui.CommandAction{
+		{ID: "delete", Label: "Delete file", OnSelect: func() { add("delete") }},
+		{ID: "open", Label: "Open file", OnSelect: func() { add("open") }},
+		{ID: "more", Label: "More", Children: []nui.CommandAction{{ID: "rename", Label: "Rename file", OnSelect: func() { add("rename") }}}},
+	}
+	tt := tester(t, func() {
+		nui.CommandPalette(nui.App(nui.AppConfig{DisableAnimations: true}), open, query, items, nui.CommandPaletteOptions{
+			Title: "Commands",
+			OnSelectEvent: func(e *nui.CommandEvent) {
+				add("event " + e.ID)
+				if e.ID == "delete" {
+					e.PreventDefault()
+				}
+			},
+			OnSelect: func(id string) { add("select " + id) },
+		})
+	}, 800, 700)
+	expect := func(shown bool, want ...string) {
+		t.Helper()
+		if !slices.Equal(log, want) || open.Peek() != shown {
+			t.Fatalf("log = %q, open = %v; want %q, %v", log, open.Peek(), want, shown)
+		}
+		log = nil
+	}
+	click(t, tt, "Delete file")
+	expect(true, "event delete")
+	click(t, tt, "Open file")
+	expect(false, "event open", "open", "select open")
+	open.Set(true)
+	tt.Frame()
+	// Entering a submenu is navigation, so only its leaf reports an event.
+	click(t, tt, "More")
+	expect(true)
+	click(t, tt, "Rename file")
+	expect(false, "event rename", "rename", "select rename")
+	clean(t, tt)
+}
+
+func TestCommandPaletteRejectsModalTitle(t *testing.T) {
+	const want = "nui: CommandPalette does not support Modal.Title; use Title"
+	rejects := func(t *testing.T, fn func()) {
+		t.Helper()
+		defer func() {
+			if got := recover(); got != want {
+				t.Fatalf("panic = %v, want %q", got, want)
+			}
+		}()
+		fn()
+	}
+	for _, shown := range []bool{false, true} {
+		t.Run(fmt.Sprintf("open %v", shown), func(t *testing.T) {
+			view := func(opts func() nui.CommandPaletteOptions) func() {
+				return func() {
+					nui.CommandPalette(nui.Fixed(nui.Light()), ui.NewSignal(shown), ui.NewSignal(""), commandActions(), opts)
+				}
+			}
+			rejects(t, func() {
+				tester(t, view(func() nui.CommandPaletteOptions {
+					return nui.CommandPaletteOptions{Modal: nui.ModalOptions{Title: "Ignored"}}
+				}), 800, 700)
+			})
+			title := ui.NewSignal("")
+			tt := tester(t, view(func() nui.CommandPaletteOptions {
+				return nui.CommandPaletteOptions{Title: "Commands", Modal: nui.ModalOptions{Title: title.Get(), Description: "Find a command"}}
+			}), 800, 700)
+			if _, ok := tt.AccessByRole(ui.RoleDialog, "Commands"); ok != shown {
+				t.Fatal("palette title did not name the dialog")
+			}
+			clean(t, tt)
+			rejects(t, func() {
+				title.Set("Ignored")
+				tt.Frame()
+			})
+		})
+	}
+}
+
 func TestCommandExternalStatusAnnouncementsAndPresentation(t *testing.T) {
 	open, query, size := ui.NewSignal(true), ui.NewSignal(""), ui.NewSignal(nui.MD)
 	results := ui.NewSignalFunc(nui.CommandResults{Items: []nui.CommandAction{{ID: "one", Label: "One"}}}, nil)

@@ -165,7 +165,6 @@ const (
 	ComponentSidebar        Component = "sidebar"
 	ComponentHeader         Component = "header"
 	ComponentFooter         Component = "footer"
-	ComponentFooterColumns  Component = "footer-columns"
 )
 
 type Slot string

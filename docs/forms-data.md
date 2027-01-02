@@ -106,7 +106,7 @@ Valid typing updates the model. If OnValueChange restores the previous value, th
 
 `OnChange` reports each draft edit, including invalid text and [undo and redo](compatibility.md#undo-and-redo-notifications). `OnValueChange` runs once if the edit changes the committed number or clears an optional value. Stepping calls only `OnValueChange` when the number changes. Application assignments are silent.
 
-Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. Their Options, Icon and Disabled fields customize the buttons. FocusOnChange defaults to returning focus to the editor. With `FocusOnChange: nui.Set(false)`, clicking a step button leaves focus there without a ring. Tab or Space shows keyboard focus. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
+Horizontal orientation places minus/plus on logical start/end; Vertical stacks them at logical end. Increment/Decrement control visibility; hiding them keeps the editor text centered. IncrementOptions and DecrementOptions customize the buttons. Leading replaces the icon. Disabled turns off that button only, leaving the keyboard and wheel active. FocusOnChange defaults to returning focus to the editor. With `FocusOnChange: nui.Set(false)`, clicking a step button leaves focus there without a ring. Tab or Space shows keyboard focus. Use Slots for Root, Editor, Leading, Trailing, IncrementSlot and DecrementSlot; button-local Slots apply after the component's step-button slots. Accessories and the clear button reserve their own space beside the step buttons.
 
 ### InputTags
 
@@ -283,7 +283,7 @@ Color scopes the native accent palette; Size adjusts inherited text sizing while
 
 Click or press Enter, Space or Down to open the calendar. Choosing closes it and returns focus; Escape follows native cancellation/dismissal. Both popup types show one month to fit compact layouts. Closing discards the local browsing cursor; application signals survive. Theme and supported field presentation changes retain an open calendar. Bind Disabled to the application flag; the enclosing nui Form/FormField disabled scope also closes the popup.
 
-InputDateOptions keeps Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. InputDate calls OnValueChange(time.Time); InputDateRange calls OnRangeChange(ui.DateRange). There is no date text editor, OnChange draft callback or OnSubmit text callback.
+InputDateOptions and InputDateRangeOptions keep Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. OnValueChange receives a time.Time from InputDate and a completed ui.DateRange from InputDateRange. There is no date text editor, OnChange draft callback or OnSubmit text callback.
 
 ### InputTime
 

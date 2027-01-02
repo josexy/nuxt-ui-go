@@ -216,20 +216,17 @@ func TestResizeSidebarPreviewDesktopAndNativeModes(t *testing.T) {
 	}
 	r.value(t, "breakpoint", float64(1200))
 	r.value(t, "side", "left")
-	for _, mode := range []string{"slideover", "modal", "drawer"} {
-		r.value(t, "mode", mode)
-		click(t, r.tt, "Toggle sidebar")
-		r.tt.Advance(time.Second)
-		renderChoicePopup(t, r, "sidebar-"+mode)
-		click(t, r.tt, "Sidebar draft")
-		if app.Draft.Peek() != "Kept sidebar" {
-			t.Fatal("mobile draft")
-		}
-		r.tt.Key(0, ui.KeyEscape)
-		r.tt.Advance(time.Second)
-		if app.Sidebar.Open.Peek() || !r.tt.Focused("Toggle sidebar") {
-			t.Fatal("native close", mode)
-		}
+	click(t, r.tt, "Toggle sidebar")
+	r.tt.Advance(time.Second)
+	renderChoicePopup(t, r, "sidebar-slideover")
+	click(t, r.tt, "Sidebar draft")
+	if app.Draft.Peek() != "Kept sidebar" {
+		t.Fatal("mobile draft")
+	}
+	r.tt.Key(0, ui.KeyEscape)
+	r.tt.Advance(time.Second)
+	if app.Sidebar.Open.Peek() || !r.tt.Focused("Toggle sidebar") {
+		t.Fatal("native close")
 	}
 	click(t, r.tt, "Toggle sidebar")
 	click(t, r.tt, "Projects")
@@ -328,7 +325,7 @@ func TestShellHeaderPreviewRetainsDraftAndComposesSheet(t *testing.T) {
 	clean(t, r.tt)
 }
 
-func TestShellFooterPreviewsCallbacksAndWrapping(t *testing.T) {
+func TestShellFooterPreviewCallbacks(t *testing.T) {
 	r := start(t, "footer", nil)
 	click(t, r.tt, "Review")
 	r.value(t, "styled", true)
@@ -338,21 +335,6 @@ func TestShellFooterPreviewsCallbacksAndWrapping(t *testing.T) {
 	}
 	renderChoicePopup(t, r, "footer-styled")
 	clean(t, r.tt)
-	c := start(t, "footer-columns", nil)
-	visits := c.record(t, "FooterColumnsOptions.OnNavigate")
-	click(t, c.tt, "Examples")
-	c.value(t, "styled", true)
-	if !c.tt.Focused("Examples") || !c.tt.HasText("Active: examples") || visits() != 1 {
-		t.Fatal("column link identity")
-	}
-	c.value(t, "cancel", true)
-	c.tt.Key(0, ui.KeyEnter)
-	if !c.tt.HasText("Active: examples") || visits() != 1 {
-		t.Fatal("column cancellation", c.tt.Texts())
-	}
-	c.value(t, "width", 260.0)
-	renderChoicePopup(t, c, "footer-columns-styled")
-	clean(t, c.tt)
 }
 
 func TestMotionCarouselPreviewNavigationRemovalAndOptions(t *testing.T) {

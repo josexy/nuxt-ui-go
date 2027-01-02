@@ -1153,8 +1153,6 @@ func (g *generator) example(d showcase.Demo) (string, error) {
 	switch d.ID {
 	case "footer":
 		config.Values = map[string]any{"label": "A native workspace built with NuxtUI Go, with room for a longer status message."}
-	case "footer-columns":
-		d.Body = strings.ReplaceAll(d.Body, `"完整组件说明与使用指南"`, `"Complete component documentation and usage guide"`)
 	}
 	// Source gives the program cleaned of the preview's parameters.
 	_, full, err := d.Source(config)

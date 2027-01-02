@@ -799,10 +799,6 @@
     "zh": "SideLeft 默认位于阅读方向起始侧，SideRight 位于结束侧；RTL 时镜像。应用负责调整侧栏在布局中的顺序。",
     "en": "SideLeft is the leading side by default; SideRight is trailing. Both mirror in RTL. The application places the sidebar in layout order."
   },
-  "SidebarOptions.Mode": {
-    "zh": "窄窗口模式：SidebarSlideover（默认）、SidebarModal（全屏）或 SidebarDrawer（底部）。",
-    "en": "Narrow-window mode: SidebarSlideover (default), SidebarModal (fullscreen), or SidebarDrawer (bottom sheet)."
-  },
   "SidebarOptions.Toggle": {
     "zh": "显示内置收起或窄窗口打开按钮；默认 true。隐藏后可使用外部按钮控制状态。",
     "en": "Show the built-in collapse or narrow-window opener; true by default. An external button can control state when hidden."
@@ -856,8 +852,8 @@
     "en": "Close the narrow-window sidebar when NavigationKey changes; true by default."
   },
   "HeaderContent": {
-    "zh": "创建标题区，可根据 Collapsed、Open、Mobile 调整内容；设置后优先于 Header。",
-    "en": "Build header content using Collapsed, Open and Mobile state. Takes precedence over Header."
+    "zh": "创建标题区，可根据 Collapsed、Open、Mobile 调整内容。",
+    "en": "Build header content using Collapsed, Open and Mobile state."
   },
   "FooterContent": {
     "zh": "创建底部内容，可按收起状态调整显示。",
@@ -882,10 +878,6 @@
   "PopupPlacement": {
     "zh": "紧凑导航子菜单和提示的位置，默认在阅读方向结束侧；右侧栏可显式改为 LeftStart。",
     "en": "Compact navigation popup and tooltip placement; defaults to the reading direction's trailing side. Right sidebars can use LeftStart."
-  },
-  "MinColumnWidth": {
-    "zh": "导航栏目最小宽度。",
-    "en": "Minimum navigation column width."
   },
   "Image": {
     "zh": "应用持有的位图资源。",
@@ -1500,8 +1492,8 @@
     "en": "Multiline input does not support password masking: true panics."
   },
   "TextareaOptions.OnSubmit": {
-    "zh": "原生多行输入不会自动提交；Enter 和 Shift+Enter 插入换行，不触发此回调。需要提交时使用独立按钮或应用快捷键。",
-    "en": "Multiline input does not submit automatically. Enter and Shift+Enter insert a line without invoking this callback. Use a separate button or an application shortcut to submit."
+    "zh": "按 Ctrl+Enter（macOS 为 Cmd+Enter）时调用。Enter 和 Shift+Enter 插入换行，不触发此回调。",
+    "en": "Called on Ctrl+Enter (Cmd+Enter on macOS). Enter and Shift+Enter insert a line without calling it."
   },
   "TextareaOptions.Rows": {
     "zh": "基础行数，≤0 时为 3；关闭 AutoResize 时固定使用该行数。",
@@ -2556,28 +2548,12 @@
     "en": "Defaults to true. Hiding the decrement button keeps the editor text centered."
   },
   "InputNumberOptions.IncrementOptions": {
-    "zh": "增加按钮配置，默认继承字段颜色和尺寸、使用 LinkVariant。按钮按字段布局定位；默认图标始终存在，Avatar 不替代它。",
-    "en": "Increment button configuration, inheriting field color/size and LinkVariant. Geometry follows the field layout. A default icon is always present and is not replaced by Avatar."
+    "zh": "增加按钮配置，默认继承字段颜色和尺寸、使用 LinkVariant。Leading 替换默认图标（横向加号、纵向上箭头）；Avatar 不替代它。Disabled 仅禁用此按钮，键盘与滚轮不受影响；字段只读、禁用或无法继续增大时按钮始终禁用。",
+    "en": "Increment button configuration, inheriting field color/size and LinkVariant. Leading replaces the default icon (plus, or chevron-up when vertical); Avatar does not. Disabled affects only this button, not keys or the wheel. The button is always disabled when the field is read-only, disabled or cannot increase."
   },
   "InputNumberOptions.DecrementOptions": {
-    "zh": "减少按钮配置，规则与 IncrementOptions 相同；按钮局部 Slots 在字段增减按钮样式之后应用。",
-    "en": "Decrement button configuration with the same defaults as IncrementOptions; button-local Slots apply after the field step-button styles."
-  },
-  "InputNumberOptions.IncrementIcon": {
-    "zh": "覆盖增加图标。默认横向加号、纵向上箭头；显式图标不旋转，IncrementOptions.Leading 优先。",
-    "en": "Overrides the increment icon. Defaults are plus horizontally and chevron-up vertically; explicit icons are not rotated. IncrementOptions.Leading takes precedence."
-  },
-  "InputNumberOptions.DecrementIcon": {
-    "zh": "覆盖减少图标。默认横向减号、纵向下箭头；DecrementOptions.Leading 优先。",
-    "en": "Overrides the decrement icon. Defaults are minus horizontally and chevron-down vertically; DecrementOptions.Leading takes precedence."
-  },
-  "InputNumberOptions.IncrementDisabled": {
-    "zh": "仅禁用增加按钮，不禁用键盘或滚轮；控件只读、禁用或无法继续增大时同样不可用。",
-    "en": "Disables only the increment control, not keys or wheel. Read-only, disabled and no-larger-value states also disable it."
-  },
-  "InputNumberOptions.DecrementDisabled": {
-    "zh": "仅禁用减少按钮；键盘与滚轮仍按字段范围工作。",
-    "en": "Disables only the decrement control; keys and wheel continue to follow field bounds."
+    "zh": "减少按钮配置，规则与 IncrementOptions 相同；默认图标为横向减号、纵向下箭头。按钮局部 Slots 在字段增减按钮样式之后应用。",
+    "en": "Decrement button configuration with the same rules as IncrementOptions. The default icon is minus, or chevron-down when vertical. Button-local Slots apply after the field step-button styles."
   },
   "InputNumberOptions.OnValueChange": {
     "zh": "用户编辑、撤销或重做使提交的数值变化时触发一次。应用赋值和放宽范围使草稿生效时不触发。float64 信号不会提交空值。",
@@ -3116,8 +3092,12 @@
     "en": "Reports a changed highlight after keyboard navigation, hover or typing. The first enabled result is highlighted when the typed query finishes."
   },
   "CommandPaletteOptions.OnSelectEvent": {
-    "zh": "叶命令执行前调用；PreventDefault 取消关闭和执行，单项处理器优先。",
-    "en": "Runs before a leaf action; PreventDefault cancels closing and execution. An action handler takes precedence."
+    "zh": "叶命令执行前调用，用 e.ID 区分命令；PreventDefault 取消关闭和执行。",
+    "en": "Runs before a leaf command; tell commands apart by e.ID. PreventDefault cancels closing and execution."
+  },
+  "CommandPaletteOptions.Modal": {
+    "zh": "外层对话框的配置。标题请用面板自身的 Title；设置 Modal.Title 会 panic。",
+    "en": "Configures the surrounding dialog. Use the palette's own Title for its heading; setting Modal.Title panics."
   },
   "CommandPaletteOptions.CloseOnSelect": {
     "zh": "默认 true，执行叶命令前关闭；false 允许重复执行并保留面板。",
@@ -3158,10 +3138,6 @@
   "CommandAction.Active": {
     "zh": "固定强调外观，不表示可多选的受控值。",
     "en": "Persistent visual emphasis, not a controlled multiple-selection value."
-  },
-  "CommandAction.OnSelectEvent": {
-    "zh": "叶命令执行前的可取消回调，优先于全局处理器。",
-    "en": "Cancelable pre-execution callback for a leaf, overriding the palette handler."
   },
   "CommandAction.Disabled": {
     "zh": "禁用该命令及其后代的执行快捷键。",
@@ -3656,8 +3632,8 @@
     "en": "Live Element pointer for focus restoration on close/unmount. Keep it in the view, not a model shared across windows. Reveals the target by default."
   },
   "SidebarOptions.HeaderContent": {
-    "zh": "替换默认标题和描述；桌面 Toggle 与 Actions 仍由组件构建。优先于旧 Header。",
-    "en": "Replaces the default title and description; desktop Toggle and Actions remain component-owned. Takes precedence over legacy Header."
+    "zh": "替换默认标题和描述，收起时也显示；桌面 Toggle 与 Actions 仍由组件构建。",
+    "en": "Replaces the default title and description, and also shows while collapsed. Desktop Toggle and Actions remain component-owned."
   },
   "HeaderOptions.Title": {
     "zh": "标题，默认空；非空时在页眉区域（ui.RoleBanner）内显示原生一级标题，不会自动生成首页链接。",
@@ -3682,26 +3658,6 @@
   "FooterOptions.Actions": {
     "zh": "动作区域构建函数，每次挂载运行一次；文本或样式更新保留内部控件身份。",
     "en": "Action-region builder, once per mounting; text/style updates retain its controls."
-  },
-  "FooterColumnsOptions.MinColumnWidth": {
-    "zh": "首选最小列宽，默认 160 DIP，非正值使用默认；列与链接仍受可用宽度约束。必须有限。",
-    "en": "Preferred minimum column width, default 160 DIP; nonpositive values use the default. Columns and links still fit available width. Must be finite."
-  },
-  "FooterColumnsOptions.OnNavigate": {
-    "zh": "可用链接被激活且单项 OnSelect 未取消时，通知其 ID；禁用项不通知。",
-    "en": "Notifies the ID when an enabled link activates and item OnSelect did not cancel it. Disabled entries are silent."
-  },
-  "FooterColumn.ID": {
-    "zh": "列的稳定非空 ID，在当前列表中唯一；改变顺序或标题时保留。",
-    "en": "Stable nonempty column ID, unique in the list; retain it when changing order or title."
-  },
-  "FooterColumn.Title": {
-    "zh": "列标题；非空时为原生三级标题。",
-    "en": "Column title; nonempty content becomes a native level-three heading."
-  },
-  "FooterColumn.Items": {
-    "zh": "不可变链接列表；使用 ID、Label、Icon、Active、Disabled、OnSelect 和 Slots。OnSelect 可取消导航。",
-    "en": "Immutable links using ID, Label, Icon, Active, Disabled, OnSelect and Slots. OnSelect can cancel navigation."
   },
   "DisableAnimations": {
     "zh": "关闭明暗两套主题下全部 nui 组件动画（设置 Motion.Disabled），支持运行时切换。不影响 MyGo 自身滚动和光标动画，如需一并关闭可在视图中调用 c.DisableAnimations()。",
@@ -4248,12 +4204,24 @@
     "en": "Called once after an effective native user change. Application assignments and browsing are silent. A range notifies when its second end is chosen."
   },
   "InputDateOptions.OnValueChange": {
-    "zh": "有效原生用户修改后调用一次，应用赋值及浏览静默。区间在选定第二个端点时通知。",
-    "en": "Called once after an effective native user change. Application assignments and browsing are silent. A range notifies when its second end is chosen."
+    "zh": "有效原生用户修改后调用一次，应用赋值及浏览静默。",
+    "en": "Called once after an effective native user change. Application assignments and browsing are silent."
   },
-  "InputDateOptions.OnRangeChange": {
-    "zh": "有效原生用户修改后调用一次，应用赋值及浏览静默。区间在选定第二个端点时通知。",
-    "en": "Called once after an effective native user change. Application assignments and browsing are silent. A range notifies when its second end is chosen."
+  "InputDateRangeOptions.Slots": {
+    "zh": "仅 Root；原生单元格、时间段、分隔符及焦点表现没有独立样式部件。",
+    "en": "Root only. Native cells, segments, separators and focus presentation have no independent style parts."
+  },
+  "InputDateRangeOptions.Disabled": {
+    "zh": "阻止原生用户交互，应用赋值仍显示且不触发回调。日期弹窗在禁用时关闭。",
+    "en": "Prevents native user interaction. Application value assignments remain visible and silent. Date popups close when disabled."
+  },
+  "InputDateRangeOptions.Size": {
+    "zh": "默认 MD，并继承字段尺寸。XS–XL 调整文字及字段尺寸，日历单元格保持原生几何尺寸。",
+    "en": "Defaults to MD and inherits field size. XS–XL changes text and field sizing; calendar cells retain native geometry."
+  },
+  "InputDateRangeOptions.OnValueChange": {
+    "zh": "选定第二个端点时调用一次；首次选择仅预览，应用赋值及浏览静默。",
+    "en": "Called once when the second end is chosen. The first choice only previews; application assignments and browsing are silent."
   },
   "InputTimeOptions.OnValueChange": {
     "zh": "有效原生用户修改后调用一次，应用赋值及浏览静默。区间在选定第二个端点时通知。",
@@ -4343,10 +4311,6 @@
     "zh": "组件支持的主题样式槽；单项覆盖在组件覆盖之后应用。",
     "en": "Supported component style slots; per-item overrides apply after component overrides."
   },
-  "FooterColumnsOptions.Slots": {
-    "zh": "组件支持的主题样式槽；单项覆盖在组件覆盖之后应用。",
-    "en": "Supported component style slots; per-item overrides apply after component overrides."
-  },
   "DrawerOptions.Extent": {
     "zh": "初始高度（DIP），默认取可用高度的一半。重新打开或修改此值会重设拖动后的高度。",
     "en": "Starting height in DIP, defaulting to half the available height. Reopening or changing this value resets a manual resize."
@@ -4392,8 +4356,8 @@
     "en": "Root styles the container and Body each presentation copy, with reactive theme and instance overrides."
   },
   "SidebarOptions.Slots": {
-    "zh": "Root、Header、Label、Description、Actions、Trigger、Body、Footer、SeparatorSlot、Indicator；弹层另有 Panel、Backdrop、Close，抽屉有装饰 Thumb。",
-    "en": "Root, Header, Label, Description, Actions, Trigger, Body, Footer, SeparatorSlot, Indicator; overlays also expose Panel, Backdrop, Close, and a decorative Thumb in drawer mode."
+    "zh": "Root、Header、Label、Description、Actions、Trigger、Body、Footer、SeparatorSlot、Indicator；窄窗口弹层另有 Panel、Backdrop、Close。",
+    "en": "Root, Header, Label, Description, Actions, Trigger, Body, Footer, SeparatorSlot, Indicator; the narrow-window slideover also exposes Panel, Backdrop and Close."
   },
   "SplitterOptions.Slots": {
     "zh": "支持 Root、Leading / Trailing（两个面板）、SeparatorSlot（8 DIP 拖拽热区）和 Indicator（1 DIP 中间线）。",

@@ -59,12 +59,15 @@ type CommandPaletteOptions struct {
 	EmptyText                                               string
 	BuildEmpty                                              func(Theme, func() string)
 	OnSearchTermChange, OnHighlight, OnParentChange         func(string)
-	OnSelectEvent                                           func(*CommandEvent)
-	CloseOnSelect                                           Optional[bool]
+	// OnSelectEvent runs before a leaf command and can cancel it.
+	OnSelectEvent func(*CommandEvent)
+	CloseOnSelect Optional[bool]
 	// Results switches to application-filtered publications; nil uses local search.
 	Results  *ui.Signal[CommandResults]
 	OnSelect func(string)
-	Modal    ModalOptions
+	// Modal configures the surrounding dialog. Its Title must stay empty: the
+	// palette's own Title names the dialog.
+	Modal ModalOptions
 	Decoration
 }
 ```
@@ -88,7 +91,6 @@ type CommandAction struct {
 	Loading, Active, Disabled               bool
 	Children                                []CommandAction
 	OnSelect                                func()
-	OnSelectEvent                           func(*CommandEvent)
 	Decoration
 }
 ```
@@ -110,11 +112,13 @@ type CommandResults struct {
 ### CommandEvent
 
 ```go
+// CommandEvent names a leaf command before it runs.
 type CommandEvent struct {
 	ID string
 	// contains filtered or unexported fields
 }
 
+// PreventDefault cancels the command and leaves the palette open.
 func (e *CommandEvent) PreventDefault()
 ```
 
@@ -202,7 +206,7 @@ Use one palette per window. You can pass actions as a signal or getter and optio
 
 Search and style changes preserve the draft and focus. When results for a typed query arrive, the first enabled match is highlighted, including after a search delay or background search. Updating a local parent with the same ID refreshes its title and placeholder in the open level. Use the arrows, Home or End to highlight a result and Enter to run it. During composition the IME handles editing keys first. Hiding `SearchInput` moves focus to the list. Disabling the palette blocks editing, results and shortcuts. Closing keeps the current level until unmount. Search does not support pinyin, segmentation or accent folding.
 
-OnSelectEvent can cancel a leaf command. An action's handler takes precedence over the root handler. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Undo and redo report each changed query through OnSearchTermChange. Use `ui.Watch` on the query signal to include app writes.
+OnSelectEvent can cancel a leaf command; use `e.ID` to tell commands apart. A successful activation closes by default and calls the action's OnSelect and the root OnSelect exactly once. CloseOnSelect false keeps the palette open. Changes made by the cancellation handler invalidate the old activation. Repeated activation while open still reports each execution. App assignments and presentation changes are silent. Undo and redo report each changed query through OnSearchTermChange. Use `ui.Watch` on the query signal to include app writes.
 
 ##### Application-owned remote results
 
