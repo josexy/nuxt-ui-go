@@ -958,9 +958,6 @@ func TestTableLoadingSharesProgressPresets(t *testing.T) {
 			}
 		})
 	}
-	if nui.TableLoadingElastic != nui.LoadingElastic || nui.TableLoadingCarouselInverse != nui.LoadingCarouselInverse {
-		t.Fatal("the Table presets are not the shared ones")
-	}
 }
 
 // The Progress half is TestLoadingAnimationValidation in feedback_test.go.
@@ -971,7 +968,7 @@ func TestTableLoadingAnimationValidation(t *testing.T) {
 		}
 	}()
 	ui.NewTester(func() {
-		nui.Table(nui.App(nui.AppConfig{}), []string(nil), func(v string) string { return v }, nil, nui.TableOptions{Label: "Rows", LoadingAnimation: nui.TableLoadingElastic + 1})
+		nui.Table(nui.App(nui.AppConfig{}), []string(nil), func(v string) string { return v }, nil, nui.TableOptions{Label: "Rows", LoadingAnimation: nui.LoadingElastic + 1})
 	}, 300, 200)
 }
 

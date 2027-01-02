@@ -98,7 +98,7 @@ type KeyedTableOptions[K TableKey] struct {
 	// BuildLoading replaces the empty content.
 	Loading                                bool
 	LoadingColor                           Color
-	LoadingAnimation                       TableLoadingAnimation
+	LoadingAnimation                       LoadingAnimation
 	BuildCaption, BuildEmpty, BuildLoading func()
 	// OnSortChange runs as the user changes the sort, with the new order.
 	OnSortChange func([]ui.SortOrder)
@@ -196,11 +196,6 @@ const (
 	// LoadingElastic grows it from the middle to the whole track and back.
 	LoadingElastic
 )
-```
-
-```go
-// TableLoadingAnimation is the LoadingAnimation of Table's loading bar.
-type TableLoadingAnimation = LoadingAnimation
 ```
 
 ```go
@@ -407,7 +402,7 @@ func (app *model) view(theme nui.Theme) {
 			popup := ui.NewSignal(false)
 			table := nui.Table(theme, func() []string {
 				return app.Items.Get()
-			}, func(v string) string { return v }, cols, nui.TableOptions{Label: "Projects", Caption: "Project records", Height: float32(240), LoadingAnimation: nui.TableLoadingCarousel, RowHeight: float32(0), Selected: app.Selected, Sort: app.Sort, SortBy: orders, Cells: cells, BuildCaption: caption, BuildLoading: func() { ui.Text("Loading projects") }, OnSortChange: func(next []ui.SortOrder) {
+			}, func(v string) string { return v }, cols, nui.TableOptions{Label: "Projects", Caption: "Project records", Height: float32(240), LoadingAnimation: nui.LoadingCarousel, RowHeight: float32(0), Selected: app.Selected, Sort: app.Sort, SortBy: orders, Cells: cells, BuildCaption: caption, BuildLoading: func() { ui.Text("Loading projects") }, OnSortChange: func(next []ui.SortOrder) {
 				app.Orders.Set(next)
 			}, OnActivate: app.Activated.Set})
 			nui.Button(theme, "Open table popup", nui.ButtonOptions{Variant: nui.Outline}).OnClick(func() {

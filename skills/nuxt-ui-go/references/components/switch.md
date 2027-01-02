@@ -30,23 +30,13 @@ func Switch[P SwitchProps](t Theme, value *ui.Signal[bool], props P) ui.Element
 ### SwitchOptions
 
 ```go
-type SwitchOptions = ToggleOptions
-```
-
-### Related types
-
-```go
-type SwitchProps interface {
-	ToggleOptions | func() ToggleOptions
-}
-```
-
-```go
-type ToggleOptions struct {
-	Label, Description, ErrorMessage        string
-	Disabled, Invalid                       bool
-	Color                                   Color
-	Size                                    Size
+// SwitchOptions are a Switch's options.
+type SwitchOptions struct {
+	Label, Description, ErrorMessage string
+	Disabled, Invalid                bool
+	Color                            Color
+	Size                             Size
+	// Loading turns LoadingIcon in the thumb and blocks the switch.
 	Loading                                 bool
 	LoadingIcon, CheckedIcon, UncheckedIcon *ui.SVG
 	Variant                                 ChoiceVariant
@@ -54,7 +44,14 @@ type ToggleOptions struct {
 	Highlight                               bool
 	OnChange                                func(bool)
 	Decoration
-	// contains filtered or unexported fields
+}
+```
+
+### Related types
+
+```go
+type SwitchProps interface {
+	SwitchOptions | func() SwitchOptions
 }
 ```
 
@@ -100,7 +97,7 @@ Options are slices, signals or getters of immutable snapshots. Their unique, ref
 
 ##### Options and keyboard
 
-Checkbox and Switch share ToggleOptions (CheckboxOptions and SwitchOptions are aliases): Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange, and Decoration. Loading, LoadingIcon, and UncheckedIcon apply only to Switch; a loading Switch cannot be toggled. The groups use ChoiceGroupOptions, which adds Horizontal, Loop, Max (CheckboxGroup only), and a parameterless OnChange.
+CheckboxOptions, SwitchOptions, CheckboxGroupOptions and RadioGroupOptions all have Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange and Decoration. SwitchOptions adds Loading, LoadingIcon and UncheckedIcon; a loading Switch cannot be toggled. The group options add Horizontal and Loop, and their OnChange takes no argument. CheckboxGroupOptions also has Max.
 
 | Option | Values |
 | --- | --- |

@@ -65,7 +65,7 @@ Reference file: `references/components/<id>.md`, where the id is the component n
 | Forms and data | Form `form` · InputNumber `input-number` · InputTags `input-tags` · PinInput `pin-input` · InputRating `input-rating` · Listbox `listbox` · SelectMenu `select-menu` · Calendar `calendar` · InputDate `input-date` · InputTime `input-time` · ColorPicker `color-picker` · Table `table` · Tree `tree` |
 | Advanced and layout | CommandPalette `command-palette` · NavigationMenu `navigation-menu` · Drawer `drawer` · FileUpload `file-upload` · Chart `chart` · Carousel `carousel` · Marquee `marquee` · Splitter `splitter` · Sidebar `sidebar` · HeaderLayout `header` · FooterLayout `footer` · FooterColumns `footer-columns` |
 
-Functions documented inside another component's reference: `CheckboxTri` → `checkbox`, `RangeSlider` → `slider`, `ToggleGroupMultiple` → `toggle-group`, `SelectMultiple` → `select`, `InputMenuMultiple` and `SearchSelect` → `input-menu`, `ListboxMultiple` → `listbox`, `SelectMenuMultiple` → `select-menu`, `TreeMultiple` → `tree`, `RangeCalendar` → `calendar`, `InputDateRange` → `input-date`, `ToastViewport` and `CloseToast` → `toast`, `ParseNumber` → `input-number`, `AddTags` → `input-tags`, `Initials` → `avatar`, `FormatKey` → `kbd`, `Themed` and `SupportedLocales` → `app`, palettes, `Tokens`, `NewTokens`, `Fixed` and `Theme.Derive` → `theme`.
+Functions documented inside another component's reference: `CheckboxTri` → `checkbox`, `RangeSlider` → `slider`, `ToggleGroupMultiple` → `toggle-group`, `SelectMultiple` → `select`, `InputMenuMultiple` → `input-menu`, `ListboxMultiple` → `listbox`, `SelectMenuMultiple` → `select-menu`, `TreeMultiple` → `tree`, `RangeCalendar` → `calendar`, `InputDateRange` → `input-date`, `ToastViewport` and `CloseToast` → `toast`, `ParseNumber` → `input-number`, `AddTags` → `input-tags`, `Initials` → `avatar`, `FormatKey` → `kbd`, `Themed` and `SupportedLocales` → `app`, palettes, `Tokens`, `NewTokens`, `Fixed` and `Theme.Derive` → `theme`.
 
 ## Choosing between similar components
 
@@ -76,7 +76,7 @@ Functions documented inside another component's reference: `CheckboxTri` → `ch
 | A trigger with a search field in the popup, for large or async lists | `select-menu` (builds on `listbox`) |
 | An always-visible selectable list | `listbox` |
 | A single on/off value | `checkbox` or `switch`. Tri-state: `CheckboxTri` in `checkbox` |
-| A pressable on/off button | `toggle` (`ToggleButtonOptions`, separate from Checkbox/Switch's `ToggleOptions`) |
+| A pressable on/off button | `toggle` (`ToggleButtonOptions`) |
 | A group of single or multiple toggle buttons | `toggle-group` (`ToggleGroup` for one value, `ToggleGroupMultiple` for several) |
 | Several values from visible options, or exactly one | `checkbox-group`, `radio-group` |
 | Numbers, ranges, stars, codes, tags | `input-number`, `slider` (`RangeSlider`), `input-rating`, `pin-input`, `input-tags` |

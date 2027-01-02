@@ -109,9 +109,6 @@ var componentSlots = map[string][]string{
 // slotsOf returns the slots of the component an Options type styles, or of
 // the component a ComponentTheme is given for (component, as "ComponentButton").
 func slotsOf(owner, component string) []string {
-	if (owner == "ToggleOptions" || owner == "ChoiceGroupOptions") && component != "" {
-		owner = component + "Options"
-	}
 	if owner == "ComponentTheme" && component != "" {
 		owner = strings.TrimPrefix(component, "Component") + "Options"
 	}

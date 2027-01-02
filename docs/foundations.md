@@ -265,12 +265,12 @@ MyGo can still pass `file:` and custom schemes to the system. For untrusted cont
 
 ### Toggle and ToggleGroup
 
-`Toggle` binds a `*ui.Signal[bool]` and takes `ToggleButtonOptions` (separate from the legacy `ToggleOptions` alias behind `CheckboxOptions` and `SwitchOptions`), or a function returning them, which it follows in place. `ToggleGroup` binds a `*ui.Signal[T]` and `ToggleGroupMultiple` a `*SelectionState[T]`, an ordered selection (see [reactive items and selection](inputs.md#reactive-items-and-selection)). Keep the bound state in your app model; icon-only toggles require `AccessibleLabel`.
+`Toggle` binds a `*ui.Signal[bool]` and takes `ToggleButtonOptions`, or a function returning them, which it follows in place. `ToggleGroup` binds a `*ui.Signal[T]` and `ToggleGroupMultiple` a `*ui.Signal[[]T]`, the chosen values in the order chosen (see [reactive items and selection](inputs.md#reactive-items-and-selection)). Keep the bound state in your app model; icon-only toggles require `AccessibleLabel`.
 
 ```go
 // The app model holds Favorite *ui.Signal[bool], Alignment *ui.Signal[string]
-// and Filters *nui.SelectionState[string], made with ui.NewSignal and
-// nui.NewSelection.
+// and Filters *ui.Signal[[]string], made with
+// ui.NewSignalFunc([]string{}, slices.Equal).
 nui.Toggle(theme, app.Favorite, nui.ToggleButtonOptions{
     Label: "Favorite", Leading: lucide.Heart(),
 })
@@ -290,7 +290,7 @@ In `ToggleGroup`, activating the active item sets the value to the zero value of
 
 Groups default to `Horizontal` with a 4 DIP gap (`Orientation: nui.Vertical` stacks them). With `RovingFocus` enabled (the default), each group is one Tab stop. Tab first focuses the first available toggle, even when another is selected. Returning to the group restores the last focused toggle if still available. Arrows and Home/End move focus without selecting, skipping disabled and loading items. Horizontal arrows mirror in RTL. `Loop` defaults to `true`.
 
-Click, Space release, or unclaimed Enter key down activates a toggle and runs `OnChange`, and any `.OnChange` on the returned element, once per user change (never for the app's writes to the signal or the selection). Holding Space shows pressed feedback without repeated activation. Disabling or loading during the hold cancels activation. There is no read-only mode. Use `Disabled`.
+Click, Space release, or unclaimed Enter key down activates a toggle and runs `OnChange`, and any `.OnChange` on the returned element, once per user change (never for the app's writes to the signal). Holding Space shows pressed feedback without repeated activation. Disabling or loading during the hold cancels activation. There is no read-only mode. Use `Disabled`.
 
 In groups, `Root` styles the container, `Item` styles each button, and `Label`, `Leading`, and `Trailing` style its parts. Per-item visual options override group settings, and an item's `Slots` (`Root`, `Label`, `Leading`, `Trailing`) go over the group's; item `Square` inherits unless set.
 

@@ -36,7 +36,7 @@ func Marquee[P MarqueeProps](t Theme, offset *ui.Signal[float32], props P, conte
 ```go
 type MarqueeOptions struct {
 	Label              string
-	Vertical, Reverse  bool
+	Reverse            bool
 	Orientation        Orientation
 	PauseOnHover       bool
 	Speed, Gap, Height float32

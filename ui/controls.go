@@ -13,14 +13,29 @@ import (
 	"github.com/josexy/nuxt-ui-go/icons/lucide"
 )
 
-type ToggleOptions struct {
-	mixed                                   bool
-	indeterminateIcon                       *ui.SVG
-	table                                   choiceTableItem
-	Label, Description, ErrorMessage        string
-	Disabled, Invalid                       bool
-	Color                                   Color
-	Size                                    Size
+// CheckboxOptions are a Checkbox's options.
+type CheckboxOptions struct {
+	Label, Description, ErrorMessage string
+	Disabled, Invalid                bool
+	Color                            Color
+	Size                             Size
+	// CheckedIcon replaces the check mark. With IndicatorHidden it shows
+	// above the label instead, whatever the value.
+	CheckedIcon *ui.SVG
+	Variant     ChoiceVariant
+	Indicator   IndicatorPlacement
+	Highlight   bool
+	OnChange    func(bool)
+	Decoration
+}
+
+// SwitchOptions are a Switch's options.
+type SwitchOptions struct {
+	Label, Description, ErrorMessage string
+	Disabled, Invalid                bool
+	Color                            Color
+	Size                             Size
+	// Loading turns LoadingIcon in the thumb and blocks the switch.
 	Loading                                 bool
 	LoadingIcon, CheckedIcon, UncheckedIcon *ui.SVG
 	Variant                                 ChoiceVariant
@@ -29,14 +44,48 @@ type ToggleOptions struct {
 	OnChange                                func(bool)
 	Decoration
 }
-type CheckboxOptions = ToggleOptions
-type SwitchOptions = ToggleOptions
 type CheckboxProps interface {
-	ToggleOptions | func() ToggleOptions
+	CheckboxOptions | func() CheckboxOptions
 }
 type SwitchProps interface {
-	ToggleOptions | func() ToggleOptions
+	SwitchOptions | func() SwitchOptions
 }
+
+// choiceOptions is the presentation a checkbox, a switch and a group's item
+// share.
+type choiceOptions struct {
+	mixed                                   bool
+	indeterminateIcon                       *ui.SVG
+	table                                   choiceTableItem
+	Label, Description, ErrorMessage        string
+	Invalid                                 bool
+	Color                                   Color
+	Size                                    Size
+	Loading                                 bool
+	LoadingIcon, CheckedIcon, UncheckedIcon *ui.SVG
+	Variant                                 ChoiceVariant
+	Indicator                               IndicatorPlacement
+	Highlight                               bool
+	Decoration
+}
+
+func (o CheckboxOptions) choice() choiceOptions {
+	return choiceOptions{
+		Label: o.Label, Description: o.Description, ErrorMessage: o.ErrorMessage, Invalid: o.Invalid,
+		Color: o.Color, Size: o.Size, CheckedIcon: o.CheckedIcon,
+		Variant: o.Variant, Indicator: o.Indicator, Highlight: o.Highlight, Decoration: o.Decoration,
+	}
+}
+
+func (o SwitchOptions) choice() choiceOptions {
+	return choiceOptions{
+		Label: o.Label, Description: o.Description, ErrorMessage: o.ErrorMessage, Invalid: o.Invalid,
+		Color: o.Color, Size: o.Size,
+		Loading: o.Loading, LoadingIcon: o.LoadingIcon, CheckedIcon: o.CheckedIcon, UncheckedIcon: o.UncheckedIcon,
+		Variant: o.Variant, Indicator: o.Indicator, Highlight: o.Highlight, Decoration: o.Decoration,
+	}
+}
+
 type ChoiceVariant uint8
 
 const (
@@ -59,27 +108,27 @@ func Checkbox[P CheckboxProps](t Theme, value *ui.Signal[bool], props P) ui.Elem
 	if value == nil {
 		panic("nui: Checkbox requires a bool signal")
 	}
-	opts := options[ToggleOptions](props)
+	opts := options[CheckboxOptions](props)
 	e := ui.CheckboxBase(value).Disabled(func() bool { return opts().Disabled })
 	e.OnChange(func() {
 		if fn := ui.Untrack(opts).OnChange; fn != nil {
 			fn(value.Peek())
 		}
 	})
-	return togglePresentation(t, e, value.Get, ComponentCheckbox, false, false, opts)
+	return togglePresentation(t, e, value.Get, ComponentCheckbox, false, false, func() choiceOptions { return opts().choice() })
 }
 func Switch[P SwitchProps](t Theme, value *ui.Signal[bool], props P) ui.Element {
 	if value == nil {
 		panic("nui: Switch requires a bool signal")
 	}
-	opts := options[ToggleOptions](props)
+	opts := options[SwitchOptions](props)
 	e := ui.SwitchBase(value).Disabled(func() bool { o := opts(); return o.Disabled || o.Loading }).Busy(func() bool { return opts().Loading })
 	e.OnChange(func() {
 		if fn := ui.Untrack(opts).OnChange; fn != nil {
 			fn(value.Peek())
 		}
 	})
-	return togglePresentation(t, e, value.Get, ComponentSwitch, true, false, opts)
+	return togglePresentation(t, e, value.Get, ComponentSwitch, true, false, func() choiceOptions { return opts().choice() })
 }
 
 func choiceTableCorners(t Tokens, p choiceTableItem, rtl bool) part {
@@ -102,7 +151,7 @@ func choiceTableCorners(t Tokens, p choiceTableItem, rtl bool) part {
 	return part{corners: Set([4]float32{first, first, last, last})}
 }
 
-func togglePresentation(t Theme, e ui.Element, on func() bool, id Component, isSwitch, radio bool, opts func() ToggleOptions) ui.Element {
+func togglePresentation(t Theme, e ui.Element, on func() bool, id Component, isSwitch, radio bool, opts func() choiceOptions) ui.Element {
 	c := *ui.Current()
 	rowSlot := Root
 	if id == ComponentCheckboxGroup || id == ComponentRadioGroup {
@@ -331,7 +380,7 @@ func togglePresentation(t Theme, e ui.Element, on func() bool, id Component, isS
 	return e
 }
 
-func choiceIcon(t Theme, id Component, opts func() ToggleOptions, get func() iconPart, size func() float32, color func() s.Color) {
+func choiceIcon(t Theme, id Component, opts func() choiceOptions, get func() iconPart, size func() float32, color func() s.Color) {
 	ui.DynamicOn(get, func(p iconPart) {
 		if p.icon == nil {
 			return
@@ -343,13 +392,15 @@ func choiceIcon(t Theme, id Component, opts func() ToggleOptions, get func() ico
 	})
 }
 
-type ChoiceGroupOptions struct {
+// CheckboxGroupOptions are a CheckboxGroup's options.
+type CheckboxGroupOptions struct {
 	Label, Description, ErrorMessage string
 	Disabled, Invalid, Horizontal    bool
 	Color                            Color
 	Size                             Size
-	Max                              Optional[int]
-	// Loop defaults to false for CheckboxGroup and true for RadioGroup.
+	// Max is the most items the user can check; unset is no limit.
+	Max Optional[int]
+	// Loop has the arrows wrap around at the ends; it defaults to false.
 	Loop      Optional[bool]
 	Variant   ChoiceVariant
 	Indicator IndicatorPlacement
@@ -357,18 +408,56 @@ type ChoiceGroupOptions struct {
 	OnChange  func()
 	Decoration
 }
-type CheckboxGroupOptions = ChoiceGroupOptions
-type RadioGroupOptions = ChoiceGroupOptions
-type ChoiceGroupProps interface {
-	ChoiceGroupOptions | func() ChoiceGroupOptions
+
+// RadioGroupOptions are a RadioGroup's options.
+type RadioGroupOptions struct {
+	Label, Description, ErrorMessage string
+	Disabled, Invalid, Horizontal    bool
+	Color                            Color
+	Size                             Size
+	// Loop has the arrows wrap around at the ends; it defaults to true.
+	Loop      Optional[bool]
+	Variant   ChoiceVariant
+	Indicator IndicatorPlacement
+	Highlight bool
+	OnChange  func()
+	Decoration
+}
+type CheckboxGroupProps interface {
+	CheckboxGroupOptions | func() CheckboxGroupOptions
+}
+type RadioGroupProps interface {
+	RadioGroupOptions | func() RadioGroupOptions
 }
 
-func CheckboxGroup[T comparable, I ui.ListValue[Option[T]], P ChoiceGroupProps](t Theme, selected *ui.Set[T], items I, props P) ui.Element {
+// choiceGroupOptions are the options both groups share.
+type choiceGroupOptions struct {
+	Label, Description, ErrorMessage string
+	Disabled, Invalid, Horizontal    bool
+	Color                            Color
+	Size                             Size
+	Loop                             Optional[bool]
+	Variant                          ChoiceVariant
+	Indicator                        IndicatorPlacement
+	Highlight                        bool
+	OnChange                         func()
+	Decoration
+}
+
+func (o CheckboxGroupOptions) group() choiceGroupOptions {
+	return choiceGroupOptions{
+		Label: o.Label, Description: o.Description, ErrorMessage: o.ErrorMessage,
+		Disabled: o.Disabled, Invalid: o.Invalid, Horizontal: o.Horizontal, Color: o.Color, Size: o.Size, Loop: o.Loop,
+		Variant: o.Variant, Indicator: o.Indicator, Highlight: o.Highlight, OnChange: o.OnChange, Decoration: o.Decoration,
+	}
+}
+
+func CheckboxGroup[T comparable, I ui.ListValue[Option[T]], P CheckboxGroupProps](t Theme, selected *ui.Set[T], items I, props P) ui.Element {
 	if selected == nil {
 		panic("nui: CheckboxGroup requires a set")
 	}
-	opts := options[ChoiceGroupOptions](props)
-	return choiceGroup(t, items, props, opts, ComponentCheckboxGroup, selected.Has, func(v T) bool {
+	opts := options[CheckboxGroupOptions](props)
+	return choiceGroup(t, items, props, func() choiceGroupOptions { return opts().group() }, ComponentCheckboxGroup, selected.Has, func(v T) bool {
 		on := selected.PeekHas(v)
 		o := ui.Untrack(opts)
 		if !on && o.Max.Set && selected.PeekLen() >= max(0, o.Max.Value) {
@@ -380,12 +469,12 @@ func CheckboxGroup[T comparable, I ui.ListValue[Option[T]], P ChoiceGroupProps](
 		return o.Max.Set && !selected.Has(v) && selected.Len() >= max(0, o.Max.Value)
 	}, nil)
 }
-func RadioGroup[T comparable, I ui.ListValue[Option[T]], P ChoiceGroupProps](t Theme, value *ui.Signal[T], items I, props P) ui.Element {
+func RadioGroup[T comparable, I ui.ListValue[Option[T]], P RadioGroupProps](t Theme, value *ui.Signal[T], items I, props P) ui.Element {
 	if value == nil {
 		panic("nui: RadioGroup requires a signal")
 	}
-	opts := options[ChoiceGroupOptions](props)
-	return choiceGroup(t, items, props, opts, ComponentRadioGroup, func(v T) bool { return value.Get() == v }, func(v T) bool {
+	opts := options[RadioGroupOptions](props)
+	return choiceGroup(t, items, props, func() choiceGroupOptions { return choiceGroupOptions(opts()) }, ComponentRadioGroup, func(v T) bool { return value.Get() == v }, func(v T) bool {
 		if value.Peek() == v {
 			return false
 		}
@@ -401,7 +490,7 @@ type choiceEntries[T comparable] struct {
 	enabled   []T
 }
 
-func choiceGroup[T comparable](t Theme, items, props any, opts func() ChoiceGroupOptions, id Component, on func(T) bool, change func(T) bool, readOnly func(T) bool, radio *ui.Signal[T]) ui.Element {
+func choiceGroup[T comparable](t Theme, items, props any, opts func() choiceGroupOptions, id Component, on func(T) bool, change func(T) bool, readOnly func(T) bool, radio *ui.Signal[T]) ui.Element {
 	list := listOf[Option[T]](items)
 	entries := ui.NewMemoFunc(func() choiceEntries[T] {
 		all := list()
@@ -482,10 +571,10 @@ func choiceGroup[T comparable](t Theme, items, props any, opts func() ChoiceGrou
 			e.Disabled(func() bool { return item().Disabled })
 			elements[key] = e
 			ui.OnCleanup(func() { delete(elements, key) })
-			togglePresentation(inner, e, func() bool { return on(key) }, id, false, radio != nil, func() ToggleOptions {
+			togglePresentation(inner, e, func() bool { return on(key) }, id, false, radio != nil, func() choiceOptions {
 				o, i, g := opts(), item(), entries.Get()
 				at := g.positions[key]
-				return ToggleOptions{table: choiceTableItem{true, at == 0, at == len(g.keys)-1, o.Horizontal}, Label: i.Label, Description: i.Description, ErrorMessage: inheritedFieldError(t, o.ErrorMessage), Invalid: o.Invalid, Color: o.Color, Size: o.Size, Variant: o.Variant, Indicator: o.Indicator, Highlight: o.Highlight, CheckedIcon: i.Icon, Decoration: o.Decoration}
+				return choiceOptions{table: choiceTableItem{true, at == 0, at == len(g.keys)-1, o.Horizontal}, Label: i.Label, Description: i.Description, ErrorMessage: inheritedFieldError(t, o.ErrorMessage), Invalid: o.Invalid, Color: o.Color, Size: o.Size, Variant: o.Variant, Indicator: o.Indicator, Highlight: o.Highlight, CheckedIcon: i.Icon, Decoration: o.Decoration}
 			})
 			e.OnKey(func(k ui.KeyEvent) bool {
 				if k.Mods != 0 {

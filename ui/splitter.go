@@ -8,12 +8,12 @@ import (
 )
 
 type SplitterOptions struct {
-	Label                       string
-	Orientation                 Orientation
-	Vertical, Percent, Disabled bool
-	Min, Max                    Optional[float32]
-	KeyboardResizeBy            Optional[float32]
-	OnChange                    func(float32)
+	Label             string
+	Orientation       Orientation // Vertical puts the first pane above the second.
+	Percent, Disabled bool
+	Min, Max          Optional[float32]
+	KeyboardResizeBy  Optional[float32]
+	OnChange          func(float32)
 	Decoration
 }
 type SplitterProps interface {
@@ -64,7 +64,7 @@ func Splitter[P SplitterProps](t Theme, value *ui.Signal[float32], props P, firs
 	direction := *ui.Current()
 	mode := ui.NewMemo(func() splitMode {
 		o := opts()
-		v := o.Vertical || vertical(o.Orientation)
+		v := vertical(o.Orientation)
 		return splitMode{v, o.Percent, !v && direction.Direction() == ui.RightToLeft}
 	})
 	limits := ui.NewMemo(func() splitLimits {

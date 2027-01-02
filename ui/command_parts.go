@@ -329,16 +329,7 @@ func (p *commandPalette) row(t Theme, id string, size func() Size) {
 					ui.Icon(icon).Style(s.Dynamic(func() s.Attr { return s.Of(s.Width(m().Icon), s.Height(m().Icon)) }))
 				})
 			}, func() {
-				keys := func() []string {
-					a := match().action
-					if len(a.Kbds) > 0 {
-						return a.Kbds
-					}
-					if a.Shortcut != "" {
-						return []string{a.Shortcut}
-					}
-					return nil
-				}
+				keys := func() []string { return match().action.Kbds }
 				ui.Show(func() bool { return len(keys()) > 0 }, func() {
 					Kbd(t, keys, func() KbdOptions {
 						o := KbdOptions{Size: MD}

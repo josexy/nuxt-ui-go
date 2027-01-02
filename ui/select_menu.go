@@ -13,36 +13,101 @@ import (
 // SelectMenuOptions styles a trigger and a searchable Listbox in its popup.
 // Open and SearchTerm are borrowed at mount. Update their values in place.
 type SelectMenuOptions struct {
-	ListboxOptions
-	Color                                          Color
-	Variant                                        Variant
-	Size                                           Size
-	SearchInput, FocusSearch                       Optional[bool]
+	// Label names the trigger and the list for assistive technology;
+	// Placeholder shows while nothing is selected.
+	Label, Placeholder string
+	// ErrorMessage marks the trigger invalid and is read as why; Error shows
+	// its text in the popup above the options.
+	ErrorMessage, Error string
+	Disabled, Invalid   bool
+	Color               Color
+	Variant             Variant
+	Size                Size
+	// Highlight keeps the trigger's accent border while it is not focused.
+	Highlight         bool
+	Leading, Trailing *ui.SVG
+	// Avatar shows when there is no leading icon or leading loading icon.
+	Avatar       *AvatarOptions
+	ShowTrailing Optional[bool]
+	// Loading blocks the trigger and shows LoadingIcon in it and in place of
+	// the options.
+	Loading, LoadingTrailing bool
+	LoadingIcon              *ui.SVG
+
+	// Clearable shows a button clearing the selection, unless
+	// ResetModelValueOnClear is false, and the query.
+	Clearable              bool
+	ClearIcon              *ui.SVG
+	ClearOptions           *ButtonOptions
+	ResetModelValueOnClear Optional[bool]
+
+	// SearchInput shows the search field, as by default, and FocusSearch
+	// focuses it as the popup opens. FilterInput gives its options.
+	SearchInput, FocusSearch Optional[bool]
+	FilterInput              *InputOptions
+	// FilterFields are the fields the query matches: label (the default),
+	// description, value or id, and group. An empty list matches nothing.
+	FilterFields    []string
+	SearchExecution SearchExecution
+	// IgnoreFilter leaves the filtering to the app: the query filters
+	// nothing.
+	IgnoreFilter                                   bool
+	SearchTerm                                     *ui.Signal[string]
 	ResetSearchTermOnBlur, ResetSearchTermOnSelect Optional[bool]
-	ResetModelValueOnClear                         Optional[bool]
-	Placeholder                                    string
-	Invalid                                        bool
-	ErrorMessage, SearchPlaceholder                string
-	Clearable, Loading, ExternalFilter             bool
-	Leading, Trailing, LoadingIcon, ClearIcon      *ui.SVG
-	Avatar                                         *AvatarOptions
-	LoadingTrailing                                bool
-	ShowTrailing                                   Optional[bool]
-	ClearOptions                                   *ButtonOptions
-	Error                                          string
-	OnQuery                                        func(string)
-	OnCreate                                       func(string)
-	OnClear                                        func()
-	// OnOpenChange reports user opening and accepted dismissal, not app writes.
-	OnOpenChange                  func(bool)
-	FilterFields                  []string
+	// OnSearchTermChange runs as the user changes the query.
+	OnSearchTermChange func(string)
+
+	// Build makes an option's content in place of its label and description,
+	// once for each row; Label still names the row.
+	Build        func(ListboxItem)
+	EmptyText    string
+	SelectedIcon *ui.SVG
+	// A positive Height fixes the list's height. With zero, a vertical list
+	// fits its options up to Popup.MaxHeight and a horizontal list keeps a
+	// fixed viewport at Popup.MaxHeight (240 DIP by default).
+	Height      float32
+	Orientation Optional[Orientation]
+	// ItemWidth is each item's width in a horizontal list, 160 DIPs when 0.
+	ItemWidth        float32
+	Loop             bool
+	HighlightOnHover Optional[bool]
+	// SelectionBehavior applies to SelectMenuMultiple; a single choice
+	// always replaces the selection.
+	SelectionBehavior SelectionBehavior
+
+	// OnCreate offers the trimmed query as a new option when nothing
+	// matches, or always with CreateWhenAlways.
+	OnCreate                      func(string)
 	CreateWhenAlways, CreateAtTop bool
-	Open                          *ui.Signal[bool]
-	Popup                         PopoverOptions
+
+	Open  *ui.Signal[bool]
+	Popup PopoverOptions
+	// OnChange runs after the user changed the selection, OnSelect as the
+	// user chooses an item, even one already chosen, and OnHighlight as the
+	// user moves the highlight.
+	OnChange              func()
+	OnSelect, OnHighlight func(string)
+	OnClear               func()
+	// OnOpenChange reports user opening and accepted dismissal, not app writes.
+	OnOpenChange func(bool)
+	Decoration
 }
 
 type SelectMenuProps interface {
 	SelectMenuOptions | func() SelectMenuOptions
+}
+
+// list returns the options of the list in the popup. Highlight is the
+// trigger's alone: the popup has no border of the list's to light.
+func (o SelectMenuOptions) list() ListboxOptions {
+	return ListboxOptions{
+		Build: o.Build, Label: o.Label, EmptyText: o.EmptyText, Disabled: o.Disabled, Color: o.Color, Size: o.Size,
+		Loading: o.Loading, LoadingIcon: o.LoadingIcon, SelectedIcon: o.SelectedIcon,
+		Filter: valueOr(o.SearchInput, true), FilterInput: o.FilterInput, FilterFields: o.FilterFields,
+		SearchExecution: o.SearchExecution, IgnoreFilter: o.IgnoreFilter, SearchTerm: o.SearchTerm, OnSearchTermChange: o.OnSearchTermChange,
+		Height: o.Height, Orientation: o.Orientation, ItemWidth: o.ItemWidth, Loop: o.Loop, HighlightOnHover: o.HighlightOnHover,
+		SelectionBehavior: o.SelectionBehavior, OnChange: o.OnChange, OnSelect: o.OnSelect, OnHighlight: o.OnHighlight, Decoration: o.Decoration,
+	}
 }
 
 // SelectMenu selects an item's ID, with "" meaning none. Items are immutable
@@ -245,34 +310,11 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 		var l *listbox
 		listOpts := func() ListboxOptions {
 			o := opts()
-			p := o.ListboxOptions
-			p.Color, p.Size = o.Color, o.Size
-			p.Filter = valueOr(o.SearchInput, true)
+			p := o.list()
 			p.SearchTerm = query
-			p.FilterFields = o.FilterFields
-			p.IgnoreFilter = o.ExternalFilter || o.IgnoreFilter
-			p.Loading = o.Loading
-			p.LoadingIcon = o.LoadingIcon
-			p.Highlight = false
+			p.Slots = selectMenuListSlots(t, o)
 			if !sel.multiple() {
 				p.SelectionBehavior = SelectionReplace
-			}
-			input := InputOptions{}
-			if p.FilterInput != nil {
-				input = *p.FilterInput
-			}
-			if input.Placeholder == "" {
-				input.Placeholder = o.SearchPlaceholder
-			}
-			p.FilterInput = &input
-			p.OnSearchTermChange = func(v string) {
-				o := ui.Untrack(opts)
-				if o.OnQuery != nil {
-					o.OnQuery(v)
-				}
-				if o.OnSearchTermChange != nil {
-					o.OnSearchTermChange(v)
-				}
 			}
 			p.OnSelect = func(id string) {
 				o := ui.Untrack(opts)
@@ -294,7 +336,6 @@ func selectMenu(t Theme, sel listboxSelection, items, props any) ui.Element {
 					fn(id)
 				}
 			}
-			p.Decoration = Decoration{Slots: selectMenuListSlots(t, o)}
 			return p
 		}
 		// The filter is local to the popup. Only the trigger registers

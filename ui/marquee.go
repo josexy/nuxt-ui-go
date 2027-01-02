@@ -11,7 +11,7 @@ import (
 
 type MarqueeOptions struct {
 	Label              string
-	Vertical, Reverse  bool
+	Reverse            bool
 	Orientation        Orientation
 	PauseOnHover       bool
 	Speed, Gap, Height float32
@@ -52,7 +52,7 @@ func Marquee[P MarqueeProps](t Theme, offset *ui.Signal[float32], props P, conte
 	direction := *ui.Current()
 	rtl := ui.NewMemo(func() bool { return direction.Direction() == ui.RightToLeft })
 	slots := func() Slots { return opts().Slots }
-	vert := func() bool { o := opts(); return o.Vertical || vertical(o.Orientation) }
+	vert := func() bool { return vertical(opts().Orientation) }
 	gap := func() float32 {
 		o := opts()
 		if o.Gap > 0 {

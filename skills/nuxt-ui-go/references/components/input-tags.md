@@ -32,13 +32,14 @@ func AddTags(tags []string, text, separators string, limit int) []string
 ### InputTagsOptions
 
 ```go
+// InputTagsOptions are an InputTags' options. The InputOptions configure the
+// field typing a tag: MaxLength limits that draft, not the tags pasted.
 type InputTagsOptions struct {
 	InputOptions
 	MaxTags                          int
 	Separators                       string
 	AddOnTab, AddOnBlur, Duplicate   bool
 	AddOnPaste                       Optional[bool]
-	MaxLength                        int // Native editing limit in UTF-16 units; 0 is unlimited.
 	OnTagsChange                     func([]string)
 	DeleteIcon                       *ui.SVG
 	ConvertValue, DisplayValue       func(string) string
@@ -95,7 +96,7 @@ Each candidate is trimmed, passed through ConvertValue, checked for case-sensiti
 | AddOnTab | Tab or Shift+Tab keeps focus after adding a tag. If no tag is accepted, the draft stays and focus moves on |
 | AddOnBlur | Try to add the draft when focus leaves. A rejected Tab does not trigger a second attempt |
 | Duplicate / MaxTags | Permit duplicate values; limit admitted tag count |
-| MaxLength | `InputTagsOptions.MaxLength` supersedes the embedded field. It limits the draft in UTF-16 units. Zero is unlimited. Batch paste bypasses the draft |
+| MaxLength | The embedded `InputOptions.MaxLength` limits the draft in UTF-16 units. Zero is unlimited. Batch paste bypasses the draft |
 | Separators | A set of delimiter characters, comma by default; no regular expressions |
 
 ReadOnly preserves draft selection and copying while blocking tag and text edits. Disabled inherits native ancestor disabling. Slots style Root, Editor, Leading, Trailing, Body, Item, Label, Close and Indicator. Root owns the border and focus/error feedback; option getters preserve the native editor.

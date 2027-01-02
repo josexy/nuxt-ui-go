@@ -11,8 +11,8 @@ import (
 
 type PaginationOptions struct {
 	Label                                                 string
-	Total, PageSize, Siblings                             int
-	SiblingCount                                          Optional[int]
+	Total, PageSize                                       int
+	SiblingCount                                          Optional[int] // Pages on each side of the current one, 0 to 10; 2 when unset.
 	ShowControls, ShowEdges                               Optional[bool]
 	Color, ActiveColor                                    Color
 	Variant, ActiveVariant                                Variant
@@ -69,15 +69,8 @@ func Pagination[P PaginationProps](t Theme, page *ui.Signal[int], props P) ui.El
 	}
 	candidates := ui.NewMemoFunc(func() []int {
 		o := opts()
-		n := o.Siblings
-		if n <= 0 {
-			n = 2
-		}
-		n = min(n, 10)
-		if o.SiblingCount.Set {
-			n = max(0, min(o.SiblingCount.Value, 10))
-		}
-		numbers := paginationPages(page.Get(), pages.Get(), n, valueOr(o.ShowEdges, false))
+		siblings := max(0, min(valueOr(o.SiblingCount, 2), 10))
+		numbers := paginationPages(page.Get(), pages.Get(), siblings, valueOr(o.ShowEdges, false))
 		var out []int
 		before := 0
 		for _, n := range numbers {

@@ -555,14 +555,14 @@ func slotBackground(a s.Attr) (s.Color, bool) {
 }
 
 type ProgressOptions struct {
-	Label                   string
-	Color                   Color
-	Size                    Size
-	Max                     Optional[float64]
-	Indeterminate, Vertical bool
-	Orientation             Orientation
-	Inverted                bool
-	Animate                 Optional[bool]
+	Label         string
+	Color         Color
+	Size          Size
+	Max           Optional[float64]
+	Indeterminate bool
+	Orientation   Orientation
+	Inverted      bool
+	Animate       Optional[bool]
 	// Animation is how an indeterminate indicator moves: LoadingCarousel by
 	// default, LoadingCarouselInverse, LoadingSwing or LoadingElastic.
 	Animation LoadingAnimation
@@ -603,7 +603,7 @@ func Progress[V ui.FloatValue, P ProgressProps](t Theme, value V, props P) ui.El
 	opts := options[ProgressOptions](props)
 	read, constant := floatOf(value)
 	c := ui.Current()
-	isVertical := func() bool { o := opts(); return vertical(o.Orientation) || o.Vertical }
+	isVertical := func() bool { return vertical(opts().Orientation) }
 	maximum := func() float64 { return progressMax(opts().Max) }
 	clamped := func() float64 { return math.Max(0, math.Min(maximum(), finite(read()))) }
 	target := func() progressTarget {

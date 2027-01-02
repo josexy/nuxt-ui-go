@@ -417,7 +417,7 @@ func TestDIPSeparatorThickness(t *testing.T) {
 					tt := tester(t, func() {
 						th := nui.Fixed(tk)
 						for i := range 6 {
-							named(nui.Separator(th, nui.SeparatorOptions{Vertical: vertical, Size: size}), fmt.Sprint(i)).
+							named(nui.Separator(th, nui.SeparatorOptions{Orientation: orientation(vertical), Size: size}), fmt.Sprint(i)).
 								Style(s.Position(s.Absolute), s.Left(10.1+float32(i)*19.3), s.Top(10.1+float32(i)*19.3), s.Width(100), s.Height(100))
 						}
 					}, 260, 260)
@@ -456,7 +456,7 @@ func TestDIPSeparatorPatternsAndLabel(t *testing.T) {
 			for _, size := range []nui.Size{nui.XS, nui.MD, nui.XL} {
 				t.Run(fmt.Sprintf("vertical=%v/%v/%v", vertical, pattern, size), func(t *testing.T) {
 					tt := tester(t, func() {
-						named(nui.Separator(nui.Fixed(nui.Light()), nui.SeparatorOptions{Label: "Continue", Vertical: vertical, Type: pattern, Size: size,
+						named(nui.Separator(nui.Fixed(nui.Light()), nui.SeparatorOptions{Label: "Continue", Orientation: orientation(vertical), Type: pattern, Size: size,
 							Slots: nui.Slots{nui.Indicator: s.Background(ink)}}), "Separator").
 							Style(s.Position(s.Absolute), s.Top(10.3), s.Left(10.3), s.Width(380), s.Height(380))
 					}, 480, 480)

@@ -35,7 +35,7 @@ An indeterminate Progress SHALL accept an animation preset: Carousel (the defaul
 - **THEN** the indicator travels from one end to the other and back, and is back at its starting position at 2 s
 
 #### Scenario: Shared presets with Table
-- **GIVEN** a Table with `LoadingAnimation: nui.TableLoadingElastic` and a Progress with the Elastic preset, both at Full
+- **GIVEN** a Table with `LoadingAnimation: nui.LoadingElastic` and a Progress with the Elastic preset, both at Full
 - **WHEN** both are drawn at the same clock time
 - **THEN** their indicators cover the same fraction of their tracks
 

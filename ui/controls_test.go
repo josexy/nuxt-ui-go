@@ -133,7 +133,7 @@ func TestTabEntryWithSecondItemSelected(t *testing.T) {
 	} {
 		t.Run(tc.group, func(t *testing.T) {
 			value := ui.NewSignal("b")
-			multiple := nui.NewSelection("b")
+			multiple := ui.NewSignalFunc([]string{"b"}, slices.Equal)
 			checked := ui.NewSet("b")
 			toggles := []nui.ToggleGroupItem[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}
 			choices := []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}
@@ -164,7 +164,7 @@ func TestTabEntryWithSecondItemSelected(t *testing.T) {
 				if !tt.Focused(want) || bytes.Equal(idle, tt.Image().Pix) {
 					t.Fatalf("expected visible keyboard focus on %s", want)
 				}
-				if value.Peek() != "b" || !multiple.PeekHas("b") || multiple.PeekLen() != 1 || !checked.PeekHas("b") || checked.PeekLen() != 1 {
+				if value.Peek() != "b" || !slices.Equal(multiple.Peek(), []string{"b"}) || !checked.PeekHas("b") || checked.PeekLen() != 1 {
 					t.Fatal("moving focus changed the selection")
 				}
 			}
@@ -213,13 +213,15 @@ func TestCheckboxAndSwitchShareSignalsAndNotifyOnce(t *testing.T) {
 				th := nui.App(nui.AppConfig{})
 				ui.Column().Style(s.Gap(12)).Children(func() {
 					for i := range 2 {
-						opts := func() nui.ToggleOptions {
-							return nui.ToggleOptions{Label: fmt.Sprintf("Choice %d", i), Disabled: disabled.Get(), OnChange: func(bool) { calls[i]++ }}
-						}
+						label, changed := fmt.Sprintf("Choice %d", i), func(bool) { calls[i]++ }
 						if kind == "checkbox" {
-							nui.Checkbox(th, value, opts)
+							nui.Checkbox(th, value, func() nui.CheckboxOptions {
+								return nui.CheckboxOptions{Label: label, Disabled: disabled.Get(), OnChange: changed}
+							})
 						} else {
-							nui.Switch(th, value, opts)
+							nui.Switch(th, value, func() nui.SwitchOptions {
+								return nui.SwitchOptions{Label: label, Disabled: disabled.Get(), OnChange: changed}
+							})
 						}
 					}
 				})
@@ -472,7 +474,7 @@ func TestChoiceTableSelectionKeepsAdjacentGeometry(t *testing.T) {
 	for _, horizontal := range []bool{false, true} {
 		values := ui.NewSet[string]()
 		tt := tester(t, func() {
-			nui.CheckboxGroup(nui.App(nui.AppConfig{DisableAnimations: true}), values, []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}, {Value: "c", Label: "Gamma"}}, nui.ChoiceGroupOptions{Variant: nui.ChoiceTable, Horizontal: horizontal})
+			nui.CheckboxGroup(nui.App(nui.AppConfig{DisableAnimations: true}), values, []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}, {Value: "c", Label: "Gamma"}}, nui.CheckboxGroupOptions{Variant: nui.ChoiceTable, Horizontal: horizontal})
 		}, 480, 230)
 		b, c := bounds(t, tt, "Beta"), bounds(t, tt, "Gamma")
 		values.Add("a")
@@ -518,13 +520,14 @@ func TestChoiceGroupErrorAnnouncesOnceAndDescribesItems(t *testing.T) {
 			tt := tester(t, func() {
 				th := nui.App(nui.AppConfig{})
 				items := []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta"}}
-				opts := func() nui.ChoiceGroupOptions {
-					return nui.ChoiceGroupOptions{Label: "Choices", ErrorMessage: err.Get()}
-				}
 				if radio {
-					nui.RadioGroup(th, ui.NewSignal("a"), items, opts)
+					nui.RadioGroup(th, ui.NewSignal("a"), items, func() nui.RadioGroupOptions {
+						return nui.RadioGroupOptions{Label: "Choices", ErrorMessage: err.Get()}
+					})
 				} else {
-					nui.CheckboxGroup(th, ui.NewSet[string](), items, opts)
+					nui.CheckboxGroup(th, ui.NewSet[string](), items, func() nui.CheckboxGroupOptions {
+						return nui.CheckboxGroupOptions{Label: "Choices", ErrorMessage: err.Get()}
+					})
 				}
 			}, 350, 220)
 			tt.UseScreenReader()

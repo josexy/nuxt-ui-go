@@ -41,7 +41,6 @@ type SeparatorOptions struct {
 	Size        Size // XS..XL correspond to 1..5 DIP.
 	Type        SeparatorType
 	Position    SeparatorPosition
-	Vertical    bool // Kept for existing callers; either this or Orientation can select vertical.
 	Orientation Orientation
 	Decoration
 }

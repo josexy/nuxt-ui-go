@@ -24,6 +24,9 @@ func validateFields(t reflect.Type, spec any, path string) error {
 				if !ok || !field.IsExported() || field.Anonymous {
 					return fmt.Errorf("%s.%s: unknown field", path, key)
 				}
+				if refusedField(t, key) {
+					return fmt.Errorf("%s.%s: not supported by this component", path, key)
+				}
 				raw := m[key]
 				if key == "FilterFields" {
 					if items, ok := raw.([]any); ok {

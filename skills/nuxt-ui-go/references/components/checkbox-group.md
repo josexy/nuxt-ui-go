@@ -25,13 +25,28 @@ Select multiple items from a visible group of options.
 ## API
 
 ```go
-func CheckboxGroup[T comparable, I ui.ListValue[Option[T]], P ChoiceGroupProps](t Theme, selected *ui.Set[T], items I, props P) ui.Element
+func CheckboxGroup[T comparable, I ui.ListValue[Option[T]], P CheckboxGroupProps](t Theme, selected *ui.Set[T], items I, props P) ui.Element
 ```
 
 ### CheckboxGroupOptions
 
 ```go
-type CheckboxGroupOptions = ChoiceGroupOptions
+// CheckboxGroupOptions are a CheckboxGroup's options.
+type CheckboxGroupOptions struct {
+	Label, Description, ErrorMessage string
+	Disabled, Invalid, Horizontal    bool
+	Color                            Color
+	Size                             Size
+	// Max is the most items the user can check; unset is no limit.
+	Max Optional[int]
+	// Loop has the arrows wrap around at the ends; it defaults to false.
+	Loop      Optional[bool]
+	Variant   ChoiceVariant
+	Indicator IndicatorPlacement
+	Highlight bool
+	OnChange  func()
+	Decoration
+}
 ```
 
 ### Option
@@ -53,25 +68,8 @@ type Option[T comparable] struct {
 ### Related types
 
 ```go
-type ChoiceGroupProps interface {
-	ChoiceGroupOptions | func() ChoiceGroupOptions
-}
-```
-
-```go
-type ChoiceGroupOptions struct {
-	Label, Description, ErrorMessage string
-	Disabled, Invalid, Horizontal    bool
-	Color                            Color
-	Size                             Size
-	Max                              Optional[int]
-	// Loop defaults to false for CheckboxGroup and true for RadioGroup.
-	Loop      Optional[bool]
-	Variant   ChoiceVariant
-	Indicator IndicatorPlacement
-	Highlight bool
-	OnChange  func()
-	Decoration
+type CheckboxGroupProps interface {
+	CheckboxGroupOptions | func() CheckboxGroupOptions
 }
 ```
 
@@ -117,7 +115,7 @@ Options are slices, signals or getters of immutable snapshots. Their unique, ref
 
 ##### Options and keyboard
 
-Checkbox and Switch share ToggleOptions (CheckboxOptions and SwitchOptions are aliases): Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange, and Decoration. Loading, LoadingIcon, and UncheckedIcon apply only to Switch; a loading Switch cannot be toggled. The groups use ChoiceGroupOptions, which adds Horizontal, Loop, Max (CheckboxGroup only), and a parameterless OnChange.
+CheckboxOptions, SwitchOptions, CheckboxGroupOptions and RadioGroupOptions all have Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange and Decoration. SwitchOptions adds Loading, LoadingIcon and UncheckedIcon; a loading Switch cannot be toggled. The group options add Horizontal and Loop, and their OnChange takes no argument. CheckboxGroupOptions also has Max.
 
 | Option | Values |
 | --- | --- |

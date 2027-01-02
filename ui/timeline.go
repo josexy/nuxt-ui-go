@@ -18,8 +18,7 @@ type TimelineOptions struct {
 	Horizontal bool
 	Color      Color
 	Size       Size
-	Current    Optional[int]
-	CurrentID  string
+	CurrentID  string // The current item's ID; unset or unknown highlights none.
 	Reverse    bool
 	OnSelect   func(string)
 	Decoration
@@ -33,25 +32,10 @@ func Timeline[I ui.ListValue[TimelineItem], P TimelineProps](t Theme, items I, p
 	data := navigationData[TimelineItem](items, func(it TimelineItem) string { return it.ID }, "Timeline")
 	keys := navigationKeys(data)
 	current := ui.NewMemo(func() int {
-		o, d := opts(), data.Get()
-		at := -1
-		if o.Current.Set {
-			at = o.Current.Value
-			if o.Reverse {
-				at = len(d.keys) - 1 - at
-			}
+		if at, ok := data.Get().positions[opts().CurrentID]; ok {
+			return at
 		}
-		if o.CurrentID != "" {
-			if i, ok := d.positions[o.CurrentID]; ok {
-				at = i
-			} else {
-				at = -1
-			}
-		}
-		if at < 0 || at >= len(d.keys) {
-			return -1
-		}
-		return at
+		return -1
 	})
 	config := func() ComponentTheme {
 		o := opts()

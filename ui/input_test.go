@@ -772,13 +772,12 @@ func TestTextareaRowsAndControlledGrowth(t *testing.T) {
 }
 
 // A Textarea's parts sit at its first line; Enter breaks the line and
-// Cmd+Enter (Ctrl+Enter) submits; Password changes nothing; a clear reports
-// once; MaxLength rejects what does not fit, reporting nothing for an edit
-// it rejects whole.
+// Cmd+Enter (Ctrl+Enter) submits; a clear reports once; MaxLength rejects what
+// does not fit, reporting nothing for an edit it rejects whole.
 func TestTextareaSharedAccessoriesAndEditing(t *testing.T) {
 	value := ui.NewSignal("Original\nNotes")
 	changes, submits, clears := 0, 0, 0
-	avatar, auto, password := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	avatar, auto := ui.NewSignal(false), ui.NewSignal(false)
 	tt := tester(t, func() {
 		// Off keeps the loading icon still, for the comparison of frames.
 		th := nui.App(nui.AppConfig{Mode: nui.LightMode, DisableAnimations: true})
@@ -787,7 +786,7 @@ func TestTextareaSharedAccessoriesAndEditing(t *testing.T) {
 			if avatar.Get() {
 				av = &nui.AvatarOptions{Alt: "Notes avatar", Text: "AL"}
 			}
-			return nui.TextareaOptions{Label: "Notes", Password: password.Get(), Avatar: av, Loading: true, LoadingTrailing: true, LoadingIcon: lucide.Square(),
+			return nui.TextareaOptions{Label: "Notes", Avatar: av, Loading: true, LoadingTrailing: true, LoadingIcon: lucide.Square(),
 				Clearable: true, ClearLabel: "Clear notes", MaxLength: 20, Slots: nui.Slots{nui.Trailing: s.TextColor(magenta)},
 				OnChange: func(string) { changes++ }, OnSubmit: func(string) { submits++ }, OnClear: func() { clears++ }, Rows: 2, AutoResize: auto.Get(), MaxRows: 4}
 		}).Style(s.Width(260))
@@ -813,12 +812,6 @@ func TestTextareaSharedAccessoriesAndEditing(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	if submits != 1 || value.Peek() != "Replacement\n\n" {
 		t.Fatalf("Ctrl+Enter: submits=%d value=%q", submits, value.Peek())
-	}
-	before := slices.Clone(tt.Image().Pix)
-	password.Set(true)
-	tt.Frame()
-	if !bytes.Equal(before, tt.Image().Pix) {
-		t.Fatal("Password changed a text area")
 	}
 	click(t, tt, "Clear notes")
 	if value.Peek() != "" || changes != 4 || clears != 1 || !tt.Focused("Notes") {
@@ -1137,6 +1130,11 @@ func TestInputPanics(t *testing.T) {
 		"nil value":     func(th nui.Theme) { nui.Input(th, nil, nui.InputOptions{}) },
 		"nil text area": func(th nui.Theme) { nui.Textarea(th, nil, nui.TextareaOptions{}) },
 		"solid variant": func(th nui.Theme) { nui.Input(th, ui.NewSignal(""), nui.InputOptions{Variant: nui.Solid}) },
+		// These fields cannot hide their text: failing beats showing it.
+		"password text area": func(th nui.Theme) { nui.Textarea(th, ui.NewSignal(""), nui.TextareaOptions{Password: true}) },
+		"password menu": func(th nui.Theme) {
+			nui.InputMenu(th, ui.NewSignal(""), []nui.Option[string](nil), nui.InputMenuOptions{Password: true})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
@@ -1145,6 +1143,38 @@ func TestInputPanics(t *testing.T) {
 				}
 			}()
 			tester(t, func() { fn(nui.Fixed(nui.Light())) }, 200, 80)
+		})
+	}
+}
+
+func TestUnsupportedPasswordAfterMount(t *testing.T) {
+	for _, name := range []string{"Textarea", "InputMenu", "InputMenuMultiple"} {
+		t.Run(name, func(t *testing.T) {
+			password := ui.NewSignal(false)
+			tt := tester(t, func() {
+				th := nui.Fixed(nui.Light())
+				opts := func() nui.InputMenuOptions { return nui.InputMenuOptions{Password: password.Get()} }
+				items := []nui.Option[string]{}
+				switch name {
+				case "Textarea":
+					nui.Textarea(th, ui.NewSignal("Draft"), func() nui.TextareaOptions {
+						return nui.TextareaOptions{Password: password.Get()}
+					})
+				case "InputMenu":
+					nui.InputMenu(th, ui.NewSignal(""), items, opts)
+				case "InputMenuMultiple":
+					nui.InputMenuMultiple(th, ui.NewSignalFunc([]string(nil), slices.Equal), items, opts)
+				}
+			}, 320, 160)
+			clean(t, tt)
+			defer func() {
+				want := "nui: " + strings.TrimSuffix(name, "Multiple") + " does not support Password"
+				if got := recover(); got != want {
+					t.Fatalf("panic = %v, want %q", got, want)
+				}
+			}()
+			password.Set(true)
+			tt.Frame()
 		})
 	}
 }

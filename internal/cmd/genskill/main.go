@@ -44,11 +44,10 @@ const modulePath = "github.com/josexy/nuxt-ui-go"
 var (
 	// extraSymbols assigns exported functions that the catalog does not list.
 	extraSymbols = map[string][]string{
-		"app":        {"Themed", "SupportedLocales"},
-		"theme":      {"DefaultPalettes", "PaletteByName", "PrimaryPaletteNames", "NeutralPaletteNames"},
-		"kbd":        {"FormatKey"},
-		"avatar":     {"Initials"},
-		"input-menu": {"SearchSelect"},
+		"app":    {"Themed", "SupportedLocales"},
+		"theme":  {"DefaultPalettes", "PaletteByName", "PrimaryPaletteNames", "NeutralPaletteNames"},
+		"kbd":    {"FormatKey"},
+		"avatar": {"Initials"},
 	}
 	// extraTypes assigns exported types that the catalog does not list.
 	// Types owned by "theme" are linked rather than repeated elsewhere.
@@ -58,7 +57,7 @@ var (
 		"listbox":         {"ListboxEvent"},
 		"file-upload":     {"UploadStatus"},
 		"separator":       {"SeparatorType"},
-		"theme": {"Color", "Size", "Variant", "ButtonVariant", "Orientation", "Slot", "Component",
+		"theme": {"Color", "Size", "Variant", "Orientation", "Slot", "Component",
 			"ShadowTokens", "Palette", "Palettes", "Mode", "MotionTokens"},
 	}
 	// matchNames replaces the names used to find documentation.

@@ -10,10 +10,11 @@ const (
 	Indeterminate = ui.CheckMixed
 )
 
+// CheckboxTriOptions are a CheckboxTri's options. The user only ever checks or
+// clears the box, so OnChange reports a bool; the app alone makes it mixed.
 type CheckboxTriOptions struct {
 	CheckboxOptions
 	IndeterminateIcon *ui.SVG
-	OnStateChange     func(CheckState)
 }
 type CheckboxTriProps interface {
 	CheckboxTriOptions | func() CheckboxTriOptions
@@ -26,26 +27,21 @@ func CheckboxTri[P CheckboxTriProps](t Theme, value *ui.Signal[CheckState], prop
 		panic("nui: CheckboxTri requires a state signal")
 	}
 	original := options[CheckboxTriOptions](props)
-	opts := func() ToggleOptions {
+	opts := func() choiceOptions {
 		v := value.Get()
 		if v > Indeterminate {
 			panic("nui: invalid checkbox state")
 		}
 		o := original()
-		p := o.CheckboxOptions
+		p := o.choice()
 		p.mixed = v == Indeterminate
 		p.indeterminateIcon = o.IndeterminateIcon
 		return p
 	}
-	e := ui.CheckboxStateBase(value).Disabled(func() bool { return opts().Disabled })
+	e := ui.CheckboxStateBase(value).Disabled(func() bool { return original().Disabled })
 	e.OnChange(func() {
-		o := ui.Untrack(original)
-		v := value.Peek()
-		if o.OnChange != nil {
-			o.OnChange(v == Checked)
-		}
-		if o.OnStateChange != nil {
-			o.OnStateChange(v)
+		if fn := ui.Untrack(original).OnChange; fn != nil {
+			fn(value.Peek() == Checked)
 		}
 	})
 	return togglePresentation(t, e, func() bool { return value.Get() != Unchecked }, ComponentCheckbox, false, false, opts)

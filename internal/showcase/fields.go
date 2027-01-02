@@ -130,13 +130,20 @@ func optional(t reflect.Type) bool {
 	return t.Kind() == reflect.Struct && strings.HasPrefix(t.Name(), "Optional[") && t.PkgPath() == nuiPackagePath
 }
 
+// refusedField reports whether setting a field panics: a promoted
+// InputOptions field its component does not support.
+func refusedField(t reflect.Type, name string) bool {
+	return name == "Password" && (t.Name() == "TextareaOptions" || t.Name() == "InputMenuOptions")
+}
+
+// publicFields are the fields the editors offer.
 func publicFields(t reflect.Type) []reflect.StructField {
 	var result []reflect.StructField
 	if t.Kind() != reflect.Struct {
 		return result
 	}
 	for _, field := range reflect.VisibleFields(t) {
-		if field.IsExported() && !field.Anonymous {
+		if field.IsExported() && !field.Anonymous && !refusedField(t, field.Name) {
 			result = append(result, field)
 		}
 	}
@@ -179,8 +186,6 @@ func fieldSchemas(t reflect.Type) []ValueField {
 		}
 		if name == "TextareaOptions" {
 			switch field.Name {
-			case "Password":
-				editor.Hint = &Text{ZH: "多行输入不支持", EN: "Not used in multiline input"}
 			case "OnSubmit":
 				editor.Hint = &Text{ZH: "Enter 键用于换行", EN: "Enter inserts a newline"}
 			case "MaxRows":
@@ -211,12 +216,6 @@ func fieldSchemas(t reflect.Type) []ValueField {
 				editor.When = &FieldCondition{Field: "Dismissible", Value: "false", Label: Text{ZH: "仅禁止关闭时", EN: "When dismissal is blocked"}}
 			}
 		}
-		if name == "SlideoverOptions" {
-			switch field.Name {
-			case "Width", "MaxHeight", "Fullscreen":
-				editor.Hint = &Text{ZH: "不生效；Slideover 请用 Side / Extent / Inset 控制布局", EN: "Unused by Slideover; use Side / Extent / Inset instead"}
-			}
-		}
 		if name == "MenuOptions" || name == "MenuContentOptions" {
 			switch field.Name {
 			case "FilterFields", "IgnoreFilter", "FilterInput", "SearchTerm", "OnSearchTermChange":
@@ -225,9 +224,7 @@ func fieldSchemas(t reflect.Type) []ValueField {
 		}
 		if name == "SelectMenuOptions" {
 			switch field.Name {
-			case "Filter":
-				editor.Hint = &Text{ZH: "不生效；请用 SearchInput 控制搜索框", EN: "Unused; use SearchInput for the popup search box"}
-			case "FilterInput", "FocusSearch", "SearchPlaceholder":
+			case "FilterInput", "FocusSearch":
 				editor.Hint = &Text{ZH: "开启 SearchInput 时生效", EN: "Applies when SearchInput is enabled"}
 			case "ClearIcon", "ClearOptions", "ResetModelValueOnClear", "OnClear":
 				editor.Hint = &Text{ZH: "开启 Clearable 且有选中项时生效", EN: "Applies when Clearable is on with a selection"}
@@ -238,11 +235,11 @@ func fieldSchemas(t reflect.Type) []ValueField {
 		if name == "ListboxOptions" && field.Name == "FilterInput" {
 			editor.Hint = &Text{ZH: "需同时开启 Filter，单独设置不会显示筛选框", EN: "Requires Filter=true; does not show the box on its own"}
 		}
-		if name == "DrawerOptions" {
-			switch field.Name {
-			case "Width", "MaxHeight", "Fullscreen":
-				editor.Hint = &Text{ZH: "不生效；宽度随窗口，高度和边距由 Extent / Inset 控制", EN: "Unused; width fits window, height and margins use Extent / Inset"}
-			}
+		if (name == "CheckboxOptions" || name == "CheckboxTriOptions") && field.Name == "Variant" {
+			editor.Hint = &Text{ZH: "ChoiceTable 为原生扩展", EN: "ChoiceTable is a native extension"}
+		}
+		if name == "SwitchOptions" && (field.Name == "Variant" || field.Name == "Indicator") {
+			editor.Hint = &Text{ZH: "原生扩展", EN: "Native extension"}
 		}
 		if name == "ChartOptions" {
 			switch field.Name {
@@ -335,35 +332,6 @@ func componentFields(t reflect.Type, component string) []ValueField {
 			case "Placement", "Offset":
 				fields[i].Hint = &Text{ZH: "根菜单默认从请求位置向下展开，偏移 2 DIP，起始边随书写方向变化", EN: "Opens below the request point by default, offset 2 DIP and aligned to the writing direction"}
 			}
-		}
-	}
-	owner := ""
-	switch {
-	case (component == "Checkbox" || component == "CheckboxTri") && (name == "ToggleOptions" || name == "CheckboxTriOptions"):
-		owner = "CheckboxOptions"
-	case component == "Switch" && name == "ToggleOptions":
-		owner = "SwitchOptions"
-	case component == "CheckboxGroup" && name == "ChoiceGroupOptions":
-		owner = "CheckboxGroupOptions"
-	case component == "RadioGroup" && name == "ChoiceGroupOptions":
-		owner = "RadioGroupOptions"
-	}
-	if owner == "" {
-		return fields
-	}
-	notes := apiNotes()
-	for i := range fields {
-		field := &fields[i]
-		if description, ok := notes[owner+"."+field.Name]; ok {
-			field.Description = description
-		}
-		switch {
-		case owner == "CheckboxOptions" && slices.Contains([]string{"Loading", "LoadingIcon", "UncheckedIcon"}, field.Name), owner == "RadioGroupOptions" && field.Name == "Max":
-			field.Hint = &Text{ZH: "不生效", EN: "Not used"}
-		case owner == "CheckboxOptions" && field.Name == "Variant":
-			field.Hint = &Text{ZH: "ChoiceTable 为原生扩展", EN: "ChoiceTable is a native extension"}
-		case owner == "SwitchOptions" && (field.Name == "Variant" || field.Name == "Indicator"):
-			field.Hint = &Text{ZH: "原生扩展", EN: "Native extension"}
 		}
 	}
 	return fields

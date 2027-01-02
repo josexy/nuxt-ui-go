@@ -69,10 +69,15 @@ func TestCommandUpdatesShortcutsAndPendingEmptyState(t *testing.T) {
 	if !tt.HasText("F8") || !tt.Focused("Search Commands") {
 		t.Fatal("shortcut appearance did not update in place")
 	}
-	results.Set(nui.CommandResults{Query: "new", Items: []nui.CommandAction{{ID: "one", Label: "Action", Shortcut: "F9"}}})
+	results.Set(nui.CommandResults{Query: "new", Items: []nui.CommandAction{{ID: "one", Label: "Action", Kbds: []string{"F9"}}}})
 	tt.Frame()
 	if !tt.HasText("F9") || tt.HasText("F8") {
 		t.Fatal("shortcut replacement retained stale keys")
+	}
+	results.Set(nui.CommandResults{Query: "new", Items: []nui.CommandAction{{ID: "one", Label: "Action", Kbds: []string{"Ctrl S"}}}})
+	tt.Frame()
+	if !slices.Contains(tt.Texts(), "CTRL S") || tt.HasText("F9") {
+		t.Fatalf("a key cap containing a space should stay intact: %q", tt.Texts())
 	}
 	clean(t, tt)
 }

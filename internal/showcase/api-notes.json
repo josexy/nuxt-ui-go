@@ -127,10 +127,6 @@
     "zh": "使用方形按钮或标签的内边距，适合仅显示图标。",
     "en": "Use padding suited to a square button or badge, such as an icon-only control."
   },
-  "Neutral": {
-    "zh": "旧版中性色开关；优先使用 Color: nui.Neutral。",
-    "en": "Legacy neutral-color switch; prefer Color: nui.Neutral."
-  },
   "Animate": {
     "zh": "控制组件动画；只能关闭动画，不能超过主题的动态效果级别（减少动态效果或关闭动画）。",
     "en": "Controls the component's animation. It can only turn animation down, never past the theme's motion level (reduced or off)."
@@ -322,10 +318,6 @@
   "SearchInput": {
     "zh": "是否显示搜索框；未设置时使用组件默认策略。",
     "en": "Whether to show a search input; unset uses the component default."
-  },
-  "SearchPlaceholder": {
-    "zh": "搜索输入框的占位文字。",
-    "en": "Placeholder for the search input."
   },
   "ExternalFilter": {
     "zh": "直接显示应用传入的筛选结果，不再执行组件的本地搜索。",
@@ -519,10 +511,6 @@
     "zh": "当前页左右各显示几个相邻页码。用 nui.Set(0) 可明确设为 0。",
     "en": "How many neighboring pages to show on each side of the current page. Use nui.Set(0) for none."
   },
-  "Siblings": {
-    "zh": "旧版相邻页数量；SiblingCount 优先。",
-    "en": "Legacy neighbor count; SiblingCount takes precedence."
-  },
   "ShowControls": {
     "zh": "显示上一页和下一页按钮。",
     "en": "Show previous and next controls."
@@ -535,13 +523,9 @@
     "zh": "按顺序推进步骤；未设置时通常为 true。",
     "en": "Advance steps in order; unset normally enables linear progression."
   },
-  "Current": {
-    "zh": "当前项的位置，从 0 开始计数。",
-    "en": "The current item position, starting at 0."
-  },
   "CurrentID": {
-    "zh": "当前步骤 ID；优先于索引。",
-    "en": "Current step ID, taking precedence over the index."
+    "zh": "当前项的 ID；为空或未匹配时不高亮任何项。",
+    "en": "ID of the current item; an empty or unmatched ID highlights nothing."
   },
   "Reverse": {
     "zh": "反向移动或反向解释进度。",
@@ -876,8 +860,8 @@
     "en": "Build header content using Collapsed, Open and Mobile state. Takes precedence over Header."
   },
   "FooterContent": {
-    "zh": "创建底部内容，可按收起状态调整显示；设置后优先于 Footer。",
-    "en": "Build footer content that adapts to collapse state. Takes precedence over Footer."
+    "zh": "创建底部内容，可按收起状态调整显示。",
+    "en": "Build footer content that adapts to collapse state."
   },
   "ToggleContent": {
     "zh": "自定义侧栏按钮，通过传入 Scope 的 Collapse 或 SetOpen 执行操作。",
@@ -1059,10 +1043,6 @@
     "zh": "激活导航项目时通知应用的回调。",
     "en": "Application callback when a navigation item is activated."
   },
-  "OnQuery": {
-    "zh": "用户编辑搜索词时通知，包括撤销和重做。应用赋值和自动重置不触发回调。",
-    "en": "Reports user edits to the search field, including undo and redo. App writes and automatic resets are silent."
-  },
   "OnRemove": {
     "zh": "移除项目时通知应用的回调。",
     "en": "Application callback when an item is removed."
@@ -1074,10 +1054,6 @@
   "OnSelect": {
     "zh": "激活或选择项目时通知应用的回调。",
     "en": "Application callback when an item is activated or selected."
-  },
-  "OnStateChange": {
-    "zh": "三态值变化时通知应用的回调。",
-    "en": "Application callback when the tri-state value changes."
   },
   "OnSubmit": {
     "zh": "提交表单或输入时通知应用的回调。",
@@ -1203,18 +1179,6 @@
     "zh": "默认 true：显示祖先竖线并缩进子行背景。false 使用整行背景，内容仍缩进；点击区域始终覆盖原生行。",
     "en": "Defaults to true: ancestor guides and inset child surfaces. False uses full-width surfaces with indented content; hit targets always cover the native row."
   },
-  "CheckboxOptions.Loading": {
-    "zh": "对 Checkbox 不生效（来自与 Switch 共用的选项类型，仅保留用于兼容）。",
-    "en": "Unused by Checkbox (retained for compatibility with the options shared with Switch)."
-  },
-  "CheckboxOptions.LoadingIcon": {
-    "zh": "Checkbox 不使用此字段；加载图标仅对 Switch 生效。",
-    "en": "Not used by Checkbox; the loading icon applies to Switch only."
-  },
-  "CheckboxOptions.UncheckedIcon": {
-    "zh": "Checkbox 不使用此字段；未选中时不显示图标。此字段用于 Switch。",
-    "en": "Not used by Checkbox; its unchecked indicator has no icon. This field is used by Switch."
-  },
   "CheckboxOptions.Variant": {
     "zh": "外观样式：默认 ChoiceList，可选 ChoiceCard 或原生扩展 ChoiceTable。",
     "en": "Appearance variant: ChoiceList (default), ChoiceCard, or native extension ChoiceTable."
@@ -1251,25 +1215,9 @@
     "zh": "默认 ChoiceList，可选 ChoiceCard 或 ChoiceTable（相邻选项边框相连），三者均对应 Nuxt UI 选项组样式。",
     "en": "Defaults to ChoiceList; ChoiceCard and ChoiceTable (joined borders) are also supported. All three match Nuxt UI group variants."
   },
-  "RadioGroupOptions.Max": {
-    "zh": "对 RadioGroup 不生效（单选组只允许选一项，来自与 CheckboxGroup 共用的选项类型）。",
-    "en": "Unused by RadioGroup (single selection only; retained from the options shared with CheckboxGroup)."
-  },
   "RadioGroupOptions.Variant": {
     "zh": "默认 ChoiceList，可选 ChoiceCard 或 ChoiceTable，三者均对应 Nuxt UI 单选组样式。",
     "en": "Defaults to ChoiceList; ChoiceCard and ChoiceTable are also supported. All three match Nuxt UI radio group variants."
-  },
-  "CheckboxTriOptions.Loading": {
-    "zh": "对 CheckboxTri 不生效（来自与 Switch 共用的选项类型，仅保留用于兼容）。",
-    "en": "Unused by CheckboxTri (retained for compatibility with the options shared with Switch)."
-  },
-  "CheckboxTriOptions.LoadingIcon": {
-    "zh": "Checkbox 不使用此字段；加载图标仅对 Switch 生效。",
-    "en": "Not used by Checkbox; the loading icon applies to Switch only."
-  },
-  "CheckboxTriOptions.UncheckedIcon": {
-    "zh": "Checkbox 不使用此字段；未选中时不显示图标。此字段用于 Switch。",
-    "en": "Not used by Checkbox; its unchecked indicator has no icon. This field is used by Switch."
   },
   "CheckboxTriOptions.Variant": {
     "zh": "外观样式：默认 ChoiceList，可选 ChoiceCard 或原生扩展 ChoiceTable。",
@@ -1294,10 +1242,6 @@
   "RadioGroupOptions.Loop": {
     "zh": "方向键到首尾是否循环；未设置时为 true，显式 Set(false) 停止在边界。",
     "en": "Wrap arrow navigation at either boundary. Unset defaults to true; explicit Set(false) stops at the edge."
-  },
-  "ChoiceGroupOptions.Loop": {
-    "zh": "方向键循环设置；CheckboxGroup 默认 false，RadioGroup 默认 true。",
-    "en": "Arrow wrapping: CheckboxGroup defaults to false, RadioGroup to true."
   },
   "AlertOptions.Avatar": {
     "zh": "可选头像，优先于 Icon；Size 未设置时直径为 44 DIP，显式头像尺寸优先。",
@@ -1423,10 +1367,6 @@
     "zh": "反转填充或未知进度移动方向。水平方向先遵循 LTR / RTL；纵向默认从顶部填充。",
     "en": "Reverses fill or unknown-progress motion. Horizontal progress follows LTR / RTL first; vertical progress fills from the top by default."
   },
-  "ProgressOptions.Vertical": {
-    "zh": "兼容的原生方向开关；true 或 Orientation=Vertical 任一成立即为纵向。",
-    "en": "Compatible native orientation switch; either true or Orientation=Vertical enables vertical progress."
-  },
   "ProgressOptions.Label": {
     "zh": "原生无障碍名称，不直接显示在轨道上。工作单位等值说明可用返回元素的 Value 设置。",
     "en": "Native accessible name, not visible track text. Set work-unit value text with Value on the returned element."
@@ -1504,12 +1444,8 @@
     "en": "Status chip on the default avatar (follows User.Size with Inset forced true); wrap custom Leading content manually."
   },
   "UserOptions.Orientation": {
-    "zh": "默认 Horizontal；设置 Vertical 或兼容字段 Vertical=true 任一成立即为纵向。",
-    "en": "Defaults to Horizontal. Either Orientation=Vertical or the legacy Vertical=true enables vertical layout."
-  },
-  "UserOptions.Vertical": {
-    "zh": "兼容的原生方向开关。true 时启用纵向；也可使用 Orientation。",
-    "en": "Compatible native orientation switch; true enables vertical layout. Orientation is also supported."
+    "zh": "默认 Horizontal；设为 Vertical 时头像位于文字上方。",
+    "en": "Defaults to Horizontal. Vertical puts the avatar above the text."
   },
   "UserOptions.Leading": {
     "zh": "同步构建头像区域，替换默认 Avatar 和 Chip；不自动应用头像缩放。",
@@ -1560,8 +1496,8 @@
     "en": "Force a colored ring, including the None variant. Errors take priority. Defaults to false."
   },
   "TextareaOptions.Password": {
-    "zh": "继承的共享字段；多行输入不支持密码显示，设置后不生效。",
-    "en": "Inherited shared field; multiline input does not support password masking, so this setting has no effect."
+    "zh": "多行输入不支持密码显示，设为 true 会触发 panic。",
+    "en": "Multiline input does not support password masking: true panics."
   },
   "TextareaOptions.OnSubmit": {
     "zh": "原生多行输入不会自动提交；Enter 和 Shift+Enter 插入换行，不触发此回调。需要提交时使用独立按钮或应用快捷键。",
@@ -1696,8 +1632,8 @@
     "en": "Opening signal borrowed at mount; nil keeps instance-local state. App writes emit no user callbacks."
   },
   "InputMenuOptions.OpenOnClick": {
-    "zh": "默认 false。点击只聚焦，输入、方向键或尾部按钮打开；显式 true 允许点击打开。SearchSelect 保留旧的 true。",
-    "en": "Default false. Clicking focuses; typing, arrows or the trailing button open. Explicit true enables click-to-open. SearchSelect keeps its legacy true."
+    "zh": "默认 false。点击只聚焦，输入、方向键或尾部按钮打开；显式 true 允许点击打开。",
+    "en": "Default false. Clicking focuses; typing, arrows or the trailing button open. Explicit true enables click-to-open."
   },
   "InputMenuOptions.OpenOnFocus": {
     "zh": "默认 false；true 时首次聚焦打开，仍受只读和禁用限制。",
@@ -1878,18 +1814,6 @@
   "SlideoverOptions.Extent": {
     "zh": "左右默认 448 DIP；上下未设置时按内容高度。显式 0 保持 0，负值按 0，超过窗口可用空间时截断。空正文仍创建带内边距的 Body。",
     "en": "Left/right default to 448 DIP; top/bottom fit content when unset. Explicit zero stays zero; negatives clamp to zero, and oversized values clamp to available space. Empty content still creates a padded Body."
-  },
-  "SlideoverOptions.Width": {
-    "zh": "继承字段，Slideover 不读取；位置和尺寸由 Side、Extent、Inset 决定。",
-    "en": "Inherited but unused by Slideover; Side, Extent and Inset determine placement and size."
-  },
-  "SlideoverOptions.MaxHeight": {
-    "zh": "继承字段，Slideover 不读取；位置和尺寸由 Side、Extent、Inset 决定。",
-    "en": "Inherited but unused by Slideover; Side, Extent and Inset determine placement and size."
-  },
-  "SlideoverOptions.Fullscreen": {
-    "zh": "继承字段，Slideover 不读取；位置和尺寸由 Side、Extent、Inset 决定。",
-    "en": "Inherited but unused by Slideover; Side, Extent and Inset determine placement and size."
   },
   "ToastOptions.ID": {
     "zh": "空值自动生成；同 ID 替换内容和配置、重置时长，不调用旧项 OnClose。返回值可交给 CloseToast。",
@@ -2307,13 +2231,9 @@
     "zh": "每页条数；小于等于 0 使用默认 10。",
     "en": "Items per page; non-positive values use the default 10."
   },
-  "PaginationOptions.Siblings": {
-    "zh": "兼容字段，小于等于 0 使用默认 2，最大 10；显式 0 使用 SiblingCount。",
-    "en": "Legacy field. Non-positive values use 2, capped at 10. Use SiblingCount for explicit zero."
-  },
   "PaginationOptions.SiblingCount": {
-    "zh": "覆盖 Siblings；支持显式 0，限制为 0–10。",
-    "en": "Overrides Siblings, supports explicit zero and is bounded to 0–10."
+    "zh": "当前页左右各显示几个相邻页码，未设置时为 2，范围 0–10。用 nui.Set(0) 隐藏相邻页码。",
+    "en": "Neighboring pages shown on each side of the current one: 2 when unset, from 0 to 10. nui.Set(0) shows none."
   },
   "PaginationOptions.ShowControls": {
     "zh": "默认 true，控制首页、上一页、下一页和末页四个按钮。",
@@ -2443,17 +2363,13 @@
     "zh": "默认 MD，原生提供 XS–XL 五档，与 Avatar 的对应尺寸相同。",
     "en": "Defaults to MD. Native sizes are XS–XL, matching the corresponding Avatar sizes."
   },
-  "TimelineOptions.Current": {
-    "zh": "从 0 开始的可选索引；未设置或超出范围时不高亮。Reverse=true 时按末尾计数。",
-    "en": "Optional zero-based index; unset or out-of-range values highlight nothing. Reverse=true counts from the end."
-  },
   "TimelineOptions.CurrentID": {
-    "zh": "指定当前步骤 ID（优先于 Current 索引；未匹配任何项时不高亮，也不改用索引）。",
-    "en": "Selects the active step by ID (overrides Current; an unmatched ID highlights nothing instead of falling back to the index)."
+    "zh": "当前项的 ID。为空或未匹配任何项时不高亮。",
+    "en": "ID of the current item. An empty or unmatched ID highlights nothing."
   },
   "TimelineOptions.Reverse": {
-    "zh": "改变已完成项目与连接线的判断，不反转传入项目顺序；CurrentID 不受索引换算影响。",
-    "en": "Changes completed-item and connector interpretation without reordering data. CurrentID is not transformed as an index."
+    "zh": "反转已完成项目与连接线的判断，不改变传入项目的顺序，当前项不变。",
+    "en": "Reverses which items and connectors count as completed without reordering data or moving the current item."
   },
   "TimelineOptions.OnSelect": {
     "zh": "项目激活时通知 ID，不自动修改当前进度；提供回调后支持点击、Tab 聚焦及 Enter/Space。",
@@ -2696,8 +2612,8 @@
     "en": "Maximum tag count; non-positive values are unlimited. A full list rejects additions but permits removal."
   },
   "InputTagsOptions.MaxLength": {
-    "zh": "按 UTF-16 单元限制编辑草稿，0 不限；该字段覆盖嵌入 InputOptions 中的同名设置，不限制批量粘贴的标签长度。",
-    "en": "Limits draft UTF-16 units, with zero unlimited. Overrides the embedded InputOptions field; does not limit the length of tags added by batch paste."
+    "zh": "按 UTF-16 单元限制编辑草稿，0 不限；不限制批量粘贴的标签长度。",
+    "en": "Limits draft UTF-16 units, with zero unlimited. Does not limit the length of tags added by batch paste."
   },
   "InputTagsOptions.Separators": {
     "zh": "分隔符字符集合，空值使用逗号；键入与启用后的批量粘贴均使用它，不支持正则。",
@@ -2880,16 +2796,12 @@
     "en": "Called before selection changes with ID and previous selection state. PreventDefault cancels the change and component OnSelect, keeping a menu open."
   },
   "SelectMenuOptions.SearchInput": {
-    "zh": "默认 true；控制搜索框是否显示。false 时仍按保留的 Query 或 SearchTerm 筛选。",
-    "en": "Defaults to true. Controls visibility only; false still filters by the retained Query or SearchTerm."
-  },
-  "SelectMenuOptions.Filter": {
-    "zh": "继承字段，在 SelectMenu 中不生效；用 SearchInput 控制搜索框。",
-    "en": "Inherited but unused by SelectMenu. Use SearchInput to control the search field."
+    "zh": "默认 true；控制搜索框是否显示。false 时仍按保留的查询筛选。",
+    "en": "Defaults to true. Controls visibility only; false still filters by the retained query."
   },
   "SelectMenuOptions.FilterInput": {
-    "zh": "配置弹层搜索 Input，替代只提供占位文字的简单配置；默认 None，尺寸和颜色随菜单。搜索框中 Enter 可直接激活高亮项。",
-    "en": "Configure the popup Input beyond its placeholder. Defaults to None and menu size/color. Enter in search directly activates the highlighted item."
+    "zh": "配置弹层中的搜索框，包括占位文字；默认 None，尺寸和颜色随菜单。搜索框中 Enter 可直接激活高亮项。",
+    "en": "Configure the popup search field, including its placeholder. Defaults to None and menu size/color. Enter in search directly activates the highlighted item."
   },
   "SelectMenuOptions.FocusSearch": {
     "zh": "默认 true；打开后优先聚焦可用搜索框。false、隐藏或禁用搜索框时聚焦列表；不生成 HTML autofocus。",
@@ -2980,8 +2892,8 @@
     "en": "Loading-line color; defaults to the component theme or Primary."
   },
   "TableOptions.LoadingAnimation": {
-    "zh": "加载条动画预设：默认 TableLoadingCarousel，可选 CarouselInverse、Swing、Elastic（与 Progress 共用）；减少动态效果时改为脉冲，关闭动画时静止。",
-    "en": "Loading bar preset: TableLoadingCarousel (default), CarouselInverse, Swing, or Elastic (shared with Progress); pulses under reduced motion and stays static when animations are off."
+    "zh": "加载条动画预设：默认 LoadingCarousel，可选 CarouselInverse、Swing、Elastic（与 Progress 共用）；减少动态效果时改为脉冲，关闭动画时静止。",
+    "en": "Loading bar preset: LoadingCarousel (default), CarouselInverse, Swing, or Elastic (shared with Progress); pulses under reduced motion and stays static when animations are off."
   },
   "TableOptions.BuildCaption": {
     "zh": "在表格上方构建可见标题；Caption 字符串仍作为无障碍说明保留。",
@@ -3228,8 +3140,8 @@
     "en": "Search placeholder after entering this action’s children."
   },
   "CommandAction.Kbds": {
-    "zh": "独立快捷键键帽；非空时优先于旧 Shortcut 文本，不注册快捷键。",
-    "en": "Separate key caps; takes precedence over legacy Shortcut text and does not register shortcuts."
+    "zh": "每个元素显示为一个快捷键键帽，不注册快捷键。用 Key 和 Mods 注册。",
+    "en": "Each element shows as a key cap without registering a shortcut. Key and Mods register it."
   },
   "CommandAction.Avatar": {
     "zh": "命令头像；优先级为 Loading、Icon、Avatar、Chip。",
@@ -3402,18 +3314,6 @@
   "DrawerOptions.Footer": {
     "zh": "每次打开时构建一次，固定在滚动 Body 外；应用关闭不触发 OnClose。",
     "en": "Builds once per opening, outside the scrolling Body. Application closing does not emit OnClose."
-  },
-  "DrawerOptions.Width": {
-    "zh": "共享 ModalOptions 字段；底部 Drawer 宽度由窗口及 Inset 决定，此字段不生效。",
-    "en": "Shared ModalOptions field; bottom Drawer width comes from the window and Inset, so this field is unused."
-  },
-  "DrawerOptions.MaxHeight": {
-    "zh": "共享 ModalOptions 字段，底部面板使用 Extent 与窗口可用高度，此字段不生效。",
-    "en": "Shared ModalOptions field; bottom-sheet height uses Extent and available window height, so this field is unused."
-  },
-  "DrawerOptions.Fullscreen": {
-    "zh": "共享字段，此组件通过 Extent 与 Inset 配置尺寸。",
-    "en": "Shared field; this component uses Extent and Inset to configure size."
   },
   "FileUploadOptions.Label": {
     "zh": "区域标题及无障碍名称；空值使用 FormField 标签或本地化选择名称。",
@@ -3672,12 +3572,8 @@
     "en": "Native accessible name; focus the region and press Space to pause."
   },
   "MarqueeOptions.Orientation": {
-    "zh": "默认 Horizontal。Vertical 字段为 true 时也使用纵向；水平运动随 RTL 镜像。",
-    "en": "Defaults to Horizontal. Vertical=true also selects vertical layout; horizontal movement mirrors in RTL."
-  },
-  "MarqueeOptions.Vertical": {
-    "zh": "兼容的纵向开关，与 Orientation=Vertical 取或。",
-    "en": "Legacy vertical switch, combined with Orientation=Vertical using OR."
+    "zh": "默认 Horizontal；水平运动随 RTL 镜像。",
+    "en": "Defaults to Horizontal; horizontal movement mirrors in RTL."
   },
   "MarqueeOptions.Reverse": {
     "zh": "默认 false；在当前语言方向的基础上反转运动。",
@@ -3720,12 +3616,8 @@
     "en": "Accessible divider name; empty uses localized Divider."
   },
   "SplitterOptions.Orientation": {
-    "zh": "默认 Horizontal；Vertical=true 时也使用纵向，水平位置及方向键随 RTL 镜像。",
-    "en": "Defaults to Horizontal; Vertical=true also selects vertical layout. Horizontal position and arrows mirror in RTL."
-  },
-  "SplitterOptions.Vertical": {
-    "zh": "兼容的纵向开关；true 时第一面板在上方。",
-    "en": "Legacy vertical switch; true places the first pane above the second."
+    "zh": "默认 Horizontal；设为 Vertical 时第一个面板在上方。水平位置及方向键随 RTL 镜像。",
+    "en": "Defaults to Horizontal; Vertical places the first pane above the second. Horizontal position and arrows mirror in RTL."
   },
   "SplitterOptions.Percent": {
     "zh": "默认 false，绑定值使用 DIP；true 为 0–100，表示第一面板占两个面板可分配空间的比例，不包括分隔条。",
@@ -3828,8 +3720,8 @@
     "en": "Called once after an effective user edit to multiple selection; read IDs from the bound slice signal. App writes are silent."
   },
   "ListboxOptions.OnChange": {
-    "zh": "用户每次更改选择时触发一次，无参数；需要选中的 ID 时调用 Values()。代码中修改 SelectionState 不触发。",
-    "en": "Fires once, without arguments, each time the user changes the selection; call Values() for the IDs. Changes made to the SelectionState from code are silent."
+    "zh": "用户每次更改选择时触发一次，无参数；选中的 ID 从绑定的信号或集合中读取。应用写入不触发。",
+    "en": "Fires once, without arguments, each time the user changes the selection; read the chosen IDs from the bound signal or set. App writes are silent."
   },
   "SearchExecution": {
     "zh": "本地筛选在哪里执行：默认 SearchAuto 在超过 2,048 项时转到后台；SearchImmediate 总是立即执行，SearchBackground 总是在后台执行。后台筛选期间仍可输入，旧结果不能被选中。",
@@ -3906,10 +3798,6 @@
   "ToggleButtonOptions.Label": {
     "zh": "按钮显示文字；为空时必须设置 AccessibleLabel。",
     "en": "Visible button text; empty text requires AccessibleLabel."
-  },
-  "ToggleButtonOptions.Neutral": {
-    "zh": "使用未选中中性色（建议改用 Color: Neutral），不影响 ActiveColor。",
-    "en": "Selects the inactive neutral palette (prefer Color: Neutral); does not affect ActiveColor."
   },
   "ToggleButtonOptions.Loading": {
     "zh": "显示加载图标并阻止点击和键盘激活。",
@@ -4584,8 +4472,8 @@
     "en": "Show application-provided options without local filtering, retaining the query and notifications."
   },
   "SelectMenuOptions.OnSearchTermChange": {
-    "zh": "与 OnQuery 一起报告用户输入。选中、关闭或清空时重置搜索词不会触发回调。",
-    "en": "Reports user edits alongside OnQuery. Resets on selection, dismissal or clear are silent."
+    "zh": "用户修改搜索词时通知，包括撤销和重做。选中、关闭或清空时重置搜索词不会触发回调。",
+    "en": "Reports user edits to the query, including undo and redo. Resets on selection, dismissal or clear are silent."
   },
   "SelectMenuOptions.OnHighlight": {
     "zh": "用户导航、悬停或输入筛选词后，若高亮 ID 发生变化就通知。后台搜索等待期间保留原高亮，结果就绪时定位首个可选项。初始化和外部赋值不通知。",
@@ -4606,5 +4494,9 @@
   "ChartSeries.Values": {
     "zh": "按数据点顺序排列的系列数值。",
     "en": "Series values in data point order."
+  },
+  "InputMenuOptions.Password": {
+    "zh": "InputMenu 不支持密码显示，设为 true 会触发 panic。",
+    "en": "InputMenu does not support password masking: true panics."
   }
 }

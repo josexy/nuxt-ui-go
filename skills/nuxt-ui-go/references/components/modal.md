@@ -129,7 +129,7 @@ Body content scrolls within the available panel, keeping header/footer fixed. Op
 
 #### Unset, zero, and default values (excerpt)
 
-For example, `CloseButton: nui.Set(false)` hides the Modal close button, and `SiblingCount: nui.Set(0)` shows no sibling pages, whereas `Siblings: 0` means the default of 2.
+For example, `CloseButton: nui.Set(false)` hides the Modal close button, and `SiblingCount: nui.Set(0)` shows no sibling pages, whereas leaving it out shows 2 on each side.
 
 #### Common options by component › Overlays and notifications (excerpt)
 
@@ -142,10 +142,6 @@ For example, `CloseButton: nui.Set(false)` hides the Modal close button, and `Si
 #### CommandPalette › Application-owned remote results (excerpt)
 
 Root styles the dialog panel; Editor, BackSlot and Panel style the editor, return button and result region. List, Label, Item, Body, ItemLeadingSlot, ItemLabelSlot, ItemLabelPrefixSlot, ItemLabelSuffixSlot, Description, ItemTrailingSlot, Indicator and EmptySlot style the command list. Per-action Slots override corresponding row parts. Modal.Slots configures the other dialog parts. Use SearchInputOptions for input adornments; there is no separate list loading view.
-
-#### Drawer (excerpt)
-
-Slots cover Backdrop, ContainerSlot, Panel, Thumb (handle hit area), Indicator (bar), Header, Label, Description, Body, Footer and Close. The Width, MaxHeight and Fullscreen fields inherited from Modal do not determine this sheet's size.
 
 ### Inputs, selection, and fields
 

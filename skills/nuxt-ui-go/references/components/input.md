@@ -54,7 +54,8 @@ type InputOptions struct {
 	// ReadOnly keeps the text from being changed: it can still be
 	// selected and copied.
 	Disabled, ReadOnly, Invalid bool
-	// Password hides the text of a one-line Input; a Textarea ignores it.
+	// Password hides the text of a one-line field. Textarea and InputMenu do
+	// not support it and panic.
 	Password bool
 	// Clearable shows a button clearing the text while there is any and
 	// the field is not read-only; ClearLabel names it.
@@ -164,7 +165,7 @@ If `ui.DynamicOn` rebuilds a focused field in the same position, MyGo carries ov
 | Label / Placeholder | The accessible name and the placeholder text (Dimmed by default) |
 | Invalid / ErrorMessage | Mark the control invalid; ErrorMessage is read as the reason. To show error text below it, use FormField.Error |
 | Disabled / ReadOnly | ReadOnly allows selecting and copying but not editing, and turns IME off |
-| Password | Hides the text in single-line Input. Assistive technology gets no plain-text value. Windows disables IME composition in secure fields. |
+| Password | Hides the text in single-line Input. Textarea and InputMenu panic when it is set. Assistive technology gets no plain-text value. Windows disables IME composition in secure fields. |
 | Leading / Trailing / Avatar | Icons on either side, and a leading avatar when there is no leading icon or spinner |
 | Loading / LoadingIcon / LoadingTrailing | A spinner; the input stays editable. LoadingTrailing moves it to the end unless Leading is set |
 | Clearable / ClearLabel | A clear button and its name |

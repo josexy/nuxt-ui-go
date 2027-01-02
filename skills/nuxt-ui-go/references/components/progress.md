@@ -35,14 +35,14 @@ func Progress[V ui.FloatValue, P ProgressProps](t Theme, value V, props P) ui.El
 
 ```go
 type ProgressOptions struct {
-	Label                   string
-	Color                   Color
-	Size                    Size
-	Max                     Optional[float64]
-	Indeterminate, Vertical bool
-	Orientation             Orientation
-	Inverted                bool
-	Animate                 Optional[bool]
+	Label         string
+	Color         Color
+	Size          Size
+	Max           Optional[float64]
+	Indeterminate bool
+	Orientation   Orientation
+	Inverted      bool
+	Animate       Optional[bool]
 	// Animation is how an indeterminate indicator moves: LoadingCarousel by
 	// default, LoadingCarouselInverse, LoadingSwing or LoadingElastic.
 	Animation LoadingAnimation

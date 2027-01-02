@@ -5,7 +5,7 @@
 Type to filter suggestions inside an input and choose or submit a value.
 
 - Category: Inputs and selection
-- Functions: `InputMenu`, `InputMenuMultiple`, `SearchSelect`, `SearchSelect`
+- Functions: `InputMenu`, `InputMenuMultiple`
 - Types: `InputMenuOptions`, `InputMenuElement`
 - Theme key: `nui.ComponentInputMenu` (for `Theme.WithComponent`)
 - Sections: Usage · Things to know · API · Documentation excerpts · Complete example
@@ -69,8 +69,6 @@ type InputMenuElement struct {
 func InputMenu[I ui.ListValue[Option[string]], P InputMenuProps](t Theme, selected *ui.Signal[string], items I, props P) *InputMenuElement
 
 func InputMenuMultiple[I ui.ListValue[Option[string]], P InputMenuProps](t Theme, selected *ui.Signal[[]string], items I, props P) *InputMenuElement
-
-func SearchSelect[I ui.ListValue[Option[string]], V ui.StringValue](t Theme, selected *ui.Signal[string], items I, label V) *InputMenuElement
 
 func (e *InputMenuElement) Focus(options ...ui.FocusOptions)
 ```
@@ -161,7 +159,7 @@ nui.Select(theme, status, choices, nui.SelectOptions{Label: "Status"})
 
 SelectMultiple and InputMenuMultiple deduplicate their ordered slice projection, preserving the first occurrence without rewriting app-owned values. Publish a new slice from handlers. Selected values missing from the current options retain their last known labels. App writes and presentation changes are silent; effective user changes notify once. Each component owns its local highlight, scroll and search state.
 
-ToggleGroupMultiple retains `SelectionState[T]`, an ordered selection backed by a signal. Its Values/Has/Len methods track reads; PeekValues/PeekHas/PeekLen are for handlers. Set/Add/Remove/Toggle/Clear change it silently, and Values returns an owned snapshot. This helper is distinct from the slice signals used by SelectMultiple/InputMenuMultiple.
+ToggleGroupMultiple binds the same kind of ordered slice signal. A press publishes a new slice, with a chosen value added at the end and repeated values dropped.
 
 Unchanged collections are not rescanned on unrelated style changes. Data publication, searching, bulk selection and explicit selected-key snapshots remain data-dependent operations; virtualized construction is bounded by visible rows plus overscan.
 
@@ -175,7 +173,7 @@ Listbox, InputMenu and SelectMenu share local search over immutable item snapsho
 | SearchImmediate | UI-thread matching |
 | SearchBackground | Background matching |
 
-A pending search keeps the query editable and blocks activation of obsolete rows. New queries/data cancel preceding work; closing the popup or unmounting cancels its worker. WASM background work yields in short batches. ExternalFilter bypasses local matching; [remote requests](listbox.md) belong to the app. FilterFields nil means label only; an explicit empty list matches no nonempty query.
+A pending search keeps the query editable and blocks activation of obsolete rows. New queries/data cancel preceding work; closing the popup or unmounting cancels its worker. WASM background work yields in short batches. IgnoreFilter on Listbox and SelectMenu, or ExternalFilter on InputMenu, bypasses local matching; [remote requests](listbox.md) belong to the app. FilterFields nil means label only; an explicit empty list matches no nonempty query.
 
 ##### InputMenu: drafts versus selected values
 
@@ -185,7 +183,7 @@ Clicking focuses by default. Typing, arrows or the trailing button open suggesti
 
 If leaving InputMenu or InputMenuMultiple commits an IME edit, `OnChange` receives the text once. Suggestions stay closed and focus stays on the new control. The usual query reset settings apply.
 
-The popup fits its measured suggestions, including descriptions and custom rows, up to `Popup.MaxHeight` (240 DIP by default). Filtering to fewer matches or an empty status shrinks it in place. Longer results scroll within that limit and the available window space. This also applies to InputMenuMultiple and SearchSelect.
+The popup fits its measured suggestions, including descriptions and custom rows, up to `Popup.MaxHeight` (240 DIP by default). Filtering to fewer matches or an empty status shrinks it in place. Longer results scroll within that limit and the available window space. This also applies to InputMenuMultiple.
 
 | Action | Notification and state |
 | --- | --- |
@@ -202,7 +200,7 @@ In InputMenuMultiple and InputTags, hovering over an enabled tag removal button 
 
 In a Form, InputMenu tracks the selected IDs. A search query, a renamed option or a reset on blur leaves the field clean and preserves any pending submission. When AllowCustom is enabled, edits to the free-text draft count as field edits.
 
-OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See reset policies. `SearchSelect(theme, selected, items, label)` is a convenience wrapper that searches label/description and opens on click.
+OnCreate requests creation without inserting or selecting an item. Autocomplete permits free-text submission and preserves the draft on blur; query and selected IDs remain separate. See reset policies. For a field that opens on click and also searches descriptions, set `OpenOnClick: nui.Set(true)` and `FilterFields: []string{"label", "description"}`.
 
 ##### Option row appearance
 

@@ -35,7 +35,7 @@ Define the observable behavior, effective defaults, selection models, keyboard n
 
 ### Requirement: Toggle distinguishes inactive and active appearance with theme precedence
 
-`Toggle` SHALL resolve unpressed appearance from `ComponentToggle` defaults (`Neutral`, `Ghost`, `MD`) overridden by `ToggleButtonOptions` and parent field size, and pressed appearance from `ActiveColor` (default `Primary`) and `ActiveVariant` (default `Soft`). `Toggle` SHALL accept the same variants as `Button` and preserve existing `ToggleOptions` compatibility.
+`Toggle` SHALL resolve unpressed appearance from `ComponentToggle` defaults (`Neutral`, `Ghost`, `MD`) overridden by `ToggleButtonOptions` and parent field size, and pressed appearance from `ActiveColor` (default `Primary`) and `ActiveVariant` (default `Soft`). `Toggle` SHALL accept the same variants as `Button`.
 
 #### Scenario: Unset options use Nuxt UI Toggle defaults
 
@@ -49,10 +49,10 @@ Define the observable behavior, effective defaults, selection models, keyboard n
 - **THEN** unpressed and pressed surfaces use their respective resolved colors and variants with motion-level-aware color transitions (unless `Animate: Set(false)`)
 - **AND** invalid variants such as `None` panic, while `FieldGroup` joins adjacent corners and borders
 
-#### Scenario: Existing ToggleOptions compatibility is preserved
+#### Scenario: Toggle options are separate from Checkbox and Switch
 
-- **WHEN** existing code uses `Checkbox`, `Switch`, `CheckboxOptions`, `SwitchOptions`, or `ToggleOptions`
-- **THEN** those types and behaviors remain unchanged and unaffected by `Toggle` and `ToggleButtonOptions`
+- **WHEN** code configures `Toggle`, `Checkbox`, or `Switch`
+- **THEN** each takes its own options type, `ToggleButtonOptions`, `CheckboxOptions`, or `SwitchOptions`, holding only the options that component uses
 
 ### Requirement: ToggleGroup provides single-selection toggle groups
 
@@ -77,18 +77,18 @@ Define the observable behavior, effective defaults, selection models, keyboard n
 
 ### Requirement: ToggleGroupMultiple provides multi-selection toggle groups
 
-`ToggleGroupMultiple[T comparable]` SHALL bind a persistent `*SelectionState[T]` and toggle each enabled item's membership independently on user activation. Programmatic mutations to `SelectionState[T]` SHALL NOT invoke `OnChange`, and invalid state pointers or item definitions SHALL panic.
+`ToggleGroupMultiple[T comparable]` SHALL bind a `*ui.Signal[[]T]` holding the chosen values in order and toggle each enabled item's membership independently on user activation. A user change SHALL publish a new slice without repeated values, leaving slices already published unchanged. Application writes to the signal SHALL NOT invoke `OnChange`, and a nil signal or invalid item definitions SHALL panic.
 
 #### Scenario: Multiple items toggle independently
 
 - **WHEN** `ToggleGroupMultiple` starts with `{"bold"}` and the user activates `"italic"`
-- **THEN** `SelectionState` contains `"bold"` and `"italic"`, both buttons are pressed, and `OnChange` runs once
+- **THEN** the signal holds `"bold"` then `"italic"`, both buttons are pressed, and `OnChange` runs once
 - **WHEN** the user activates `"bold"`
 - **THEN** `"bold"` is removed, `"italic"` remains pressed, and `OnChange` runs once
 
-#### Scenario: Programmatic SelectionState changes do not fire OnChange
+#### Scenario: Application writes do not fire OnChange
 
-- **WHEN** application code calls `Add`, `Remove`, `Set`, or `Clear` on `SelectionState[T]` before a build
+- **WHEN** application code sets the signal to another slice
 - **THEN** pressed button states update to match the selection without invoking `OnChange`
 
 ### Requirement: ToggleGroup supports orientation, keyboard navigation, disabled state, and styling

@@ -16,7 +16,6 @@ Select a single item from a visible group of options.
 
 ## Things to know
 
-- `Max` is inherited from the options shared with `CheckboxGroup` and does not apply to `RadioGroup`.
 - Visible indicators always show radio dots (`Option.Icon` appears only when the indicator is hidden). `Option.Build` is unused.
 - Publish an immutable option slice, signal or getter. The stable `Value` preserves rows across label, order and icon changes; application selection changes never emit `OnChange`.
 - The API reference includes Option; its Build function is not an interactive editor.
@@ -24,13 +23,26 @@ Select a single item from a visible group of options.
 ## API
 
 ```go
-func RadioGroup[T comparable, I ui.ListValue[Option[T]], P ChoiceGroupProps](t Theme, value *ui.Signal[T], items I, props P) ui.Element
+func RadioGroup[T comparable, I ui.ListValue[Option[T]], P RadioGroupProps](t Theme, value *ui.Signal[T], items I, props P) ui.Element
 ```
 
 ### RadioGroupOptions
 
 ```go
-type RadioGroupOptions = ChoiceGroupOptions
+// RadioGroupOptions are a RadioGroup's options.
+type RadioGroupOptions struct {
+	Label, Description, ErrorMessage string
+	Disabled, Invalid, Horizontal    bool
+	Color                            Color
+	Size                             Size
+	// Loop has the arrows wrap around at the ends; it defaults to true.
+	Loop      Optional[bool]
+	Variant   ChoiceVariant
+	Indicator IndicatorPlacement
+	Highlight bool
+	OnChange  func()
+	Decoration
+}
 ```
 
 ### Option
@@ -52,25 +64,8 @@ type Option[T comparable] struct {
 ### Related types
 
 ```go
-type ChoiceGroupProps interface {
-	ChoiceGroupOptions | func() ChoiceGroupOptions
-}
-```
-
-```go
-type ChoiceGroupOptions struct {
-	Label, Description, ErrorMessage string
-	Disabled, Invalid, Horizontal    bool
-	Color                            Color
-	Size                             Size
-	Max                              Optional[int]
-	// Loop defaults to false for CheckboxGroup and true for RadioGroup.
-	Loop      Optional[bool]
-	Variant   ChoiceVariant
-	Indicator IndicatorPlacement
-	Highlight bool
-	OnChange  func()
-	Decoration
+type RadioGroupProps interface {
+	RadioGroupOptions | func() RadioGroupOptions
 }
 ```
 
@@ -116,7 +111,7 @@ Options are slices, signals or getters of immutable snapshots. Their unique, ref
 
 ##### Options and keyboard
 
-Checkbox and Switch share ToggleOptions (CheckboxOptions and SwitchOptions are aliases): Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange, and Decoration. Loading, LoadingIcon, and UncheckedIcon apply only to Switch; a loading Switch cannot be toggled. The groups use ChoiceGroupOptions, which adds Horizontal, Loop, Max (CheckboxGroup only), and a parameterless OnChange.
+CheckboxOptions, SwitchOptions, CheckboxGroupOptions and RadioGroupOptions all have Label, Description, ErrorMessage, Disabled, Invalid, Color, Size, OnChange and Decoration. SwitchOptions adds Loading, LoadingIcon and UncheckedIcon; a loading Switch cannot be toggled. The group options add Horizontal and Loop, and their OnChange takes no argument. CheckboxGroupOptions also has Max.
 
 | Option | Values |
 | --- | --- |

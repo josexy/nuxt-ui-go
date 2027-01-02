@@ -58,7 +58,7 @@ A Go zero value is not always what a component uses: Pagination treats `PageSize
 | `nui.Set(0)` | Explicitly use 0; the field's range still applies |
 | A plain bool, numeric, or enum field | Assign directly; check how the component treats the zero value |
 
-For example, `CloseButton: nui.Set(false)` hides the Modal close button, and `SiblingCount: nui.Set(0)` shows no sibling pages, whereas `Siblings: 0` means the default of 2.
+For example, `CloseButton: nui.Set(false)` hides the Modal close button, and `SiblingCount: nui.Set(0)` shows no sibling pages, whereas leaving it out shows 2 on each side.
 
 ## Restyling parts with Slots
 
@@ -104,7 +104,7 @@ Slots given through an options function restyle the parts in place when they cha
 
 | Component | Defaults |
 | --- | --- |
-| Pagination | PageSize=10, Siblings=2, ShowEdges=false, ShowControls=true, Size=MD |
+| Pagination | PageSize=10, SiblingCount=2, ShowEdges=false, ShowControls=true, Size=MD |
 | Toggle / ToggleGroup | Inactive Neutral/Ghost, active Primary/Soft, MD. Groups: Horizontal, 4 DIP gap, RovingFocus and Loop true, PreventDeselect=false |
 | InputTags / InputRating / Slider | AddOnPaste=false / Hoverable=false / Step=1 |
 | SelectMenu | SearchInput=true; the query resets after a selection and after closing |
@@ -123,7 +123,7 @@ Use enum names such as `UploadLayoutDefault` rather than their underlying number
 
 ## Orientation
 
-Use `nui.Horizontal` and `nui.Vertical`. Components that default to vertical take an `Optional[Orientation]`, written `nui.Set(nui.Horizontal)`; plain `Orientation` fields are assigned directly. Some components also have a `Vertical` or `Horizontal` bool.
+Use `nui.Horizontal` and `nui.Vertical`. Components that default to vertical take an `Optional[Orientation]`, written `nui.Set(nui.Horizontal)`; plain `Orientation` fields are assigned directly. Other components take a `Vertical` or `Horizontal` bool instead.
 
 | Options | Field type and default | What changes |
 | --- | --- | --- |
@@ -135,6 +135,9 @@ Use `nui.Horizontal` and `nui.Vertical`. Components that default to vertical tak
 | InputRatingOptions / RangeSliderOptions | Orientation; Horizontal | The direction of the stars or slider and its arrow keys |
 | ProgressGroupOptions | Orientation; Horizontal | The track direction; vertical is 160 DIP tall |
 | CarouselOptions | Orientation; Horizontal | Slide layout and arrow keys |
+| ProgressOptions / SeparatorOptions | Orientation; Horizontal | The direction of the bar or line |
+| UserOptions | Orientation; Horizontal | The avatar beside or above the text |
+| MarqueeOptions / SplitterOptions | Orientation; Horizontal | The direction of travel, or how the panes are split |
 
 For example, `Orientation: nui.Set(nui.Horizontal)` on a FormField puts its label beside the input, and `Orientation: nui.Vertical` on a RangeSlider makes it a column with the up and down arrows.
 
@@ -147,7 +150,7 @@ Changing orientation keeps focus, drafts, and selections. Horizontal keys follow
 | Component or option | Behavior |
 | --- | --- |
 | `Select(*ui.Signal[T])` / `SelectMultiple(*ui.Signal[[]T])` | One value or an ordered slice, reading [immutable reactive items](inputs.md#reactive-items-and-selection) and sharing SelectOptions/ComponentSelect styles |
-| `ToggleGroup(*ui.Signal[T])` / `ToggleGroupMultiple(*SelectionState[T])` | Single deselection writes the zero value of `T` unless `PreventDeselect: true` (ignored by multiple). Arrows move focus without selecting; `RovingFocus` and `Loop` default true |
+| `ToggleGroup(*ui.Signal[T])` / `ToggleGroupMultiple(*ui.Signal[[]T])` | Single deselection writes the zero value of `T` unless `PreventDeselect: true` (ignored by multiple). Arrows move focus without selecting; `RovingFocus` and `Loop` default true |
 | `Tree(*ui.Signal[string])` / `TreeMultiple(*ui.Set[string])` | Independent choices; both take an expanded-key set. Choosing a parent never chooses descendants; applications own child loading |
 | `SelectionToggle` | Listbox and Tree default: activating the current item again deselects it |
 | `SelectionReplace` | Activating an item replaces the selection; SelectMenu always uses it for single selection |
@@ -156,7 +159,7 @@ Changing orientation keeps focus, drafts, and selections. Horizontal keys follow
 
 ### SelectMenu search and reset
 
-`SearchInput: nui.Set(false)` hides the search field, but its retained search term still filters; ExternalFilter or IgnoreFilter skip local filtering. `ResetSearchTermOnSelect` and `ResetSearchTermOnBlur` control clearing the query after a selection and after closing (by Escape, an outside click, or the app).
+`SearchInput: nui.Set(false)` hides the search field, but its retained search term still filters; IgnoreFilter skips local filtering. `ResetSearchTermOnSelect` and `ResetSearchTermOnBlur` control clearing the query after a selection and after closing (by Escape, an outside click, or the app).
 
 Selecting the current value again still closes the menu, resets the query, and fires OnSelect, but not OnChange. The clear button always clears the query; `ResetModelValueOnClear: nui.Set(false)` keeps the selection.
 
@@ -164,7 +167,7 @@ Listbox filters with Filter and FilterInput, SelectMenu with SearchInput and Fil
 
 ### Pagination siblings and appearance
 
-`SiblingCount` takes precedence over the older `Siblings` and accepts 0–10. On page 5 of 10 with no siblings:
+`SiblingCount` accepts 0–10 and is 2 when unset. On page 5 of 10 with no siblings:
 
 | Setting | Display |
 | --- | --- |

@@ -503,8 +503,7 @@ type UserOptions struct {
 	Chip              *ChipOptions
 	Size              Size
 	Orientation       Orientation
-	// Vertical is the older spelling of Orientation: Vertical.
-	Vertical, Disabled bool
+	Disabled          bool
 	// OnActivate makes the User a button. Whether it is one is decided as
 	// the User is made.
 	OnActivate func()
@@ -548,7 +547,7 @@ func User[P UserProps](t Theme, props P) ui.Element {
 		e = ui.Row()
 	}
 	e.Disabled(func() bool { return opts().Disabled }).Group()
-	isVertical := func() bool { o := opts(); return vertical(o.Orientation) || o.Vertical }
+	isVertical := func() bool { return vertical(opts().Orientation) }
 	// highlighted is the keyboard focus's half of the interactive look; the
 	// hover's is a group state, which needs no binding.
 	focused := func() bool { return interactive && !opts().Disabled && e.FocusVisible() }

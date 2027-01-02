@@ -23,7 +23,8 @@ type InputOptions struct {
 	// ReadOnly keeps the text from being changed: it can still be
 	// selected and copied.
 	Disabled, ReadOnly, Invalid bool
-	// Password hides the text of a one-line Input; a Textarea ignores it.
+	// Password hides the text of a one-line field. Textarea and InputMenu do
+	// not support it and panic.
 	Password bool
 	// Clearable shows a button clearing the text while there is any and
 	// the field is not read-only; ClearLabel names it.
@@ -125,7 +126,13 @@ func Textarea[P TextareaProps](t Theme, value *ui.Signal[string], props P) *ui.T
 		panic("nui: Textarea requires a value signal")
 	}
 	all := options[TextareaOptions](props)
-	opts := func() InputOptions { return all().InputOptions }
+	opts := func() InputOptions {
+		o := all().InputOptions
+		if o.Password {
+			panic("nui: Textarea does not support Password")
+		}
+		return o
+	}
 	e := ui.TextAreaBase(value)
 	bindFormEditor(t, e)
 	trackComposition(e, value)

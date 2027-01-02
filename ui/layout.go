@@ -230,7 +230,6 @@ type SeparatorOptions struct {
 	Size        Size // XS..XL correspond to 1..5 DIP.
 	Type        SeparatorType
 	Position    SeparatorPosition
-	Vertical    bool // Kept for existing callers; either this or Orientation can select vertical.
 	Orientation Orientation
 	Decoration
 }
@@ -265,7 +264,7 @@ type separatorLook struct {
 // separator is Separator; a hairline XS separator, as a menu's, is one
 // device pixel at every scale.
 func separator(t Theme, opts func() SeparatorOptions, hairline bool) ui.Element {
-	isVertical := func() bool { o := opts(); return vertical(o.Orientation) || o.Vertical }
+	isVertical := func() bool { return vertical(opts().Orientation) }
 	lk := ui.NewMemo(func() separatorLook {
 		tk, o := t.Get(), opts()
 		if o.Position > SeparatorEnd || o.Type > SeparatorDotted {

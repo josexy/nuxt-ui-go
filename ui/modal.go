@@ -40,14 +40,39 @@ const (
 	SideBottom
 )
 
+// SlideoverOptions are a Slideover's options.
 type SlideoverOptions struct {
-	ModalOptions
-	Side   Side
+	Title, Description, CloseLabel string
+	Dismissible, CloseButton       Optional[bool]
+	Transition                     Optional[bool]
+	Close                          *ButtonOptions
+	CloseIcon                      *ui.SVG
+	// Overlay hides only the backdrop paint; the native modal scope remains.
+	Overlay Optional[bool]
+	// Header and Footer build their content once while that region is mounted.
+	Header, Footer          func(Theme)
+	OnClose, OnClosePrevent func()
+	// ReturnFocus points to a mounted element. Nil uses native restoration.
+	ReturnFocus *ui.Element
+	Side        Side
+	// Extent is the panel's width in DIP beside SideLeft and SideRight, 448
+	// when unset, or its height beside SideTop and SideBottom, where unset
+	// fits the content.
 	Extent Optional[float32]
 	Inset  bool
+	Decoration
 }
 type SlideoverProps interface {
 	SlideoverOptions | func() SlideoverOptions
+}
+
+func (o SlideoverOptions) modal() ModalOptions {
+	return ModalOptions{
+		Title: o.Title, Description: o.Description, CloseLabel: o.CloseLabel,
+		Dismissible: o.Dismissible, CloseButton: o.CloseButton, Transition: o.Transition, Close: o.Close, CloseIcon: o.CloseIcon,
+		Overlay: o.Overlay, Header: o.Header, Footer: o.Footer, OnClose: o.OnClose, OnClosePrevent: o.OnClosePrevent,
+		ReturnFocus: o.ReturnFocus, Decoration: o.Decoration,
+	}
 }
 
 // Modal builds content once per opening. Keep durable data in application
@@ -63,7 +88,7 @@ func Slideover[P SlideoverProps](t Theme, open *ui.Signal[bool], props P, conten
 	if content == nil {
 		content = func(Theme) {}
 	}
-	dialog(t, open, func() ModalOptions { return opts().ModalOptions }, opts, ComponentSlideover, content, nil)
+	dialog(t, open, func() ModalOptions { return opts().modal() }, opts, ComponentSlideover, content, nil)
 }
 
 func dialogStyle(t Tokens) part {

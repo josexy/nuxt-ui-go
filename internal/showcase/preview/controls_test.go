@@ -14,12 +14,15 @@ func TestChoicePreviewsKeepSelectionAndCounts(t *testing.T) {
 	for _, id := range []string{"checkbox", "switch", "checkbox-group", "radio-group"} {
 		t.Run(id, func(t *testing.T) {
 			r := start(t, id, nil)
-			name, callback, state := "Enable notifications", "ToggleOptions.OnChange", "Enabled: true"
+			name, callback, state := "Enable notifications", "CheckboxOptions.OnChange", "Enabled: true"
+			if id == "switch" {
+				callback = "SwitchOptions.OnChange"
+			}
 			if id == "checkbox-group" || id == "radio-group" {
-				name, callback = "Go", "ChoiceGroupOptions.OnChange"
+				name, callback = "Go", "RadioGroupOptions.OnChange"
 				state = "Selected: go"
 				if id == "checkbox-group" {
-					state = "Selected: [go]"
+					callback, state = "CheckboxGroupOptions.OnChange", "Selected: [go]"
 				}
 			}
 			changes := r.record(t, callback)
