@@ -383,6 +383,7 @@ func TestToggleGroupMultiplePublishesFreshSelections(t *testing.T) {
 		{"nil", nil, []int{0}},
 		{"empty", []int{}, []int{0}},
 		{"remove last", []int{0}, []int{}},
+		{"remove first", []int{0, 1, 2}, []int{1, 2}},
 		{"add to repeated keys", []int{2, 1, 2}, []int{2, 1, 0}},
 		{"remove repeated key", []int{2, 0, 2, 1, 0}, []int{2, 1}},
 		{"remove beside repeated keys", []int{2, 0, 2}, []int{2}},
