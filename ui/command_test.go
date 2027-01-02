@@ -417,12 +417,21 @@ func TestCommandPaletteRejectsModalTitle(t *testing.T) {
 				}), 800, 700)
 			})
 			title := ui.NewSignal("")
+			description := ui.NewSignal("Find a command")
 			tt := tester(t, view(func() nui.CommandPaletteOptions {
-				return nui.CommandPaletteOptions{Title: "Commands", Modal: nui.ModalOptions{Title: title.Get(), Description: "Find a command"}}
+				return nui.CommandPaletteOptions{Title: "Commands", Modal: nui.ModalOptions{Title: title.Get(), Description: description.Get(), Width: nui.Set(float32(420))}}
 			}), 800, 700)
-			if _, ok := tt.AccessByRole(ui.RoleDialog, "Commands"); ok != shown {
-				t.Fatal("palette title did not name the dialog")
+			checkDialog := func() {
+				t.Helper()
+				dialog, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
+				if ok != shown || shown && (dialog.Description != description.Peek() || dialog.Bounds.W != 420) {
+					t.Fatalf("dialog present = %v, description = %q, width = %g", ok, dialog.Description, dialog.Bounds.W)
+				}
 			}
+			checkDialog()
+			description.Set("Search files")
+			tt.Frame()
+			checkDialog()
 			clean(t, tt)
 			rejects(t, func() {
 				title.Set("Ignored")

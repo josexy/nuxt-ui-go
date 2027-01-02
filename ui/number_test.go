@@ -1,7 +1,6 @@
 package nui_test
 
 import (
-	"bytes"
 	"fmt"
 	"math"
 	"strconv"
@@ -321,29 +320,31 @@ func TestInputNumberOrientationAccessoriesAndFocus(t *testing.T) {
 }
 
 func TestInputNumberStepButtonOptions(t *testing.T) {
+	// MyGo tints both icons with the button color. Give each a distinct
+	// silhouette so substituting or swapping the icons also fails the test.
+	left := ui.MustParseSVG([]byte(`<svg viewBox="0 0 10 10"><rect width="4" height="10"/></svg>`))
+	right := ui.MustParseSVG([]byte(`<svg viewBox="0 0 10 10"><rect x="6" width="4" height="10"/></svg>`))
 	for _, orientation := range []nui.Orientation{nui.Horizontal, nui.Vertical} {
 		t.Run(fmt.Sprint(orientation), func(t *testing.T) {
 			value := ui.NewSignal(nui.Set(5.0))
-			iconUp, iconDown := ui.NewSignal(false), ui.NewSignal(false)
+			iconUp, iconDown := ui.NewSignal[*ui.SVG](nil), ui.NewSignal[*ui.SVG](nil)
 			blockUp, blockDown := ui.NewSignal(false), ui.NewSignal(false)
 			tt := tester(t, func() {
 				nui.InputNumber(nui.Fixed(nui.Light()), value, func() nui.InputNumberOptions {
-					up, down := nui.ButtonOptions{Disabled: blockUp.Get()}, nui.ButtonOptions{Disabled: blockDown.Get()}
-					if iconUp.Get() {
-						up.Leading = lucide.Search()
-					}
-					if iconDown.Get() {
-						down.Leading = lucide.Check()
-					}
+					up := nui.ButtonOptions{Disabled: blockUp.Get(), Leading: iconUp.Get()}
+					down := nui.ButtonOptions{Disabled: blockDown.Get(), Leading: iconDown.Get()}
 					return nui.InputNumberOptions{Label: "Seats", Orientation: orientation, Max: nui.Set(6.0), IncrementOptions: &up, DecrementOptions: &down}
 				}).Style(s.Width(300))
 			}, 360, 100)
-			for name, icon := range map[string]*ui.Signal[bool]{"increment": iconUp, "decrement": iconDown} {
-				before := tt.Image()
-				icon.Set(true)
-				tt.Frame()
-				if bytes.Equal(before.Pix, tt.Image().Pix) {
-					t.Errorf("Leading kept the default %s icon", name)
+			iconUp.Set(left)
+			iconDown.Set(right)
+			tt.Frame()
+			for label, offset := range map[string]float32{"Increase Seats": -5, "Decrease Seats": 5} {
+				center := bounds(t, tt, label).Center()
+				ink := pixel(tt, ui.Point{X: center.X + offset, Y: center.Y})
+				gap := pixel(tt, ui.Point{X: center.X - offset, Y: center.Y})
+				if !shows(ink, nui.Light().Primary) || shows(gap, nui.Light().Primary) {
+					t.Errorf("%s Leading ink = %v, gap = %v", label, ink, gap)
 				}
 			}
 			state := func(up, down bool) {
