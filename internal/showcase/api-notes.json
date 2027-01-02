@@ -4152,8 +4152,8 @@
     "en": "Root only. Native cells, segments, separators and focus presentation have no independent style parts."
   },
   "CalendarOptions.Disabled": {
-    "zh": "阻止原生用户交互，应用赋值仍显示且不触发回调。日期弹窗在禁用时关闭。",
-    "en": "Prevents native user interaction. Application value assignments remain visible and silent. Date popups close when disabled."
+    "zh": "阻止原生用户交互，应用赋值仍显示且不触发回调。",
+    "en": "Prevents native user interaction. Application value assignments remain visible and silent."
   },
   "CalendarOptions.Size": {
     "zh": "默认 MD，并继承字段尺寸。XS–XL 调整文字及字段尺寸，日历单元格保持原生几何尺寸。",
@@ -4164,8 +4164,8 @@
     "en": "Root only. Native cells, segments, separators and focus presentation have no independent style parts."
   },
   "RangeCalendarOptions.Disabled": {
-    "zh": "阻止原生用户交互，应用赋值仍显示且不触发回调。日期弹窗在禁用时关闭。",
-    "en": "Prevents native user interaction. Application value assignments remain visible and silent. Date popups close when disabled."
+    "zh": "阻止原生用户交互，应用赋值仍显示且不触发回调。",
+    "en": "Prevents native user interaction. Application value assignments remain visible and silent."
   },
   "RangeCalendarOptions.Size": {
     "zh": "默认 MD，并继承字段尺寸。XS–XL 调整文字及字段尺寸，日历单元格保持原生几何尺寸。",
@@ -4188,16 +4188,16 @@
     "en": "Root only. Native cells, segments, separators and focus presentation have no independent style parts."
   },
   "InputTimeOptions.Disabled": {
-    "zh": "阻止原生用户交互，应用赋值仍显示且不触发回调。日期弹窗在禁用时关闭。",
-    "en": "Prevents native user interaction. Application value assignments remain visible and silent. Date popups close when disabled."
+    "zh": "阻止原生用户交互，应用赋值仍显示且不触发回调。",
+    "en": "Prevents native user interaction. Application value assignments remain visible and silent."
   },
   "InputTimeOptions.Size": {
-    "zh": "默认 MD，并继承字段尺寸。XS–XL 调整文字及字段尺寸，日历单元格保持原生几何尺寸。",
-    "en": "Defaults to MD and inherits field size. XS–XL changes text and field sizing; calendar cells retain native geometry."
+    "zh": "默认 MD，并继承字段尺寸。XS–XL 调整文字及字段尺寸。",
+    "en": "Defaults to MD and inherits field size. XS–XL changes text and field sizing."
   },
   "CalendarOptions.OnChange": {
-    "zh": "有效原生用户修改后调用一次，应用赋值及浏览静默。区间在选定第二个端点时通知。",
-    "en": "Called once after an effective native user change. Application assignments and browsing are silent. A range notifies when its second end is chosen."
+    "zh": "用户选中不同的日期时调用一次。应用赋值和浏览日期不会触发回调。",
+    "en": "Called once when the user chooses a different date. Application assignments and browsing are silent."
   },
   "RangeCalendarOptions.OnChange": {
     "zh": "选定第二个端点后，只有区间发生变化才调用一次。首次选择仅预览，应用赋值和浏览日期不会触发回调。",
@@ -4224,8 +4224,8 @@
     "en": "Called once if the second choice changes the range. The first choice only previews it. Application assignments and browsing are silent."
   },
   "InputTimeOptions.OnValueChange": {
-    "zh": "有效原生用户修改后调用一次，应用赋值及浏览静默。区间在选定第二个端点时通知。",
-    "en": "Called once after an effective native user change. Application assignments and browsing are silent. A range notifies when its second end is chosen."
+    "zh": "用户每次编辑使时间发生变化时调用一次。应用赋值和在时间段之间移动不会触发回调。",
+    "en": "Called once for each user edit that changes the time. Application assignments and moving between segments are silent."
   },
   "RangeCalendarOptions.Months": {
     "zh": "并排显示 1–3 个原生月份，0 使用 1。翻页按显示月数前进。",
