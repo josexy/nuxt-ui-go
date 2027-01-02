@@ -158,7 +158,7 @@ nui.Sidebar(theme, collapsed, func() nui.SidebarOptions {
 })
 ```
 
-Crossing the breakpoint, switching overlay mode, or collapsing to zero width can unmount controls. Application signals preserve drafts; local selection and scroll position are not retained across these unmounts. Ordinary size, theme and side changes keep the mounted editors. NavigationMenu uses the native navigation role and Sidebar the complementary role. ReturnFocus points to a live element owned by the same window; do not store it in a shared application model.
+Crossing the breakpoint, closing the slideover or collapsing to zero width can unmount controls. Application signals preserve drafts. Local selection and scroll position are lost when controls unmount. Ordinary size, theme and side changes keep the mounted editors. NavigationMenu uses the native navigation role and Sidebar the complementary role. ReturnFocus points to a live element owned by the same window. Keep it out of shared application models.
 
 ## Drawer
 

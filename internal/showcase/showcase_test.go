@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,6 +80,74 @@ func TestCatalogAndStandaloneCode(t *testing.T) {
 				cfg.Values[control.Key] = control.Default
 			}
 		})
+	}
+}
+
+func TestCatalogDocumentation(t *testing.T) {
+	count := regexp.MustCompile(`\b(\d+) (?:cataloged components|components and layouts|component pages)\b`)
+	want := strconv.Itoa(len(Catalog()))
+	for _, path := range []string{"docs/README.md", "docs/advanced.md", "openspec/specs/components/native-scope/spec.md"} {
+		data, err := os.ReadFile(filepath.Join("../..", path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		guide := string(data)
+		for _, match := range count.FindAllStringSubmatch(guide, -1) {
+			if match[1] != want {
+				t.Errorf("%s still says %q", path, match[0])
+			}
+		}
+		if strings.Contains(guide, "switching overlay mode") {
+			t.Errorf("%s describes switching Sidebar overlays after Mode was removed", path)
+		}
+	}
+}
+
+// Compile the published replacement against the public API and exercise both
+// links so that the example cannot silently drop disabled navigation items.
+func TestFooterMigrationExample(t *testing.T) {
+	data, err := os.ReadFile("../../docs/migration.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := strings.ReplaceAll(string(data), "\r\n", "\n")
+	_, section, ok := strings.Cut(doc, "#### Replacing FooterColumns\n")
+	_, block, start := strings.Cut(section, "```go\n")
+	example, _, end := strings.Cut(block, "\n```")
+	if !ok || !start || !end {
+		t.Fatal("missing footer migration example")
+	}
+	source := `package example
+import (
+	"testing"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	nui "github.com/josexy/nuxt-ui-go/ui"
+)
+func TestFooter(t *testing.T) {
+	page := ui.NewSignal("home")
+	tt := ui.NewTester(func() {
+		theme := nui.App(nui.AppConfig{DisableAnimations: true})
+` + example + `
+	}, 500, 300)
+	defer tt.Close()
+	if err := tt.Click("Guide"); err != nil || page.Peek() != "guide" {
+		t.Fatal("enabled link", err, page.Peek())
+	}
+	if err := tt.Click("API"); err != nil || page.Peek() != "guide" {
+		t.Fatal("disabled link", err, page.Peek())
+	}
+	if len(tt.Untracked()) + len(tt.OwnedWrites()) + len(tt.StaticEffects()) + len(tt.DisposedMemos()) != 0 {
+		t.Fatal("unexpected lifecycle diagnostics")
+	}
+}`
+	path := filepath.Join(t.TempDir(), "footer_test.go")
+	if err := os.WriteFile(path, []byte(source), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CGO_ENABLED", "0")
+	if out, err := exec.Command("go", "test", path).CombinedOutput(); err != nil {
+		t.Fatalf("footer migration example: %v\n%s", err, out)
 	}
 }
 

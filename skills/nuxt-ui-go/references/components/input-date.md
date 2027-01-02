@@ -17,7 +17,7 @@ InputDate binds a time.Time signal. InputDateRange binds ui.DateRange, including
 ## Things to know
 
 - Initialize single dates explicitly. Empty ranges display a localized prompt and expose an empty accessible value. Style the field with Root.
-- Single dates retain their time of day and location. Ranges publish once on the second choice; the first choice only previews. Application writes are silent.
+- Single dates retain their time of day and location. The first choice previews a range. The second choice closes the popup and calls OnValueChange once if the range changed. Application writes are silent.
 - Each popup uses one native month for a compact layout. Closing destroys local browsing state; application value signals survive. Business rules belong to Form or application validation, not disabled calendar cells.
 
 ## API
@@ -28,7 +28,7 @@ InputDate binds a time.Time signal. InputDateRange binds ui.DateRange, including
 func InputDate[P InputDateProps](t Theme, value *ui.Signal[time.Time], props P) ui.Element
 
 // InputDateRange chooses a native range. A first choice starts a preview;
-// the second publishes once and closes. An empty range shows a prompt.
+// the second closes the popup and reports any change. An empty range shows a prompt.
 func InputDateRange[P InputDateRangeProps](t Theme, value *ui.Signal[ui.DateRange], props P) ui.Element
 ```
 
@@ -58,7 +58,7 @@ type InputDateRangeOptions struct {
 	Color                        Color
 	Variant                      Variant
 	Size                         Size
-	// OnValueChange reports a completed range, not its first choice.
+	// OnValueChange runs once when the completed range differs from the current value.
 	OnValueChange func(ui.DateRange)
 	Decoration
 }
@@ -108,7 +108,7 @@ Initialize single-date/time signals to the intended value. They always have a va
 
 Click or press Enter, Space or Down to open the calendar. Choosing closes it and returns focus; Escape follows native cancellation/dismissal. Both popup types show one month to fit compact layouts. Closing discards the local browsing cursor; application signals survive. Theme and supported field presentation changes retain an open calendar. Bind Disabled to the application flag; the enclosing nui Form/FormField disabled scope also closes the popup.
 
-InputDateOptions and InputDateRangeOptions keep Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. OnValueChange receives a time.Time from InputDate and a completed ui.DateRange from InputDateRange. There is no date text editor, OnChange draft callback or OnSubmit text callback.
+InputDateOptions and InputDateRangeOptions keep Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. OnValueChange receives a time.Time from InputDate and a completed ui.DateRange from InputDateRange. Choosing the same range again closes the popup without calling OnValueChange. There is no date text editor, OnChange draft callback or OnSubmit text callback.
 
 ##### Date and time scope
 

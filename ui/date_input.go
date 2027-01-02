@@ -31,7 +31,7 @@ type InputDateRangeOptions struct {
 	Color                        Color
 	Variant                      Variant
 	Size                         Size
-	// OnValueChange reports a completed range, not its first choice.
+	// OnValueChange runs once when the completed range differs from the current value.
 	OnValueChange func(ui.DateRange)
 	Decoration
 }
@@ -138,7 +138,7 @@ func InputDate[P InputDateProps](t Theme, value *ui.Signal[time.Time], props P) 
 }
 
 // InputDateRange chooses a native range. A first choice starts a preview;
-// the second publishes once and closes. An empty range shows a prompt.
+// the second closes the popup and reports any change. An empty range shows a prompt.
 func InputDateRange[P InputDateRangeProps](t Theme, value *ui.Signal[ui.DateRange], props P) ui.Element {
 	if value == nil {
 		panic("nui: InputDateRange requires a range signal")

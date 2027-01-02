@@ -248,17 +248,29 @@ Both also show while the sidebar is collapsed, as `Header` did. Hide them with t
 
 #### Replacing FooterColumns
 
-Arrange `Link` with MyGo's Row and Column. Here `page` is the app's `*ui.Signal[string]`, and `s` and `ui` are MyGo's `style` and `ui` packages.
+Define the column type in your app and keep the existing `Items` slices. Arrange `Link` with MyGo's Row and Column. Here `page` is the app's `*ui.Signal[string]`, and `s` and `ui` are MyGo's `style` and `ui` packages.
 
 ```go
+type column struct {
+	ID, Title string
+	Items     []nui.NavigationItem
+}
+columns := []column{
+	{ID: "docs", Title: "Documentation", Items: []nui.NavigationItem{
+		{ID: "guide", Label: "Guide"},
+		{ID: "api", Label: "API", Disabled: true},
+	}},
+}
 ui.Row().Style(s.Wrap(true), s.Gap(32)).Children(func() {
 	for _, col := range columns {
 		ui.Column().Style(s.Grow(1), s.Basis(160), s.Gap(16), s.Align(s.Start)).Children(func() {
-			ui.Text(col.Title).Role(ui.RoleHeading).Level(3).Style(s.FontWeight(600))
-			for _, l := range col.Links {
-				nui.Link(theme, l.Label, func() nui.LinkOptions {
-					return nui.LinkOptions{Active: page.Get() == l.ID}
-				}).OnClick(func() { page.Set(l.ID) })
+			if col.Title != "" {
+				ui.Text(col.Title).Role(ui.RoleHeading).Level(3).Style(s.FontWeight(600))
+			}
+			for _, item := range col.Items {
+				nui.Link(theme, item.Label, func() nui.LinkOptions {
+					return nui.LinkOptions{Active: page.Get() == item.ID, Disabled: item.Disabled}
+				}).OnClick(func() { page.Set(item.ID) })
 			}
 		})
 	}

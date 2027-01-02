@@ -275,7 +275,7 @@ Initialize single-date/time signals to the intended value. They always have a va
 
 Tab indicates the focused control. After a click, arrow keys show focus on the date grid. Activating a month button with Enter or Space after clicking it outlines the calendar panel.
 
-Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year; Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. Its first choice previews a range; its second publishes the completed value and calls OnChange once.
+Calendar's arrows move the cursor without choosing. Enter, Space or a click chooses the day. PageUp/PageDown moves by month, with Shift by year. Home/End goes to the beginning/end of the month. Native regional formats determine the first weekday and localized day/month names. RangeCalendar shows one to three months through `Months` (zero means one) and pages by that number. Wrap multiple months in a horizontal ScrollArea when the available width is small. The first choice previews a range. The second completes it and calls OnChange once if the range changed.
 
 Color scopes the native accent palette; Size adjusts inherited text sizing while native cells keep their geometry. Root is the sole style slot. Native calendar roles, cell geometry, cursor and feedback remain native; this is not a claim of verified screen-reader output on every platform.
 
@@ -283,7 +283,7 @@ Color scopes the native accent palette; Size adjusts inherited text sizing while
 
 Click or press Enter, Space or Down to open the calendar. Choosing closes it and returns focus; Escape follows native cancellation/dismissal. Both popup types show one month to fit compact layouts. Closing discards the local browsing cursor; application signals survive. Theme and supported field presentation changes retain an open calendar. Bind Disabled to the application flag; the enclosing nui Form/FormField disabled scope also closes the popup.
 
-InputDateOptions and InputDateRangeOptions keep Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. OnValueChange receives a time.Time from InputDate and a completed ui.DateRange from InputDateRange. There is no date text editor, OnChange draft callback or OnSubmit text callback.
+InputDateOptions and InputDateRangeOptions keep Label, Disabled, Color, Variant, Size, Highlight, Invalid, ErrorMessage and Root Slots. OnValueChange receives a time.Time from InputDate and a completed ui.DateRange from InputDateRange. Choosing the same range again closes the popup without calling OnValueChange. There is no date text editor, OnChange draft callback or OnSubmit text callback.
 
 ### InputTime
 

@@ -10699,8 +10699,8 @@
       "en": "### Basic usage\n\nInputDate binds a time.Time signal. InputDateRange binds ui.DateRange, including an empty range. Click the field or press Enter, Space or Down to open its native calendar.\n\n### Try the preview\n\nClick the field, then use an arrow key to reveal the calendar outline. Choose a date or range. Escape cancels or closes the popup. Change the appearance while open, or disable it to close it. Validate booking demonstrates application-owned rules: the booking date must be February 20, 2024 or later. Set dates externally is silent."
     },
     "note": {
-      "zh": "- 单日请初始化为所需日期。空区间显示本地化提示，辅助技术读取的值为空。可用 Root 设置外观。\n- 单日保留时间和时区。区间第二次选择时通知一次，首次选择仅预览。应用赋值静默。\n- 每个弹窗使用单月原生日历以保持紧凑。关闭会销毁本地浏览状态，应用值信号保留。业务规则由 Form 或应用校验，不再表现为禁选日期。",
-      "en": "- Initialize single dates explicitly. Empty ranges display a localized prompt and expose an empty accessible value. Style the field with Root.\n- Single dates retain their time of day and location. Ranges publish once on the second choice; the first choice only previews. Application writes are silent.\n- Each popup uses one native month for a compact layout. Closing destroys local browsing state; application value signals survive. Business rules belong to Form or application validation, not disabled calendar cells."
+      "zh": "- 单日请初始化为所需日期。空区间显示本地化提示，辅助技术读取的值为空。可用 Root 设置外观。\n- 单日保留时间和时区。首次选择仅预览。选定第二个端点后，只有区间发生变化才通知一次。应用赋值静默。\n- 每个弹窗使用单月原生日历以保持紧凑。关闭会销毁本地浏览状态，应用值信号保留。业务规则由 Form 或应用校验，不再表现为禁选日期。",
+      "en": "- Initialize single dates explicitly. Empty ranges display a localized prompt and expose an empty accessible value. Style the field with Root.\n- Single dates retain their time of day and location. The first choice previews a range. The second choice closes the popup and calls OnValueChange once if the range changed. Application writes are silent.\n- Each popup uses one native month for a compact layout. Closing destroys local browsing state; application value signals survive. Business rules belong to Form or application validation, not disabled calendar cells."
     },
     "symbols": [
       "InputDate",

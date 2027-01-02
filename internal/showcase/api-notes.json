@@ -4220,8 +4220,8 @@
     "en": "Defaults to MD and inherits field size. XS–XL changes text and field sizing; calendar cells retain native geometry."
   },
   "InputDateRangeOptions.OnValueChange": {
-    "zh": "选定第二个端点时调用一次；首次选择仅预览，应用赋值及浏览静默。",
-    "en": "Called once when the second end is chosen. The first choice only previews; application assignments and browsing are silent."
+    "zh": "选定第二个端点后，只有区间发生变化才调用一次。首次选择仅预览，应用赋值和浏览日期不会触发回调。",
+    "en": "Called once if the second choice changes the range. The first choice only previews it. Application assignments and browsing are silent."
   },
   "InputTimeOptions.OnValueChange": {
     "zh": "有效原生用户修改后调用一次，应用赋值及浏览静默。区间在选定第二个端点时通知。",

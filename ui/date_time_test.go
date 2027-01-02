@@ -187,6 +187,13 @@ func TestDateRangePopupNativeValueAndEmpty(t *testing.T) {
 	if value.Peek().Start != civil(18) || value.Peek().End != civil(22) || calls != 1 || reported != value.Peek() || tt.HasText("February 2024") {
 		t.Fatal("range completion", value.Peek(), reported, calls)
 	}
+	// Repeating the same endpoints still closes the popup and returns focus.
+	click(t, tt, "Stay")
+	click(t, tt, "February 18, 2024")
+	click(t, tt, "February 22, 2024")
+	if calls != 1 || value.Peek() != reported || tt.HasText("February 2024") || !tt.Focused("Stay") {
+		t.Fatal("choosing the same range", value.Peek(), calls)
+	}
 	tt.Key(0, ui.KeyDown)
 	if !tt.HasText("February 2024") {
 		t.Fatal("Down did not open the range")
