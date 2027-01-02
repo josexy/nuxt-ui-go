@@ -167,7 +167,7 @@ type model struct {
 
 func (app *model) view(theme nui.Theme) {
 	nui.InputNumber(theme, app.Value, func() nui.InputNumberOptions {
-		return nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: "Quantity", Placeholder: "Enter a number"}, Min: nui.Set(0.0), Max: nui.Set(100.0), Step: 1, StepSnapping: nui.Set(true), StartingValue: nui.Set(float64(0)), FocusOnChange: nui.Set(true), Increment: nui.Set(true), Decrement: nui.Set(true)}
+		return nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: "Quantity", Placeholder: "Enter a number"}, Min: nui.Set(0.0), Max: nui.Set(100.0), Step: 1, StepSnapping: nui.Set(true), StartingValue: nui.Set(float64(0)), FocusOnChange: nui.Set(true), Increment: nui.Set(true), Decrement: nui.Set(true), IncrementOptions: &nui.ButtonOptions{}, DecrementOptions: &nui.ButtonOptions{}}
 	})
 	ui.Text(func() string {
 		v := app.Value.Get()

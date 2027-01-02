@@ -1869,17 +1869,12 @@ type input_numberExample struct {
 func (app *input_numberExample) View(theme nui.Theme, cfg showcase.Config) {
 	app.Live.Begin(theme, app.Dispose)
 	nui.InputNumber(theme, app.Value, func() nui.InputNumberOptions {
-		var increment, decrement *nui.ButtonOptions
-		if cfg.Bool("incrementDisabled") {
-			increment = &nui.ButtonOptions{Disabled: true}
-		}
-		if cfg.Bool("decrementDisabled") {
-			decrement = &nui.ButtonOptions{Disabled: true}
-		}
+		var up, down *ui.SVG
 		if cfg.Bool("customIcons") {
-			increment, decrement = &nui.ButtonOptions{Leading: lucide.ArrowUp(), Disabled: cfg.Bool("incrementDisabled")}, &nui.ButtonOptions{Leading: lucide.ArrowDown(), Disabled: cfg.Bool("decrementDisabled")}
+			up = lucide.ArrowUp()
+			down = lucide.ArrowDown()
 		}
-		return showcase.Options(cfg, "InputNumberOptions", nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: cfg.String("label"), Placeholder: cfg.String("placeholder"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "none": nui.None}), Disabled: cfg.Bool("disabled"), ReadOnly: cfg.Bool("readOnly"), Loading: cfg.Bool("loading")}, Orientation: showcase.Select(cfg, "orientation", map[string]nui.Orientation{"horizontal": nui.Horizontal, "vertical": nui.Vertical}), Min: nui.Set(0.0), Max: nui.Set(100.0), Step: cfg.Number("step"), StepSnapping: nui.Set(cfg.Bool("snapping")), StartingValue: nui.Set(float64(cfg.Int("starting"))), FocusOnChange: nui.Set(cfg.Bool("focusOnChange")), Increment: nui.Set(cfg.Bool("increment")), Decrement: nui.Set(cfg.Bool("decrement")), IncrementOptions: increment, DecrementOptions: decrement, AllowInvalid: cfg.Bool("allowInvalid"), DisableWheelChange: cfg.Bool("disableWheel"), InvertWheelChange: cfg.Bool("invertWheel")}, &app.Live)
+		return showcase.Options(cfg, "InputNumberOptions", nui.InputNumberOptions{InputOptions: nui.InputOptions{Label: cfg.String("label"), Placeholder: cfg.String("placeholder"), Color: showcase.Select(cfg, "color", map[string]nui.Color{"default": nui.ColorDefault, "primary": nui.Primary, "secondary": nui.Secondary, "success": nui.Success, "info": nui.Info, "warning": nui.Warning, "error": nui.Error, "neutral": nui.Neutral}), Size: showcase.Select(cfg, "size", map[string]nui.Size{"default": nui.SizeDefault, "xs": nui.XS, "sm": nui.SM, "md": nui.MD, "lg": nui.LG, "xl": nui.XL}), Variant: showcase.Select(cfg, "variant", map[string]nui.Variant{"default": nui.VariantDefault, "outline": nui.Outline, "soft": nui.Soft, "subtle": nui.Subtle, "ghost": nui.Ghost, "none": nui.None}), Disabled: cfg.Bool("disabled"), ReadOnly: cfg.Bool("readOnly"), Loading: cfg.Bool("loading")}, Orientation: showcase.Select(cfg, "orientation", map[string]nui.Orientation{"horizontal": nui.Horizontal, "vertical": nui.Vertical}), Min: nui.Set(0.0), Max: nui.Set(100.0), Step: cfg.Number("step"), StepSnapping: nui.Set(cfg.Bool("snapping")), StartingValue: nui.Set(float64(cfg.Int("starting"))), FocusOnChange: nui.Set(cfg.Bool("focusOnChange")), Increment: nui.Set(cfg.Bool("increment")), Decrement: nui.Set(cfg.Bool("decrement")), IncrementOptions: &nui.ButtonOptions{Leading: up, Disabled: cfg.Bool("incrementDisabled")}, DecrementOptions: &nui.ButtonOptions{Leading: down, Disabled: cfg.Bool("decrementDisabled")}, AllowInvalid: cfg.Bool("allowInvalid"), DisableWheelChange: cfg.Bool("disableWheel"), InvertWheelChange: cfg.Bool("invertWheel")}, &app.Live)
 	})
 	ui.Text(func() string {
 		v := app.Value.Get()

@@ -35,14 +35,17 @@ type ValueSchema struct {
 }
 
 type ValueField struct {
-	Name        string          `json:"name"`
-	Type        string          `json:"type"`
-	Description Text            `json:"description"`
-	Control     string          `json:"control,omitempty"`
-	Choices     []string        `json:"choices,omitempty"`
-	Hint        *Text           `json:"hint,omitempty"`
-	When        *FieldCondition `json:"when,omitempty"`
-	Slots       []string        `json:"slots,omitempty"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	Description Text   `json:"description"`
+	Control     string `json:"control,omitempty"`
+	// ControlMember is the field inside a nested options literal that
+	// Control sets, leaving the other overrides on that literal intact.
+	ControlMember string          `json:"controlMember,omitempty"`
+	Choices       []string        `json:"choices,omitempty"`
+	Hint          *Text           `json:"hint,omitempty"`
+	When          *FieldCondition `json:"when,omitempty"`
+	Slots         []string        `json:"slots,omitempty"`
 	// Refused names fields of this value that its component panics on, though
 	// the value's type offers them elsewhere.
 	Refused []string `json:"refused,omitempty"`
@@ -529,23 +532,33 @@ func literalField(lit *ast.CompositeLit, typ reflect.Type, name string) ast.Expr
 	return nil
 }
 
-// placeholderIn returns the one quick parameter expr uses, or "".
-func placeholderIn(expr ast.Expr) string {
+// placeholderIn identifies the one quick parameter expr uses and, for an
+// options pointer such as &nui.ButtonOptions{Disabled: {{disabled}}}, its member.
+func placeholderIn(expr ast.Expr) (key, member string) {
 	if expr == nil {
-		return ""
+		return "", ""
 	}
-	key, count := "", 0
+	var param *ast.Ident
+	count := 0
 	ast.Inspect(expr, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok && strings.HasPrefix(id.Name, placeholderPrefix) {
-			key = strings.TrimPrefix(id.Name, placeholderPrefix)
+			param = id
 			count++
 		}
 		return true
 	})
-	if count == 1 {
-		return key
+	if count != 1 {
+		return "", ""
 	}
-	return ""
+	key = strings.TrimPrefix(param.Name, placeholderPrefix)
+	if isAddressOfLiteral(expr) {
+		for _, elem := range expr.(*ast.UnaryExpr).X.(*ast.CompositeLit).Elts {
+			if kv, ok := elem.(*ast.KeyValueExpr); ok && kv.Value == param {
+				return key, nodeText(kv.Key)
+			}
+		}
+	}
+	return key, ""
 }
 
 // literalDefaults is the JSON form of the value expr gives a field of typ,
@@ -698,8 +711,11 @@ func cloneJSON(value any) any {
 
 // ChoiceValue interprets a quick select's Go expression as the corresponding
 // field value, using the same literal reader as the preview defaults.
-func (b Binding) ChoiceValue(field string, choice Choice) any {
-	f, ok := b.typ.FieldByName(field)
+func (b Binding) ChoiceValue(field ValueField, choice Choice) any {
+	f, ok := b.typ.FieldByName(field.Name)
+	if ok && field.ControlMember != "" {
+		f, ok = f.Type.Elem().FieldByName(field.ControlMember)
+	}
 	if !ok {
 		return nil
 	}

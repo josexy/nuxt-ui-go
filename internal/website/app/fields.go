@@ -45,11 +45,17 @@ func (p *page) quickValue(c showcase.Control) any {
 			if !ok || f.Control != c.Key {
 				continue
 			}
+			if f.ControlMember != "" && v != nil {
+				v, ok = object(v)[f.ControlMember]
+				if !ok {
+					continue
+				}
+			}
 			if c.Kind != "select" {
 				return v
 			}
 			for _, choice := range c.Choices {
-				if reflect.DeepEqual(b.ChoiceValue(f.Name, choice), v) {
+				if reflect.DeepEqual(b.ChoiceValue(f, choice), v) {
 					return choice.Value
 				}
 			}

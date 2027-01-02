@@ -179,8 +179,8 @@ func (d Demo) bindingsOf(t *tmpl, data bool) []Binding {
 				if b.Fields[i].Type == "nui.Slots" {
 					b.Fields[i].Slots = slotsOf(strings.TrimPrefix(b.Type, "nui."), component)
 				}
-				if key := placeholderIn(literalField(lit, typ, b.Fields[i].Name)); key != "" && b.Fields[i].Name != "AccessibleLabel" {
-					b.Fields[i].Control = key
+				if f := &b.Fields[i]; f.Name != "AccessibleLabel" {
+					f.Control, f.ControlMember = placeholderIn(literalField(lit, typ, f.Name))
 				}
 			}
 		}
