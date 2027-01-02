@@ -371,16 +371,53 @@ func TestToggleGroupMultipleSelection(t *testing.T) {
 	if calls != 3 {
 		t.Fatal("the app's writes reported a change")
 	}
-	// A press starts from the app's keys without their repeats, in a slice
-	// of its own.
-	published := []string{"center", "left", "center"}
-	selected.Set(published)
-	tt.Frame()
-	click(t, tt, "Left")
-	if !slices.Equal(selected.Peek(), []string{"center"}) || !slices.Equal(published, []string{"center", "left", "center"}) || calls != 4 {
-		t.Fatalf("a press on repeated keys: %v from %v, %d calls", selected.Peek(), published, calls)
-	}
 	clean(t, tt)
+}
+
+func TestToggleGroupMultiplePublishesFreshSelections(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		published []int
+		want      []int
+	}{
+		{"nil", nil, []int{0}},
+		{"empty", []int{}, []int{0}},
+		{"remove last", []int{0}, []int{}},
+		{"add to repeated keys", []int{2, 1, 2}, []int{2, 1, 0}},
+		{"remove repeated key", []int{2, 0, 2, 1, 0}, []int{2, 1}},
+		{"remove beside repeated keys", []int{2, 0, 2}, []int{2}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selected := ui.NewSignalFunc([]int{1}, slices.Equal)
+			calls := 0
+			tt := tester(t, func() {
+				items := []nui.ToggleGroupItem[int]{{Value: 0, Label: "Zero"}, {Value: 1, Label: "One"}, {Value: 2, Label: "Two"}}
+				nui.ToggleGroupMultiple(nui.Fixed(nui.Light()), selected, items, nui.ToggleGroupOptions{OnChange: func() { calls++ }})
+			}, 400, 100)
+			// Leave space for an append to catch writes beyond the published length.
+			published := tc.published
+			if published != nil {
+				published = append(slices.Clone(published), -1)[:len(published)]
+			}
+			before := slices.Clone(published[:cap(published)])
+			selected.Set(published)
+			tt.Frame()
+			toggleChecked(t, tt, "Zero", slices.Contains(tc.published, 0))
+			if calls != 0 || !slices.Equal(selected.Peek(), tc.published) {
+				t.Fatal("application write normalized the signal or notified")
+			}
+			click(t, tt, "Zero")
+			first := selected.Peek()
+			if calls != 1 || !slices.Equal(first, tc.want) || !slices.Equal(published[:cap(published)], before) {
+				t.Fatalf("press gave %v from %v, %d calls", first, published, calls)
+			}
+			tt.Key(0, ui.KeySpace)
+			if calls != 2 || !slices.Equal(first, tc.want) {
+				t.Fatalf("second press changed the first slice to %v or misreported changes: %d calls", first, calls)
+			}
+			clean(t, tt)
+		})
+	}
 }
 
 // The items are one stop of Tab, the arrows of the orientation (swapped

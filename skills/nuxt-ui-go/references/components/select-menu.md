@@ -91,8 +91,9 @@ type SelectMenuOptions struct {
 	Build        func(ListboxItem)
 	EmptyText    string
 	SelectedIcon *ui.SVG
-	// Height fixes the list's height; 0 fits the options up to
-	// Popup.MaxHeight.
+	// A positive Height fixes the list's height. With zero, a vertical list
+	// fits its options up to Popup.MaxHeight and a horizontal list keeps a
+	// fixed viewport at Popup.MaxHeight (240 DIP by default).
 	Height      float32
 	Orientation Optional[Orientation]
 	// ItemWidth is each item's width in a horizontal list, 160 DIPs when 0.

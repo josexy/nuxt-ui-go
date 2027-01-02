@@ -1147,6 +1147,38 @@ func TestInputPanics(t *testing.T) {
 	}
 }
 
+func TestUnsupportedPasswordAfterMount(t *testing.T) {
+	for _, name := range []string{"Textarea", "InputMenu", "InputMenuMultiple"} {
+		t.Run(name, func(t *testing.T) {
+			password := ui.NewSignal(false)
+			tt := tester(t, func() {
+				th := nui.Fixed(nui.Light())
+				opts := func() nui.InputMenuOptions { return nui.InputMenuOptions{Password: password.Get()} }
+				items := []nui.Option[string]{}
+				switch name {
+				case "Textarea":
+					nui.Textarea(th, ui.NewSignal("Draft"), func() nui.TextareaOptions {
+						return nui.TextareaOptions{Password: password.Get()}
+					})
+				case "InputMenu":
+					nui.InputMenu(th, ui.NewSignal(""), items, opts)
+				case "InputMenuMultiple":
+					nui.InputMenuMultiple(th, ui.NewSignalFunc([]string(nil), slices.Equal), items, opts)
+				}
+			}, 320, 160)
+			clean(t, tt)
+			defer func() {
+				want := "nui: " + strings.TrimSuffix(name, "Multiple") + " does not support Password"
+				if got := recover(); got != want {
+					t.Fatalf("panic = %v, want %q", got, want)
+				}
+			}()
+			password.Set(true)
+			tt.Frame()
+		})
+	}
+}
+
 func TestReadOnlyControlsReportReadOnly(t *testing.T) {
 	text := ui.NewSignal("Retained")
 	number := ui.NewSignal(2.0)

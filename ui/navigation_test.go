@@ -98,6 +98,33 @@ func TestPaginationSlotsOverrideButtonStates(t *testing.T) {
 	clean(t, tt)
 }
 
+func TestPaginationSiblingCount(t *testing.T) {
+	count := ui.NewSignal(nui.Optional[int]{})
+	tt := tester(t, func() {
+		nui.Pagination(nui.Fixed(nui.Light()), ui.NewSignal(5), func() nui.PaginationOptions {
+			return nui.PaginationOptions{Total: 100, PageSize: 10, SiblingCount: count.Get(), ShowControls: nui.Set(false)}
+		})
+	}, 600, 120)
+	for _, tc := range []struct {
+		count nui.Optional[int]
+		pages []int
+	}{
+		{nui.Optional[int]{}, []int{3, 4, 5, 6, 7}},
+		{nui.Set(0), []int{5}},
+		{nui.Set(1), []int{4, 5, 6}},
+	} {
+		count.Set(tc.count)
+		tt.Frame()
+		for page := 1; page <= 10; page++ {
+			_, visible := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("Page %d", page))
+			if visible != slices.Contains(tc.pages, page) {
+				t.Errorf("SiblingCount=%+v: page %d visible=%t, want pages %v", tc.count, page, visible, tc.pages)
+			}
+		}
+	}
+	clean(t, tt)
+}
+
 func TestPaginationNativeCallbacksLocaleAndBounds(t *testing.T) {
 	page, total := ui.NewSignal(0), ui.NewSignal(100)
 	disabled, edges := ui.NewSignal(false), ui.NewSignal(false)
@@ -329,6 +356,41 @@ func TestTimelineSelectionPresentationAndStableContent(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if selected != "plan" || calls != 1 || current.Peek() != "design" {
 		t.Fatal("timeline activation changed progress or fired twice")
+	}
+	clean(t, tt)
+}
+
+func TestTimelineReverseKeepsCurrentID(t *testing.T) {
+	items := []nui.TimelineItem{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}, {ID: "c", Title: "Last"}}
+	current, reverse := ui.NewSignal("c"), ui.NewSignal(false)
+	tokens := nui.Light()
+	tokens.Primary = magenta
+	tt := tester(t, func() {
+		nui.Timeline(nui.Fixed(tokens), items, func() nui.TimelineOptions {
+			return nui.TimelineOptions{CurrentID: current.Get(), Reverse: reverse.Get()}
+		})
+	}, 360, 280)
+	for _, tc := range []struct {
+		id      string
+		reverse bool
+		lit     []string
+	}{
+		{"c", false, []string{"a", "b", "c"}},
+		{"c", true, []string{"c"}},
+		{"b", true, []string{"b", "c"}},
+		{"missing", true, nil},
+		{"", false, nil},
+	} {
+		current.Set(tc.id)
+		reverse.Set(tc.reverse)
+		tt.Frame()
+		for _, item := range items {
+			row := accessByRole(t, tt, ui.RoleListItem, item.Title)
+			lit := countWhere(tt.Image(), row.Bounds, func(c color.RGBA) bool { return shows(c, magenta) }) > 0
+			if lit != slices.Contains(tc.lit, item.ID) {
+				t.Errorf("CurrentID=%q Reverse=%t: item %s highlighted=%t", tc.id, tc.reverse, item.ID, lit)
+			}
+		}
 	}
 	clean(t, tt)
 }

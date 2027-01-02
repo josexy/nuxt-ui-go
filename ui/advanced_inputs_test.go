@@ -558,11 +558,18 @@ func TestCheckboxTriNativeStateAndCallbacks(t *testing.T) {
 	value := ui.NewSignal(nui.Indeterminate)
 	disabled := ui.NewSignal(false)
 	var changes []bool
+	var states []nui.CheckState
 	tt := tester(t, func() {
 		th := nui.App(nui.AppConfig{})
 		nui.FormField(th, nui.FormFieldOptions{Label: "All items"}, func(th nui.Theme) {
 			nui.CheckboxTri(th, value, func() nui.CheckboxTriOptions {
-				return nui.CheckboxTriOptions{Disabled: disabled.Get(), Variant: nui.ChoiceCard, OnChange: func(on bool) { changes = append(changes, on) }}
+				return nui.CheckboxTriOptions{CheckboxOptions: nui.CheckboxOptions{
+					Disabled: disabled.Get(), Variant: nui.ChoiceCard,
+					OnChange: func(on bool) {
+						changes = append(changes, on)
+						states = append(states, value.Peek())
+					},
+				}}
 			})
 		})
 	}, 360, 140)
@@ -571,8 +578,8 @@ func TestCheckboxTriNativeStateAndCallbacks(t *testing.T) {
 		t.Fatal("mixed activation")
 	}
 	tt.Key(0, ui.KeySpace)
-	if value.Peek() != nui.Unchecked || !slices.Equal(changes, []bool{true, false}) {
-		t.Fatal("checked toggle")
+	if value.Peek() != nui.Unchecked || !slices.Equal(changes, []bool{true, false}) || !slices.Equal(states, []nui.CheckState{nui.Checked, nui.Unchecked}) {
+		t.Fatalf("toggle callbacks saw %v and %v", changes, states)
 	}
 	value.Set(nui.Indeterminate)
 	tt.Frame()

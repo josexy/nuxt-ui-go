@@ -173,16 +173,16 @@ Each setting now has one name, and options no longer include fields their compon
 | --- | --- |
 | `Neutral: true` on Button and Toggle | `Color: nui.Neutral` |
 | `Vertical: true` on Progress, User, Separator, Marquee and Splitter | `Orientation: nui.Vertical` |
-| Pagination `Siblings: n` | `SiblingCount: nui.Set(n)` |
-| Timeline `Current` | `CurrentID`, the ID of the current item |
-| CheckboxTri `OnStateChange` | `OnChange`, reading the signal for the complete state |
-| CommandAction `Shortcut: "Ctrl S"` | `Kbds: []string{"Ctrl", "S"}` |
+| Pagination `Siblings: n` | Keep an existing `SiblingCount`. Otherwise set `SiblingCount: nui.Set(n)` only for `n > 0`. Omit it for zero or negative values to keep the default of two pages on each side. `nui.Set(0)` hides all siblings |
+| Timeline `Current` | Set `CurrentID` to the ID at the old index. Count from the end when `Reverse` is true |
+| CheckboxTri `OnStateChange` | `CheckboxOptions.OnChange` with a `func(bool)` that reads `state.Peek()` for the complete state |
+| CommandAction `Shortcut: "Ctrl S"` | `Kbds: []string{"Ctrl S"}` preserves the single key cap. Use `[]string{"Ctrl", "S"}` for two caps. Keep any existing nonempty `Kbds`, which took precedence |
 | Sidebar `Footer` | `FooterContent`, whose builder also takes a `SidebarScope` |
-| SelectMenu `ExternalFilter` and `OnQuery` | `IgnoreFilter` and `OnSearchTermChange` |
-| SelectMenu `SearchPlaceholder` | `FilterInput: &nui.InputOptions{Placeholder: …}` |
-| SelectMenu `Filter` | `SearchInput` |
-| `SearchSelect(theme, selected, items, label)` | `InputMenu` with `Label`, `OpenOnClick: nui.Set(true)` and `FilterFields: []string{"label", "description"}` |
-| `SelectionState[T]` and `NewSelection` | `*ui.Signal[[]T]`, made with `ui.NewSignalFunc([]T{…}, slices.Equal)` |
+| SelectMenu `ExternalFilter` and `OnQuery` | Use `IgnoreFilter` and `OnSearchTermChange`. See [how to merge existing settings](#flattening-selectmenu-options) |
+| SelectMenu `SearchPlaceholder` | Set `FilterInput: &nui.InputOptions{Placeholder: …}` or fill in an existing `FilterInput`'s placeholder only if empty |
+| SelectMenu `Filter` | Delete it. `SearchInput` already controlled visibility and defaults to true |
+| `SearchSelect(theme, selected, items, label)` | [InputMenu with a reactive label and localized placeholder](#replacing-searchselect) |
+| `SelectionState[T]` and `NewSelection` | [An ordered slice signal](#migrating-selectionstate) made with `ui.NewSignalFunc([]T{…}, slices.Equal)` |
 | `ButtonVariant` | `Variant` |
 | `TableLoadingAnimation` and the `TableLoading…` constants | `LoadingAnimation` and the `Loading…` constants |
 | `ToggleOptions` | `CheckboxOptions` or `SwitchOptions`, now separate types |
@@ -190,9 +190,75 @@ Each setting now has one name, and options no longer include fields their compon
 | `Loading`, `LoadingIcon` and `UncheckedIcon` on Checkbox and CheckboxTri; `Max` on RadioGroup | Delete them: they had no effect |
 | `Width`, `MaxHeight` and `Fullscreen` on Slideover and Drawer | Delete them: they had no effect. Size a Slideover with `Extent` and a Drawer with `Extent` and `MaxExtent` |
 
-- SlideoverOptions and DrawerOptions no longer embed ModalOptions, and SelectMenuOptions no longer embeds ListboxOptions. Move the fields of a nested `ModalOptions: nui.ModalOptions{…}` or `ListboxOptions: nui.ListboxOptions{…}` literal up one level.
+- Move the remaining fields of a nested `ModalOptions: nui.ModalOptions{…}` literal directly into `SlideoverOptions` or `DrawerOptions`.
+- For Timeline, keep any nonempty `CurrentID` that was already set. Otherwise convert a valid zero-based `Current` index `i` to `items[i].ID`, or `items[len(items)-1-i].ID` with `Reverse`. Use `""` for an unset or out-of-range index. To follow a position as the items or direction change, calculate the ID inside the options function.
 - InputTags limits its draft with the embedded `InputOptions.MaxLength`, which had no effect before. In a literal that already sets `InputOptions: nui.InputOptions{…}`, move `MaxLength` inside it.
-- Textarea and InputMenu panic when `Password` is set. They ignored it before and showed the text.
+- Textarea, InputMenu and InputMenuMultiple panic when `Password` is true, including when an options function starts returning true after mounting. They ignored it before and showed the text.
+
+#### Combining CheckboxTri callbacks
+
+If a `CheckboxTriOptions` literal already sets `CheckboxOptions`, put `OnChange` inside it. Go rejects an outer `OnChange` alongside the embedded field. If you used both callbacks, read the state before the first callback can change it.
+
+```go
+nui.CheckboxTri(theme, state, nui.CheckboxTriOptions{
+	CheckboxOptions: nui.CheckboxOptions{
+		Label: "All items",
+		OnChange: func(checked bool) {
+			v := state.Peek()
+			onChange(checked)
+			onStateChange(v)
+		},
+	},
+})
+```
+
+#### Flattening SelectMenu options
+
+When removing a nested `ListboxOptions: nui.ListboxOptions{…}` from `SelectMenuOptions`, keep the outer `Color`, `Size`, `Loading`, `LoadingIcon` and `FilterFields`. Discard the inner copies even when the outer values were omitted. For example, moving an inner `Loading: true` to the trigger would prevent it from opening.
+
+Drop the inner `Filter` even if it was explicitly false. Keep the existing `SearchInput` or leave it unset to show the search box. To hide it, use `SearchInput: nui.Set(false)`. A retained query still filters the list.
+
+Move the other inner fields up one level. Two pairs of settings need special handling if you used both names.
+
+- Set `IgnoreFilter` to the logical OR of the old `ExternalFilter` and `IgnoreFilter`.
+- In the new `OnSearchTermChange`, call the old `OnQuery` first and the old `OnSearchTermChange` second, skipping nil callbacks. Leave `FilterInput.OnChange` in place. The editor calls it before the menu callback.
+
+#### Replacing SearchSelect
+
+InputMenu takes a string in `Label`. For a signal or memo, read it in the options function. For a function, call `label()` there. A plain string can go straight into `Label`.
+
+Supply the placeholder from your [app's translations](i18n.md#text-your-app-translates). This example uses a label signal and the two former translations with `github.com/egoist/mygo/i18n`.
+
+```go
+c := ui.Current()
+languages := nui.SupportedLocales()
+nui.InputMenu(theme, selected, items, func() nui.InputMenuOptions {
+	placeholder := "Search workspaces…"
+	if i18n.Match([]string{c.Locale()}, languages) == "zh-Hans" {
+		placeholder = "搜索工作区…"
+	}
+	return nui.InputMenuOptions{
+		Label: label.Get(), Placeholder: placeholder,
+		OpenOnClick:  nui.Set(true),
+		FilterFields: []string{"label", "description"},
+	}
+})
+```
+
+#### Migrating SelectionState
+
+Keep the signal in the app model. For string keys, import `slices` and use `ui.NewSignalFunc([]string(nil), slices.Equal)` to start with no selection. A nil slice and an empty slice both work. The signal pointer itself must be non-nil.
+
+| Former method | With a signal named `selected` |
+| --- | --- |
+| `Values()`, `PeekValues()` | `selected.Get()` in bindings and `selected.Peek()` in handlers. Both return the published slice. Use `slices.Clone` for an editable copy |
+| `Has(key)`, `Len()` | `slices.Contains(selected.Get(), key)`, `len(selected.Get())`. Use `Peek()` for `PeekHas` and `PeekLen` |
+| `Set(values)`, `Clear()` | `selected.Set(slices.Clone(values))` if the caller may reuse the slice, and `selected.Set(nil)` to clear. `Set` returns no change flag |
+| `Add(key)` | If the key is absent, call `selected.Set(append(slices.Clone(selected.Peek()), key))` |
+| `Remove(key)` | Remove all occurrences from a copy with `slices.DeleteFunc(slices.Clone(selected.Peek()), func(v T) bool { return v == key })` and publish the result with `Set` |
+| `Toggle(key)` | Test membership with `slices.Contains(selected.Peek(), key)`, then remove or add the key. The old return value was membership after the toggle |
+
+Treat published slices as immutable. The signal stores the slice you give it and preserves duplicates, so `len` counts repeats. To retain the old immediate uniqueness guarantee, remove duplicates in first-occurrence order before initialization and each app write. ToggleGroupMultiple shows each key once and leaves app writes silent. A user press removes repeats, toggles the key, publishes a new slice and calls `OnChange` once.
 
 ### Choice controls and sliders
 

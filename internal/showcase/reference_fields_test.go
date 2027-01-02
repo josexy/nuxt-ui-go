@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -96,43 +97,75 @@ func TestChoiceCopiedExamplesDoNotIntroduceConstantWatches(t *testing.T) {
 
 func TestRemovedFieldsAndSlotsRejected(t *testing.T) {
 	dateSlots := []string{"item", "editor", "segment", "leading", "heading"}
+	record := map[string]any{"mode": "record"}
+	schemas := Schemas()
 	for _, tc := range []struct {
-		id, options   string
-		fields, slots []string
+		id, options string
+		fields      map[string]any
+		slots       []string
 	}{
-		{"pin-input", "PinInputOptions", []string{"Variant", "Placeholder", "ReadOnly"}, []string{"item", "label", "separator"}},
-		{"calendar", "CalendarOptions", []string{"Range", "ReadOnly", "Min", "Max", "WeekStart", "WeekNumbers", "BuildDay", "ViewControl"}, dateSlots},
-		{"input-date", "InputDateOptions", []string{"InputOptions", "ReadOnly", "Step", "ShowCalendar", "Calendar", "BuildSeparator", "Clearable"}, dateSlots},
-		{"input-time", "InputTimeOptions", []string{"ReadOnly", "TwelveHour", "Seconds", "Granularity", "Step", "StepSnapping", "Min", "Max"}, dateSlots},
-		{"tree", "TreeOptions", []string{"PropagateSelect", "BubbleSelect", "OnLoad", "Multiple", "UI", "Style"}, nil},
-		{"drawer", "DrawerOptions", []string{"SnapPoints", "OnSnap", "DismissDistance", "DismissVelocity", "Width", "MaxHeight", "Fullscreen"}, nil},
-		{"slideover", "SlideoverOptions", []string{"Width", "MaxHeight", "Fullscreen"}, nil},
-		{"checkbox", "CheckboxOptions", []string{"Loading", "LoadingIcon", "UncheckedIcon"}, nil},
-		{"checkbox", "CheckboxTriOptions", []string{"Loading", "OnStateChange"}, nil},
-		{"radio-group", "RadioGroupOptions", []string{"Max"}, nil},
-		{"select-menu", "SelectMenuOptions", []string{"Filter", "ExternalFilter", "OnQuery", "SearchPlaceholder"}, nil},
-		{"timeline", "TimelineOptions", []string{"Current"}, nil},
-		{"textarea", "TextareaOptions", []string{"Password"}, nil},
-		{"input-menu", "InputMenuOptions", []string{"Password"}, nil},
-		{"carousel", "CarouselOptions", []string{"WatchDrag"}, nil},
-		{"command-palette", "CommandPaletteOptions", []string{"Search", "UI", "Style"}, nil},
+		{"pin-input", "PinInputOptions", map[string]any{"Variant": "nui.Outline", "Placeholder": "PIN", "ReadOnly": true}, []string{"item", "label", "separator"}},
+		{"calendar", "CalendarOptions", map[string]any{"Range": true, "ReadOnly": true, "Min": nil, "Max": nil, "WeekStart": 1.0, "WeekNumbers": true, "BuildDay": nil, "ViewControl": true}, dateSlots},
+		{"input-date", "InputDateOptions", map[string]any{"InputOptions": map[string]any{}, "ReadOnly": true, "Step": 1.0, "ShowCalendar": true, "Calendar": map[string]any{}, "BuildSeparator": nil, "Clearable": true}, dateSlots},
+		{"input-time", "InputTimeOptions", map[string]any{"ReadOnly": true, "TwelveHour": true, "Seconds": true, "Granularity": "minute", "Step": 1.0, "StepSnapping": true, "Min": nil, "Max": nil}, dateSlots},
+		{"tree", "TreeOptions", map[string]any{"PropagateSelect": true, "BubbleSelect": true, "OnLoad": record, "Multiple": true, "UI": nil, "Style": nil}, nil},
+		{"drawer", "DrawerOptions", map[string]any{"SnapPoints": []any{0.5}, "OnSnap": record, "DismissDistance": 30.0, "DismissVelocity": 2.0, "Width": 320.0, "MaxHeight": 240.0, "Fullscreen": true}, nil},
+		{"slideover", "SlideoverOptions", map[string]any{"Width": 320.0, "MaxHeight": 240.0, "Fullscreen": true}, nil},
+		{"checkbox", "CheckboxOptions", map[string]any{"Loading": true, "LoadingIcon": "loader-circle", "UncheckedIcon": "x"}, nil},
+		{"checkbox", "CheckboxTriOptions", map[string]any{"Loading": true, "LoadingIcon": "loader-circle", "UncheckedIcon": "x", "OnStateChange": record}, nil},
+		{"radio-group", "RadioGroupOptions", map[string]any{"Max": 2.0}, nil},
+		{"select-menu", "SelectMenuOptions", map[string]any{"Filter": true, "ExternalFilter": true, "OnQuery": record, "SearchPlaceholder": "Search"}, nil},
+		{"timeline", "TimelineOptions", map[string]any{"Current": 1.0}, nil},
+		{"pagination", "PaginationOptions", map[string]any{"Siblings": 2.0}, nil},
+		{"button", "ButtonOptions", map[string]any{"Neutral": true}, nil},
+		{"toggle", "ToggleButtonOptions", map[string]any{"Neutral": true}, nil},
+		{"progress", "ProgressOptions", map[string]any{"Vertical": true}, nil},
+		{"user", "UserOptions", map[string]any{"Vertical": true}, nil},
+		{"separator", "SeparatorOptions", map[string]any{"Vertical": true}, nil},
+		{"marquee", "MarqueeOptions", map[string]any{"Vertical": true}, nil},
+		{"splitter", "SplitterOptions", map[string]any{"Vertical": true}, nil},
+		{"sidebar", "SidebarOptions", map[string]any{"Footer": nil}, nil},
+		{"textarea", "TextareaOptions", map[string]any{"Password": true}, nil},
+		{"input-menu", "InputMenuOptions", map[string]any{"Password": true}, nil},
+		{"carousel", "CarouselOptions", map[string]any{"WatchDrag": true}, nil},
+		{"command-palette", "CommandPaletteOptions", map[string]any{"Search": true, "UI": nil, "Style": nil}, nil},
 	} {
-		t.Run(tc.id, func(t *testing.T) {
+		t.Run(tc.id+"/"+tc.options, func(t *testing.T) {
 			demo, ok := Find(tc.id)
 			if !ok {
 				t.Fatal("missing example")
 			}
-			check := func(patch map[string]any) {
-				t.Helper()
-				if _, err := demo.Normalize(Settings{Options: map[string]any{tc.options: patch}}); err == nil {
-					t.Errorf("accepted retired %s option: %v", tc.options, patch)
+			found := false
+			for _, b := range demo.Bindings() {
+				if b.Type != "nui."+tc.options {
+					continue
+				}
+				found = true
+				// An invalid value or binding ID must not pass as a removed field.
+				check := func(patch map[string]any, want string) {
+					t.Helper()
+					_, err := demo.Normalize(Settings{Options: map[string]any{b.ID: patch}})
+					if err == nil || err.Error() != b.ID+"."+want {
+						t.Errorf("%s %v: got %v, want %s.%s", b.ID, patch, err, b.ID, want)
+					}
+				}
+				for _, field := range sortedKeys(tc.fields) {
+					matches := func(f ValueField) bool { return f.Name == field }
+					if slices.ContainsFunc(b.Fields, matches) || slices.ContainsFunc(schemas[b.Type].Fields, matches) {
+						t.Errorf("editor still offers %s.%s", b.ID, field)
+					}
+					reason := "unknown field"
+					if field == "Password" {
+						reason = "not supported by this component"
+					}
+					check(map[string]any{field: tc.fields[field]}, field+": "+reason)
+				}
+				for _, slot := range tc.slots {
+					check(map[string]any{"Slots": map[string]any{slot: map[string]any{}}}, "Slots."+slot+": the component has no such slot")
 				}
 			}
-			for _, field := range tc.fields {
-				check(map[string]any{field: true})
-			}
-			for _, slot := range tc.slots {
-				check(map[string]any{"Slots": map[string]any{slot: map[string]any{}}})
+			if !found {
+				t.Fatal("missing options binding")
 			}
 		})
 	}

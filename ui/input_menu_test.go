@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nui "github.com/josexy/nuxt-ui-go/ui"
@@ -69,6 +70,51 @@ func TestInputMenuPopupFitsFilteredContent(t *testing.T) {
 			clean(t, tt)
 		})
 	}
+}
+
+func TestInputMenuWorkspaceSearch(t *testing.T) {
+	label, selected := ui.NewSignal("Workspace"), ui.NewSignal("")
+	items := []nui.Option[string]{{Value: "a", Label: "Alpha"}, {Value: "b", Label: "Beta", Description: "Design team"}}
+	tt := tester(t, func() {
+		theme := nui.App(nui.AppConfig{DisableAnimations: true})
+		c := ui.Current()
+		languages := nui.SupportedLocales()
+		nui.InputMenu(theme, selected, items, func() nui.InputMenuOptions {
+			placeholder := "Search workspaces…"
+			if i18n.Match([]string{c.Locale()}, languages) == "zh-Hans" {
+				placeholder = "搜索工作区…"
+			}
+			return nui.InputMenuOptions{
+				Label: label.Get(), Placeholder: placeholder,
+				OpenOnClick:  nui.Set(true),
+				FilterFields: []string{"label", "description"},
+			}
+		}).Style(s.Width(280))
+	}, 420, 350)
+	tt.SetLocale("en")
+	first := accessByRole(t, tt, ui.RoleComboBox, "Workspace")
+	if first.Placeholder != "Search workspaces…" {
+		t.Fatal(first.Placeholder)
+	}
+	label.Set("Team")
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if a := accessByRole(t, tt, ui.RoleComboBox, "Team"); a.ID != first.ID || a.Placeholder != "搜索工作区…" {
+		t.Fatalf("label and placeholder did not update in place: %+v", a)
+	}
+	click(t, tt, "Team")
+	if !tt.HasText("Alpha") || !tt.HasText("Beta") {
+		t.Fatal("click did not open the workspace list")
+	}
+	tt.Type("Design")
+	if tt.HasText("Alpha") || !tt.HasText("Beta") {
+		t.Fatal("description search did not narrow the list")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if selected.Peek() != "b" {
+		t.Fatalf("selected %q", selected.Peek())
+	}
+	clean(t, tt)
 }
 
 func TestInputMenuSearchSelectionAndSilentUpdates(t *testing.T) {

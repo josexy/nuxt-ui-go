@@ -499,6 +499,68 @@ func TestSelectMenuFitsResultsAndPreservesExplicitHeight(t *testing.T) {
 	}
 }
 
+func TestSelectMenuHorizontalViewportHeight(t *testing.T) {
+	maxHeight := ui.NewSignal(nui.Optional[float32]{})
+	tt := tester(t, func() {
+		items := []nui.ListboxItem{{ID: "a", Label: "Alpha"}}
+		nui.SelectMenu(nui.App(nui.AppConfig{DisableAnimations: true}), ui.NewSignal(""), items, func() nui.SelectMenuOptions {
+			return nui.SelectMenuOptions{
+				Label: "Choice", Orientation: nui.Set(nui.Horizontal), SearchInput: nui.Set(false),
+				Popup: nui.PopoverOptions{Label: "Suggestions", MaxHeight: maxHeight.Get()},
+			}
+		}).Style(s.Width(320))
+	}, 480, 500)
+	click(t, tt, "Choice")
+	if h := bounds(t, tt, "Suggestions").H; h != 240 {
+		t.Fatalf("horizontal list with one item has height %g, want 240", h)
+	}
+	maxHeight.Set(nui.Set(float32(180)))
+	tt.Frame()
+	if h := bounds(t, tt, "Suggestions").H; h != 180 {
+		t.Fatalf("horizontal list ignored Popup.MaxHeight: %g", h)
+	}
+	clean(t, tt)
+}
+
+func TestSelectMenuFilterInputAndSearchNotifications(t *testing.T) {
+	query, external := ui.NewSignal(""), ui.NewSignal(false)
+	var events []string
+	tt := tester(t, func() {
+		items := []nui.ListboxItem{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta", Description: "Alpha"}}
+		nui.SelectMenu(nui.App(nui.AppConfig{DisableAnimations: true}), ui.NewSignal(""), items, func() nui.SelectMenuOptions {
+			return nui.SelectMenuOptions{
+				Label: "Choice", SearchTerm: query, IgnoreFilter: external.Get(),
+				FilterInput: &nui.InputOptions{
+					Placeholder: "Find a choice",
+					OnChange:    func(q string) { events = append(events, "input "+q) },
+				},
+				OnSearchTermChange: func(q string) { events = append(events, "menu "+q) },
+			}
+		}).Style(s.Width(320))
+	}, 480, 420)
+	click(t, tt, "Choice")
+	editor := accessByRole(t, tt, ui.RoleTextField, "Search Choice")
+	if editor.Placeholder != "Find a choice" {
+		t.Fatal(editor.Placeholder)
+	}
+	tt.Type("Alp")
+	if !tt.HasText("Alpha") || tt.HasText("Beta") {
+		t.Fatal("the default search must match only labels")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	external.Set(true)
+	tt.Frame()
+	if !tt.HasText("Beta") || !tt.Focused("Search Choice") || accessByRole(t, tt, ui.RoleTextField, "Search Choice").ID != editor.ID {
+		t.Fatal("IgnoreFilter did not restore all items in place")
+	}
+	checkTextSelection(t, tt, "Search Choice", 0, "Alp")
+	click(t, tt, "Beta")
+	if query.Peek() != "" || !slices.Equal(events, []string{"input Alp", "menu Alp"}) {
+		t.Fatalf("query after selection %q, events %q", query.Peek(), events)
+	}
+	clean(t, tt)
+}
+
 func TestSelectMenuGroupsCancellationAndSilentUpdates(t *testing.T) {
 	value, query, open := ui.NewSignal("a"), ui.NewSignal(""), ui.NewSignal(false)
 	invalid, disabled := ui.NewSignal(false), ui.NewSignal(false)
